@@ -38,10 +38,10 @@ See [[Database]] for installing and managing it.
 data/config/        server settings (one .cfg per server, general.cfg for all)
 data/script/        Lua scripts, by system: world/, tutorial/, commands/, ai/, quests/...
                     (data/script/README.md)
-data/heightmaps/    planet terrain, downloaded on demand
+data/heightmaps/    planet terrain, baked from the client's
 mmoserverdb/        database schema, data, procedures, migrations and setup.sh
 src/                the C++ source, one folder per server or library
-tools/              build helpers, heightmap checksums, vcpkg ports
+tools/              build helpers, heightmap tools, vcpkg ports
 ```
 
 A build puts the servers in `build/<preset>/bin` with `config/`, `script/`,

@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 
+
 #ifndef ANH_ZONESERVER_HEIGHTMAP_H
 #define ANH_ZONESERVER_HEIGHTMAP_H
 
@@ -32,10 +33,25 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/typedefs.h"
 #include <boost/thread/thread.hpp>
-#include <string>
-#include "HeightmapAsyncContainer.h"
+#include <atomic>
+#include <cstdio>
+#include <memory>
+#include <mutex>
 #include <queue>
+#include <string>
+#include <vector>
+#include "HeightmapAsyncContainer.h"
 
+// The zone's ground: heightmaps/<planet>.swhf, a height field baked from the
+// planet's .trn by the client's terrain generator (mmoclient
+// Tools/TerrainBaker, from your own client install; format in
+// HeightFieldFile.cs there). Poles every 2 m over the whole map, split into
+// zlib-compressed tiles of 256 x 256 poles that are read the first time
+// something on them is asked for and kept afterwards. Each pole also says
+// whether it lies under water (sea, lakes, water ribbons).
+//
+// Heights between poles are interpolated bilinearly; positions outside the map
+// take the nearest edge. All lookups are thread-safe.
 class Heightmap
 {
 
@@ -61,31 +77,28 @@ public:
 
     void RunThread();
 
+    // opens the height field and reads its tile directory (fatal if missing)
     void Connect();
     bool Open(void) {
-        if(hmp) return true;
-        else return false;
+        return hmp != nullptr;
     }
+
+    // Kept for the zone's heightmap resolution setting: 0 leaves the "cache"
+    // off (callers then use getHeight, which reads the same data); anything
+    // else turns it on. Every lookup is at full resolution either way.
     bool setupCache(int16 cacheResoulutionDivider);
     static inline bool isHeightmapCacheAvaliable(void) {
         return mCacheAvaliable;
     }
     inline bool isHighResCache(void) {
-        return (mCacheResoulutionDivider == 1);
+        return true;
     }
     float getCachedHeight(float xPos, float zPos) const;
     float getHeight(float x, float y);
-    // Whether the point is under water (decodeWater). False if it cannot
+    // Whether the point (nearest pole) lies under water. False if it cannot
     // be read.
     bool isWater(float x, float y);
 
-    // The .hmpw format (KNOWN_ISSUES #59, checked on Naboo and Tatooine): a
-    // signed 16-bit height in tenths of a metre; a height of 0 or more keeps
-    // its low 14 bits and marks water (lakes, rivers, swamps) with 0x4000;
-    // a negative one is below sea level, under the sea where the planet has
-    // one (seaIsWater: every planet but Tatooine).
-    static float decodeHeight(uint16 raw);
-    static bool decodeWater(uint16 raw, bool seaIsWater);
     bool isReady();
     float compensateForInvalidHeightmap(float hmapRes, float clientRes, float allowedDeviation);//TODO: Re-evaluate need once heightmaps are corrected
 protected:
@@ -96,54 +109,61 @@ private:
     // This constructor prevents the default constructor to be used, since it is private.
     Heightmap();
 
+    // the zlib-compressed tiles, decoded on first use
+    struct Tile
+    {
+        int32 width;
+        int32 height;
+        float minHeight;
+        float step;                  // metres per quantisation step
+        std::vector<uint16> heights; // quantised, row-major from the low corner
+        std::vector<uint8> water;    // one bit per pole
+    };
 
-    //DO NOT AND I REPEAT DO NOT USE THIS FOR ---ANYTHING---
-    //EXCEPT FOR ONE TIME READS LIKE GETTING THE HEIGHT FOR
-    //PLAYER BUILDING PLACEMENT!!!
+    struct TileEntry
+    {
+        int64 offset;
+        int32 compressedSize;
+        float minHeight;
+        float maxHeight;
+        int32 flags;
+    };
+
+    // fills a batch of the async jobs
     void fillInIterator(HeightResultMap::iterator it);
 
-    //Dumps raw height variables. After recieving the data to get a proper height
-    //value one must make sure the water bit is 0, cast to a float, then divide by 10.
-    //see getHeight for an example how this is done.
-    bool getRow(unsigned char* buffer, int32 x, int32 y, int32 length);
-
-    //DO NOT AND I REPEAT DO NOT USE THIS FOR ---ANYTHING---
-    //EXCEPT FOR ONE TIME READS LIKE GETTING THE HEIGHT FOR
-    //PLAYER BUILDING PLACEMENT!!!
+    const Tile* getTile(int32 tileX, int32 tileZ) const;
+    std::unique_ptr<Tile> readTile(int32 tileX, int32 tileZ) const;
+    float poleHeight(int32 i, int32 j) const;
+    bool poleWater(int32 i, int32 j) const;
 
     const char* getFilename() const {
         return mFilename.c_str();
     }
 
-    void setFilename(std::string filename) {
-        mFilename = filename;
-    }
-
-    unsigned long getOffset(float x, float y) const ;
-
-    int32 round_coord(float coord) const;
-
     uint16  mResolution;
-    int16	**mHeightmapCache;   // heights in tenths of a metre
-    bool    mSeaIsWater;
-    int32	mCacheHeight;
-    int32	mCacheWidth;
-    int16	mCacheResoulutionDivider;
 
     static bool	mCacheAvaliable;
 
     boost::thread			    mThread;
     bool						  mExit;
 
+    // the height field
+    int32 mPoles;
+    float mPoleSpacing;
+    float mOriginX;
+    float mOriginZ;
+    int32 mTileSize;
+    int32 mTilesPerSide;
+    std::vector<TileEntry> mEntries;
+    std::unique_ptr<std::atomic<const Tile*>[]> mTiles;
+    mutable std::mutex mFileMutex;
+
 protected:
 
     static Heightmap*  mInstance;
-    // static bool        mInsFlag;
     std::string mFilename;
-    FILE * hmp; //file pointer to the highmap
-
-    int32	WIDTH;
-    int32   HEIGHT;
+    FILE * hmp; // the open height field
 
     std::queue<HeightmapAsyncContainer*> Jobs;
     boost::mutex mJobMutex;

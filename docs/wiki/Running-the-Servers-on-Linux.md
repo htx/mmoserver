@@ -18,7 +18,7 @@ Tatooine must both be running before the galaxy accepts logins.
 
 Zones available: `tutorial`, `tatooine`, `naboo`, `corellia`, `dantooine`,
 `dathomir`, `endor`, `lok`, `rori`, `talus`, `yavin4`. Every zone except the
-tutorial needs its terrain: `./build_server.sh --heightmaps lok`. Each zone
+tutorial needs its terrain (`tools/heightmaps/README.md`). Each zone
 uses 100-300 MB of memory, so start only the ones you need. Travel between
 planets works when both zones are running.
 

@@ -43,13 +43,13 @@ If you miss a package, `build_server.sh` says which and prints the
 ## 3. Build
 
 ```bash
-./build_server.sh -t --heightmaps tatooine
+./build_server.sh -t
 ```
 
-This builds the servers into `build/linux-debug/bin`, runs the unit tests
-(`-t`) and downloads the Tatooine terrain (about 200 MB, checked against a
-checksum). The tutorial needs no terrain; every other planet does
-(`--heightmaps tatooine,naboo` or `--heightmaps all`).
+This builds the servers into `build/linux-debug/bin` and runs the unit tests
+(`-t`). The tutorial needs no terrain. Every other planet needs its
+heightmap, baked from your own client install in about 10 seconds per planet:
+see `tools/heightmaps/README.md`.
 
 ## 4. Install the database
 

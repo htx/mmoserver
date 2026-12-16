@@ -24,40 +24,67 @@ License along with this library; if not, write to the Free Software
 Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
+
+
 #include "Heightmap.h"
-
 #include <algorithm>
-#include <string>
-#include "ZoneServer/WorldManager.h"
-
-
-
-#include "Utils/logger.h"
-#include "Utils/utils.h"
 #include <cassert>
 #include <cfloat>
-#include "math.h"
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <zlib.h>
+#include "ZoneServer/WorldManager.h"
+#include "Utils/logger.h"
+#include "Utils/utils.h"
+
+namespace
+{
+    // HeightFieldFile (mmoclient Assets/Scripts/SwgClient/Terrain/Baked/HeightFieldFile.cs)
+    const char  kMagic[4] = { 'S', 'W', 'H', 'F' };
+    const int32 kFormatVersion = 1;
+    const int32 kHeaderSize = 128;
+    const int32 kDirectoryEntrySize = 24;
+
+    // little-endian fields, as the x86/x64 hosts the server runs on store them
+    template<typename T> T readField(const unsigned char* data, size_t offset)
+    {
+        T value;
+        std::memcpy(&value, data + offset, sizeof(T));
+        return value;
+    }
+
+    // the value a quantised height is stored relative to (HeightFieldFile.Predict)
+    int32 predict(const std::vector<uint16>& q, int32 i, int32 width)
+    {
+        if (i == 0) return 0;
+        if (i < width) return q[i - 1];
+        if (i % width == 0) return q[i - width];
+        return int32(q[i - 1]) + int32(q[i - width]) - int32(q[i - width - 1]);
+    }
+}
+
 //=============================================================================
+
 Heightmap::Heightmap(const char* planet_name, uint16 resolution)
     : mResolution(resolution)
-	, mHeightmapCache(nullptr)
-    , mSeaIsWater(std::string(planet_name) != "tatooine")
-    , mCacheHeight(0)
-    , mCacheWidth(0)
-    , mCacheResoulutionDivider(3)
-    , WIDTH(15361)
-    , HEIGHT(15361)
+    , mExit(false)
+    , mPoles(0)
+    , mPoleSpacing(0)
+    , mOriginX(0)
+    , mOriginZ(0)
+    , mTileSize(0)
+    , mTilesPerSide(0)
+    , hmp(nullptr)
     , mReady(false)
 {
     mFilename = "heightmaps/";
     mFilename += planet_name;
-    mFilename += ".hmpw";
+    mFilename += ".swhf";
     Connect();
 
     boost::thread t(std::bind(&Heightmap::RunThread, this));
     mThread = boost::move(t);
-
-    mExit = false;
 }
 
 bool Heightmap::isReady()
@@ -78,26 +105,26 @@ Heightmap::Heightmap()
 
 Heightmap::~Heightmap()
 {
-
     mExit = true;
 
     mThread.interrupt();
     mThread.join();
 
-    if(Open())
+    if (Open())
     {
         fclose(hmp);
-    }
-    if (mHeightmapCache)
-    {
-        for (int i = 0; i < mCacheHeight; i++)
-        {
-            delete [] mHeightmapCache[i];
-        }
-        delete [] mHeightmapCache;
-        mHeightmapCache = NULL;
+        hmp = nullptr;
     }
 
+    if (mTiles)
+    {
+        for (int32 i = 0; i < mTilesPerSide * mTilesPerSide; i++)
+        {
+            delete mTiles[i].load();
+        }
+    }
+
+    mCacheAvaliable = false;
     mInstance = NULL;
 }
 
@@ -118,34 +145,21 @@ Heightmap* Heightmap::Instance(uint16 resolution)
 }
 
 //=============================================================================
-//	DO NOT AND I REPEAT DO NOT USE THIS FOR ---ANYTHING---
-//	EXCEPT FOR ONE TIME READS LIKE GETTING THE HEIGHT FOR
-//	PLAYER BUILDING PLACEMENT!!!
+//
+//	One position of an async job (structure placement, surveys).
 //
 
 void Heightmap::fillInIterator(HeightResultMap::iterator it)
 {
-    if(!Open())
+    if (!Open())
     {
-        Connect();
-        if(!Open())
-        {
-            DLOG(WARNING) << "Heightmap::ERROR: Unable to retrieve height. A connection to the zone heightmap was not established!";
-            return;
-        }
-    }
-
-    short height;
-    fseek(hmp,getOffset(it->first.first,it->first.second),SEEK_SET);
-    size_t result = fread(&height,2,1,hmp);
-    if (! result) {
-        DLOG(WARNING) << "Heightmap::ERROR: Unable to read height!";
+        DLOG(WARNING) << "Heightmap::ERROR: Unable to retrieve height. A connection to the zone heightmap was not established!";
         return;
     }
 
     heightResult* heightRes = new heightResult;
-    heightRes->hasWater = decodeWater(static_cast<uint16>(height), mSeaIsWater);
-    heightRes->height = decodeHeight(static_cast<uint16>(height));
+    heightRes->height = getHeight(it->first.first, it->first.second);
+    heightRes->hasWater = isWater(it->first.first, it->first.second);
 
     it->second = heightRes;
 }
@@ -153,10 +167,8 @@ void Heightmap::fillInIterator(HeightResultMap::iterator it)
 
 void Heightmap::RunThread()
 {
-    // create a height-map cashe.
     DLOG(WARNING) << "Height map resolution = " << mResolution;
 
-    DLOG(WARNING) << "Starting Heightmap Cache Creation. This might take a while!";
     if (setupCache(mResolution))
     {
         DLOG(WARNING) << "Height map cache setup successfully with resolution " << mResolution;
@@ -202,341 +214,227 @@ void Heightmap::RunThread()
     LOG(WARNING) << "HeightMap Thread Down!";
 }
 
-
 //=============================================================================
 //
-//	Dumps raw height variables. After recieving the data to get a proper height
-//	value one must make sure the water bit is 0, cast to a float, then divide by 10.
-//	see getHeight for an example how this is done.
-
-bool Heightmap::getRow(unsigned char* buffer, int32 x, int32 z, int32 length)
-{
-    if ((x < -(WIDTH - 1)/2) || (x > (WIDTH- 1)/2))
-    {
-        LOG(WARNING) << "Heightmap::ERROR: Invalid input: x out of range x = "<< x<< ",  -WIDTH/2 = "<< -WIDTH/2;
-        assert(false && "Heightmap::getRow x out of range");
-        return false;
-    }
-    if ((z < -(HEIGHT- 1)/2) || (z > (HEIGHT - 1)/2))
-    {
-        LOG(WARNING) << "Heightmap::ERROR: Invalid input: x out of range z = "<< z<< ",  -WIDTH/2 = "<< -WIDTH/2;
-        assert(false && "Heightmap::getRow z out of range");
-        return false;
-    }
-    if (length < 0)
-    {
-        LOG(WARNING) << "Heightmap::ERROR: Invalid input: length is negative";
-        assert(false && "Heightmap::getRow length is negative");
-        return false;
-    }
-    if (length == 0)
-    {
-        // That's fine, we are done.
-        return true;
-    }
-
-    if(!Open())
-    {
-        Connect();
-        if(!Open())
-        {
-            LOG(WARNING) << "Heightmap::ERROR: Unable to retrieve height data.";
-            assert(false && "Heightmap::getRow Missing heightmap, contact a SWG:ANH Developer for info.");
-            return false;
-        }
-    }
-    int32 startOffset = 2 * (((HEIGHT/2 - z) * WIDTH) + (x + WIDTH/2));
-    int32 endOffset = startOffset + (2 * length);
-
-    if (endOffset > (int32)(2 * WIDTH * HEIGHT))
-    {
-        LOG(WARNING) << "Heightmap::ERROR: Invalid input: length out of range endOffset = " << endOffset << ", (2 * WIDTH * HEIGHT) = "<< (int32)(2 * WIDTH * HEIGHT);
-        assert(false && "Heightmap::getRow length out of range");
-        return false;
-    }
-    int32 len = (endOffset - startOffset);
-    if (len != (2 * length))
-    {
-        assert(false);
-    }
-
-    if (fseek(hmp,startOffset,SEEK_SET) != 0)
-    {
-        DLOG(WARNING) << "Heightmap::ERROR: File seek error";
-        assert(false);
-        return false;
-    }
-
-    int32 bytesRead = fread(buffer,1, len, hmp);
-    if (bytesRead != len)
-    {
-        DLOG(WARNING) << "Heightmap::ERROR: File read error";
-        assert(false);
-        return false;
-    }
-    return true;
-}
-
-//=============================================================================
+//	Opens the height field and reads its header and tile directory.
 //
 
 void Heightmap::Connect(void)
 {
+    hmp = fopen(mFilename.c_str(), "rb");
+    if (!hmp)
+    {
+        LOG(FATAL) << "Heightmap::Heightmap not found [ " << mFilename << " ]: bake it from your client install with mmoclient's Tools/TerrainBaker, exiting...";
+        return;
+    }
 
-    hmp = fopen(mFilename.c_str(),"r+b");
-    if(!hmp)
+    unsigned char header[kHeaderSize];
+    if (fread(header, 1, kHeaderSize, hmp) != size_t(kHeaderSize) || std::memcmp(header, kMagic, 4) != 0)
     {
-        LOG(FATAL) << "Heightmap::Heightmap not found [ "<<mFilename.c_str()<<" ], exiting...";
+        LOG(FATAL) << "Heightmap::Heightmap [ " << mFilename << " ] is not a baked height field (.swhf), exiting...";
+        return;
     }
-    else
+
+    const int32 version = readField<int32>(header, 4);
+    if (version != kFormatVersion)
     {
-        LOG(WARNING) << "Heightmap succesfully opened!";
+        LOG(FATAL) << "Heightmap::Heightmap [ " << mFilename << " ] has format version " << version << ", this server reads " << kFormatVersion << ", exiting...";
+        return;
     }
-    return;
+
+    mPoles        = readField<int32>(header, 20);
+    mPoleSpacing  = readField<float>(header, 24);
+    mOriginX      = readField<float>(header, 28);
+    mOriginZ      = readField<float>(header, 32);
+    mTileSize     = readField<int32>(header, 36);
+    mTilesPerSide = readField<int32>(header, 40);
+
+    if (mPoles < 2 || mPoleSpacing <= 0 || mTileSize < 1 || mTilesPerSide != (mPoles + mTileSize - 1) / mTileSize)
+    {
+        LOG(FATAL) << "Heightmap::Heightmap [ " << mFilename << " ] has an invalid header, exiting...";
+        return;
+    }
+
+    const int32 tileCount = mTilesPerSide * mTilesPerSide;
+    std::vector<unsigned char> directory(size_t(tileCount) * kDirectoryEntrySize);
+    if (fseek(hmp, kHeaderSize, SEEK_SET) != 0 || fread(directory.data(), 1, directory.size(), hmp) != directory.size())
+    {
+        LOG(FATAL) << "Heightmap::Heightmap [ " << mFilename << " ] is cut short, exiting...";
+        return;
+    }
+
+    mEntries.resize(tileCount);
+    for (int32 i = 0; i < tileCount; i++)
+    {
+        const unsigned char* e = directory.data() + size_t(i) * kDirectoryEntrySize;
+        mEntries[i].offset         = readField<int64>(e, 0);
+        mEntries[i].compressedSize = readField<int32>(e, 8);
+        mEntries[i].minHeight      = readField<float>(e, 12);
+        mEntries[i].maxHeight      = readField<float>(e, 16);
+        mEntries[i].flags          = readField<int32>(e, 20);
+    }
+
+    mTiles.reset(new std::atomic<const Tile*>[tileCount]);
+    for (int32 i = 0; i < tileCount; i++)
+    {
+        mTiles[i].store(nullptr);
+    }
+
+    const float size = (mPoles - 1) * mPoleSpacing;
+    LOG(WARNING) << "Heightmap " << mFilename << " opened: " << mPoles << " x " << mPoles << " poles every " << mPoleSpacing
+                 << " m from " << mOriginX << "," << mOriginZ << " (" << size << " m), heights "
+                 << readField<float>(header, 44) << " .. " << readField<float>(header, 48);
 }
 
 //=============================================================================
-//
-
-unsigned long Heightmap::getOffset(float x, float y) const
-{
-    unsigned int x_trans = round_coord(x) + (WIDTH>>1);
-    unsigned int y_trans = (HEIGHT>>1) - round_coord(y);
-    return (y_trans*WIDTH + x_trans)<<1;
-}
-
-//=============================================================================
-//
-
-int32 Heightmap::round_coord(float coord) const
-{
-    return coord >= 0 ? (int32)(coord+0.5) : (int32)(coord-0.5);
-}
-
-
-static const int32 heightMapHeight = 15361;
-static const int32 heightMapWidth = 15361;
 
 bool Heightmap::setupCache(int16 cacheResoulutionDivider)
 {
-
-    bool status = false;
-
-    // for test
-    float min = FLT_MAX;
-    float max = FLT_MIN;
-    int32 xPosMin = 0;
-    int32 zPosMin = 0;
-    int32 xPosMax = 0;
-    int32 zPosMax = 0;
-
-    if (mCacheAvaliable)
-    {
-        assert (false && "Heightmap::setupCache cache already setup");		// Should only be initialized once
-        return status;
-    }
-    if ((cacheResoulutionDivider < 0) || (cacheResoulutionDivider > 3))
-    {
-        // Invalid input.
-        assert(false && "Heightmap::setupCache invalid input");
-        return status;
-    }
-
-    if (cacheResoulutionDivider == 0)
-    {
-        // We do not want to use any cache.
-        return true;
-    }
-
-    mCacheResoulutionDivider = cacheResoulutionDivider;
-
-    mCacheHeight = ((heightMapHeight - 1)/mCacheResoulutionDivider) + 1;
-    mCacheWidth = ((heightMapWidth -1)/mCacheResoulutionDivider) + 1;
-
-    // static int32 cacheHeight = 7681;
-    // static int32 cacheWidth = 7681;
-
-    // Allocate memory for the heightmap.
-    mHeightmapCache = new int16*[mCacheHeight];
-    if (!mHeightmapCache)
-    {
-        assert (mHeightmapCache != NULL && "Heightmap::setupCache unable to allocate memory for heightmap");
-        return false;
-    }
-
-    for (int i = 0; i < mCacheWidth; i++)
-    {
-        mHeightmapCache[i] = new int16[mCacheWidth];
-        if (!mHeightmapCache[i])
-        {
-            return false;
-        }
-    }
-
-    // Allocate array for the temporarily data contained in one line.
-    uint16 *heightMapRow = NULL;
-    heightMapRow = new uint16[heightMapWidth];
-    if (!heightMapRow)
-    {
-        assert (heightMapRow != NULL && "Heightmap::setupCache unable to allocate memory for heightmap row");
-        return false;
-    }
-
-    int32 zPos = 0;
-    int32 xPos = 0;
-    uint64 waterPoints = 0;
-
-    // int64 noOfIgnored = 0;
-
-    // Let's read all height map data from file, and store some of it in memory.
-    // for (int32 heightMapLine = -(heightMapHeight/2); heightMapLine <= (heightMapHeight/2); heightMapLine += 2)
-    for (int32 heightMapLine = -(heightMapHeight/2); heightMapLine <= (heightMapHeight/2); heightMapLine += mCacheResoulutionDivider)
-    {
-        status = getRow((unsigned char *)heightMapRow, -(heightMapWidth/2), heightMapLine, heightMapWidth);
-        if (status)
-        {
-            xPos = 0;
-            for (int i = 0; i < heightMapWidth; i += mCacheResoulutionDivider)
-            {
-                const uint16 raw = static_cast<uint16>(heightMapRow[i]);
-                if (decodeWater(raw, mSeaIsWater))
-                {
-                    ++waterPoints;
-                }
-                // Tenths of a metre (decodeHeight).
-                const float value = decodeHeight(raw);
-                const int16 signedFix = static_cast<int16>(value * 10.0f + (value < 0 ? -0.5f : 0.5f));
-
-                // if ((x != 0) && (x != heightMapWidth - 1) && (z != 0) && (z != heightMapHeight - 1))
-                {
-
-                    // float value = (float)(heightMapRow[x] & 0x7FFF)/10;
-                    if (value < min)
-                    {
-                        min = value;
-                        xPosMin = (-heightMapWidth/2) + i;
-                        zPosMin = heightMapLine;
-                    }
-
-                    /*
-                    if (value < -135)
-                    {
-                    	noOfIgnored++;
-                    }
-
-                    if (value > 431)
-                    {
-                    	noOfIgnored++;
-                    }
-                    */
-
-                    if (value > max)
-                    {
-                        max = value;
-                        xPosMax = (-heightMapWidth/2) + i;
-                        zPosMax = heightMapLine;
-                    }
-                }
-
-                mHeightmapCache[zPos][xPos] = signedFix;
-                xPos++;
-                // heightMapCache[z][x/2] = (float)(heightMapRow[x] &= 0x7FFF)/10;
-            }
-            zPos++;
-        }
-        else
-        {
-            // Not all zones support heightmaps
-            // assert(false);
-        }
-    }
-    delete [] heightMapRow;
-    LOG(INFO) << "Heightmap: " << waterPoints << " cached points under water";
-
-    mCacheAvaliable = status;
-
-    if (status)
-    {
-        DLOG(INFO) << "Min height = " << min<<" at position "<< xPosMin << ","<< zPosMin;
-        DLOG(INFO) << "Max height = " << max<<" at position "<< xPosMax << ","<< zPosMax;
-    }
-    return status;
+    // Tiles are read on demand at full resolution; the setting only says
+    // whether callers should use getCachedHeight.
+    mCacheAvaliable = Open() && cacheResoulutionDivider != 0;
+    return Open();
 }
 
 //=============================================================================
 //
-//	Retrieve the height from the cache for a given 2D x,z position.
+//	A tile, read and decoded the first time it is needed.
+//
+
+const Heightmap::Tile* Heightmap::getTile(int32 tileX, int32 tileZ) const
+{
+    const int32 index = tileZ * mTilesPerSide + tileX;
+    const Tile* tile = mTiles[index].load(std::memory_order_acquire);
+    if (tile)
+    {
+        return tile;
+    }
+
+    std::lock_guard<std::mutex> lock(mFileMutex);
+
+    tile = mTiles[index].load(std::memory_order_acquire);
+    if (tile)
+    {
+        return tile;
+    }
+
+    std::unique_ptr<Tile> loaded = readTile(tileX, tileZ);
+    tile = loaded.release();
+    mTiles[index].store(tile, std::memory_order_release);
+    return tile;
+}
+
+// called with mFileMutex held
+std::unique_ptr<Heightmap::Tile> Heightmap::readTile(int32 tileX, int32 tileZ) const
+{
+    const TileEntry& entry = mEntries[tileZ * mTilesPerSide + tileX];
+
+    std::unique_ptr<Tile> tile(new Tile);
+    tile->width  = std::min(mTileSize, mPoles - tileX * mTileSize);
+    tile->height = std::min(mTileSize, mPoles - tileZ * mTileSize);
+    tile->minHeight = entry.minHeight;
+    tile->step = (entry.maxHeight - entry.minHeight) / 65535.0f;
+
+    const int32 count = tile->width * tile->height;
+    const int32 waterBytes = (count + 7) / 8;
+    tile->heights.assign(count, 0);
+    tile->water.assign(waterBytes, 0);
+
+    std::vector<unsigned char> compressed(entry.compressedSize);
+    std::vector<unsigned char> raw(size_t(count) * 2 + waterBytes);
+    uLongf rawLength = uLongf(raw.size());
+
+    if (fseek(hmp, long(entry.offset), SEEK_SET) != 0
+        || fread(compressed.data(), 1, compressed.size(), hmp) != compressed.size()
+        || uncompress(raw.data(), &rawLength, compressed.data(), uLong(compressed.size())) != Z_OK
+        || rawLength != raw.size())
+    {
+        // a broken tile reads as flat ground at its lowest height
+        LOG(WARNING) << "Heightmap: tile " << tileX << "," << tileZ << " of " << mFilename << " could not be read";
+        return tile;
+    }
+
+    // low bytes, then high bytes of the differences to the predicted height
+    std::vector<uint16>& q = tile->heights;
+    for (int32 i = 0; i < count; i++)
+    {
+        const int32 delta = int32(raw[i]) | (int32(raw[count + i]) << 8);
+        q[i] = uint16((predict(q, i, tile->width) + delta) & 0xFFFF);
+    }
+    std::memcpy(tile->water.data(), raw.data() + size_t(count) * 2, waterBytes);
+    return tile;
+}
+
+//=============================================================================
+
+float Heightmap::poleHeight(int32 i, int32 j) const
+{
+    i = std::max<int32>(0, std::min<int32>(i, mPoles - 1));
+    j = std::max<int32>(0, std::min<int32>(j, mPoles - 1));
+
+    const Tile* tile = getTile(i / mTileSize, j / mTileSize);
+    const uint16 q = tile->heights[(j % mTileSize) * tile->width + (i % mTileSize)];
+    return tile->minHeight + q * tile->step;
+}
+
+bool Heightmap::poleWater(int32 i, int32 j) const
+{
+    i = std::max<int32>(0, std::min<int32>(i, mPoles - 1));
+    j = std::max<int32>(0, std::min<int32>(j, mPoles - 1));
+
+    const Tile* tile = getTile(i / mTileSize, j / mTileSize);
+    const int32 index = (j % mTileSize) * tile->width + (i % mTileSize);
+    return (tile->water[index >> 3] & (1 << (index & 7))) != 0;
+}
+
+//=============================================================================
+//
+//	Height at a 2D x,z position, bilinear between the surrounding poles.
 //
 
 float Heightmap::getCachedHeight(float xPos, float zPos) const
 {
-    float yPos = FLT_MIN;
-    if (mCacheAvaliable)
+    if (!hmp)
     {
-        int32 x = round_coord(xPos) + (heightMapHeight/2);
-        int32 z = round_coord(zPos) + (heightMapWidth/2);
-
-        // The map covers -7680 to 7680: a point past its edge takes the
-        // edge's height rather than reading outside the cache.
-        x = std::max<int32>(0, std::min<int32>(x, heightMapWidth - 1));
-        z = std::max<int32>(0, std::min<int32>(z, heightMapHeight - 1));
-
-        yPos = (float)(mHeightmapCache[z/mCacheResoulutionDivider][x/mCacheResoulutionDivider])/10;
+        return FLT_MIN;
     }
-    return yPos;
+
+    const float fx = (xPos - mOriginX) / mPoleSpacing;
+    const float fz = (zPos - mOriginZ) / mPoleSpacing;
+    const int32 i = int32(std::floor(fx));
+    const int32 j = int32(std::floor(fz));
+    const float tx = fx - i;
+    const float tz = fz - j;
+
+    const float h00 = poleHeight(i, j);
+    const float h10 = poleHeight(i + 1, j);
+    const float h01 = poleHeight(i, j + 1);
+    const float h11 = poleHeight(i + 1, j + 1);
+    const float a = h00 + (h10 - h00) * tx;
+    const float b = h01 + (h11 - h01) * tx;
+    return a + (b - a) * tz;
 }
 
 float Heightmap::getHeight(float x, float y)
 {
-    if(!Open())
+    if (!Open())
     {
-        Connect();
-        if(!Open())
-        {
-            DLOG(WARNING) << "Heightmap::ERROR: Unable to retrieve height. A connection to the zone heightmap was not established!";
-            return FLT_MIN;
-        }
-    }
-
-    short height;
-    fseek(hmp,getOffset(x,y),SEEK_SET);
-    size_t result = fread(&height,2,1,hmp);
-    if (! result) {
-        DLOG(WARNING) << "Heightmap::ERROR: Unable to read height!";
+        DLOG(WARNING) << "Heightmap::ERROR: Unable to retrieve height. A connection to the zone heightmap was not established!";
         return FLT_MIN;
     }
-    return decodeHeight(static_cast<uint16>(height));
-}
-
-float Heightmap::decodeHeight(uint16 raw)
-{
-    const int16 value = static_cast<int16>(raw);
-    return static_cast<float>(value < 0 ? value : (value & 0x3FFF)) / 10.0f;
-}
-
-bool Heightmap::decodeWater(uint16 raw, bool seaIsWater)
-{
-    return static_cast<int16>(raw) < 0 ? seaIsWater : (raw & 0x4000) != 0;
+    return getCachedHeight(x, y);
 }
 
 bool Heightmap::isWater(float x, float y)
 {
-    if(!Open())
-    {
-        Connect();
-        if(!Open())
-        {
-            return false;
-        }
-    }
-
-    unsigned short raw;
-    fseek(hmp,getOffset(x,y),SEEK_SET);
-    if (fread(&raw,2,1,hmp) != 1)
+    if (!Open())
     {
         return false;
     }
-    return decodeWater(raw, mSeaIsWater);
+
+    const int32 i = int32(std::lround((x - mOriginX) / mPoleSpacing));
+    const int32 j = int32(std::lround((y - mOriginZ) / mPoleSpacing));
+    return poleWater(i, j);
 }
 
 //=============================================================================

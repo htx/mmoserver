@@ -78,8 +78,8 @@ function Start-Server([string]$Name) {
         Write-Host "${Name}: already running (pid $($process.Id))"
         return
     }
-    if ($exe -eq 'ZoneServer' -and $Name -ne 'tutorial' -and -not (Test-Path (Join-Path $binDir "heightmaps\$Name.hmpw"))) {
-        Write-Warning "${Name}: skipped, no heightmap (.\build_server.ps1 -Heightmaps $Name)"
+    if ($exe -eq 'ZoneServer' -and $Name -ne 'tutorial' -and -not (Test-Path (Join-Path $binDir "heightmaps\$Name.swhf"))) {
+        Write-Warning "${Name}: skipped, no heightmap (bake it: tools\heightmaps\README.md)"
         return
     }
 

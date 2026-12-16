@@ -22,7 +22,9 @@ usage() {
 Usage: $(basename "$0") [options]
 
 Configures and builds the servers with CMake presets, then stages config/,
-script/ and heightmaps/ next to the binaries in build/<preset>/bin.
+script/ and heightmaps/ next to the binaries in build/<preset>/bin. Zones other
+than tutorial need their heightmap, baked from your own client:
+tools/heightmaps/README.md.
 
 Options:
   -c                 Clean: delete the preset's build directory first
@@ -30,8 +32,6 @@ Options:
   -t                 Run the unit tests after building
   --vcpkg            Build the dependencies with vcpkg instead of using system
                      packages. Uses \$VCPKG_ROOT, or clones vcpkg into build/vcpkg
-  --heightmaps LIST  Download heightmaps first: a comma-separated list of planets
-                     or "all" (~1.8 GB download, ~4.7 GB unpacked)
   -h, --help         Show this help and exit
 EOF
 }
@@ -40,7 +40,6 @@ clean=
 release=
 run_tests=
 use_vcpkg=
-heightmaps=
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -49,9 +48,8 @@ while [[ $# -gt 0 ]]; do
         -t) run_tests=1 ;;
         --vcpkg) use_vcpkg=1 ;;
         --heightmaps)
-            [[ $# -ge 2 ]] || { echo "error: --heightmaps needs a value" >&2; exit 2; }
-            heightmaps=$2
-            shift
+            echo "error: heightmaps are no longer downloaded; bake them from your client: tools/heightmaps/README.md" >&2
+            exit 2
             ;;
         -h|--help) usage; exit 0 ;;
         -[crt]?*)
@@ -80,7 +78,6 @@ if command -v dpkg-query >/dev/null; then
     else
         wanted=("${apt_build_tools[@]}" "${apt_libraries[@]}")
     fi
-    [[ $heightmaps ]] && wanted+=(curl unzip)
     is_installed() {
         dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"
     }
@@ -155,17 +152,6 @@ else
     preset=$preset_prefix-debug
 fi
 build_dir="$basedir/build/$preset"
-
-# --- Heightmaps -------------------------------------------------------------------
-
-if [[ $heightmaps ]]; then
-    if [[ $heightmaps == all ]]; then
-        "$basedir/tools/heightmaps/download.sh"
-    else
-        IFS=',' read -r -a planets <<< "$heightmaps"
-        "$basedir/tools/heightmaps/download.sh" "${planets[@]}"
-    fi
-fi
 
 # --- Configure, build, test -------------------------------------------------------
 

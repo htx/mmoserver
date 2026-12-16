@@ -2136,6 +2136,16 @@ swamps sank out of sight; the one-off height reads turned below-sea-level
 ground into +1,638 m. Fixed: `Heightmap::decodeHeight` and `decodeWater`
 (the sea counts as water on every planet but Tatooine). The old survey
 code (`ArtisanManager`, water resources) already took 0x4000 as water.
+
+Replaced (Dec 2026): the zones no longer read the `.hmpw` files. Their
+heightmaps (`heightmaps/<planet>.swhf`) are baked from the client's own
+terrain files by a port of the original terrain generator. Each pole's water
+bit comes from the planet's water tables: the sea, lakes and water ribbons,
+like the client's `getWaterHeight`. That replaces the "sea on every planet but
+Tatooine" guess and the files' smeared patches, and the maps now reach the
+planets' edges (±8192 m, the `.hmpw` stopped at ±7680 m). Baking:
+`tools/heightmaps/README.md`. To test: the Naboo pond above still reads as
+water (`tools/heightmaps/water_map.py data/heightmaps/naboo.swhf 5050 -6040`).
 ### 58. NPC camps crashed the zone at start — fixed
 
 Seen on the first start with migration 053 (Nov 2026): the Tatooine zone
