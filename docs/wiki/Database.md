@@ -25,8 +25,11 @@ automatically.
 `--public-address` is the address game clients use to reach the server
 (default `127.0.0.1`: clients on the same machine only).
 
-`install` refuses to touch existing databases. `--force` drops and recreates
-them: **all accounts and characters are lost**.
+If the databases exist already, `install` keeps them and only recreates the
+`swganh` database user and `mmoserverdb/local.cfg`, then copies the settings
+into every build. Use this when `local.cfg` was lost. The password in an
+existing `local.cfg` is kept. `--force` drops and recreates the databases
+instead: **all accounts and characters are lost**.
 
 ## Accounts
 

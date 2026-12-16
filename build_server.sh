@@ -10,7 +10,8 @@ basedir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Ubuntu 24.04 / Debian packages for the default (system packages) build.
 apt_build_tools=(build-essential cmake ninja-build)
 apt_libraries=(libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev liblua5.1-0-dev
-    libtolua++5.1-dev libnoise-dev libglm-dev libgtest-dev libmysqlclient-dev zlib1g-dev)
+    libtolua++5.1-dev libnoise-dev libglm-dev libgtest-dev
+    "libmysqlclient-dev|default-libmysqlclient-dev|libmariadb-dev" zlib1g-dev)
 # Tools vcpkg needs to build the dependencies itself (libtirpc-dev is for
 # libmysql, the autotools for libsodium).
 apt_vcpkg_tools=(build-essential cmake ninja-build git curl zip unzip tar pkg-config libtirpc-dev
@@ -80,15 +81,35 @@ if command -v dpkg-query >/dev/null; then
         wanted=("${apt_build_tools[@]}" "${apt_libraries[@]}")
     fi
     [[ $heightmaps ]] && wanted+=(curl unzip)
-    for package in "${wanted[@]}"; do
-        if ! dpkg-query -W -f='${Status}' "$package" 2>/dev/null | grep -q "install ok installed"; then
-            # Ubuntu 26.04+ dropped tolua++; CMake then builds it from source.
-            if [[ $package == libtolua++5.1-dev ]] &&
-                ! apt-cache policy "$package" 2>/dev/null | grep -q 'Candidate: [0-9]'; then
-                continue
+    is_installed() {
+        dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"
+    }
+    is_available() {
+        apt-cache policy "$1" 2>/dev/null | grep -q 'Candidate: [0-9]'
+    }
+    for entry in "${wanted[@]}"; do
+        IFS='|' read -r -a alternatives <<< "$entry"
+        found=
+        for package in "${alternatives[@]}"; do
+            if is_installed "$package"; then
+                found=1
+                break
             fi
-            missing_packages+=("$package")
+        done
+        [[ $found ]] && continue
+        # Ubuntu 26.04+ dropped tolua++; CMake then builds it from source.
+        if [[ $entry == libtolua++5.1-dev ]] && ! is_available "$entry"; then
+            continue
         fi
+        # Suggest the first alternative this system's apt can install.
+        suggestion=${alternatives[0]}
+        for package in "${alternatives[@]}"; do
+            if is_available "$package"; then
+                suggestion=$package
+                break
+            fi
+        done
+        missing_packages+=("$suggestion")
     done
 fi
 
@@ -100,7 +121,7 @@ if [[ ${#missing_packages[@]} -gt 0 ]]; then
     exit 1
 elif [[ ${#missing_tools[@]} -gt 0 ]]; then
     echo "error: required tools not found: ${missing_tools[*]}" >&2
-    echo "On Debian/Ubuntu: sudo apt install ${apt_build_tools[*]} ${apt_libraries[*]}" >&2
+    echo "On Debian/Ubuntu: sudo apt install ${apt_build_tools[*]} ${apt_libraries[*]//|*/}" >&2
     exit 1
 fi
 
