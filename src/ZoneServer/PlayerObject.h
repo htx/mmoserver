@@ -480,6 +480,12 @@ class PlayerObject : public CreatureObject
 
         bool				getAcceptBandFlourishes() {return mAcceptsBandFlourishes;}
         void				setAcceptBandFlourishes(bool b) { mAcceptsBandFlourishes = b;}
+        // the one player outside the group an entertainer's performance buffs (0: none)
+        uint64				getPerformanceBuffTarget() const { return mPerformanceBuffTarget; }
+        void				setPerformanceBuffTarget(uint64 id) { mPerformanceBuffTarget = id; }
+        // an entertainer effect waits for the last one's duration (global tick, ms)
+        uint64				getEffectReadyAt() const { return mEffectReadyAt; }
+        void				setEffectReadyAt(uint64 tick) { mEffectReadyAt = tick; }
     private:
 
         void				_verifyBadges();
@@ -489,7 +495,9 @@ class PlayerObject : public CreatureObject
 
         Datapad*			mDataPad;
 		Inventory*			mInventory;
-        bool				mAcceptsBandFlourishes;
+        bool				mAcceptsBandFlourishes = true;   // /bandflourish on|off (on unless set off)
+        uint64				mEffectReadyAt = 0;
+        uint64				mPerformanceBuffTarget = 0;
         AudienceList		mAudienceList;
         BadgesList			mBadgeList;
         DenyServiceList		mDenyAudienceList;

@@ -270,7 +270,8 @@ bool BuffManager::SaveBuffsAsync(WMAsyncContainer* asyncContainer,DatabaseCallba
     //the worldmanager will proceed with saving
     uint32 buffCount = 0;
 
-    if(playerObject && playerObject->isConnected()) {
+    // also for a player whose client is gone (logged out by closing it): its buffs are kept
+    if(playerObject) {
         //Remove Deleted Buffs
         playerObject->CleanUpBuffs();
 

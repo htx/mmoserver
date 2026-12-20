@@ -130,13 +130,25 @@ bool Scheduler::runTask()
         uint64	currentTime = Anh_Utils::Clock::getSingleton()->getLocalTime();
         if((currentTime - task.mLastCallTime) > task.mInterval)
         {
+            // The callback may add or remove tasks: an entertainer's tick that ends the
+            // performance removes its own task (stopEntertaining), after which this reference
+            // points at the next task, which was then removed instead (a band's other
+            // musicians never left their outro). Keep the id, look the task up again.
+            uint64 id = task.mId;
             if(task.mCallback(currentTime,task.mAsync) == false)
             {
-                removeTask(task.mId);
+                removeTask(id);
             }
             else
             {
-                task.mLastCallTime = currentTime;
+                for (TaskContainer::iterator it = mTasks.begin(); it != mTasks.end(); ++it)
+                {
+                    if (it->mId == id)
+                    {
+                        it->mLastCallTime = currentTime;
+                        break;
+                    }
+                }
                 ++mNextTask;
             }
         }

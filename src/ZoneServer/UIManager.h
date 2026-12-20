@@ -101,6 +101,9 @@ public:
     // custom message boxes
     void				createNewSkillTeachMessageBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* text,PlayerObject* playerObject,uint8 mbType,PlayerObject* pupil,Skill* skill);
 
+    // how many windows were opened so far (a callback can tell whether it opened one)
+    uint32				getWindowsCreated() const { return mWindowsCreated; }
+
 private:
 
     UIManager(Database* database,MessageDispatch* dispatch);
@@ -109,6 +112,11 @@ private:
     void				_registerCallbacks();
     void				_unregisterCallbacks();
     uint32				_getFreeId();
+    // registers and sends a new window; first force-closes the player's open windows of
+    // its type (one window per purpose), except the generic message, list and input boxes, and the window whose event is
+    // being handled
+    void				_openWindow(UIWindow* window,PlayerObject* playerObject);
+    void				_closeWindowsOfType(PlayerObject* playerObject,uint8 windowType);
 
     static bool			mInsFlag;
     static UIManager*	mSingleton;
@@ -117,6 +125,8 @@ private:
     MessageDispatch*    mMessageDispatch;
 
     UIWindowMap			mUIWindows;
+    uint32				mHandlingWindowId = 0;
+    uint32				mWindowsCreated = 0;
 };
 
 //======================================================================================================================

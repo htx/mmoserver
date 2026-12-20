@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CraftingSessionFactory.h"
 #include "CraftingStation.h"
 #include "Datapad.h"
+#include "EntertainerManager.h"
 #include "DraftSchematic.h"
 #include "GroupManager.h"
 #include "GroupObject.h"
@@ -185,8 +186,9 @@ PlayerObject::~PlayerObject()
         }
     }
 
-    // make sure we stop entertaining if we are an entertainer
+    // make sure we stop entertaining if we are an entertainer, and leave the audiences we're in
     gEntertainerManager->stopEntertaining(this);
+    gEntertainerManager->leaveAudience(this);
 
     // remove any timers we got running
     gWorldManager->removeObjControllerToProcess(mObjectController.getTaskId());
@@ -204,23 +206,6 @@ PlayerObject::~PlayerObject()
         if(Item* item = dynamic_cast<Item*>(gWorldManager->getObjectById(mPlacedInstrument)))
         {
             mObjectController.destroyObject(mPlacedInstrument);
-        }
-    }
-
-    // make sure we are deleted out of entertainer Ticks when entertained
-    if(mEntertainerWatchToId)
-    {
-        if(PlayerObject* entertainer = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mEntertainerWatchToId)))
-        {
-            gEntertainerManager->removeAudience(entertainer,this);
-        }
-    }
-
-    if(mEntertainerListenToId)
-    {
-        if(PlayerObject* entertainer = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mEntertainerListenToId)))
-        {
-            gEntertainerManager->removeAudience(entertainer,this);
         }
     }
 
@@ -441,8 +426,9 @@ void PlayerObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
     }
 
 
-    // entertainer - dance
-    if(mPendingPerform == PlayerPerformance_Dance)
+    // entertainer - dance (Watch offered within 20 m)
+    float audienceDistance = glm::distance(playerObject->getWorldPosition(), getWorldPosition());
+    if(getPerformingState() == PlayerPerformance_Dance)
     {
         // stop watching
         if(playerObject->getEntertainerWatchToId()== mId)
@@ -451,13 +437,13 @@ void PlayerObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
 
         }
         // start watching
-        else if(glm::distance(playerObject->mPosition, mPosition) < 20)
+        else if(audienceDistance < 20)
         {
             radial->addItem(radId++,0,radId_serverPerformanceWatch,radAction_ObjCallback,"Watch");
         }
     }
     // entertainer - music
-    else if(mPendingPerform == PlayerPerformance_Music)
+    else if(getPerformingState() == PlayerPerformance_Music)
     {
         // stop listening
         if(playerObject->getEntertainerListenToId()== mId)
@@ -465,7 +451,7 @@ void PlayerObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
             radial->addItem(radId++,0,radId_serverPerformanceListenStop,radAction_ObjCallback,"Stop Listening");
         }
         // start listening
-        else if(glm::distance(playerObject->mPosition, mPosition) < 20)
+        else if(audienceDistance < 20)
         {
             radial->addItem(radId++,0,radId_serverPerformanceListen,radAction_ObjCallback,"Listen");
 
@@ -1469,38 +1455,12 @@ void PlayerObject::handleUIEvent(uint32 action,int32 element,BString inputStr,UI
     }
     break;
 
-    // dance select list box
+    // dance select list box: the pick runs /startdance or /changedance with it
     case SUI_Window_SelectDance_Listbox:
     {
         if(action == 1)
             return;
-
-        UIListBox*			danceSelectBox	= dynamic_cast<UIListBox*>(window);
-        BStringVector*		dataItems		= danceSelectBox->getDataItems();
-        BStringVector		splitDance;
-
-        if(element > -1)
-        {
-            BString	danceString = dataItems->at(element);
-
-            if(!danceString.getLength() || danceString.split(splitDance,'+') < 2)
-            {
-                return;
-            }
-
-            BString mDance = splitDance[1];
-
-            // if we are already dancing, only change the dance, otherwise start entertaining
-            if(mPendingPerform == PlayerPerformance_None)
-            {
-                mPendingPerform = PlayerPerformance_Dance;
-                gEntertainerManager->startDancePerformance(this,mDance);
-            }
-            else
-            {
-                gEntertainerManager->changeDance(this,mDance);
-            }
-        }
+        gEntertainerManager->performanceSelected(this, window, element);
     }
     break;
 
@@ -1508,9 +1468,9 @@ void PlayerObject::handleUIEvent(uint32 action,int32 element,BString inputStr,UI
     case SUI_Window_SelectOutcast_Listbox:
     {
         UIListBox*		outcastSelectBox	= dynamic_cast<UIListBox*>(window);
-        BStringVector*	dataItems			= outcastSelectBox->getDataItems();
+        BStringVector*	dataItems			= outcastSelectBox ? outcastSelectBox->getDataItems() : NULL;
 
-        if(element > -1)
+        if(dataItems && element > -1 && static_cast<size_t>(element) < dataItems->size())
         {
             BString outcastString = dataItems->at(element);
 
@@ -1524,38 +1484,13 @@ void PlayerObject::handleUIEvent(uint32 action,int32 element,BString inputStr,UI
     }
     break;
 
-    // music select list box
+    // music select list box: the pick runs the command that opened the list with it
+    // (/startmusic, /changemusic, /startband, /changebandmusic)
     case SUI_Window_SelectMusic_Listbox:
     {
         if(action == 1)
             return;
-
-        UIListBox*		musicSelectBox	= dynamic_cast<UIListBox*>(window);
-        BStringVector*	dataItems		= musicSelectBox->getDataItems();
-        BStringVector	splitDance;
-
-        if(element > -1)
-        {
-            BString	danceString = dataItems->at(element);
-
-            if(!danceString.getLength() || danceString.split(splitDance,'+') < 2)
-            {
-                return;
-            }
-
-            BString mDance = splitDance[1];
-
-            // if we are already making music, only change the piece, otherwise start entertaining
-            if(mPendingPerform == PlayerPerformance_None)
-            {
-                mPendingPerform = PlayerPerformance_Music;
-                gEntertainerManager->startMusicPerformance(this,mDance);
-            }
-            else
-            {
-                gEntertainerManager->changeMusic(this,mDance);
-            }
-        }
+        gEntertainerManager->performanceSelected(this, window, element);
     }
     break;
 
@@ -2027,17 +1962,26 @@ void PlayerObject::cloneAtNearestCloningFacility(void)
 
 EMLocationType PlayerObject::getPlayerLocation()
 {
-    // make sure we are eiter in a camp or in a playerstructure
+    // in a building: a player's own (any of them, a city theater too), else by its template
+    // (cantinas, taverns are cantinas here; hotels; guild hall theaters)
     if(CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(this->getParentId())))
     {
         if(Object* object = dynamic_cast<Object*>(gWorldManager->getObjectById(cell->getParentId())))
         {
-            if(strstr(object->getModelString().getAnsi(),"cantina"))
+            if(PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object))
             {
-                return EMLocation_Cantina;
+                if(structure->getOwner() != 0)
+                    return EMLocation_PlayerStructure;
             }
-
-            // not sure yet how to find playerstructures - leave this for when we have them implemented
+            // (a copy: getModelString returns a temporary)
+            BString modelString = object->getModelString();
+            const char* model = modelString.getAnsi();
+            if(model && strstr(model,"cantina"))
+                return EMLocation_Cantina;
+            if(model && strstr(model,"hotel"))
+                return EMLocation_Hotel;
+            if(model && strstr(model,"guild_theater"))
+                return EMLocation_Theater;
         }
     }
     else
@@ -2410,7 +2354,7 @@ void PlayerObject::updateCombatLevel(bool sendDelta)
         group = weapon->getGroup();
     }
 
-    // getSkillModValue gives -1000 for a mod the player hasn't got.
+    // getSkillModValue gives 0 for a mod the player hasn't got.
     int32 difficulty = 0;
     switch (group)
     {

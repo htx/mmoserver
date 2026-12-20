@@ -44,7 +44,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DataBinding.h"
 #include "DatabaseManager/DatabaseResult.h"
+#include <algorithm>
+#include <sstream>
+#include <string>
 #include "Common/OutOfBand.h"
+#include "ContainerManager.h"
 #include "Common/atMacroString.h"
 #include "NetworkManager/Message.h"
 #include "NetworkManager/MessageFactory.h"
@@ -60,9 +64,8 @@ using ::common::OutOfBand;
 
 void ObjectController::_handlestoplistening(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //PlayerObject*	callingObject	= dynamic_cast<PlayerObject*>(mObject);
-    gEntertainerManager->stopListening((PlayerObject*)mObject);
-
+    if (PlayerObject* audience = dynamic_cast<PlayerObject*>(mObject))
+        gEntertainerManager->stopListening(audience);
 }
 
 //======================================================================================================================
@@ -72,53 +75,34 @@ void ObjectController::_handlestoplistening(uint64 targetId,Message* message,Obj
 
 void ObjectController::_handlestopwatching(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //PlayerObject*	callingObject	= dynamic_cast<PlayerObject*>(mObject);
-    gEntertainerManager->stopWatching((PlayerObject*)mObject);
-
+    if (PlayerObject* audience = dynamic_cast<PlayerObject*>(mObject))
+        gEntertainerManager->stopWatching(audience);
 }
 
 //======================================================================================================================
 //
-// watch
+// watch: the command's target
 //
 
 void ObjectController::_handlewatch(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-
-    // lets get the target player
-    message->setIndex(32);
-    PlayerObject* targetPlayer = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(message->getUint64()));
-    if(!targetPlayer)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_npc"), targetPlayer);
+    PlayerObject* audience = dynamic_cast<PlayerObject*>(mObject);
+    if (!audience)
         return;
-    }
-    gEntertainerManager->startWatching((PlayerObject*)mObject, targetPlayer);
-
+    gEntertainerManager->startWatching(audience, targetId ? gWorldManager->getObjectById(targetId) : nullptr);
 }
 
 //======================================================================================================================
 //
-// listen
+// listen: the command's target
 //
 
 void ObjectController::_handlelisten(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-
-    // lets get the target player
-    message->setIndex(32);
-    PlayerObject* targetPlayer = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(message->getUint64()));
-
-    if(!targetPlayer)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_npc"), targetPlayer);
+    PlayerObject* audience = dynamic_cast<PlayerObject*>(mObject);
+    if (!audience)
         return;
-    }
-
-    gEntertainerManager->startListening((PlayerObject*)mObject, targetPlayer);
-
+    gEntertainerManager->startListening(audience, targetId ? gWorldManager->getObjectById(targetId) : nullptr);
 }
 
 //======================================================================================================================
@@ -130,16 +114,9 @@ void ObjectController::_handlestopdance(uint64 targetId,Message* message,ObjectC
 {
     PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
 
+    // the performance ends for the dancer and its audience (stopEntertaining also ends its tick)
     if (entertainer->getPerformingState() == PlayerPerformance_Dance)
-    {
-
-        //remove the Entertainer Tick
-        gWorldManager->removeEntertainerToProcess(entertainer->getEntertainerTaskId());
-
-        //go through the list of spectators and stop the performance
         gEntertainerManager->stopEntertaining(entertainer);
-
-    }
 
 }
 
@@ -154,12 +131,14 @@ void ObjectController::_handlestopmusic(uint64 targetId,Message* message,ObjectC
 
     if (entertainer->getPerformingState() == PlayerPerformance_Music)
     {
-        //remove the Entertainer Tick
-        gWorldManager->removeEntertainerToProcess(entertainer->getEntertainerTaskId());
+        // Already ending: the outro plays on.
+        if (entertainer->isPerformingOutro())
+            return;
 
-        //go through the list of spectators and stop the performance
-        gEntertainerManager->stopEntertaining(entertainer);
-
+        // Like the original servers: the song's outro first, the performance ends when it's
+        // over (EntertainerManager::startMusicOutro)
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_prepare_stop_self"), entertainer);
+        gEntertainerManager->startMusicOutro(entertainer);
     }
 }
 
@@ -167,17 +146,10 @@ void ObjectController::_handlestopmusic(uint64 targetId,Message* message,ObjectC
 //
 // flourish
 //
+// /pausedance: the client's command table runs the stop dance command for it
 void ObjectController::_handlePauseDance(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(entertainer->getPerformingState() != PlayerPerformance_Dance)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), entertainer);
-        return;
-    }
-
-    entertainer->setPerformancePaused(Pause_Start);
+    _handlestopdance(targetId, message, cmdProperties);
 }
 
 void ObjectController::_handlePauseMusic(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
@@ -206,6 +178,9 @@ void ObjectController::_handleflourish(uint64 targetId,Message* message,ObjectCo
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_not_performing"), entertainer);
         return;
     }
+    // no flourishes over the outro
+    if(entertainer->isPerformingOutro())
+        return;
     uint8 flourishMax = 8;
 
     if(entertainer->getPerformingState() == PlayerPerformance_Dance)
@@ -214,7 +189,7 @@ void ObjectController::_handleflourish(uint64 targetId,Message* message,ObjectCo
     //find out what flourish we are supposed to play
     BString dataStr;
     message->getStringUnicode16(dataStr);
-    uint32 mFlourishId;
+    uint32 mFlourishId = 0;
     swscanf(dataStr.getUnicode16().c_str(),L"%u",&mFlourishId);
 
     if((mFlourishId < 1)||(mFlourishId > flourishMax))
@@ -234,73 +209,13 @@ void ObjectController::_handleflourish(uint64 targetId,Message* message,ObjectCo
 
 void ObjectController::_handleChangeDance(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    // no dance: the list of the dances known
     PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(entertainer->getPerformingState() != PlayerPerformance_Dance)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_must_be_performing_self"), entertainer);
-        return;
-    }
-
-    SkillCommandList*	dancerSkillCommands = entertainer->getSkillCommands();
-    SkillCommandList::iterator dancerIt = dancerSkillCommands->begin();
-
     BString dataStr;
     message->getStringUnicode16(dataStr);
     dataStr.convert(BSTRType_ANSI);
 
-    int8 danceStr[32];
-    sprintf(danceStr,"startdance+%s",dataStr.getAnsi());
-
-    bool found = false;
-    if(dataStr.getLength() >0 )
-    {
-        //check if we are able to perform this dance
-        while(dancerIt != dancerSkillCommands->end())
-        {
-            BString mDanceString = gSkillManager->getSkillCmdById((*dancerIt));
-            //look for our selected dance
-            if(BString(danceStr).getCrc() == mDanceString.getCrc() ) {
-                //yay we are able to perform this dance :)
-                gEntertainerManager->changeDance(entertainer,dataStr);
-                found = true;
-                return;
-            }
-
-            dancerIt++;
-        }
-    }
-
-    if (found == false)
-    {
-        BStringVector availableCommands;
-        uint32 nr = 0;
-        dancerIt = dancerSkillCommands->begin();
-        while(dancerIt != dancerSkillCommands->end())
-        {
-            //look for all the dances
-            if(strstr(gSkillManager->getSkillCmdById((*dancerIt)).getAnsi(),"startdance+"))
-            {
-                // add it to our dancelist
-                int8 str[128];
-
-                sprintf(str,"@%s:%s","cmd_n",gSkillManager->getSkillCmdById(*dancerIt).getAnsi());
-                availableCommands.push_back(str);
-                nr++;
-            }
-
-            dancerIt++;
-        }
-
-        if(nr > 0)
-        {
-            gUIManager->createNewListBox(entertainer,"handleselectdance","select dance","Select a dance",availableCommands,entertainer,SUI_Window_SelectDance_Listbox,SUI_LB_OK);
-        }
-        else
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), entertainer);
-        }
-    }
+    gEntertainerManager->cmdChangeDance(entertainer, dataStr);
 }
 
 //======================================================================================================================
@@ -334,7 +249,7 @@ void ObjectController::_handleDenyService(uint64 targetId,Message* message,Objec
         }
 
     }
-    else if(outcast)
+    else
     {
         //poor sod is near and will now be added to our list (or removed)
         gEntertainerManager->toggleOutcastId(entertainer,outcast->getId(),outcast->getFirstName());
@@ -352,76 +267,13 @@ void ObjectController::_handleDenyService(uint64 targetId,Message* message,Objec
 
 void ObjectController::_handleChangeMusic(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-
+    // no song: the list of the songs known for the instrument
     PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(entertainer->getPerformingState() != PlayerPerformance_Music)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_be_performing_self"), entertainer);
-    }
-
-    SkillCommandList*	entertainerSkillCommands = entertainer->getSkillCommands();
-    SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
-
     BString dataStr;
     message->getStringUnicode16(dataStr);
     dataStr.convert(BSTRType_ANSI);
-    int8 musicStr[32];
-    sprintf(musicStr,"startmusic+%s",dataStr.getAnsi());
 
-    bool found = false;
-    if(dataStr.getLength() >0 )
-    {
-        //check if we are able to perform this dance
-        while(entertainerIt != entertainerSkillCommands->end())
-        {
-            BString mEntertainerString = gSkillManager->getSkillCmdById((*entertainerIt));
-            //look for our selected dance
-            if(BString(musicStr).getCrc() == mEntertainerString.getCrc() )
-            {
-                //yay we are able to perform this dance :)
-                gEntertainerManager->changeMusic(entertainer,dataStr);
-                found = true;
-                return;
-
-            }
-
-            entertainerIt++;
-        }
-    }
-
-    //show list box with all available dances
-    if (found == false)
-    {
-        BStringVector availableCommands;
-        uint32 nr = 0;
-        entertainerIt = entertainerSkillCommands->begin();
-        while(entertainerIt != entertainerSkillCommands->end())
-        {
-            //look for all the dances
-            if(strstr(gSkillManager->getSkillCmdById((*entertainerIt)).getAnsi(),"startmusic+"))
-            {
-                // add it to our dancelist
-                int8 str[128];
-                sprintf(str,"@%s:%s","cmd_n",gSkillManager->getSkillCmdById(*entertainerIt).getAnsi());
-                availableCommands.push_back(str);
-                nr++;
-            }
-
-            entertainerIt++;
-        }
-
-        if(nr > 0)
-        {
-            gUIManager->createNewListBox(entertainer,"handleselectmusic","select music","@performance:music_no_music_param",availableCommands,entertainer,SUI_Window_SelectMusic_Listbox,SUI_LB_OK);
-        }
-        else
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), entertainer);
-        }
-    }
-    //no need for skillboxes we can do that directly
-    gEntertainerManager->changeMusic(entertainer,musicStr);
+    gEntertainerManager->cmdChangeMusic(entertainer, dataStr);
 }
 
 //======================================================================================================================
@@ -430,89 +282,13 @@ void ObjectController::_handleChangeMusic(uint64 targetId,Message* message,Objec
 
 void ObjectController::_handlestartdance(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //show list box with all available dances
+    // no dance: the list of the dances known
     PlayerObject*	performer	= dynamic_cast<PlayerObject*>(mObject);
-    if(performer->getPerformingState() != PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "already_performing_self"), performer);
-        return;
-    }
-
-
-    if(performer->getSamplingState())
-    {
-        performer->getSampleData()->mPendingSample = false;
-        gMessageLib->SendSystemMessage(::common::OutOfBand("survey", "sample_cancel"), performer);
-    }
-
-    if(performer->states.checkStatesEither(CreatureState_Combat | CreatureState_Tumbling | CreatureState_Swimming | CreatureState_Crafting))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), performer);
-        return;
-    }
-
-    SkillCommandList*	dancerSkillCommands = performer->getSkillCommands();
-    SkillCommandList::iterator dancerIt = dancerSkillCommands->begin();
-
     BString dataStr;
     message->getStringUnicode16(dataStr);
     dataStr.convert(BSTRType_ANSI);
 
-    int8 danceStr[32];
-    sprintf(danceStr,"startdance+%s",dataStr.getAnsi());
-
-    bool found = false;
-    if(dataStr.getLength() >0 )
-    {
-        //check if we are able to perform this dance
-        while(dancerIt != dancerSkillCommands->end())
-        {
-            BString mDanceString = gSkillManager->getSkillCmdById((*dancerIt));
-            //look for our selected dance
-            if(BString(danceStr).getCrc() == mDanceString.getCrc() ) {
-                //yay we are able to perform this dance :)
-                performer->setPerformingState(PlayerPerformance_Dance);
-                gEntertainerManager->startDancePerformance(performer,dataStr);
-                found = true;
-                return;
-
-            }
-
-            dancerIt++;
-        }
-    }
-
-    if (found == false)
-    {
-        BStringVector availableCommands;
-        uint32 nr = 0;
-        dancerIt = dancerSkillCommands->begin();
-        while(dancerIt != dancerSkillCommands->end())
-        {
-            //look for all the dances
-            if(strstr(gSkillManager->getSkillCmdById((*dancerIt)).getAnsi(),"startdance+"))
-            {
-                // add it to our dancelist
-                int8 str[128];
-
-                sprintf(str,"@%s:%s","cmd_n",gSkillManager->getSkillCmdById(*dancerIt).getAnsi());
-                availableCommands.push_back(str);
-                nr++;
-            }
-
-            dancerIt++;
-        }
-
-        if(nr > 0)
-        {
-            gUIManager->createNewListBox(performer,"handleselectdance","select dance","Select a dance",availableCommands,performer,SUI_Window_SelectDance_Listbox,SUI_LB_OK);
-        }
-        else
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), performer);
-        }
-    }
-
+    gEntertainerManager->cmdStartDance(performer, dataStr);
 }
 
 //======================================================================================================================
@@ -521,82 +297,13 @@ void ObjectController::_handlestartdance(uint64 targetId,Message* message,Object
 
 void ObjectController::_handlestartmusic(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    // no song: the list of the songs known for the instrument
     PlayerObject*	performer	= dynamic_cast<PlayerObject*>(mObject);
-    if(performer->getPerformingState() != PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "already_performing_self"), performer);
-        return;
-
-    }
-
-    if(performer->states.checkStatesEither(CreatureState_Combat | CreatureState_Tumbling | CreatureState_Swimming))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), performer);
-        return;
-    }
-
-    //show list box with all available dances
-
-    SkillCommandList*	entertainerSkillCommands = performer->getSkillCommands();
-    SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
-
     BString dataStr;
     message->getStringUnicode16(dataStr);
     dataStr.convert(BSTRType_ANSI);
-    int8 musicStr[32];
-    sprintf(musicStr,"startmusic+%s",dataStr.getAnsi());
 
-    bool found = false;
-    if(dataStr.getLength() >0 )
-    {
-        //check if we are able to perform this piece of music
-        while(entertainerIt != entertainerSkillCommands->end())
-        {
-            BString mEntertainerString = gSkillManager->getSkillCmdById((*entertainerIt));
-            //look for our selected dance
-            if(BString(musicStr).getCrc() == mEntertainerString.getCrc() )
-            {
-                //yay we are able to perform this dance :)
-                performer->setPerformingState(PlayerPerformance_Music);
-                gEntertainerManager->startMusicPerformance(performer,dataStr);
-                found = true;
-                return;
-
-            }
-
-            entertainerIt++;
-        }
-    }
-
-    if (found == false)
-    {
-        BStringVector availableCommands;
-        uint32 nr = 0;
-        entertainerIt = entertainerSkillCommands->begin();
-        while(entertainerIt != entertainerSkillCommands->end())
-        {
-            //look for all the dances
-            if(strstr(gSkillManager->getSkillCmdById((*entertainerIt)).getAnsi(),"startmusic+"))
-            {
-                // add it to our dancelist
-                int8 str[128];
-                sprintf(str,"@%s:%s","cmd_n",gSkillManager->getSkillCmdById(*entertainerIt).getAnsi());
-                availableCommands.push_back(str);
-                nr++;
-            }
-
-            entertainerIt++;
-        }
-
-        if(nr > 0)
-        {
-            gUIManager->createNewListBox(performer,"handleselectmusic","select music","@performance:music_no_music_param",availableCommands,performer,SUI_Window_SelectMusic_Listbox,SUI_LB_OK);
-        }
-        else
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), performer);
-        }
-    }
+    gEntertainerManager->cmdStartMusic(performer, dataStr);
 }
 
 //======================================================================================================================
@@ -605,24 +312,9 @@ void ObjectController::_handlestartmusic(uint64 targetId,Message* message,Object
 
 void ObjectController::_handleStopBand(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    // any band member; every member playing music plays its outro
     PlayerObject*	performer	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(performer->getGroupId() == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "not_grouped"), performer);
-        return;
-
-    }
-    // first check if the player can issue this command
-    // novice entertainer
-    // should setup an enum for skills
-    if (!performer->checkSkill(11))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "prose_nsf_skill_cmd", L"", L"", L"stopband"), performer);
-        return;
-    }
-
-    gEntertainerManager->StopBand(performer);
+    gEntertainerManager->stopBand(performer);
 }
 
 //======================================================================================================================
@@ -633,30 +325,13 @@ void ObjectController::_handleStartBand(uint64 targetId,Message* message,ObjectC
 {
     PlayerObject*	performer	= dynamic_cast<PlayerObject*>(mObject);
 
-    if(performer->states.checkStatesEither(CreatureState_Combat | CreatureState_Tumbling | CreatureState_Swimming))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), performer);
-        return;
-    }
-
-    if(performer->getPerformingState() != PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "already_performing_self"), performer);
-        return;
-
-    }
-
-    if(performer->getGroupId() == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "not_grouped"), performer);
-        return;
-    }
     //get song
     BString dataStr;
     message->getStringUnicode16(dataStr);
     dataStr.convert(BSTRType_ANSI);
 
-    gEntertainerManager->StartBand(performer, dataStr);
+    // any band member (alone when ungrouped)
+    gEntertainerManager->startBand(performer, dataStr);
 }
 
 //======================================================================================================================
@@ -665,76 +340,68 @@ void ObjectController::_handleStartBand(uint64 targetId,Message* message,ObjectC
 
 void ObjectController::_handleBandFlourish(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    // /bandFlourish <on|off|status>, <number> [instrument]
     PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
-    //gMessageLib->sendSystemMessage(performer,L"","performance","music_stop_band_self");
-
-    if(entertainer->getGroupId() == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "not_grouped"), entertainer);
-        return;
-
-    }
-
-    uint8 flourishMax = 8;
-    //are we performing???
-    if(entertainer->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_not_performing"), entertainer);
-        return;
-    }
-    if(entertainer->getPerformingState() == PlayerPerformance_Dance)
-        flourishMax = 9;
-
 
     BString dataStr;
     message->getStringUnicode16(dataStr);
-    //dataStr.convert(BSTRType_ANSI);
-    //printf(" flourish : %s",dataStr.getAnsi());
-    wchar_t temp[64];
-
-    swscanf(dataStr.getUnicode16().c_str(),L"%s",&temp);
-
-    if(wcsncmp(temp, L"on", sizeof(temp)) == 0)
+    dataStr.convert(BSTRType_ANSI);
+    std::string params = dataStr.getLength() ? dataStr.getAnsi() : "";
+    std::string first, second;
     {
-        if(entertainer->checkSkill(10))
-        {
-            if(entertainer->getAcceptBandFlourishes() == false)
-            {
-                entertainer->setAcceptBandFlourishes(true);
-
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_on"), entertainer);
-            }
-            else
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_status_on"), entertainer);
-        }
+        std::istringstream tokens(params);
+        tokens >> first >> second;
     }
-    else if(wcsncmp(temp, L"off", sizeof(temp)) == 0)
+    std::string lower = first;
+    std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+
+    if (first.empty())
     {
-        if(entertainer->checkSkill(10))
-        {
-            if(entertainer->getAcceptBandFlourishes() == true)
-            {
-                entertainer->setAcceptBandFlourishes(false);
-
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_off"), entertainer);
-            }
-            else
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_status_off"), entertainer);
-        }
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_format"), entertainer);
+        return;
     }
-    else
+
+    bool numeric = std::all_of(first.begin(), first.end(), ::isdigit);
+    if (!numeric)
     {
-        uint32 FlourishId;
-        swscanf(dataStr.getUnicode16().c_str(), L"%d", &FlourishId);
-
-        if((FlourishId < 1)||(FlourishId > flourishMax))
+        if (lower == "on")
         {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_not_valid"), entertainer);
-            return;
+            entertainer->setAcceptBandFlourishes(true);
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_on"), entertainer);
         }
-
-        gEntertainerManager->BandFlourish(entertainer, FlourishId);
+        else if (lower == "off")
+        {
+            entertainer->setAcceptBandFlourishes(false);
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_off"), entertainer);
+        }
+        else
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance",
+                entertainer->getAcceptBandFlourishes() ? "band_flourish_status_on" : "band_flourish_status_off"), entertainer);
+            if (lower != "status")
+                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "band_flourish_format"), entertainer);
+        }
+        return;
     }
+
+    uint32 flourishId = first.size() > 2 ? 99 : static_cast<uint32>(std::stoul(first));
+    gEntertainerManager->bandFlourish(entertainer, flourishId, BString(second.c_str()));
+}
+
+//======================================================================================================================
+// change the band's song
+//======================================================================================================================
+
+void ObjectController::_handleChangeBandMusic(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
+
+    BString dataStr;
+    message->getStringUnicode16(dataStr);
+    dataStr.convert(BSTRType_ANSI);
+
+    // any band member
+    gEntertainerManager->changeBandMusic(entertainer, dataStr);
 }
 
 //=============================================================================================================================
@@ -1153,8 +820,8 @@ void ObjectController::_handlePlayHoloEmote(uint64 targetId,Message* message,Obj
         return;
     }
 
-    int8 cmdLine[32];
-    sscanf(dataStr.getAnsi(),"%s",cmdLine);
+    int8 cmdLine[32] = {0};
+    sscanf(dataStr.getAnsi(),"%31s",cmdLine);
 
     if(!strcmp(cmdLine,"remove"))
     {
@@ -1242,468 +909,190 @@ void ObjectController::_handlePlayHoloEmote(uint64 targetId,Message* message,Obj
 }
 
 //======================================================================================================================
+//
+// the entertainer effects (/distract, /firejet, /dazzle, /colorlights, /smokebomb, /spotlight,
+// /ventriloquism): show only, while performing the right kind. Their levels, costs and
+// waits are the client's datatables/performance/perform_effect.iff (Publish 14): a level
+// needs the performer's healing_dance_ability (dancing) or healing_music_ability (playing);
+// one asked above the skill steps down ("effect_level_too_high"), none asked is the highest
+// the skill allows. It costs action, and the next effect waits for this one's duration.
+//
+
+namespace
+{
+    enum EffectTarget { Effect_Stationary = 1, Effect_Target = 2, Effect_Self = 3 };
+
+    struct EffectLevel { int32 skill; float duration; int32 action; };
+
+    struct EffectInfo
+    {
+        const char* name;           // clienteffect/entertainer_<name>_level_<n>.cef
+        const char* message;        // performance:effect_perform_<...>
+        bool dance, music;          // the performance kinds it works in
+        EffectTarget target;
+        EffectLevel levels[3];
+    };
+
+    const EffectInfo kDazzle        = { "dazzle", "effect_perform_dazzle", true, true, Effect_Self, {{10, 5.0f, 30}, {30, 5.0f, 60}, {75, 5.0f, 90}} };
+    const EffectInfo kDistract      = { "distract", "effect_perform_distract", true, false, Effect_Self, {{20, 2.0f, 30}, {50, 5.0f, 60}, {75, 5.0f, 90}} };
+    const EffectInfo kSpotLight     = { "spot_light", "effect_perform_spot_light", true, true, Effect_Self, {{10, 2.0f, 30}, {20, 2.0f, 60}, {30, 2.0f, 90}} };
+    const EffectInfo kColorLights   = { "color_lights", "effect_perform_color_lights", true, true, Effect_Self, {{10, 2.0f, 30}, {20, 2.0f, 60}, {50, 2.0f, 90}} };
+    const EffectInfo kSmokeBomb     = { "smoke_bomb", "effect_perform_smoke_bomb", true, false, Effect_Stationary, {{30, 5.0f, 30}, {50, 5.0f, 60}, {75, 5.0f, 90}} };
+    const EffectInfo kFireJets      = { "fire_jets", "effect_perform_fire_jets", false, true, Effect_Stationary, {{20, 5.0f, 30}, {50, 5.0f, 60}, {75, 5.0f, 90}} };
+    const EffectInfo kVentriloquism = { "ventriloquism", "effect_perform_ventriloquism", false, true, Effect_Target, {{30, 10.0f, 30}, {50, 10.0f, 60}, {75, 10.0f, 90}} };
+
+    void performEffect(PlayerObject* we, Message* message, uint64 targetId, const EffectInfo& effect)
+    {
+        BString dataStr;
+        message->getStringUnicode16(dataStr);
+        dataStr.convert(BSTRType_ANSI);
+
+        PerformingState performing = we->getPerformingState();
+        if(performing == PlayerPerformance_None)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
+            return;
+        }
+        bool dancing = performing == PlayerPerformance_Dance;
+        if(dancing ? !effect.dance : !effect.music)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing_correct"), we);
+            return;
+        }
+
+        // the level asked (1-3; none or another: the highest), down to what the skill allows
+        int level = 0;
+        bool asked = dataStr.getLength() && sscanf(dataStr.getAnsi(), "%d", &level) == 1 && level >= 1 && level <= 3;
+        if(!asked)
+            level = 3;
+        int32 skill = we->getSkillModValue(dancing ? SMod_healing_dance_ability : SMod_healing_music_ability);
+        bool told = false;
+        while(level > 0 && skill < effect.levels[level - 1].skill)
+        {
+            --level;
+            if(asked && !told)
+            {
+                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
+                told = true;
+            }
+        }
+        if(level == 0)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
+            return;
+        }
+        const EffectLevel& at = effect.levels[level - 1];
+
+        uint64 now = gWorldManager->GetCurrentGlobalTick();
+        if(now < we->getEffectReadyAt())
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_wait_self"), we);
+            return;
+        }
+
+        // ventriloquism: the command's target, else the selected one (a creature)
+        Object* on = we;
+        if(effect.target == Effect_Target)
+        {
+            if(targetId == 0)
+                targetId = we->getTargetId();
+            CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId));
+            if(!creature || creature == we)
+            {
+                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_need_target"), we);
+                return;
+            }
+            on = creature;
+        }
+
+        if(!we->getHam()->checkMainPools(0, at.action, 0))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_too_tired"), we);
+            return;
+        }
+        we->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -at.action);
+        we->setEffectReadyAt(now + static_cast<uint64>(at.duration * 1000.0f));
+
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", effect.message), we);
+        char effectStr[96];
+        snprintf(effectStr, sizeof(effectStr), "clienteffect/entertainer_%s_level_%d.cef", effect.name, level);
+        // stationary ones play where the performer stands: on the performer, who can't move
+        // without ending the performance (and so they play in a cell too)
+        gMessageLib->sendPlayClientEffectObjectMessage(effectStr, "", on);
+    }
+}
 
 void ObjectController::_handleDistract(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //start parsing the commandline
-    //either we need to give help
-    //or we have a request for a specific emote
-    BString dataStr;
-    message->getStringUnicode16(dataStr);
-    // Have to convert BEFORE using toLower, since the conversion done there is removed It will assert().
-    // Either do the conversion HERE, or better fix the toLower so it handles unicode also.
-    dataStr.convert(BSTRType_ANSI);
-    dataStr.toLower();
-
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!we)
-        return;
-
-    if(we->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
-        return;
-    }
-
-    uint32 effect;
-    uint32 skill;
-    uint32 highest;
-
-
-    sscanf(dataStr.getAnsi(),"%u",&effect);
-
-    //check for skillmod - tied to Mind afaik
-    skill = we->getSkillModValue(SMod_healing_dance_mind);
-    highest = 0;
-
-    if(skill>= 10)
-        highest = 1;
-
-    if(skill>= 30)
-        highest = 2;
-
-    if(skill>= 75)
-        highest = 3;
-
-    if(!dataStr.getLength())
-        effect = highest;
-
-    if (effect > highest)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
-        return;
-    }
-    if(highest == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
-        return;
-    }
-    int8 effectStr[64];
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_perform_distract"), we);
-    sprintf(effectStr,"clienteffect/entertainer_distract_level_%u.cef",effect);
-    gMessageLib->sendPlayClientEffectObjectMessage(effectStr,"",we);
-
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        performEffect(we, message, targetId, kDistract);
 }
-
-//======================================================================================================================
 
 void ObjectController::_handleFireJet(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //start parsing the commandline
-    //either we need to give help
-    //or we have a request for a specific emote
-    BString dataStr;
-    message->getStringUnicode16(dataStr);
-
-    // Have to convert BEFORE using toLower, since the conversion done there is removed It will assert().
-    // Either do the conversion HERE, or better fix the toLower so it handles unicode also.
-    dataStr.convert(BSTRType_ANSI);
-    dataStr.toLower();
-
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!we)
-        return;
-
-    if(we->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
-        return;
-    }
-
-    uint32 effect;
-    uint32 skill;
-    uint32 highest;
-
-
-    sscanf(dataStr.getAnsi(),"%u",&effect);
-
-    //check for skillmod - tied to Mind afaik
-    skill = we->getSkillModValue(SMod_healing_dance_mind);
-    highest = 0;
-
-    if(skill>= 10)
-        highest = 1;
-
-    if(skill>= 30)
-        highest = 2;
-
-    if(skill>= 75)
-        highest = 3;
-
-    if(!dataStr.getLength())
-        effect = highest;
-
-    if (effect > highest)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
-        return;
-    }
-    if(highest == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
-        return;
-    }
-    int8 effectStr[64];
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_perform_fire_jets"), we);
-    sprintf(effectStr,"clienteffect/entertainer_fire_jets_level_%u.cef",effect);
-    gMessageLib->sendPlayClientEffectObjectMessage(effectStr,"",we);
-
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        performEffect(we, message, targetId, kFireJets);
 }
 
 void ObjectController::_handleDazzle(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //start parsing the commandline
-    //either we need to give help
-    //or we have a request for a specific emote
-    BString dataStr;
-    message->getStringUnicode16(dataStr);
-
-    // Have to convert BEFORE using toLower, since the conversion done there is removed It will assert().
-    // Either do the conversion HERE, or better fix the toLower so it handles unicode also.
-    dataStr.convert(BSTRType_ANSI);
-    dataStr.toLower();
-
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!we)
-        return;
-
-    if(we->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
-        return;
-    }
-
-    uint32 effect;
-    uint32 skill;
-    uint32 highest;
-
-
-    sscanf(dataStr.getAnsi(),"%u",&effect);
-
-    //check for skillmod - tied to Mind afaik
-    skill = we->getSkillModValue(SMod_healing_dance_mind);
-    highest = 0;
-
-    if(skill>= 10)
-        highest = 1;
-
-    if(skill>= 30)
-        highest = 2;
-
-    if(skill>= 75)
-        highest = 3;
-
-    if(!dataStr.getLength())
-        effect = highest;
-
-    if (effect > highest)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
-        return;
-    }
-    if(highest == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
-        return;
-    }
-    int8 effectStr[64];
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_perform_dazzle"), we);
-    sprintf(effectStr,"clienteffect/entertainer_Dazzle_level_%u.cef",effect);
-    gMessageLib->sendPlayClientEffectObjectMessage(effectStr,"",we);
-
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        performEffect(we, message, targetId, kDazzle);
 }
 
 void ObjectController::_handleColorLights(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //start parsing the commandline
-    //either we need to give help
-    //or we have a request for a specific emote
-    BString dataStr;
-    message->getStringUnicode16(dataStr);
-
-    // Have to convert BEFORE using toLower, since the conversion done there is removed It will assert().
-    // Either do the conversion HERE, or better fix the toLower so it handles unicode also.
-    dataStr.convert(BSTRType_ANSI);
-    dataStr.toLower();
-
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!we)
-        return;
-
-    if(we->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
-        return;
-    }
-
-    uint32 effect;
-    uint32 skill;
-    uint32 highest;
-
-
-    sscanf(dataStr.getAnsi(),"%u",&effect);
-
-    //check for skillmod - tied to Mind afaik
-    skill = we->getSkillModValue(SMod_healing_dance_mind);
-    highest = 0;
-
-    if(skill>= 10)
-        highest = 1;
-
-    if(skill>= 30)
-        highest = 2;
-
-    if(skill>= 75)
-        highest = 3;
-
-    if(!dataStr.getLength())
-        effect = highest;
-
-    if (effect > highest)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
-        return;
-    }
-    if(highest == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
-        return;
-    }
-    int8 effectStr[64];
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_perform_color_lights"), we);
-    sprintf(effectStr,"clienteffect/entertainer_color_lights_level_%u.cef",effect);
-    gMessageLib->sendPlayClientEffectObjectMessage(effectStr,"",we);
-
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        performEffect(we, message, targetId, kColorLights);
 }
 
 void ObjectController::_handleSmokeBomb(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //start parsing the commandline
-    //either we need to give help
-    //or we have a request for a specific emote
-    BString dataStr;
-    message->getStringUnicode16(dataStr);
-
-    // Have to convert BEFORE using toLower, since the conversion done there is removed It will assert().
-    // Either do the conversion HERE, or better fix the toLower so it handles unicode also.
-    dataStr.convert(BSTRType_ANSI);
-    dataStr.toLower();
-
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!we)
-        return;
-
-    if(we->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
-        return;
-    }
-
-    uint32 effect;
-    uint32 skill;
-    uint32 highest;
-
-
-    sscanf(dataStr.getAnsi(),"%u",&effect);
-
-    //check for skillmod - tied to Mind afaik
-    skill = we->getSkillModValue(SMod_healing_dance_mind);
-    highest = 0;
-
-    if(skill>= 10)
-        highest = 1;
-
-    if(skill>= 30)
-        highest = 2;
-
-    if(skill>= 75)
-        highest = 3;
-
-    if(!dataStr.getLength())
-        effect = highest;
-
-    if (effect > highest)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
-        return;
-    }
-    if(highest == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
-        return;
-    }
-    int8 effectStr[64];
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_perform_smoke_bomb"), we);
-    sprintf(effectStr,"clienteffect/entertainer_smoke_bomb_level_%u.cef",effect);
-    gMessageLib->sendPlayClientEffectObjectMessage(effectStr,"",we);
-
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        performEffect(we, message, targetId, kSmokeBomb);
 }
 
 void ObjectController::_handleSpotLight(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //start parsing the commandline
-    //either we need to give help
-    //or we have a request for a specific emote
-    BString dataStr;
-    message->getStringUnicode16(dataStr);
-    // Have to convert BEFORE using toLower, since the conversion done there is removed It will assert().
-    // Either do the conversion HERE, or better fix the toLower so it handles unicode also.
-    dataStr.convert(BSTRType_ANSI);
-    dataStr.toLower();
-
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!we)
-        return;
-
-    if(we->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
-        return;
-    }
-
-    uint32 effect;
-    uint32 skill;
-    uint32 highest;
-
-
-    sscanf(dataStr.getAnsi(),"%u",&effect);
-
-    //check for skillmod - tied to Mind afaik
-    skill = we->getSkillModValue(SMod_healing_dance_mind);
-    highest = 0;
-
-    if(skill>= 10)
-        highest = 1;
-
-    if(skill>= 30)
-        highest = 2;
-
-    if(skill>= 75)
-        highest = 3;
-
-    if(!dataStr.getLength())
-        effect = highest;
-
-    if (effect > highest)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
-        return;
-    }
-    if(highest == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
-        return;
-    }
-    int8 effectStr[64];
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_perform_spot_light"), we);
-    sprintf(effectStr,"clienteffect/entertainer_spot_light_level_%u.cef",effect);
-    gMessageLib->sendPlayClientEffectObjectMessage(effectStr,"",we);
-
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        performEffect(we, message, targetId, kSpotLight);
 }
 
 void ObjectController::_handleVentriloquism(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //start parsing the commandline
-    //either we need to give help
-    //or we have a request for a specific emote
-    BString dataStr;
-    message->getStringUnicode16(dataStr);
-
-    // Have to convert BEFORE using toLower, since the conversion done there is removed It will assert().
-    // Either do the conversion HERE, or better fix the toLower so it handles unicode also.
-    dataStr.convert(BSTRType_ANSI);
-    dataStr.toLower();
-
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!we)
-        return;
-
-    if (targetId == 0)
-    {
-        targetId = we->getTargetId();
-    }
-
-    //the target
-    CreatureObject* targetObject = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId));
-    if(!targetObject)
-    {
-        targetObject = we;
-    }
-
-    if(we->getPerformingState() == PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_not_performing"), we);
-        return;
-    }
-
-    uint32 effect;
-    uint32 skill;
-    uint32 highest;
-
-
-    sscanf(dataStr.getAnsi(),"%u",&effect);
-
-    //check for skillmod - tied to Mind afaik
-    skill = we->getSkillModValue(SMod_healing_dance_mind);
-    highest = 0;
-
-    if(skill>= 10)
-        highest = 1;
-
-    if(skill>= 30)
-        highest = 2;
-
-    if(skill>= 75)
-        highest = 3;
-
-    if(!dataStr.getLength())
-        effect = highest;
-
-    if (effect > highest)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_level_too_high"), we);
-        return;
-    }
-
-    if(highest == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_lack_skill_self"), we);
-        return;
-    }
-
-    int8 effectStr[64];
-
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "effect_perform_ventriloquism"), we);
-
-    sprintf(effectStr,"clienteffect/entertainer_ventriloquism_level_%u.cef",effect);
-
-    gMessageLib->sendPlayClientEffectObjectMessage(effectStr,"",targetObject);
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        performEffect(we, message, targetId, kVentriloquism);
 }
 
+//======================================================================================================================
+//
+// /setPerformanceBuffTarget [name]: the command's target, else the player of that name nearby
+//
+
+void ObjectController::_handleSetPerformanceBuffTarget(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    PlayerObject* entertainer = dynamic_cast<PlayerObject*>(mObject);
+    if (!entertainer)
+        return;
+    PlayerObject* target = targetId ? dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targetId)) : nullptr;
+    if (!target)
+    {
+        BString dataStr;
+        message->getStringUnicode16(dataStr);
+        dataStr.convert(BSTRType_ANSI);
+        std::string name = dataStr.getLength() ? dataStr.getAnsi() : "";
+        std::string first = name.substr(0, name.find(' '));
+        std::transform(first.begin(), first.end(), first.begin(), ::tolower);
+        if (!first.empty())
+        {
+            gContainerManager->sendToRegisteredPlayers(entertainer, [&] (PlayerObject* const player)
+            {
+                std::string candidate = player->getFirstName().getAnsi() ? player->getFirstName().getAnsi() : "";
+                std::transform(candidate.begin(), candidate.end(), candidate.begin(), ::tolower);
+                if (!target && candidate == first)
+                    target = player;
+            });
+        }
+    }
+    gEntertainerManager->setPerformanceBuffTarget(entertainer, target);
+}

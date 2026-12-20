@@ -133,7 +133,49 @@ void UIManager::_processEventNotification(Message* message,DispatchClient* clien
         return;
     }
 
+    // the window stays open while its callback runs: a window the callback opens doesn't
+    // close it (handleEvent removes it afterwards)
+    uint32 handling = mHandlingWindowId;
+    mHandlingWindowId = windowId;
     window->handleEvent(message);
+    mHandlingWindowId = handling;
+}
+
+//======================================================================================================================
+
+void UIManager::_openWindow(UIWindow* window,PlayerObject* playerObject)
+{
+    _closeWindowsOfType(playerObject,window->getWindowType());
+
+    uint32 id = window->getId();
+    mUIWindows.insert(id,window);
+    playerObject->addUIWindow(id);
+    ++mWindowsCreated;
+
+    window->sendCreate();
+}
+
+void UIManager::_closeWindowsOfType(PlayerObject* playerObject,uint8 windowType)
+{
+    if(!playerObject || windowType == SUI_Window_MessageBox || windowType == SUI_Window_ListBox || windowType == SUI_Window_InputBox)
+        return;
+
+    std::vector<uint32> closing;
+    UIWindowList* windows = playerObject->getUIWindowList();
+    for(UIWindowList::iterator it = windows->begin(); it != windows->end(); ++it)
+    {
+        if(*it == mHandlingWindowId)
+            continue;
+        UIWindow* open = getUIWindow(*it);
+        if(open && open->getWindowType() == windowType)
+            closing.push_back(*it);
+    }
+
+    for(uint32 id : closing)
+    {
+        playerObject->removeUIWindow(id);
+        destroyUIWindow(id,true);
+    }
 }
 
 //======================================================================================================================
@@ -147,10 +189,7 @@ void UIManager::createNewMessageBox(UICallback* callback,const int8* eventStr,co
 
     UIMessageBox* messageBox =  new UIMessageBox(callback,mbId,windowType,eventStr,caption,text,playerObject,mbType,container);
 
-    mUIWindows.insert(mbId,messageBox);
-    playerObject->addUIWindow(mbId);
-
-    messageBox->sendCreate();
+    _openWindow(messageBox,playerObject);
 }
 
 //======================================================================================================================
@@ -169,10 +208,7 @@ void UIManager::createNewListBox(UICallback* callback,const int8* eventStr,BStri
 
     UIListBox* listBox =  new UIListBox(callback,lbId,windowType,eventStr,caption,prompt,dataItems,playerObject,lbType,distance, object, container);
 
-    mUIWindows.insert(lbId,listBox);
-    playerObject->addUIWindow(lbId);
-
-    listBox->sendCreate();
+    _openWindow(listBox,playerObject);
 }
 
 //======================================================================================================================
@@ -186,10 +222,7 @@ void UIManager::createNewInputBox(UICallback* callback,const int8* eventStr,cons
 
     UIInputBox* inputBox =  new UIInputBox(callback,ibId,windowType,eventStr,caption,text,dropdownElements,playerObject,ibType,maxInputLength);
 
-    mUIWindows.insert(ibId,inputBox);
-    playerObject->addUIWindow(ibId);
-
-    inputBox->sendCreate();
+    _openWindow(inputBox,playerObject);
 }
 
 //======================================================================================================================
@@ -203,10 +236,7 @@ void UIManager::createNewSkillSelectListBox(UICallback* callback,const int8* eve
 
     UISkillSelectBox* listBox =  new UISkillSelectBox(callback,lbId,eventStr,caption,prompt,dataItems,playerObject,lbType,pupil);
 
-    mUIWindows.insert(lbId,listBox);
-    playerObject->addUIWindow(lbId);
-
-    listBox->sendCreate();
+    _openWindow(listBox,playerObject);
 }
 //======================================================================================================================
 //
@@ -219,10 +249,7 @@ void UIManager::createNewTicketSelectListBox(UICallback* callback,const int8* ev
 
     UITicketSelectListBox* ticketSelectBox =  new UITicketSelectListBox(callback,lbId,eventStr,caption,prompt,dataItems,playerObject,port,shuttle,lbType);
 
-    mUIWindows.insert(lbId,ticketSelectBox);
-    playerObject->addUIWindow(lbId);
-
-    ticketSelectBox->sendCreate();
+    _openWindow(ticketSelectBox,playerObject);
 }
 
 //======================================================================================================================
@@ -236,10 +263,7 @@ void UIManager::createNewTransferBox(UICallback* callback,const int8* eventStr,c
 
     UITransferBox* transferBox =  new UITransferBox(callback,ibId,eventStr,caption,text,leftTitle,rightTitle,leftValue,rightValue,playerObject,windowType);
 
-    mUIWindows.insert(ibId,transferBox);
-    playerObject->addUIWindow(ibId);
-
-    transferBox->sendCreate();
+    _openWindow(transferBox,playerObject);
 }
 
 //======================================================================================================================
@@ -253,10 +277,7 @@ void UIManager::createNewSkillTeachMessageBox(UICallback* callback,const int8* e
 
     UIOfferTeachBox* messageBox =  new UIOfferTeachBox(callback,mbId,eventStr,caption,text,playerObject,mbType,pupil,skill);
 
-    mUIWindows.insert(mbId,messageBox);
-    playerObject->addUIWindow(mbId);
-
-    messageBox->sendCreate();
+    _openWindow(messageBox,playerObject);
 }
 
 //======================================================================================================================
@@ -270,10 +291,7 @@ void UIManager::createNewPlayerSelectListBox(UICallback* callback,const int8* ev
 
     UIPlayerSelectBox* listBox =  new UIPlayerSelectBox(callback,lbId,eventStr,caption,prompt,dataItems,playerList,playerObject,lbType);
 
-    mUIWindows.insert(lbId,listBox);
-    playerObject->addUIWindow(lbId);
-
-    listBox->sendCreate();
+    _openWindow(listBox,playerObject);
 }
 
 //======================================================================================================================
@@ -287,10 +305,7 @@ void UIManager::createNewResourceSelectListBox(UICallback* callback,const int8* 
 
     UIResourceSelectListBox* listBox =  new UIResourceSelectListBox(callback,lbId,eventStr,caption,prompt,dataItems,resourceIdList,playerObject,windowType,lbType);
 
-    mUIWindows.insert(lbId,listBox);
-    playerObject->addUIWindow(lbId);
-
-    listBox->sendCreate();
+    _openWindow(listBox,playerObject);
 }
 
 //======================================================================================================================
@@ -304,10 +319,7 @@ void UIManager::createNewCloneSelectListBox(UICallback* callback,const int8* eve
 
     UICloneSelectListBox* listBox =  new UICloneSelectListBox(callback,lbId,eventStr,caption,prompt,dataItems,buildingList,playerObject,lbType);
 
-    mUIWindows.insert(lbId,listBox);
-    playerObject->addUIWindow(lbId);
-
-    listBox->sendCreate();
+    _openWindow(listBox,playerObject);
 }
 
 //======================================================================================================================

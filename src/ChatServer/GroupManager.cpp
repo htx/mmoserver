@@ -94,7 +94,6 @@ GroupManager::GroupManager(MessageDispatch* dispatch)
     mMessageDispatch->RegisterMessageCallback(opIsmGroupLootMasterRequest,std::bind(&GroupManager::_processGroupLootMasterRequest, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opIsmGroupLootMasterResponse,std::bind(&GroupManager::_processGroupLootMasterResponse, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opIsmGroupInviteInRangeResponse, std::bind(&GroupManager::_processIsmInviteInRangeResponse, this, std::placeholders::_1, std::placeholders::_2));
-    mMessageDispatch->RegisterMessageCallback(opIsmIsGroupLeaderRequest, std::bind(&GroupManager::_processIsmIsGroupLeaderRequest, this, std::placeholders::_1, std::placeholders::_2));
 }
 
 
@@ -174,22 +173,6 @@ void GroupManager::removeGroup(uint64 groupId)
         DLOG(INFO) << "GroupManager::getGroupById: Could not find group " << groupId;
     }
 
-}
-
-void GroupManager::_processIsmIsGroupLeaderRequest(Message* message, DispatchClient* client)
-{
-    uint64 requestId = message->getUint64();
-    uint64 playerId = message->getUint64();
-    uint64 groupId	= message->getUint64();
-
-    GroupObject* group = this->getGroupById(groupId);
-
-    if(!group)
-    {
-        DLOG(INFO) << "GroupManager::getGroupById: Could not find group " << groupId;
-    }
-
-    gChatMessageLib->sendIsmIsGroupLeaderResponse(group->getLeader(), requestId, (group->getLeader()->getCharId() == playerId));
 }
 
 //======================================================================================================================

@@ -242,6 +242,28 @@ void SocketReadThread::run(void)
 
             AddressSessionMap::iterator i = mAddressSessionMap.find(hash);
 
+            // A SessionRequest with a new request id from an address whose session is connected:
+            // the peer restarted on the same address and port (a zone server restarted while
+            // its old session had not timed out yet). Retire the old session the way a remote
+            // disconnect does (the application is told, e.g. the connection server unregisters
+            // the old zone) and give the request a new session, instead of answering it from the
+            // old one, whose keys and sequence numbers the new peer doesn't share.
+            if(i != mAddressSessionMap.end() && packetType == SESSIONOP_SessionRequest && recvLen >= 10)
+            {
+                Session* old = (*i).second;
+                uint32 requestId;
+                memcpy(&requestId, mReceivePacket->getData() + 6, sizeof(requestId));
+                if(old->getStatus() == SSTAT_Connected && requestId != old->getRequestId())
+                {
+                    LOG(WARNING) << "Service " << mSessionFactory->getService()->getId() << ": new session request from "
+                        << inet_ntoa(from.sin_addr) << ", " << ntohs(port) << " while its session is connected: the peer restarted, replacing the session";
+                    mAddressSessionMap.erase(i);
+                    old->setStatus(SSTAT_Disconnecting);
+                    mSessionFactory->getService()->AddSessionToProcessQueue(old);
+                    i = mAddressSessionMap.end();
+                }
+            }
+
             if(i != mAddressSessionMap.end())
             {
                 session = (*i).second;
@@ -481,7 +503,13 @@ void SocketReadThread::RemoveAndDestroySession(Session* session)
 
     AddressSessionMap::iterator iter = mAddressSessionMap.find(hash);
 
-    if(iter != mAddressSessionMap.end())
+    if(iter != mAddressSessionMap.end() && (*iter).second != session)
+    {
+        // a session replaced by a newer one from the same address (a restarted peer, see
+        // run()): the map entry belongs to the new session now
+        mSessionFactory->DestroySession(session);
+    }
+    else if(iter != mAddressSessionMap.end())
     {
         mAddressSessionMap.erase(iter);
 

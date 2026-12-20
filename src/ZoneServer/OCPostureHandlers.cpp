@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "ObjectController.h"
+#include "EntertainerManager.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
@@ -38,6 +39,15 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 //
 // sit
 //
+
+// A performer whose posture changes away from skill-animating stops at once, without an
+// outro. The others in a band play on.
+static void stopPerformanceOnPostureChange(PlayerObject* player)
+{
+    if (player->getPerformingState() != PlayerPerformance_None &&
+        player->states.getPosture() != CreaturePosture_SkillAnimating)
+        gEntertainerManager->stopEntertaining(player);
+}
 
 void ObjectController::_handleSitServer(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {    
@@ -129,6 +139,7 @@ void ObjectController::_handleSitServer(uint64 targetId,Message* message,ObjectC
             //gMessageLib->sendSelfPostureUpdate(playerObject);
         }
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Sitting);
+        stopPerformanceOnPostureChange(playerObject);
     }
 }
 
@@ -142,7 +153,10 @@ void ObjectController::_handleStand(uint64 targetId,Message* message,ObjectContr
     PlayerObject*	playerObject = dynamic_cast<PlayerObject*>(mObject);
 
     if(playerObject)
+    {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Upright);
+        stopPerformanceOnPostureChange(playerObject);
+    }
 }
 
 //=============================================================================
@@ -155,7 +169,10 @@ void ObjectController::_handleProne(uint64 targetId,Message* message,ObjectContr
     PlayerObject*	playerObject	= dynamic_cast<PlayerObject*>(mObject);
 
     if(playerObject)
+    {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Prone);
+        stopPerformanceOnPostureChange(playerObject);
+    }
 }
 
 //=============================================================================
@@ -168,8 +185,10 @@ void ObjectController::_handleKneel(uint64 targetId,Message* message,ObjectContr
     PlayerObject*	playerObject = dynamic_cast<PlayerObject*>(mObject);
 
     if(playerObject)
-		
-		gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Crouched);
+    {
+        gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Crouched);
+        stopPerformanceOnPostureChange(playerObject);
+    }
 }
 
 //=============================================================================

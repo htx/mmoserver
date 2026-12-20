@@ -2598,9 +2598,11 @@ void  CharacterBuilderTerminal::handleUIEvent(uint32 action,int32 element,BStrin
 
     // If the choice opened no new window (it gave an item, or did what it
     // does), show this menu again so more can be picked.
-    const size_t windowsBefore = playerObject->getUIWindowList()->size();
+    // (counted by windows opened: a new menu closes an open one of its kind, so the
+    // player's window count can stay the same)
+    const uint32 windowsBefore = gUIManager->getWindowsCreated();
     _dispatchUIEvent(playerObject, action, element, inputStr, window);
-    if(playerObject->getUIWindowList()->size() == windowsBefore
+    if(gUIManager->getWindowsCreated() == windowsBefore
             && window->getWindowType() != SUI_Window_CharacterBuilderMainMenu_ListBox)
     {
         _reopenCurrent(playerObject);

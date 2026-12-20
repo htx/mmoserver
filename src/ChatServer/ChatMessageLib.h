@@ -121,7 +121,6 @@ public:
     void sendIsmGroupLootMasterResponse(Player* target) const;
     void sendIsmGroupCREO6deltaGroupId(uint64 groupId, Player* target) const;
     void sendIsmInviteInRangeRequest(Player* sender, Player* target);
-    void sendIsmIsGroupLeaderResponse(Player* player, uint64 requestId, bool isLeader);
 
     void sendFriendOnlineStatus(Player* player,Player* playerFriend,uint8 status, BString category, BString name) const;
 

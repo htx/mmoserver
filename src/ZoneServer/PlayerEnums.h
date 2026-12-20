@@ -31,14 +31,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //=============================================================================
 
+// where an entertainer stands, for healing and buffs (wiki.swganh.org "Battle Fatigue" and
+// "Mind Buffing (Game Mechanics)": player structures, NPC cantinas, hotels, guild hall
+// theaters, taverns, camps)
 enum EMLocationType
 {
     EMLocation_NULL				=	0,
     EMLocation_PlayerStructure	=	1,
     EMLocation_Camp				=	2,
-    EMLocation_Cantina			=	3
-
-
+    EMLocation_Cantina			=	3,
+    EMLocation_Hotel			=	4,
+    EMLocation_Theater			=	5
 };
 
 enum EMBuff

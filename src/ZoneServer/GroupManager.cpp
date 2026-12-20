@@ -44,7 +44,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/Datapad.h"
-#include "ZoneServer/GroupManagerCallbackContainer.h"
 #include "ZoneServer/GroupObject.h"
 #include "ZoneServer/MissionObject.h"
 #include "ZoneServer/ObjectFactory.h"
@@ -72,7 +71,6 @@ GroupManager::GroupManager(Database* database, MessageDispatch* dispatch)
     mMessageDispatch->RegisterMessageCallback(opIsmGroupLootModeResponse,std::bind(&GroupManager::_processIsmGroupLootModeResponse, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opIsmGroupLootMasterResponse,std::bind(&GroupManager::_processIsmGroupLootMasterResponse, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opIsmGroupInviteInRangeRequest, std::bind(&GroupManager::_processIsmGroupInviteInRangeRequest, this, std::placeholders::_1, std::placeholders::_2));
-    mMessageDispatch->RegisterMessageCallback(opIsmIsGroupLeaderResponse, std::bind(&GroupManager::_processIsmIsGroupLeaderResponse, this, std::placeholders::_1, std::placeholders::_2));
 
     LOG(INFO) << "GroupManager initialization complete";
 }
@@ -110,88 +108,6 @@ void GroupManager::Shutdown()
     mMessageDispatch->UnregisterMessageCallback(opIsmGroupLootModeResponse);
     mMessageDispatch->UnregisterMessageCallback(opIsmGroupLootMasterResponse);
     mMessageDispatch->UnregisterMessageCallback(opIsmGroupInviteInRangeRequest);
-}
-
-void GroupManager::_processIsmIsGroupLeaderResponse(Message* message, DispatchClient* client)
-{
-    std::map<uint64, GroupManagerCallbackContainer*>::iterator it = mLeaderRequests.find(message->getUint64());
-    std::map<uint64, GroupManagerCallbackContainer*>::iterator end = mLeaderRequests.end();
-
-    if(it != end)
-    {
-        uint64 playerId = message->getUint64();
-
-        if(message->getUint8() == 1)
-            (*it).second->isLeader = true;
-        else
-            (*it).second->isLeader = false;
-
-        (*it).second->callback->handleGroupManagerCallback(playerId, (*it).second);
-
-        delete (*it).second;
-        mLeaderRequests.erase(it);
-    }
-}
-
-uint64 GroupManager::_insertLeaderRequest(GroupManagerCallbackContainer* container)
-{
-    uint64 requestId = mLeaderRequestInc;
-
-    uint32 maxCount=0;//To insure we don't infinite loop.
-    std::map<uint64, GroupManagerCallbackContainer*>::iterator it = mLeaderRequests.find(requestId);
-    while(it != mLeaderRequests.end() && requestId != 0)
-    {
-        requestId = mLeaderRequestInc++;
-        it = mLeaderRequests.find(requestId);
-
-        if(maxCount >= 50)
-            return 0; //Lets not continue this little ordeal.
-    }
-
-    mLeaderRequests.insert(std::make_pair(requestId, container));
-
-    return requestId;
-}
-
-void GroupManager::getGroupLeader(PlayerObject* requester, uint64 groupId, uint32 operation, GroupManagerCallback* callback, BString arg)
-{
-    GroupManagerCallbackContainer* container = new GroupManagerCallbackContainer();
-    container->requestingPlayer = requester->getId();
-    container->arg = arg;
-    container->callback = callback;
-    container->operation = operation;
-
-    uint64 requestId = _insertLeaderRequest(container);
-
-    if(requestId != 0)
-        gMessageLib->sendGroupLeaderRequest(requester, requestId, operation, groupId);
-}
-
-void GroupManager::getGroupLeader(PlayerObject* requester, uint64 groupId, uint32 operation, GroupManagerCallback* callback)
-{
-    GroupManagerCallbackContainer* container = new GroupManagerCallbackContainer();
-    container->requestingPlayer = requester->getId();
-    container->callback = callback;
-    container->operation = operation;
-
-    uint64 requestId = _insertLeaderRequest(container);
-
-    if(requestId != 0)
-        gMessageLib->sendGroupLeaderRequest(requester, requestId, operation, groupId);
-}
-
-void GroupManager::getGroupLeader(PlayerObject* requester, uint64 groupId, uint32 operation, GroupManagerCallback* callback, uint32 flourishId)
-{
-    GroupManagerCallbackContainer* container = new GroupManagerCallbackContainer();
-    container->requestingPlayer = requester->getId();
-    container->flourishId = flourishId;
-    container->callback = callback;
-    container->operation = operation;
-
-    uint64 requestId = _insertLeaderRequest(container);
-
-    if(requestId != 0)
-        gMessageLib->sendGroupLeaderRequest(requester, requestId, operation, groupId);
 }
 
 //=======================================================================================================================
@@ -269,6 +185,10 @@ void GroupManager::_processIsmGroupCREO6deltaGroupId(Message* message, DispatchC
             addGroupObject(group);
             group->addPlayer(player->getId());
         }
+
+        // joined while playing music: a band playing another song stops it ("You must play
+        // the same song as the band.")
+        gEntertainerManager->checkBandOnGroupJoin(player);
     }
 
     // to in-range folks

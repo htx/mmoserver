@@ -30,6 +30,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Session.h"
 
+#include <random>
+
 #include <cstdio>
 #include <algorithm>
 
@@ -2191,7 +2193,17 @@ void Session::_processConnectCommand(void)
                 Packet* newPacket = mPacketFactory->CreatePacket();
                 newPacket->addUint16(SESSIONOP_SessionRequest);
                 newPacket->addUint16((uint16)htonl(2));
-                newPacket->addUint32(htonl(37563635));
+                // A connection id of its own per session (as the clients pick a random one): a
+                // restarted server's new session is then told apart from its old one, which the
+                // other side may not have timed out yet (SocketReadThread::run). Retransmits of
+                // this request keep it.
+                if (mOutgoingConnectionId == 0)
+                {
+                    std::random_device device;
+                    std::uniform_int_distribution<uint32> pick(1, 0x7fffffff);
+                    mOutgoingConnectionId = pick(device);
+                }
+                newPacket->addUint32(htonl(mOutgoingConnectionId));
                 newPacket->addUint32(htonl(mMaxPacketSize));
 
                 newPacket->setIsCompressed(false);

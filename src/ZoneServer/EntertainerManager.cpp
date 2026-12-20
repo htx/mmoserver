@@ -29,10 +29,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/logger.h"
 
-#include "GroupManager.h"
-#include "GroupManagerCallbackContainer.h"
-
-
 #include "Buff.h"
 #include "Instrument.h"
 #include "MissionManager.h"
@@ -41,368 +37,310 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerEnums.h"
 #include "StateManager.h"
 #include "UIManager.h"
+#include "UIListBox.h"
 #include "WorldManager.h"
-#include "SpatialIndexManager.h"
 #include "Weapon.h"
 
 #include "MessageLib/MessageLib.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
-#include "DatabaseManager/Transaction.h"
-#include "Common/atMacroString.h"
 #include "Utils/utils.h"
+
+namespace
+{
+    // how far an audience stays entertained (m)
+    const float kAudienceRange = 60.0f;
+
+    // the performance buffs (wiki "Mind Buffing (Game Mechanics)"; the minute since Publish 13)
+    const uint32 kBuffMaxSeconds = 2 * 60 * 60;
+    const int32 kBuffMaxPercent = 125;
+    const uint32 kBuffFlourishesPerTick = 5;
+    const uint64 kBuffMinWatchMs = 60 * 1000;
+    // how far a placed instrument is reached to play it (m; not verified)
+    const float kInstrumentRange = 6.0f;
+
+    PlayerObject *performerById(uint64 id)
+    {
+        return id ? dynamic_cast<PlayerObject *>(gWorldManager->getObjectById(id)) : nullptr;
+    }
+
+    // a player's name, for messages that can reach clients after they no longer know it (the
+    // performer logging out: its object is gone there before its performance ends here)
+    std::wstring nameOf(CreatureObject *creature)
+    {
+        std::string name = creature->getFirstName().getAnsi() ? creature->getFirstName().getAnsi() : "";
+        if (creature->getLastName().getLength() > 0)
+            name += std::string(" ") + creature->getLastName().getAnsi();
+        return std::wstring(name.begin(), name.end());
+    }
+
+    // "<performer> ..." to someone else: by id and name
+    ::common::OutOfBand aboutPerformer(const char *entry, PlayerObject *performer)
+    {
+        return ::common::OutOfBand("performance", entry, performer->getId(), "", "", nameOf(performer));
+    }
+
+    // the instruments placed where they're played (an omni box, a nalargon), not held
+    bool isPlaceableInstrument(uint32 itemType)
+    {
+        return itemType == ItemType_Nalargon || itemType == ItemType_omni_box || itemType == ItemType_nalargon_max_reebo;
+    }
+
+    // the instrument in the player's hand; NULL if none
+    Item *equippedInstrument(PlayerObject *player)
+    {
+        Item *item = dynamic_cast<Item *>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
+        return item && item->getItemFamily() == ItemFamily_Instrument ? item : nullptr;
+    }
+
+    // something other than the unarmed default weapon in hand (a weapon, an instrument)
+    bool holdsSomethingBesidesDefaultWeapon(PlayerObject *player)
+    {
+        Object *held = player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left);
+        return held && held != player->getEquipManager()->getDefaultWeapon();
+    }
+}
+
 
 #ifdef WIN32
 #undef ERROR
 #endif
 
 bool EntertainerManager::mInsFlag = false;
-EntertainerManager*	EntertainerManager::mSingleton = NULL;
+EntertainerManager *EntertainerManager::mSingleton = NULL;
 
 //======================================================================================================================
 
-EntertainerManagerAsyncContainer::EntertainerManagerAsyncContainer(EMQueryType qt,DispatchClient* client) :
-    mQueryType(qt),
-    mClient(client)
+EntertainerManagerAsyncContainer::EntertainerManagerAsyncContainer(EMQueryType qt, DispatchClient *client) : mQueryType(qt),
+                                                                                                             mClient(client)
 {
 }
 
 //======================================================================================================================
 
 EntertainerManagerAsyncContainer::~EntertainerManagerAsyncContainer()
-{}
+{
+}
 
 //======================================================================================================================
 
-EntertainerManager::EntertainerManager(Database* database,MessageDispatch* dispatch)
+EntertainerManager::EntertainerManager(Database *database, MessageDispatch *dispatch)
 {
     mDatabase = database;
     mMessageDispatch = dispatch;
-    EntertainerManagerAsyncContainer* asyncContainer;
+    EntertainerManagerAsyncContainer *asyncContainer;
 
     // load our performance Data
     asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadPerformances, 0);
-    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT performanceName, instrumentAudioId, InstrumenType, danceVisualId,	actionPointPerLoop"
-                                                   ",loopDuration,	florushXpMod,	healMindWound,	healShockWound, MusicVisualId FROM %s.entertainer_performances",
-                                                   mDatabase->galaxy());
-
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT performanceName, instrumentAudioId, InstrumenType, danceVisualId,	actionPointPerLoop"
+                                                     ",loopDuration,	florushXpMod,	healMindWound,	healShockWound, MusicVisualId FROM %s.entertainer_performances",
+                               mDatabase->galaxy());
 
     // load our attribute data for ID
     asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadIDAttributes, 0);
-    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT CustomizationCRC, SpeciesCRC, Atr1ID, Atr1Name, Atr2ID, Atr2Name, XP, Hair, divider FROM %s.id_attributes",
-                                                   mDatabase->galaxy());
-
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT CustomizationCRC, SpeciesCRC, Atr1ID, Atr1Name, Atr2ID, Atr2Name, XP, Hair, divider FROM %s.id_attributes",
+                               mDatabase->galaxy());
 
     // load our holoemote Data
     asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadHoloEmotes, 0);
-    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT crc, effect_id, name FROM %s.holoemote",mDatabase->galaxy());
-
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT crc, effect_id, name FROM %s.holoemote", mDatabase->galaxy());
 }
-
 
 //======================================================================================================================
 
 EntertainerManager::~EntertainerManager()
 {
+    Shutdown();
     mInsFlag = false;
-    delete(mSingleton);
-
+    mSingleton = NULL;
 }
 //======================================================================================================================
 
-EntertainerManager*	EntertainerManager::Init(Database* database, MessageDispatch* dispatch)
+EntertainerManager *EntertainerManager::Init(Database *database, MessageDispatch *dispatch)
 {
-    if(!mInsFlag)
+    if (!mInsFlag)
     {
-        mSingleton = new EntertainerManager(database,dispatch);
+        mSingleton = new EntertainerManager(database, dispatch);
         mInsFlag = true;
         return mSingleton;
     }
     else
         return mSingleton;
-
 }
 
 //======================================================================================================================
 
 void EntertainerManager::Shutdown()
 {
+    for (PerformanceStruct *performance : mPerformanceList)
+        delete performance;
     mPerformanceList.clear();
+    for (IDStruct *attribute : mIDList)
+        delete attribute;
     mIDList.clear();
+    for (HoloStruct *holo : mHoloList)
+        delete holo;
+    mHoloList.clear();
 }
 
-
-bool	EntertainerManager::checkAudience(PlayerObject* entertainer,CreatureObject* audience)
+bool EntertainerManager::checkAudience(PlayerObject *entertainer, CreatureObject *audience)
 {
-    AudienceList* mAudienceList = entertainer->getAudienceList();
-    AudienceList::iterator it = mAudienceList->begin();
-    while(it != mAudienceList->end())
-    {
-        if ((*it)->getId() == audience->getId())
-        {
-            return true;
-        }
-        ++it;
-    }
-    return false;
-}
-
-void EntertainerManager::handleGroupManagerCallback(uint64 playerId, GroupManagerCallbackContainer* container)
-{
-    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
-
-    bool notLeader = true;
-
-    if(player)
-    {
-        switch(container->operation)
-        {
-        case GROUPMANAGERCALLBACK_STARTBAND: //Start Band
-        {
-            if(container->isLeader)
-				_handleCompleteStartBand(player, container->arg);
-            else
-                notLeader = false;
-        }
-        break;
-
-        case GROUPMANAGERCALLBACK_STOPBAND: //Stop Band
-        {
-            if(container->isLeader)
-                _handleCompleteStopBand(player);
-            else
-                notLeader = false;
-        }
-        break;
-
-        case GROUPMANAGERCALLBACK_BANDFLOURISH: //Band Flourish
-        {
-            if(container->isLeader)
-                _handleCompleteBandFlourish(player, container->flourishId);
-            else
-                notLeader = false;
-        }
-        break;
-        }
-    }
-
-    if(!notLeader)
-    {
-        //You cannot do that because you're not the damn Leader...Stupid!
-        PlayerObject* notLeader = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(container->requestingPlayer));
-		
-        if(notLeader)
-            gMessageLib->SendSystemMessage(::common::OutOfBand("group", "must_be_leader"), notLeader);
-			
-    }
+    AudienceList *list = entertainer->getAudienceList();
+    uint64 id = audience->getId();
+    return std::any_of(list->begin(), list->end(), [id](CreatureObject *member) { return member->getId() == id; });
 }
 
 //======================================================================================================================
-//adds a player to the entertainers audience
+// adds a player to the entertainers audience
 //======================================================================================================================
 
-void EntertainerManager::addAudience(PlayerObject* entertainer,CreatureObject* audience)
+void EntertainerManager::addAudience(PlayerObject *entertainer, CreatureObject *audience)
 {
     entertainer->getAudienceList()->push_back(audience);
 }
 
 //======================================================================================================================
-//shows a list of all the outcasts
+// shows a list of all the outcasts
 //======================================================================================================================
 
-void EntertainerManager::showOutcastList(PlayerObject* entertainer)
+void EntertainerManager::showOutcastList(PlayerObject *entertainer)
 {
-    int8 sql[1000];
-    int8 str1[1000];
-
-    DenyServiceList*	deniedAudienceList	= entertainer->getDenyAudienceList();
-    DenyServiceList::iterator denieIt = deniedAudienceList->begin();
-
-    sprintf(sql,"SELECT firstname FROM %s.characters where id = ",mDatabase->galaxy());
-
-    BStringVector availableOutCasts;
-    uint32 nr = 0;
-    while(denieIt != deniedAudienceList->end())
-    {
-        uint64 id = (*denieIt);
-        if (nr == 0)
-        {
-            sprintf(str1,"%s %" PRIu64 "",sql,id);
-        }
-        else
-        {
-            sprintf(str1,"%s or %" PRIu64 "",sql,id);
-        }
-        strcpy(sql,str1);
-        //outcastIteration	= dynamic_cast<PlayerObject*> (gWorldManager->getObjectById(id));
-        //availableOutCasts.push_back(outcastIteration->getFirstName());
-
-        denieIt++;
-        nr++;
-    }
-
-    if(nr > 0)
-    {
-        EntertainerManagerAsyncContainer* asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_DenyServiceListNames,0);
-        asyncContainer->performer = entertainer;
-        mDatabase->executeSqlAsync(this,asyncContainer,sql);
-
-
-        //gUIManager->createNewOutcastSelectBox(entertainer,"handleselectoutcast","select whom to delete from your deny service list","",availableOutCasts,entertainer,SUI_LB_OK);
-    }
-    else
+    DenyServiceList *deniedAudienceList = entertainer->getDenyAudienceList();
+    if (deniedAudienceList->empty())
     {
         gMessageLib->SendSystemMessage(L"Your deny service list is empty.", entertainer);
+        return;
     }
+
+    std::string sql = std::string("SELECT firstname FROM ") + mDatabase->galaxy() + ".characters WHERE id IN (";
+    for (DenyServiceList::iterator it = deniedAudienceList->begin(); it != deniedAudienceList->end(); ++it)
+    {
+        if (it != deniedAudienceList->begin())
+            sql += ",";
+        sql += std::to_string(*it);
+    }
+    sql += ")";
+
+    EntertainerManagerAsyncContainer *asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_DenyServiceListNames, 0);
+    asyncContainer->performer = entertainer;
+    mDatabase->executeSqlAsyncNoArguments(this, asyncContainer, sql.c_str());
 }
 
 //======================================================================================================================
-//toggle a player on the entertainers denyServiceList
+// toggle a player on the entertainers denyServiceList
 //======================================================================================================================
 
-void EntertainerManager::toggleOutcastId(PlayerObject* entertainer,uint64 outCastId, BString outCastName)
+void EntertainerManager::toggleOutcastId(PlayerObject *entertainer, uint64 outCastId, BString outCastName)
 {
-    //check if the player is already on our list - add or remove the player
+    // check if the player is already on our list - add or remove the player
 
-    DenyServiceList*	deniedAudienceList	= entertainer->getDenyAudienceList();
+    DenyServiceList *deniedAudienceList = entertainer->getDenyAudienceList();
     DenyServiceList::iterator denieIt = deniedAudienceList->begin();
 
     bool found = false;
-    while(denieIt != deniedAudienceList->end())
+    while (denieIt != deniedAudienceList->end())
     {
         if (outCastId == (*denieIt))
         {
             found = true;
-            //found it already on our list?????? -> remove it
+            // found it already on our list?????? -> remove it
             deniedAudienceList->erase(denieIt);
             break;
         }
         denieIt++;
     }
 
-
     if (found)
     {
-        //tell its gone and dustoff
-        PlayerObject* outCast = (PlayerObject* )gWorldManager->getObjectById(outCastId);
-        if(outCast)
+        // tell its gone and dustoff
+        PlayerObject *outCast = (PlayerObject *)gWorldManager->getObjectById(outCastId);
+        if (outCast)
         {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance","deny_service_remove_other", entertainer->getId(), 0, 0, 0, 0.0f), outCast);
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance","deny_service_remove_self", 0, outCastId, 0, 0, 0.0f), entertainer);
-        } else {
-            outCastName.convert(BSTRType_Unicode16);
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance","deny_service_remove_self", L"", outCastName.getUnicode16(), L"", 0, 0.0f), entertainer);
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_remove_other", entertainer->getId(), 0, 0, 0, 0.0f), outCast);
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_remove_self", 0, outCastId, 0, 0, 0.0f), entertainer);
         }
-        //remove it from the db
+        else
+        {
+            outCastName.convert(BSTRType_Unicode16);
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_remove_self", L"", outCastName.getUnicode16(), L"", 0, 0.0f), entertainer);
+        }
+        // remove it from the db
         int8 sql[150];
-        sprintf(sql,"DELETE FROM %s.entertainer_deny_service WHERE entertainer_id = '%" PRIu64 "' and outcast_id = '%" PRIu64 "'",mDatabase->galaxy(), entertainer->getId(), outCastId);
+        sprintf(sql, "DELETE FROM %s.entertainer_deny_service WHERE entertainer_id = '%" PRIu64 "' and outcast_id = '%" PRIu64 "'", mDatabase->galaxy(), entertainer->getId(), outCastId);
 
-
-        EntertainerManagerAsyncContainer* asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL,0);
-        mDatabase->executeSqlAsync(this,asyncContainer,sql);
+        EntertainerManagerAsyncContainer *asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
+        mDatabase->executeSqlAsync(this, asyncContainer, sql);
 
         return;
     }
 
-    //add it
-    PlayerObject* outCast = (PlayerObject* )gWorldManager->getObjectById(outCastId);
-    if(outCast)
+    // add it
+    PlayerObject *outCast = (PlayerObject *)gWorldManager->getObjectById(outCastId);
+    if (outCast)
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance","deny_service_add_other", entertainer->getId(), 0, 0, 0, 0.0f), outCast);
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance","deny_service_add_self", 0, outCastId, 0, 0, 0.0f), entertainer);
-    } else {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_add_other", entertainer->getId(), 0, 0, 0, 0.0f), outCast);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_add_self", 0, outCastId, 0, 0, 0.0f), entertainer);
+    }
+    else
+    {
         outCastName.convert(BSTRType_Unicode16);
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance","deny_service_add_self", L"", outCastName.getUnicode16(), L"", 0, 0.0f), entertainer);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_add_self", L"", outCastName.getUnicode16(), L"", 0, 0.0f), entertainer);
     }
     deniedAudienceList->push_back(outCastId);
 
-    //add it to the db
+    // add it to the db
     int8 sql[100];
-    sprintf(sql,"INSERT INTO %s.entertainer_deny_service VALUES(%" PRIu64 ",%" PRIu64 ")",mDatabase->galaxy(),entertainer->getId(),outCastId);
+    sprintf(sql, "INSERT INTO %s.entertainer_deny_service VALUES(%" PRIu64 ",%" PRIu64 ")", mDatabase->galaxy(), entertainer->getId(), outCastId);
 
-    EntertainerManagerAsyncContainer* asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL,0);
-    mDatabase->executeSqlAsync(this,asyncContainer,sql);
-
-
+    EntertainerManagerAsyncContainer *asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
+    mDatabase->executeSqlAsync(this, asyncContainer, sql);
 }
 
 //======================================================================================================================
-//verifies if a player is on an entertainers denyservice List
+// verifies if a player is on an entertainers denyservice List
 //======================================================================================================================
-bool	EntertainerManager::checkDenyServiceList(PlayerObject* audience, PlayerObject* entertainer)
+bool EntertainerManager::checkDenyServiceList(PlayerObject *audience, PlayerObject *entertainer)
 {
-    DenyServiceList*	deniedAudienceList	= entertainer->getDenyAudienceList();
-    DenyServiceList::iterator denieIt = deniedAudienceList->begin();
-
-    //bool found = false;
-    while(denieIt != deniedAudienceList->end())
-    {
-        if (audience->getId() == (*denieIt))
-        {
-            return true;
-        }
-        denieIt++;
-    }
-    return false;
+    DenyServiceList *deniedAudienceList = entertainer->getDenyAudienceList();
+    return std::find(deniedAudienceList->begin(), deniedAudienceList->end(), audience->getId()) != deniedAudienceList->end();
 }
 
 //======================================================================================================================
-//verifies if a player exists in the db
+// verifies if a player exists in the db
 //======================================================================================================================
-void EntertainerManager::verifyOutcastName(PlayerObject* entertainer,BString outCastName)
+void EntertainerManager::verifyOutcastName(PlayerObject *entertainer, BString outCastName)
 {
-    //we'll need the id only
+    // we'll need the id only
     std::string sql = std::string("SELECT id FROM ") + mDatabase->galaxy() + ".characters c WHERE c.firstname = ?";
 
-
-    EntertainerManagerAsyncContainer* asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_DenyServiceFindName,0);
+    EntertainerManagerAsyncContainer *asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_DenyServiceFindName, 0);
     asyncContainer->performer = entertainer;
     asyncContainer->outCastName = outCastName;
 
     mDatabase->executePreparedAsync(this, asyncContainer, sql, {outCastName.getAnsi()});
-
-
 }
 
 //======================================================================================================================
-//adds a player to the entertainers denyServiceList
+// removes a player from the audiencelist of an entertainer
 //======================================================================================================================
-void EntertainerManager::addOutcastName(PlayerObject* entertainer,PlayerObject* outcast)
+void EntertainerManager::removeAudience(PlayerObject *entertainer, CreatureObject *audience)
 {
-    entertainer->getDenyAudienceList()->push_back(outcast->getId());
+    uint64 id = audience->getId();
+    entertainer->getAudienceList()->remove_if([id](CreatureObject *member) { return member->getId() == id; });
 }
 
 //======================================================================================================================
-//removes a player from the audiencelist of an entertainer
+// looks up the data for a specific performance
 //======================================================================================================================
-void EntertainerManager::removeAudience(PlayerObject* mEntertainer,CreatureObject* mAudience)
-{
-    AudienceList* mAudienceList = mEntertainer->getAudienceList();
-    AudienceList::iterator it = mAudienceList->begin();
-    while(it != mAudienceList->end())
-    {
-        if ((*it)->getId() == mAudience->getId())
-        {
-            mAudienceList->erase(it);
-            return;
-        }
-        ++it;
-    }
-}
-
-//======================================================================================================================
-//looks up the data for a specific performance
-//======================================================================================================================
-PerformanceStruct* EntertainerManager::getPerformance(BString performance,uint32 type)
+PerformanceStruct *EntertainerManager::getPerformance(BString performance, uint32 type)
 {
     PerformanceList::iterator it = mPerformanceList.begin();
-    //bool found = false;
-    while(it != mPerformanceList.end())
+    while (it != mPerformanceList.end())
     {
-        if (BString((*it)->performanceName).getCrc() == performance.getCrc() )
+        if (BString((*it)->performanceName).getCrc() == performance.getCrc())
         {
-            if ((*it)->requiredInstrument == type )
+            if ((*it)->requiredInstrument == type)
             {
                 return (*it);
             }
@@ -414,15 +352,14 @@ PerformanceStruct* EntertainerManager::getPerformance(BString performance,uint32
 }
 
 //======================================================================================================================
-//looks up the data for a specific ImageDesign Attribute
+// looks up the data for a specific ImageDesign Attribute
 //======================================================================================================================
-IDStruct* EntertainerManager::getIDAttribute(uint32 CustomizationCRC,uint32 SpeciesCRC)
+IDStruct *EntertainerManager::getIDAttribute(uint32 CustomizationCRC, uint32 SpeciesCRC)
 {
     IdList::iterator it = mIDList.begin();
-    //bool found = false;
-    while(it != mIDList.end())
+    while (it != mIDList.end())
     {
-        if (((*it)->CustomizationCRC == CustomizationCRC)&&((*it)->SpeciesCRC == SpeciesCRC))
+        if (((*it)->CustomizationCRC == CustomizationCRC) && ((*it)->SpeciesCRC == SpeciesCRC))
         {
             return (*it);
         }
@@ -432,11 +369,10 @@ IDStruct* EntertainerManager::getIDAttribute(uint32 CustomizationCRC,uint32 Spec
     return NULL;
 }
 
-IDStruct* EntertainerManager::getIDAttribute(uint32 CustomizationCRC)
+IDStruct *EntertainerManager::getIDAttribute(uint32 CustomizationCRC)
 {
     IdList::iterator it = mIDList.begin();
-    //bool found = false;
-    while(it != mIDList.end())
+    while (it != mIDList.end())
     {
         if ((*it)->CustomizationCRC == CustomizationCRC)
         {
@@ -449,17 +385,16 @@ IDStruct* EntertainerManager::getIDAttribute(uint32 CustomizationCRC)
 }
 
 //======================================================================================================================
-//looks up the data for a specific performance
+// looks up the data for a specific performance
 //======================================================================================================================
 
-PerformanceStruct* EntertainerManager::getPerformance(BString performance)
+PerformanceStruct *EntertainerManager::getPerformance(BString performance)
 {
 
     PerformanceList::iterator it = mPerformanceList.begin();
-    //bool found = false;
-    while(it != mPerformanceList.end())
+    while (it != mPerformanceList.end())
     {
-        if (BString((*it)->performanceName).getCrc() == performance.getCrc() )
+        if (BString((*it)->performanceName).getCrc() == performance.getCrc())
         {
             return (*it);
         }
@@ -469,11 +404,10 @@ PerformanceStruct* EntertainerManager::getPerformance(BString performance)
     return NULL;
 }
 
-
 //=======================================================================================================================
-void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
+void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *result)
 {
-    EntertainerManagerAsyncContainer* asynContainer = (EntertainerManagerAsyncContainer*)ref;
+    EntertainerManagerAsyncContainer *asynContainer = (EntertainerManagerAsyncContainer *)ref;
 
     // A prepared statement that failed (logged) has no result.
     if (!result)
@@ -482,49 +416,47 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
         return;
     }
 
-    switch(asynContainer->mQueryType)
+    switch (asynContainer->mQueryType)
     {
     case EMQuery_IDFinances:
     {
         uint32 error;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-        result->getNextRow(binding,&error);
-        if (error == 0)
+        DataBinding *binding = mDatabase->createDataBinding(1);
+        binding->addField(DFT_uint32, 0, 4);
+        result->getNextRow(binding, &error);
+        mDatabase->destroyDataBinding(binding);
+        if (error == 0 && asynContainer->customer && asynContainer->performer)
         {
-            //proceed as normal our transaction has been a success
+            // proceed as normal our transaction has been a success
             asynContainer->customer->getTrade()->updateCash(-asynContainer->amountcash);
             asynContainer->customer->getTrade()->updateBank(-asynContainer->amountbank);
 
-            asynContainer->performer->getTrade()->updateBank(asynContainer->amountbank+asynContainer->amountcash);
-
+            asynContainer->performer->getTrade()->updateBank(asynContainer->amountbank + asynContainer->amountcash);
         }
         else
         {
+            // the transaction failed: nothing changes
             LOG(ERR) << "Image design transaction failed";
-            // oh woe we need to rollback :(
-            // (ie do nothing)
-
         }
     }
     break;
 
     case EMQuery_LoadHoloEmotes:
     {
-        HoloStruct* holo;
+        HoloStruct *holo;
 
-        DataBinding* binding = mDatabase->createDataBinding(3);
-        binding->addField(DFT_uint32,offsetof(HoloStruct,pCRC),4,0);
-        binding->addField(DFT_uint32,offsetof(HoloStruct,pId),4,1);
-        binding->addField(DFT_string,offsetof(HoloStruct,pEmoteName),32,2);
+        DataBinding *binding = mDatabase->createDataBinding(3);
+        binding->addField(DFT_uint32, offsetof(HoloStruct, pCRC), 4, 0);
+        binding->addField(DFT_uint32, offsetof(HoloStruct, pId), 4, 1);
+        binding->addField(DFT_string, offsetof(HoloStruct, pEmoteName), 32, 2);
 
         uint64 count;
         count = result->getRowCount();
 
-        for(uint64 i = 0; i < count; i++)
+        for (uint64 i = 0; i < count; i++)
         {
-            holo = new(HoloStruct);
-            result->getNextRow(binding,holo);
+            holo = new (HoloStruct);
+            result->getNextRow(binding, holo);
             mHoloList.push_back(holo);
             BString emote("holoemote_");
             emote << holo->pEmoteName;
@@ -533,12 +465,12 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
             emote = holo->pEmoteName;
             holo->pCRC = emote.getCrc();
         }
+        mDatabase->destroyDataBinding(binding);
 
-		if (count)
-		{
-			LOG(INFO) << "Loaded " << count << " holo emotes";
-		}
-
+        if (count)
+        {
+            LOG(INFO) << "Loaded " << count << " holo emotes";
+        }
     }
     break;
 
@@ -547,29 +479,29 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
         int8 sql[1024];
         StatTargets theTargets;
 
-        DataBinding* binding = mDatabase->createDataBinding(9);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetHealth),4,0);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetStrength),4,1);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetConstitution),4,2);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetAction),4,3);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetQuickness),4,4);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetStamina),4,5);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetMind),4,6);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetFocus),4,7);
-        binding->addField(DFT_uint32,offsetof(StatTargets,TargetWillpower),4,8);
+        DataBinding *binding = mDatabase->createDataBinding(9);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetHealth), 4, 0);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetStrength), 4, 1);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetConstitution), 4, 2);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetAction), 4, 3);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetQuickness), 4, 4);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetStamina), 4, 5);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetMind), 4, 6);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetFocus), 4, 7);
+        binding->addField(DFT_uint32, offsetof(StatTargets, TargetWillpower), 4, 8);
 
-        uint64	count	= result->getRowCount();
-        //make sure we have some values set in case the statmigration table wont hold anything on us
-        if(count != 1)
+        uint64 count = result->getRowCount();
+        // make sure we have some values set in case the statmigration table wont hold anything on us
+        if (count != 1)
         {
-            //no stats set, do nothing
+            // no stats set, do nothing
         }
         else
         {
 
-            //stats set update ham plus check
-            result->getNextRow(binding,&theTargets);
-            Ham* pHam = asynContainer->customer->getHam();
+            // stats set update ham plus check
+            result->getNextRow(binding, &theTargets);
+            Ham *pHam = asynContainer->customer->getHam();
             uint32 currentAmount = pHam->getTotalHamCount();
 
             uint32 nextAmount = theTargets.TargetHealth;
@@ -582,87 +514,58 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
             nextAmount += theTargets.TargetFocus;
             nextAmount += theTargets.TargetWillpower;
 
-            if(currentAmount == nextAmount)
+            if (currentAmount == nextAmount)
             {
                 int32 value;
 
-                value = theTargets.TargetHealth - pHam->getPropertyValue(HamBar_Health,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Health,HamProperty_BaseHitpoints,value,true);
+                value = theTargets.TargetHealth - pHam->getPropertyValue(HamBar_Health, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Health, HamProperty_BaseHitpoints, value, true);
 
-                value = theTargets.TargetStrength - pHam->getPropertyValue(HamBar_Strength,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Strength,HamProperty_BaseHitpoints,value,true);
+                value = theTargets.TargetStrength - pHam->getPropertyValue(HamBar_Strength, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Strength, HamProperty_BaseHitpoints, value, true);
 
-                value = theTargets.TargetConstitution - pHam->getPropertyValue(HamBar_Constitution,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Constitution,HamProperty_BaseHitpoints,value,true);
+                value = theTargets.TargetConstitution - pHam->getPropertyValue(HamBar_Constitution, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Constitution, HamProperty_BaseHitpoints, value, true);
 
+                value = theTargets.TargetAction - pHam->getPropertyValue(HamBar_Action, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Action, HamProperty_BaseHitpoints, value, true);
 
+                value = theTargets.TargetQuickness - pHam->getPropertyValue(HamBar_Quickness, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Quickness, HamProperty_BaseHitpoints, value, true);
 
-                value = theTargets.TargetAction - pHam->getPropertyValue(HamBar_Action,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Action,HamProperty_BaseHitpoints,value,true);
+                value = theTargets.TargetStamina - pHam->getPropertyValue(HamBar_Stamina, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Stamina, HamProperty_BaseHitpoints, value, true);
 
-                value = theTargets.TargetQuickness - pHam->getPropertyValue(HamBar_Quickness,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Quickness,HamProperty_BaseHitpoints,value,true);
+                value = theTargets.TargetMind - pHam->getPropertyValue(HamBar_Mind, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Mind, HamProperty_BaseHitpoints, value, true);
 
-                value = theTargets.TargetStamina - pHam->getPropertyValue(HamBar_Stamina,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Stamina,HamProperty_BaseHitpoints,value,true);
+                value = theTargets.TargetFocus - pHam->getPropertyValue(HamBar_Focus, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Focus, HamProperty_BaseHitpoints, value, true);
 
+                value = theTargets.TargetWillpower - pHam->getPropertyValue(HamBar_Willpower, HamProperty_BaseHitpoints);
+                pHam->updatePropertyValue(HamBar_Willpower, HamProperty_BaseHitpoints, value, true);
 
+                // now the db
+                EntertainerManagerAsyncContainer *asyncContainer;
 
-                value = theTargets.TargetMind - pHam->getPropertyValue(HamBar_Mind,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Mind,HamProperty_BaseHitpoints,value,true);
+                asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
+                sprintf(sql, "UPDATE %s.character_attributes SET health_max = %i, strength_max = %i, constitution_max = %i, action_max = %i, quickness_max = %i, stamina_max = %i, mind_max = %i, focus_max = %i, willpower_max = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, asynContainer->customer->getId());
+                mDatabase->executeSqlAsync(this, asyncContainer, sql);
 
-                value = theTargets.TargetFocus - pHam->getPropertyValue(HamBar_Focus,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Focus,HamProperty_BaseHitpoints,value,true);
+                asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
+                sprintf(sql, "UPDATE %s.character_attributes SET health_current = %i, strength_current = %i, constitution_current = %i, action_current = %i, quickness_current = %i, stamina_current = %i, mind_current = %i, focus_current = %i, willpower_current = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, asynContainer->customer->getId());
+                mDatabase->executeSqlAsync(this, asyncContainer, sql);
 
-                value = theTargets.TargetWillpower - pHam->getPropertyValue(HamBar_Willpower,HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Willpower,HamProperty_BaseHitpoints,value,true);
-
-                //now the db
-                EntertainerManagerAsyncContainer* asyncContainer;
-
-                asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL,0);
-                sprintf(sql,"UPDATE %s.character_attributes SET health_max = %i, strength_max = %i, constitution_max = %i, action_max = %i, quickness_max = %i, stamina_max = %i, mind_max = %i, focus_max = %i, willpower_max = %i where character_id = %" PRIu64 "",mDatabase->galaxy(),theTargets.TargetHealth,theTargets.TargetStrength,theTargets.TargetConstitution, theTargets.TargetAction,theTargets.TargetQuickness,theTargets.TargetStamina,theTargets.TargetMind ,theTargets.TargetFocus ,theTargets.TargetWillpower ,asynContainer->customer->getId());
-                mDatabase->executeSqlAsync(this,asyncContainer,sql);
-
-                asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL,0);
-                sprintf(sql,"UPDATE %s.character_attributes SET health_current = %i, strength_current = %i, constitution_current = %i, action_current = %i, quickness_current = %i, stamina_current = %i, mind_current = %i, focus_current = %i, willpower_current = %i where character_id = %" PRIu64 "",mDatabase->galaxy(),theTargets.TargetHealth,theTargets.TargetStrength,theTargets.TargetConstitution, theTargets.TargetAction,theTargets.TargetQuickness,theTargets.TargetStamina,theTargets.TargetMind ,theTargets.TargetFocus ,theTargets.TargetWillpower ,asynContainer->customer->getId());
-                mDatabase->executeSqlAsync(this,asyncContainer,sql);
-
-                gSkillManager->addExperience(XpType_imagedesigner,2000,asynContainer->performer);
+                gSkillManager->addExperience(XpType_imagedesigner, 2000, asynContainer->performer);
             }
             else
             {
-                //somebodies trying to cheat here
+                // somebodies trying to cheat here
                 LOG(ERR) << "newHamCount != oldHamCount ";
             }
-
-
         }
 
         mDatabase->destroyDataBinding(binding);
-
-
-    }
-    break;
-
-    case EMQuery_IDMoneyTransaction:
-    {
-        uint32 error;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-        result->getNextRow(binding,&error);
-        if (error == 0)
-        {
-            if(asynContainer->customer != NULL && asynContainer->customer->getConnectionState() == PlayerConnState_Connected)
-            {
-                asynContainer->customer->giveInventoryCredits(-asynContainer->amountcash);
-                asynContainer->customer->giveBankCredits(-asynContainer->amountbank);
-            }
-
-            //CAVE player2 does NOT exist if the seller is NOT online
-            if(asynContainer->performer != NULL && asynContainer->performer->getConnectionState() == PlayerConnState_Connected)
-                asynContainer->performer->giveBankCredits(asynContainer->amountcash+asynContainer->amountbank);
-        }
     }
     break;
 
@@ -672,21 +575,22 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
         outCast.setLength(40);
         BStringVector availableOutCasts;
 
-        DataBinding* binding;
+        DataBinding *binding;
         binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_bstring,0,36);
+        binding->addField(DFT_bstring, 0, 36);
         uint64 count;
         count = result->getRowCount();
         if (count > 0)
         {
-            for(uint64 i = 0; i < count; i++)
+            for (uint64 i = 0; i < count; i++)
             {
-                result->getNextRow(binding,&outCast);
+                result->getNextRow(binding, &outCast);
                 availableOutCasts.push_back(outCast);
             }
 
-            gUIManager->createNewListBox(asynContainer->performer,"handleselectoutcast","select whom to delete from your deny service list","",availableOutCasts,asynContainer->performer,SUI_Window_SelectOutcast_Listbox,SUI_LB_OK);
+            gUIManager->createNewListBox(asynContainer->performer, "handleselectoutcast", "select whom to delete from your deny service list", "", availableOutCasts, asynContainer->performer, SUI_Window_SelectOutcast_Listbox, SUI_LB_OK);
         }
+        mDatabase->destroyDataBinding(binding);
     }
     break;
     case EMQuery_DenyServiceFindName:
@@ -694,30 +598,29 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
         uint64 outCastId;
         outCastId = 0;
 
-        DataBinding* binding;
+        DataBinding *binding;
         binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint64,0,8);
+        binding->addField(DFT_uint64, 0, 8);
         uint64 count;
         count = result->getRowCount();
         if (count == 1)
         {
-            result->getNextRow(binding,&outCastId);
+            result->getNextRow(binding, &outCastId);
         }
 
         mDatabase->destroyDataBinding(binding);
 
-        PlayerObject* entertainer = asynContainer->performer;
-        //is it valid?
-        if(outCastId != 0)
+        PlayerObject *entertainer = asynContainer->performer;
+        // is it valid?
+        if (outCastId != 0)
         {
-            //ok the player exists and will now be added to / removed from our DenyserviceList
-            toggleOutcastId(entertainer,outCastId,asynContainer->outCastName);
-
+            // ok the player exists and will now be added to / removed from our DenyserviceList
+            toggleOutcastId(entertainer, outCastId, asynContainer->outCastName);
         }
         else
         {
             int8 str[111];
-            snprintf(str,sizeof(str),"'%s' does not exist in the known universe",asynContainer->outCastName.getAnsi());
+            snprintf(str, sizeof(str), "'%s' does not exist in the known universe", asynContainer->outCastName.getAnsi());
             BString sstr;
             sstr = BString(str);
             sstr.convert(BSTRType_Unicode16);
@@ -729,65 +632,64 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
     case EMQuery_LoadIDAttributes:
     {
 
-        DataBinding* binding;
+        DataBinding *binding;
         binding = mDatabase->createDataBinding(9);
-        binding->addField(DFT_uint32,offsetof(IDStruct,CustomizationCRC),4,0);
-        binding->addField(DFT_uint32,offsetof(IDStruct,SpeciesCRC),4,1);
-        binding->addField(DFT_uint32,offsetof(IDStruct,Atr1ID),4,2);
-        binding->addField(DFT_string,offsetof(IDStruct,Atr1Name),10,3);
-        binding->addField(DFT_uint32,offsetof(IDStruct,Atr2ID),4,4);
-        binding->addField(DFT_string,offsetof(IDStruct,Atr2Name),10,5);
-        binding->addField(DFT_uint32,offsetof(IDStruct,XP),4,6);
-        binding->addField(DFT_uint8,offsetof(IDStruct,hair),1,7);
-        binding->addField(DFT_uint32,offsetof(IDStruct,divider),4,8);
+        binding->addField(DFT_uint32, offsetof(IDStruct, CustomizationCRC), 4, 0);
+        binding->addField(DFT_uint32, offsetof(IDStruct, SpeciesCRC), 4, 1);
+        binding->addField(DFT_uint32, offsetof(IDStruct, Atr1ID), 4, 2);
+        binding->addField(DFT_string, offsetof(IDStruct, Atr1Name), 10, 3);
+        binding->addField(DFT_uint32, offsetof(IDStruct, Atr2ID), 4, 4);
+        binding->addField(DFT_string, offsetof(IDStruct, Atr2Name), 10, 5);
+        binding->addField(DFT_uint32, offsetof(IDStruct, XP), 4, 6);
+        binding->addField(DFT_uint8, offsetof(IDStruct, hair), 1, 7);
+        binding->addField(DFT_uint32, offsetof(IDStruct, divider), 4, 8);
 
         uint64 count;
         count = result->getRowCount();
-        for(uint64 i = 0; i < count; i++)
+        for (uint64 i = 0; i < count; i++)
         {
-            IDStruct* idData = new(IDStruct);
-            result->getNextRow(binding,idData);
+            IDStruct *idData = new (IDStruct);
+            result->getNextRow(binding, idData);
             mIDList.push_back(idData);
         }
+        mDatabase->destroyDataBinding(binding);
 
-		if (count)
-		{
-			LOG(INFO) << "Loaded " << count << " image designer attributes";
-		}
+        if (count)
+        {
+            LOG(INFO) << "Loaded " << count << " image designer attributes";
+        }
     }
     break;
 
-
     case EMQuery_LoadPerformances:
     {
-        DataBinding* binding;
+        DataBinding *binding;
         binding = mDatabase->createDataBinding(10);
-        binding->addField(DFT_string,offsetof(PerformanceStruct,performanceName),32,0);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,instrumentAudioId),4,1);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,requiredInstrument),4,2);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,danceVisualId),4,3);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,actionPointPerLoop),4,4);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,loopDuration),4,5);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,florishXpMod),4,6);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,healMindWound),4,7);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,healShockWound),4,8);
-        binding->addField(DFT_uint32,offsetof(PerformanceStruct,musicVisualId),4,9);
-
+        binding->addField(DFT_string, offsetof(PerformanceStruct, performanceName), 32, 0);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, instrumentAudioId), 4, 1);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, requiredInstrument), 4, 2);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, danceVisualId), 4, 3);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, actionPointPerLoop), 4, 4);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, loopDuration), 4, 5);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, florishXpMod), 4, 6);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, healMindWound), 4, 7);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, healShockWound), 4, 8);
+        binding->addField(DFT_uint32, offsetof(PerformanceStruct, musicVisualId), 4, 9);
 
         uint64 count;
         count = result->getRowCount();
-        for(uint64 i = 0; i < count; i++)
+        for (uint64 i = 0; i < count; i++)
         {
-            PerformanceStruct* mPerformanceData = new(PerformanceStruct);
-            result->getNextRow(binding,mPerformanceData);
-            mPerformanceList.push_back(mPerformanceData);
-
+            PerformanceStruct *performanceData = new (PerformanceStruct);
+            result->getNextRow(binding, performanceData);
+            mPerformanceList.push_back(performanceData);
         }
+        mDatabase->destroyDataBinding(binding);
 
-		if (count)
-		{
-			LOG(INFO) << "Loaded " << count << " performances";
-		}
+        if (count)
+        {
+            LOG(INFO) << "Loaded " << count << " performances";
+        }
     }
     break;
 
@@ -800,25 +702,24 @@ void EntertainerManager::handleDatabaseJobComplete(void* ref,DatabaseResult* res
 //=======================================================================================================================
 // changes the entertainers dance
 //=======================================================================================================================
-void	EntertainerManager::changeDance(PlayerObject* pEntertainer,BString performance)
+void EntertainerManager::changeDance(PlayerObject *pEntertainer, BString performance)
 {
-    PerformanceStruct* mPerformance;
-    if(pEntertainer->getPerformingState()==PlayerPerformance_Dance)
+    PerformanceStruct *mPerformance;
+    if (pEntertainer->getPerformingState() == PlayerPerformance_Dance)
     {
         mPerformance = getPerformance(performance);
-        if(mPerformance != NULL)
+        if (mPerformance != NULL)
         {
             pEntertainer->setPerformance(mPerformance);
 
-            //dance
+            // dance
             int8 text[32];
-            sprintf(text,"dance_%u",mPerformance->danceVisualId);
+            snprintf(text, sizeof(text), "dance_%u", mPerformance->danceVisualId);
             pEntertainer->setCurrentAnimation(BString(text));
 
-            //performancecounter
+            // performancecounter
             gMessageLib->UpdateEntertainerPerfomanceCounter(pEntertainer);
             gMessageLib->sendAnimationString(pEntertainer);
-
         }
     }
 }
@@ -826,17 +727,17 @@ void	EntertainerManager::changeDance(PlayerObject* pEntertainer,BString performa
 //=======================================================================================================================
 // changes the entertainers music
 //=======================================================================================================================
-void EntertainerManager::changeMusic(PlayerObject* entertainer,BString songString)
+void EntertainerManager::changeMusic(PlayerObject *entertainer, BString songString)
 {
-    PerformanceStruct* performance;
+    PerformanceStruct *performance;
 
-    //look up the old performance - get the Instrumenttype and then
-    //grab the new performance for the respective Instrument
-    if(entertainer->getPerformingState() == PlayerPerformance_Music)
+    // look up the old performance - get the Instrumenttype and then
+    // grab the new performance for the respective Instrument
+    if (entertainer->getPerformingState() == PlayerPerformance_Music)
     {
-        PerformanceStruct* perStruct = (PerformanceStruct*)entertainer->getPerformance();
-        performance = getPerformance(songString,perStruct->requiredInstrument);
-        if(performance != NULL)
+        PerformanceStruct *perStruct = (PerformanceStruct *)entertainer->getPerformance();
+        performance = getPerformance(songString, perStruct->requiredInstrument);
+        if (performance != NULL)
         {
             entertainer->setPerformance(performance);
 
@@ -849,76 +750,69 @@ void EntertainerManager::changeMusic(PlayerObject* entertainer,BString songStrin
 //=======================================================================================================================
 // starts a music performance for the specified entertainer
 //=======================================================================================================================
-void	EntertainerManager::startMusicPerformance(PlayerObject* entertainer,BString performance)
+void EntertainerManager::startMusicPerformance(PlayerObject *entertainer, BString performance, bool announce)
 {
     entertainer->setFlourishCount(0);
-    PerformanceStruct* performanceStuct;
+    PerformanceStruct *performanceStruct;
 
-    if(entertainer->getEntertainerListenToId() != 0)
-        stopListening(entertainer);
+    // a musician listens to itself (below): no longer to whom it listened to
+    endListening(entertainer, true);
 
-    //need to get the equipped or targeted instrument
+    // need to get the equipped or targeted instrument
 
-    //do we have an instrument?
+    // do we have an instrument?
     uint64 instrumentId = getInstrument(entertainer);
-    if(instrumentId == 0)
+    if (instrumentId == 0)
     {
         entertainer->setPerformingState(PlayerPerformance_None);
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_no_instrument"), entertainer);
         return;
     }
 
-    //check if we are skilled enough to use the instrument
-    if(!checkInstrumentSkill(entertainer,instrumentId))
+    // check if we are skilled enough to use the instrument
+    if (!checkInstrumentSkill(entertainer, instrumentId))
     {
         entertainer->setPerformingState(PlayerPerformance_None);
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_lack_skill_instrument"), entertainer);
         return;
     }
 
+    // get instrument and performance specific information out of the entertainer_performances table
 
-    //get instrument and performance specific information out of the entertainer_performances table
-
-    Item* instrument = ((Item*) gWorldManager->getObjectById(instrumentId));
+    Item *instrument = dynamic_cast<Item *>(gWorldManager->getObjectById(instrumentId));
 
     if (instrument)
     {
-        performanceStuct = getPerformance(performance,instrument->getItemType());
+        performanceStruct = getPerformance(performance, instrument->getItemType());
 
-        if(performanceStuct == NULL)
+        if (performanceStruct == NULL)
         {
             entertainer->setPerformingState(PlayerPerformance_None);
             gMessageLib->SendSystemMessage(L"Your instrument cannot be initialized.", entertainer);
             return;
         }
-        //music
+        // music
 
-        entertainer->setPerformance(performanceStuct);
-
-        // This is the active instrument we will try to use.
-        // We really need this info in several places...so save it.
-        entertainer->setActiveInstrumentId(instrumentId);
-
-        // Approach the instrument.
+        // Approach the instrument (a placed one: the musician steps to it).
         if (!approachInstrument(entertainer, instrumentId))
         {
-            // We where out of range. (using 6.0 m as default range,this value not verified).
-            // TODO: Find the proper error-message, the one below is a "made up".
+            // out of the instrument's reach (6 m): not playing
+            entertainer->setPerformingState(PlayerPerformance_None);
             gMessageLib->SendSystemMessage(::common::OutOfBand("system_msg", "out_of_range"), entertainer);
             return;
         }
 
+        entertainer->setPerformance(performanceStruct);
+        // the instrument it plays, for what it plays later (band flourishes, song changes)
+        entertainer->setActiveInstrumentId(instrumentId);
 
-
+        // make sure we get the proper animation
         int8 text[32];
-        //make sure we get the proper animation
-
-        //sprintf(text,"music_5");
-        sprintf(text,"music_%u",performanceStuct->musicVisualId);
+        snprintf(text, sizeof(text), "music_%u", performanceStruct->musicVisualId);
         entertainer->setCurrentAnimation(BString(text));
         gMessageLib->sendAnimationString(entertainer);
 
-        entertainer->setPerformanceId(performanceStuct->instrumentAudioId);
+        entertainer->setPerformanceId(performanceStruct->instrumentAudioId);
         gMessageLib->sendPerformanceId(entertainer);
 
         // The musician listens to themselves, as a dancer watches themselves:
@@ -927,101 +821,123 @@ void	EntertainerManager::startMusicPerformance(PlayerObject* entertainer,BString
         entertainer->setEntertainerListenToId(entertainer->getId());
         gMessageLib->sendListenToId(entertainer);
 
-        //performancecounter
+        // performancecounter
         gMessageLib->UpdateEntertainerPerfomanceCounter(entertainer);
-        //gMessageLib->sendEntertainerCreo6PartB(this);
 
-        //posture
+        // posture
         entertainer->states.setPosture(CreaturePosture_SkillAnimating);
         gMessageLib->sendPostureUpdate(entertainer);
         gMessageLib->sendSelfPostureUpdate(entertainer);
 
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_start_self"), entertainer);
+        if (announce)
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_start_self"), entertainer);
 
-        //now add our scheduler
-        entertainer->setEntertainerTaskId(gWorldManager->addEntertainerToProccess(entertainer,performanceStuct->loopDuration*1000));
+        // now add our scheduler
+        entertainer->setEntertainerTaskId(gWorldManager->addEntertainerToProccess(entertainer, performanceStruct->loopDuration * 1000));
 
-        //If we have a mission in the current spot start the timer
-        if(gMissionManager)
+        // If we have a mission in the current spot start the timer
+        if (gMissionManager)
             gMissionManager->checkMusicianMission(entertainer);
-
+    }
+    else
+    {
+        entertainer->setPerformingState(PlayerPerformance_None);
     }
 }
 
 //=======================================================================================================================
 // starts a dancing performance for the specified Entertainer
 //=======================================================================================================================
-void	EntertainerManager::startDancePerformance(PlayerObject* entertainer,BString performance)
+void EntertainerManager::startDancePerformance(PlayerObject *entertainer, BString performance)
 {
     entertainer->setFlourishCount(0);
-    PerformanceStruct* performanceStruct;
+    PerformanceStruct *performanceStruct;
 
     performanceStruct = getPerformance(performance);
-    if(performanceStruct != NULL)
+    if (performanceStruct != NULL)
     {
         entertainer->setPerformance(performanceStruct);
-        //dance
+        // dance
         int8 text[32];
-        sprintf(text,"dance_%u",performanceStruct->danceVisualId);
+        snprintf(text, sizeof(text), "dance_%u", performanceStruct->danceVisualId);
         entertainer->setCurrentAnimation(BString(text));
 
-        //performancecounter
+        // performancecounter
         gMessageLib->UpdateEntertainerPerfomanceCounter(entertainer);
-        //gMessageLib->sendEntertainerCreo6PartB(this);
 
-        //performance id
-        //probably only set with Music!!
+        // performance id: only music has one
         entertainer->setPerformanceId(0);
         gMessageLib->sendPerformanceId(entertainer);
 
-        //posture
+        // posture
         entertainer->states.setPosture(CreaturePosture_SkillAnimating);
         gMessageLib->sendPostureUpdate(entertainer);
         gMessageLib->sendSelfPostureUpdate(entertainer);
 
         gMessageLib->sendAnimationString(entertainer);
 
+        // a dancer watches (and listens to) itself: no longer whom it watched or listened to,
+        // so it leaves their audiences
+        endWatching(entertainer, true);
+        endListening(entertainer, true);
         entertainer->setEntertainerWatchToId(entertainer->getId());
         entertainer->setEntertainerListenToId(entertainer->getId());
         gMessageLib->sendListenToId(entertainer);
 
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_start_self"), entertainer);
 
-        //now add our scheduler
-        entertainer->setEntertainerTaskId(gWorldManager->addEntertainerToProccess(entertainer,performanceStruct->loopDuration*1000));
+        // now add our scheduler
+        entertainer->setEntertainerTaskId(gWorldManager->addEntertainerToProccess(entertainer, performanceStruct->loopDuration * 1000));
 
-        //If we have a mission in the current spot start the timer
-        if(gMissionManager)
+        // If we have a mission in the current spot start the timer
+        if (gMissionManager)
             gMissionManager->checkDancerMission(entertainer);
-
+    }
+    else
+    {
+        entertainer->setPerformingState(PlayerPerformance_None);
     }
 }
 
 //=======================================================================================================================
-//stops the performance and removes all lists and ticks
+// stops the performance and removes all lists and ticks
 //=======================================================================================================================
-void EntertainerManager::stopEntertaining(PlayerObject* entertainer)
+void EntertainerManager::stopEntertaining(PlayerObject *entertainer)
 {
 
-    //check if we are performing - if yes stop it
+    // check if we are performing - if yes stop it
 
-    if(entertainer->getPerformingState() == PlayerPerformance_None)
+    entertainer->setPerformingOutro(false);
+    // a /stopband outro ending: the one who stopped the band tells the band; the other
+    // members stop quietly
+    uint8 bandStopRole = entertainer->getBandStopRole();
+    entertainer->setBandStopRole(0);
+    if (entertainer->getPerformingState() == PlayerPerformance_None)
         return;
 
     // Stopping early cancels an entertainer mission's timer.
-    if(gMissionManager)
+    if (gMissionManager)
         gMissionManager->entertainerStopped(entertainer);
 
-    //remove us from the scheduler
+    // remove us from the scheduler
     gWorldManager->removeEntertainerToProcess(entertainer->getEntertainerTaskId());
 
-    //stop our performance
-
+    // stop our performance
 
     if (entertainer->getPerformingState() == PlayerPerformance_Music)
     {
-        //
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_stop_self"), entertainer);
+        if (bandStopRole == 1)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_stop_band_self"), entertainer);
+            PlayerList band = bandMembers(entertainer);
+            for (PlayerObject *member : band)
+            {
+                if (member != entertainer)
+                    gMessageLib->SendSystemMessage(aboutPerformer("music_stop_band_members", entertainer), member);
+            }
+        }
+        else if (bandStopRole == 0)
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_stop_self"), entertainer);
     }
     else
     {
@@ -1030,206 +946,177 @@ void EntertainerManager::stopEntertaining(PlayerObject* entertainer)
 
     entertainer->setPerformance(NULL);
     entertainer->setCurrentAnimation("");
-    entertainer->setPerformancePaused(Pause_None);
 
-    //posture
-    if(entertainer->states.getPosture() == CreaturePosture_SkillAnimating)
+    // posture
+    if (entertainer->states.getPosture() == CreaturePosture_SkillAnimating)
     {
         gStateManager.setCurrentPostureState(entertainer, CreaturePosture_Upright);
     }
 
-    //gMessageLib->sendAnimationString(entertainer);
-
-    //performance id
+    // performance id
     entertainer->setPerformanceId(0);
     gMessageLib->sendPerformanceId(entertainer);
 
-    //stops music to be heard
-    entertainer->setEntertainerListenToId(0);
-    entertainer->setEntertainerWatchToId(0);
-    gMessageLib->sendListenToId(entertainer);
-
-    //iterate through the audience
-    AudienceList* mAudienceList = entertainer->getAudienceList();
-    AudienceList::iterator it = mAudienceList->begin();
-
-    while (it != mAudienceList->end())
+    // its own music isn't heard any more, nor its dance watched (what it watches or listens
+    // to of others stays)
+    if (entertainer->getEntertainerListenToId() == entertainer->getId())
     {
-        PlayerObject* audience = dynamic_cast<PlayerObject*> (*it);
-        if(audience && audience->isConnected())
+        entertainer->setEntertainerListenToId(0);
+        gMessageLib->sendListenToId(entertainer);
+    }
+    if (entertainer->getEntertainerWatchToId() == entertainer->getId())
+        entertainer->setEntertainerWatchToId(0);
+    entertainer->setActiveInstrumentId(0);
+
+    // the audience is released (the performer stopping ends watching / listening)
+    AudienceList audienceList;
+    audienceList.swap(*entertainer->getAudienceList());
+    for (CreatureObject *member : audienceList)
+    {
+        PlayerObject *audience = dynamic_cast<PlayerObject *>(member);
+        if (audience && audience->isConnected())
         {
-            if(entertainer->getPerformingState() == PlayerPerformance_Dance)
+            if (entertainer->getPerformingState() == PlayerPerformance_Dance)
             {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_stop_other", entertainer->getId(), 0, 0, 0, 0.0f), audience);
+                gMessageLib->SendSystemMessage(aboutPerformer("dance_stop_other", entertainer), audience);
                 audience->setEntertainerWatchToId(0);
             }
             else
             {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_stop_other", entertainer->getId(), 0, 0, 0, 0.0f), audience);
+                gMessageLib->SendSystemMessage(aboutPerformer(bandStopRole != 0 ? "music_stop_band_other" : "music_stop_other", entertainer), audience);
                 audience->setEntertainerListenToId(0);
                 gMessageLib->sendListenToId(audience);
             }
 
-            //audience->setTarget(NULL);
-            //gMessageLib->sendTargetUpdateDeltasCreo6(audience);
-
-            //caller will stop clap
-            if((audience->getEntertainerWatchToId() == 0)&&(audience->getEntertainerListenToId() == 0))
-            {
-                gMessageLib->sendMoodString(audience,BString(""));
-                gMessageLib->sendWatchEntertainer(audience);
-            }
+            // the buff it gathered so far, and its clapping stops unless someone else entertains it
+            applyAudienceBuff(entertainer, audience, entertainer->getPerformingState() == PlayerPerformance_Music);
+            updateEntertainedMood(audience);
         }
-
-        //perhaps an npc??
-        CreatureObject* npc = dynamic_cast<CreatureObject*> (*it);
-        if(npc)
-        {
-            npc->setCurrentAnimation("");
-            gMessageLib->sendAnimationString(npc);
-            npc->setEntertainerListenToId(0);
-
-        }
-        removeAudience(entertainer,(*it));
-
-        it = mAudienceList->begin();
     }
-    mAudienceList->clear();
 
-    //now that everythings set back set the performingstate to None
+    // the buffs still gathering (audience that left) end with the performance
+    BuffMap *buffs = entertainer->getEntertainerBuffMap();
+    for (BuffMap::iterator buffIt = buffs->begin(); buffIt != buffs->end(); ++buffIt)
+        delete buffIt->second;
+    buffs->clear();
+
+    // now that everythings set back set the performingstate to None
     entertainer->setPerformingState(PlayerPerformance_None);
-
-    //If we're in a mission and we've stopped the performance -- fail it
-    //gMissionManager->missionFailedEntertainer(entertainer);
-
 }
 
 //=======================================================================================================================
 // Gives Music / DanceXP
 //=======================================================================================================================
 
-void EntertainerManager::grantXP(PlayerObject* entertainer)
+void EntertainerManager::grantXP(PlayerObject *entertainer)
 {
     // grant some xp
 
     float mPerformXP = 0;
     uint32 FlourishCount = entertainer->getFlourishCount();
-    //since we can spam flourishes without them being executed (thats indeed working as intended since that was the case in precu to)
-    //to make sure that the numbers are actually possible
-    if((entertainer->getPerformingState() == PlayerPerformance_Music) && (FlourishCount > 1 ))
+    // since we can spam flourishes without them being executed (thats indeed working as intended since that was the case in precu to)
+    // to make sure that the numbers are actually possible
+    if ((entertainer->getPerformingState() == PlayerPerformance_Music) && (FlourishCount > 1))
         FlourishCount = 1;
 
-    if((entertainer->getPerformingState() == PlayerPerformance_Dance) && (FlourishCount > 2 ))
+    if ((entertainer->getPerformingState() == PlayerPerformance_Dance) && (FlourishCount > 2))
         FlourishCount = 2;
 
-
-    mPerformXP = static_cast<float>(FlourishCount * ((PerformanceStruct*)entertainer->getPerformance())->florishXpMod);
+    mPerformXP = static_cast<float>(FlourishCount * ((PerformanceStruct *)entertainer->getPerformance())->florishXpMod);
     entertainer->setFlourishCount(0);
 
     if (mPerformXP == 0)
     {
-        //automatically deducts 1
+        // automatically deducts 1
         mPerformXP = entertainer->getLastEntertainerXP();
     }
     else
     {
-        //modify for watchers
+        // modify for watchers
 
         uint16 audienceNumbers = entertainer->getAudienceList()->size();
 
+        // modify for performing groupmembers
 
-        //modify for performing groupmembers
-
-        //iterate through the group
+        // iterate through the group: the other members (its own audience is counted above)
         uint32 performingMembers = 0;
         PlayerList members;
-        members = entertainer->getInRangeGroupMembers(true);
+        members = entertainer->getInRangeGroupMembers(false);
         PlayerList::iterator memberIt = members.begin();
-        while(memberIt != members.end())
+        while (memberIt != members.end())
         {
-            //check if we are performing
-            if((*memberIt))
+            // check if we are performing
+            if ((*memberIt))
             {
-                if((*memberIt)->getPerformingState() != PlayerPerformance_None)
+                if ((*memberIt)->getPerformingState() != PlayerPerformance_None)
                 {
-                    performingMembers ++;
-                    audienceNumbers +=	(*memberIt)->getAudienceList()->size();
+                    performingMembers++;
+                    audienceNumbers += (*memberIt)->getAudienceList()->size();
                 }
             }
             memberIt++;
         }
 
-        uint32	bonusAudienceXp	=	static_cast<uint32>((mPerformXP/20)*audienceNumbers);
-        uint32	bonusMembersXp	=	static_cast<uint32>((mPerformXP/20)*performingMembers);
+        uint32 bonusAudienceXp = static_cast<uint32>((mPerformXP / 20) * audienceNumbers);
+        uint32 bonusMembersXp = static_cast<uint32>((mPerformXP / 20) * performingMembers);
 
         mPerformXP += bonusAudienceXp;
         mPerformXP += bonusMembersXp;
 
         mPerformXP += performingMembers;
-
     }
 
-    if(mPerformXP != 0)
+    if (mPerformXP != 0)
     {
 
-        if(entertainer->getPerformingState() == PlayerPerformance_Music)
+        if (entertainer->getPerformingState() == PlayerPerformance_Music)
         {
-            gSkillManager->addExperience(XpType_music,(uint32)mPerformXP,entertainer);
+            gSkillManager->addExperience(XpType_music, (uint32)mPerformXP, entertainer);
         }
 
-        if(entertainer->getPerformingState() == PlayerPerformance_Dance)
+        if (entertainer->getPerformingState() == PlayerPerformance_Dance)
         {
-            gSkillManager->addExperience(XpType_dance,(uint32)mPerformXP,entertainer);
+            gSkillManager->addExperience(XpType_dance, (uint32)mPerformXP, entertainer);
         }
     }
     entertainer->setLastEntertainerXP(mPerformXP);
-
 }
 
 //=======================================================================================================================
 // iterates through the Group and Pools the skillmods
 //=======================================================================================================================
-ModifierStruct EntertainerManager::getGroupHealSkillValues(PlayerObject* entertainer)
+ModifierStruct EntertainerManager::getGroupHealSkillValues(PlayerObject *entertainer)
 {
     ModifierStruct modStruct;
 
-    modStruct.pHealingDanceMindMod    = 0;
-    modStruct.pHealingDanceShockMod   = 0;
-    modStruct.pHealingDanceWoundMod   = 0;
-    modStruct.pHealingMusicMindMod    = 0;
-    modStruct.pHealingMusicShockMod   = 0;
-    modStruct.pHealingMusicWoundMod   = 0;
+    modStruct.pHealingDanceMindMod = 0;
+    modStruct.pHealingDanceShockMod = 0;
+    modStruct.pHealingDanceWoundMod = 0;
+    modStruct.pHealingMusicMindMod = 0;
+    modStruct.pHealingMusicShockMod = 0;
+    modStruct.pHealingMusicWoundMod = 0;
 
-    int32 add;
-
-    //iterate through the audience
+    // iterate through the audience
     PlayerList members;
     members = entertainer->getInRangeGroupMembers(true);
     PlayerList::iterator memberIt = members.begin();
-    while(memberIt != members.end())
+    while (memberIt != members.end())
     {
-        //check if we are performing
-        if((*memberIt))
+        // check if we are performing
+        if ((*memberIt))
         {
-            if((*memberIt)->getPerformingState() != PlayerPerformance_None)
+            if ((*memberIt)->getPerformingState() != PlayerPerformance_None)
             {
-                //now pool the modifiers
-                modStruct.pHealingDanceMindMod   += entertainer->getSkillModValue(SMod_healing_dance_mind);
-                add = entertainer->getSkillModValue(SMod_healing_dance_shock);
-                if(add == -1000)
-                    add = 0;
-                modStruct.pHealingDanceShockMod   += add;
-                modStruct.pHealingDanceWoundMod   += entertainer->getSkillModValue(SMod_healing_dance_wound);
+                // now pool the modifiers: each performing member's own (wiki "Entertainer
+                // Healing": a grouped entertainer's tick sums the group's modifiers)
+                PlayerObject *member = *memberIt;
+                modStruct.pHealingDanceMindMod += member->getSkillModValue(SMod_healing_dance_mind);
+                modStruct.pHealingDanceShockMod += member->getSkillModValue(SMod_healing_dance_shock);
+                modStruct.pHealingDanceWoundMod += member->getSkillModValue(SMod_healing_dance_wound);
 
-
-
-                modStruct.pHealingMusicMindMod   += entertainer->getSkillModValue(SMod_healing_music_mind);
-                add = entertainer->getSkillModValue(SMod_healing_music_shock);
-                if(add == -1000)
-                    add = 0;
-                modStruct.pHealingMusicShockMod   += add;
-                modStruct.pHealingMusicWoundMod   += entertainer->getSkillModValue(SMod_healing_music_wound);
-
+                modStruct.pHealingMusicMindMod += member->getSkillModValue(SMod_healing_music_mind);
+                modStruct.pHealingMusicShockMod += member->getSkillModValue(SMod_healing_music_shock);
+                modStruct.pHealingMusicWoundMod += member->getSkillModValue(SMod_healing_music_wound);
             }
         }
         memberIt++;
@@ -1237,94 +1124,66 @@ ModifierStruct EntertainerManager::getGroupHealSkillValues(PlayerObject* enterta
     return modStruct;
 }
 
-//=======================================================================================================================
-// iterates through the buffmap and adjusts buffvalues as necessary
-//=======================================================================================================================
-void EntertainerManager::buff(PlayerObject* entertainer)
+// a tick of the buffs the audience gathers (wiki "Mind Buffing (Game Mechanics)"): each still in
+// this audience, grouped with the entertainer or its buff target, gets one minute more (and one
+// a flourish, at most 5 a tick; at most 2 hours) and the performance's strength in percent (the
+// performance table's healShockWound; a flourish five times it), in an entertainment place, up
+// to the entertainer's mind enhancement (healing_dance_mind / healing_music_mind, at most 125).
+// The natural tick's part earns entertainer healing experience, one a percent.
+void EntertainerManager::buff(PlayerObject *entertainer)
 {
-    PlayerObject* audience;
+    PerformanceStruct *performance = (PerformanceStruct *)entertainer->getPerformance();
+    if (!performance)
+        return;
+    bool music = entertainer->getPerformingState() == PlayerPerformance_Music;
+    bool place = entertainer->getPlayerLocation() != EMLocation_NULL;
+    float cap = static_cast<float>(std::min<int32>(entertainer->getSkillModValue(music ? SMod_healing_music_mind : SMod_healing_dance_mind), kBuffMaxPercent));
+    uint32 flourishes = std::min<uint32>(entertainer->getFlourishCount(), kBuffFlourishesPerTick);
+    float strength = static_cast<float>(performance->healShockWound);
+    uint32 xp = 0;
 
-    BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->begin();
-    while(buffIt != entertainer->getEntertainerBuffMap()->end())
+    BuffMap *buffs = entertainer->getEntertainerBuffMap();
+    for (BuffMap::iterator it = buffs->begin(); it != buffs->end();)
     {
-        BuffStruct* buffStruct = (*buffIt).second;
-        audience = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById((*buffIt).first));
-
-        if(!audience)
+        BuffStruct *gathering = it->second;
+        PlayerObject *audience = dynamic_cast<PlayerObject *>(gWorldManager->getObjectById(it->first));
+        if (!audience || !checkAudience(entertainer, audience) || checkDenyServiceList(audience, entertainer) || !receivesBuff(entertainer, audience))
         {
-            entertainer->getEntertainerBuffMap()->erase(buffIt++);
+            delete gathering;
+            it = buffs->erase(it);
             continue;
         }
-        //check whether we are still grouped - if not discard
-        if((entertainer->getGroupId() != 0) &&(entertainer->getGroupId() == audience->getGroupId()))
-        {
-
-            uint32	flourishCount = entertainer->getFlourishCount();
-
-            if(flourishCount > 5 )
-                flourishCount = 5;
-
-            //first the buffs length
-
-            uint32 malus = flourishCount + 1;
-            buffStruct->buffLengthSeconds += (60*malus);
-
-            //determine the time the buff can last
-            uint32 maxtime = 3600;
-            if(!buffStruct->passive)
-                maxtime  = 7200;
-
-            //make sure we get not longer
-            if(buffStruct->buffLengthSeconds > maxtime)
-            {
-                buffStruct->buffLengthSeconds = maxtime;
-            }
-
-            //now the amount we buff for
-            float buffPercentageDance = static_cast<float>(entertainer->getSkillModValue(SMod_healing_dance_mind));
-            float buffPercentageMusic = static_cast<float>(entertainer->getSkillModValue(SMod_healing_music_mind));
-
-            if(buffPercentageDance > 125)
-                buffPercentageDance = 125;
-
-            if(buffPercentageMusic > 125)
-                buffPercentageMusic = 125;
-
-            if(entertainer->getPerformingState() == PlayerPerformance_Dance)
-            {
-                buffStruct->buffValuePercent += (buffPercentageDance/10)+1;
-            }
-            else
-            {
-                buffStruct->buffValuePercent += (buffPercentageMusic/10)+1;
-            }
-
-            if(buffStruct->buffValuePercent > 100.0)
-                buffStruct->buffValuePercent = 100.0;
-
-            buffIt++;
-
-        }
-        else
-        {
-            //we are not grouped anymore - just remove
-            entertainer->getEntertainerBuffMap()->erase(buffIt++);
-        }
-
+        ++it;
+        if (!place || cap <= 0)
+            continue;
+        gathering->buffLengthSeconds = std::min<uint32>(gathering->buffLengthSeconds + 60 * (1 + flourishes), kBuffMaxSeconds);
+        float before = gathering->buffValuePercent;
+        float natural = std::min(before + strength, cap);
+        gathering->buffValuePercent = std::min(natural + strength * 5 * flourishes, cap);
+        if (natural > before)
+            xp += static_cast<uint32>(natural - before);
     }
+    if (xp != 0)
+        gSkillManager->addExperience(XpType_entertainer_healing, xp, entertainer);
 }
 
+// who gathers a buff from an entertainer: its group, and the one it directs its performance to
+bool EntertainerManager::receivesBuff(PlayerObject *entertainer, PlayerObject *audience)
+{
+    bool grouped = entertainer->getGroupId() != 0 && entertainer->getGroupId() == audience->getGroupId();
+    return grouped || entertainer->getPerformanceBuffTarget() == audience->getId();
+}
 //=======================================================================================================================
 // iterates through the audience heals mind wounds and BF due to stats and gives associated xp
 //=======================================================================================================================
-void EntertainerManager::heal(PlayerObject* entertainer)
+void EntertainerManager::heal(PlayerObject *entertainer)
 {
 
-    //are we in a group???
-    //If yes iterate through groupmembers of our profession (dancer musician or entertainer)
-    //see if they are performing and stack the healing modifiers
-    //please note that dance modifiers dont stack on musician modifiers
-    //http://wiki2.swganh.org/index.php/Entertainer_%28Game_Mechanics%29
+    // are we in a group???
+    // If yes iterate through groupmembers of our profession (dancer musician or entertainer)
+    // see if they are performing and stack the healing modifiers
+    // please note that dance modifiers dont stack on musician modifiers
+    // http://wiki2.swganh.org/index.php/Entertainer_%28Game_Mechanics%29
 
     /*
     battlefatigue exp = bf_amount healed x 2
@@ -1338,779 +1197,455 @@ void EntertainerManager::heal(PlayerObject* entertainer)
     For information on buffing experience, see dancer and musician sections on the wik
     */
 
-    //healing only in proper places
+    // healing only in the entertainment places (EMLocationType); battle fatigue not in camps
     EMLocationType loc = entertainer->getPlayerLocation();
-    if(loc != EMLocation_Cantina && loc != EMLocation_Camp && loc != EMLocation_PlayerStructure)
+    if (loc == EMLocation_NULL)
     {
         return;
     }
 
     ModifierStruct modStruct = getGroupHealSkillValues(entertainer);
-    uint32 pBaseHealingMind = ((PerformanceStruct*)entertainer->getPerformance())->healMindWound;
-    uint32 pBaseHealingShock = ((PerformanceStruct*)entertainer->getPerformance())->healShockWound;
+    uint32 pBaseHealingMind = ((PerformanceStruct *)entertainer->getPerformance())->healMindWound;
+    uint32 pBaseHealingShock = ((PerformanceStruct *)entertainer->getPerformance())->healShockWound;
 
     float pTotalMindHeal = 0;
     float pTotalShockHeal = 0;
 
-    if(entertainer->getPerformingState() == PlayerPerformance_Dance)
+    if (entertainer->getPerformingState() == PlayerPerformance_Dance)
     {
-        //total healed per tick = base healing amount x ( (100 + healingmodifier) / 100 )
+        // total healed per tick = base healing amount x ( (100 + healingmodifier) / 100 )
 
-        //Mindwound		//willpower		//focus
+        // Mindwound		//willpower		//focus
         pTotalMindHeal = pBaseHealingMind * (100.0f + modStruct.pHealingDanceWoundMod) / 100.0f;
 
-        //bf
+        // bf
         pTotalShockHeal = pBaseHealingShock * (100.0f + modStruct.pHealingDanceShockMod) / 100.0f;
-
     }
     else
     {
-        //Mindwound		//willpower		//focus
+        // Mindwound		//willpower		//focus
         pTotalMindHeal = pBaseHealingMind * (100.0f + modStruct.pHealingMusicWoundMod) / 100.0f;
 
-        //bf
+        // bf
         pTotalShockHeal = pBaseHealingShock * (100.0f + modStruct.pHealingMusicShockMod) / 100.0f;
     }
 
-    //half the heal without flourishes
+    // half the heal without flourishes
     if (entertainer->getFlourishCount() == 0)
     {
-        pTotalMindHeal = pTotalMindHeal /2;
-        pTotalShockHeal = pTotalShockHeal /2;
+        pTotalMindHeal = pTotalMindHeal / 2;
+        pTotalShockHeal = pTotalShockHeal / 2;
     }
 
-    //check if we are in a cantina otherwise no BF heal
-    if(loc != EMLocation_Cantina)
+    // battle fatigue: in a building (wiki "Battle Fatigue": structures, not camps)
+    if (loc == EMLocation_Camp)
     {
         pTotalShockHeal = 0;
     }
 
-    //heal our own wounds
-    //Mind
-    if(entertainer->getHam()->mMind.getWounds() > 0)
-    {
-        entertainer->getHam()->updatePropertyValue(HamBar_Mind,HamProperty_Wounds, static_cast<int32>(-pTotalMindHeal));
-    }
-    //heal willpower
-    if(entertainer->getHam()->mWillpower.getWounds() > 0)
-    {
-        entertainer->getHam()->updatePropertyValue(HamBar_Willpower,HamProperty_Wounds, static_cast<int32>(-pTotalMindHeal));
-    }
+    // the entertainer heals too, without experience for it
+    healMind(entertainer, pTotalMindHeal, pTotalShockHeal);
 
-    //heal focus
-    if(entertainer->getHam()->mFocus.getWounds() > 0)
+    // the audience (denied service: watches, but isn't healed); the experience is for what
+    // was healed (wiki "Entertainer Healing": battle fatigue x 2, mind wounds x 0.5, focus and
+    // willpower wounds x 0.1), once per tick
+    HealedAmounts healed;
+    for (CreatureObject *member : *entertainer->getAudienceList())
     {
-        entertainer->getHam()->updatePropertyValue(HamBar_Focus,HamProperty_Wounds, static_cast<int32>(-pTotalMindHeal));
-    }
-
-    //heal bf
-    if(entertainer->getHam()->getBattleFatigue() > 0)
-    {
-        entertainer->getHam()->updateBattleFatigue(static_cast<int32>(-pTotalShockHeal));
+        PlayerObject *audience = dynamic_cast<PlayerObject *>(member);
+        if (!audience || checkDenyServiceList(audience, entertainer))
+            continue;
+        HealedAmounts one = healMind(audience, pTotalMindHeal, pTotalShockHeal);
+        healed.mind += one.mind;
+        healed.secondary += one.secondary;
+        healed.fatigue += one.fatigue;
     }
 
-    //iterate through the audience
-    AudienceList* mAudienceList = entertainer->getAudienceList();
-    AudienceList::iterator it = mAudienceList->begin();
+    uint32 xp = healed.fatigue * 2 + healed.mind / 2 + healed.secondary / 10;
+    if (xp != 0)
+        gSkillManager->addExperience(XpType_entertainer_healing, xp, entertainer);
+}
 
-    //out of the loop we accumulate all heals and then calculate the xp at the end of the healingtick
-    uint32 pCompleteBFHealAmount = 0;
-    uint32 pCompleteMindHealAmount = 0;
-    uint32 pCompleteSecondaryHealAmount = 0;
-
-    while (it != mAudienceList->end())
+// heals mind, focus and willpower wounds and battle fatigue, up to what there is; the amounts
+// healed
+EntertainerManager::HealedAmounts EntertainerManager::healMind(CreatureObject *creature, float woundHeal, float fatigueHeal)
+{
+    HealedAmounts healed;
+    Ham *ham = creature->getHam();
+    int32 wound = static_cast<int32>(woundHeal);
+    int32 fatigue = static_cast<int32>(fatigueHeal);
+    if (wound > 0)
     {
-        PlayerObject* audience = dynamic_cast<PlayerObject*> (*it);
-        if(audience)
+        int32 mind = std::min(wound, ham->mMind.getWounds());
+        int32 focus = std::min(wound, ham->mFocus.getWounds());
+        int32 willpower = std::min(wound, ham->mWillpower.getWounds());
+        if (mind > 0)
+            ham->updatePropertyValue(HamBar_Mind, HamProperty_Wounds, -mind);
+        if (focus > 0)
+            ham->updatePropertyValue(HamBar_Focus, HamProperty_Wounds, -focus);
+        if (willpower > 0)
+            ham->updatePropertyValue(HamBar_Willpower, HamProperty_Wounds, -willpower);
+        healed.mind = std::max(mind, 0);
+        healed.secondary = std::max(focus, 0) + std::max(willpower, 0);
+    }
+    if (fatigue > 0)
+    {
+        int32 bf = std::min(fatigue, ham->getBattleFatigue());
+        if (bf > 0)
         {
-            //heal Mind wound
-            if((*it)->getHam()->mMind.getWounds() > 0)
-            {
-                pCompleteMindHealAmount += static_cast<uint32>(pTotalMindHeal);
-                (*it)->getHam()->updatePropertyValue(HamBar_Mind,HamProperty_Wounds, static_cast<int32>(-pTotalMindHeal));
-            }
-
-            //heal willpower
-            if((*it)->getHam()->mWillpower.getWounds() > 0)
-            {
-                pCompleteSecondaryHealAmount += static_cast<uint32>(pTotalMindHeal);
-                (*it)->getHam()->updatePropertyValue(HamBar_Willpower,HamProperty_Wounds, static_cast<int32>(-pTotalMindHeal));
-            }
-
-            //heal focus
-            if((*it)->getHam()->mFocus.getWounds() > 0)
-            {
-                pCompleteSecondaryHealAmount += static_cast<uint32>(pTotalMindHeal);
-                (*it)->getHam()->updatePropertyValue(HamBar_Focus,HamProperty_Wounds, static_cast<int32>(-pTotalMindHeal));
-            }
-
-            //heal bf
-            if((*it)->getHam()->getBattleFatigue() > 0)
-            {
-                pCompleteBFHealAmount += static_cast<int32>(pTotalShockHeal);
-                (*it)->getHam()->updateBattleFatigue(static_cast<int32>(-pTotalShockHeal));
-            }
-
+            ham->updateBattleFatigue(-bf);
+            healed.fatigue = bf;
         }
-        ++it;
     }
-
-    float pHealingXP;
-    float pHealingXP2nd;
-    pHealingXP = static_cast<float>(pCompleteBFHealAmount * 2);
-
-    pHealingXP2nd = static_cast<float>(pCompleteSecondaryHealAmount /10);
-    pHealingXP2nd += pCompleteMindHealAmount /2;
-
-    PlayerList members;
-    members = entertainer->getInRangeGroupMembers(true);
-    PlayerList::iterator memberIt = members.begin();
-    while(memberIt != members.end())
-    {
-        //check if we are performing
-        if((*memberIt)->getPerformingState() != PlayerPerformance_None)
-        {
-            if(((uint32)pHealingXP) != 0)
-                gSkillManager->addExperience(XpType_entertainer_healing,(uint32)pHealingXP,entertainer);
-
-            if(((uint32)pHealingXP2nd) != 0)
-                gSkillManager->addExperience(XpType_entertainer_healing,(uint32)pHealingXP2nd,entertainer);
-
-
-        }
-        memberIt++;
-    }
-    //todo :
-    //make Groupmembers entertaining share in the healing xp
-    //find out how to adjust attributes and bf
-
+    return healed;
 }
 
 //=======================================================================================================================
-//checks the distance between entertainer and audience and
-//determines if we still can watch or listen
+// checks the distance between entertainer and audience and
+// determines if we still can watch or listen
 //=======================================================================================================================
-void EntertainerManager::CheckDistances(PlayerObject* entertainer)
+void EntertainerManager::CheckDistances(PlayerObject *entertainer)
 {
-    //iterate through the audience
-
-    if(!entertainer->getAudienceList())
+    std::vector<CreatureObject *> far;
+    for (CreatureObject *member : *entertainer->getAudienceList())
     {
-        DLOG(INFO) << "CheckDistances(PlayerObject* entertainer) getAudienceList does not exist !!!!!";
-        return;
+        if (glm::distance(entertainer->getWorldPosition(), member->getWorldPosition()) > kAudienceRange)
+            far.push_back(member);
     }
-
-    AudienceList* mAudienceList = entertainer->getAudienceList();
-    AudienceList::iterator it = mAudienceList->begin();
-
-    while (it != mAudienceList->end())
+    for (CreatureObject *member : far)
     {
-        //are we in range?
-        PlayerObject* audience = dynamic_cast<PlayerObject*> (*it);
-        if(audience)
+        if (PlayerObject *audience = dynamic_cast<PlayerObject *>(member))
         {
-            if(glm::distance(entertainer->mPosition, audience->mPosition) > 60)
-            {
-                if(entertainer ->getPerformingState() == PlayerPerformance_Dance)
-                {
-                    stopWatching(audience,true);
-                }
-                else
-                {
-                    stopListening(audience,true);
-                }
-
-                it = mAudienceList->begin();
-
-            }
+            if (entertainer->getPerformingState() == PlayerPerformance_Dance)
+                stopWatching(audience, true);
             else
-            {
-                it++;
-            }
+                stopListening(audience, true);
         }
-        else
-        {
-            it++;
-        }
+        removeAudience(entertainer, member);
     }
 }
 
-
-
-
 //=======================================================================================================================
-//makes the player Object stop watching
+// The audience: a player watches one dancer and listens to one musician, the command's target. A new one ends
+// the last; no target stops. NPCs and players not performing are refused; being denied service
+// only keeps the healing and buffs away (heal, buff). The performer's tick drops the audience
+// further than kAudienceRange (out of range); a performer who stops releases it
+// (stopEntertaining). The audience claps (the "entertained" mood) while it's entertained.
 //=======================================================================================================================
-void EntertainerManager::stopWatching(PlayerObject* audience,bool ooRange)
+
+// claps while watching a dancer or listening to a musician who performs (a musician's listen
+// target is itself)
+void EntertainerManager::updateEntertainedMood(PlayerObject *audience)
 {
-    PlayerObject* entertainer = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(audience->getEntertainerWatchToId()));
-
-    if(audience->getEntertainerWatchToId()== 0 )
+    bool entertained = false;
+    if (PlayerObject *dancer = performerById(audience->getEntertainerWatchToId()))
+        entertained = dancer->getPerformingState() == PlayerPerformance_Dance;
+    uint64 listenTo = audience->getEntertainerListenToId();
+    if (!entertained && listenTo != audience->getId())
     {
-        //make sure that we are watching an entertainer
-        //gMessageLib->sendSystemMessage(audience,L"","performance","dance_fail");
+        if (PlayerObject *musician = performerById(listenTo))
+            entertained = musician->getPerformingState() == PlayerPerformance_Music;
+    }
+    gMessageLib->sendMoodString(audience, BString(entertained ? "entertained" : ""));
+    // CM_objectMenuDirty: its Watch / Listen entries changed
+    gMessageLib->sendWatchEntertainer(audience);
+}
+
+// the buff a watcher gathered, given when it stops watching or listening: after a minute of it,
+// a percent of the base mind (dancers) or focus and willpower (musicians); one the watcher
+// already has from an entertainer stays
+void EntertainerManager::applyAudienceBuff(PlayerObject *entertainer, PlayerObject *audience, bool music)
+{
+    BuffMap *buffs = entertainer->getEntertainerBuffMap();
+    BuffMap::iterator buffIt = buffs->find(audience->getId());
+    if (buffIt == buffs->end())
+        return;
+    BuffStruct gathered = *buffIt->second;
+    delete buffIt->second;
+    buffs->erase(buffIt);
+
+    uint64 now = gWorldManager->GetCurrentGlobalTick();
+    if (now - gathered.buffStart < kBuffMinWatchMs)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "buff_time_failed"), audience);
         return;
     }
-    if(entertainer->getPerformingState() == PlayerPerformance_Dance)//who is dancing
+    if (gathered.buffValuePercent <= 0 || gathered.buffLengthSeconds < 10)
+        return;
+
+    float percentage = gathered.buffValuePercent / 100.0f;
+    uint64 duration = static_cast<uint64>(gathered.buffLengthSeconds) * 1000;
+    Ham *ham = audience->getHam();
+    auto give = [&](BarIndex bar, uint64 attribute, uint32 icon)
     {
-        audience->setTarget(0);
-        gMessageLib->sendTargetUpdateDeltasCreo6(audience);
-
-        // the caller is now removed from the audienceList
-        gEntertainerManager->removeAudience(entertainer,audience);
-
-        audience->setEntertainerWatchToId(0);
-        // make sure we are not listening to somebody before stopping being entertained
-        if (audience->getEntertainerListenToId()== 0 )
-        {
-            // caller will stop clap
-            gMessageLib->sendMoodString(audience,BString(""));
-            gMessageLib->sendWatchEntertainer(audience);
-        }
-
-        if(ooRange)
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_out_of_range", 0, entertainer->getId(), 0, 0, 0.0f), audience);
-        else
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_stop_self"), audience);
-
-
-        // now see whether we are grouped and in the buff map
-        if((entertainer->getGroupId() != 0) &&(entertainer->getGroupId() == audience->getGroupId()))
-        {
-            //check whether we are at a valid location
-            EMLocationType loc = entertainer->getPlayerLocation();
-            if(loc != EMLocation_PlayerStructure || loc != EMLocation_Camp || loc != EMLocation_Cantina)
-            {
-                BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->find(audience->getId());
-                if(buffIt  != entertainer->getEntertainerBuffMap()->end())
-                    entertainer->getEntertainerBuffMap()->erase(buffIt++);
-                return;
-            }
-
-            // make sure we are buffing
-            // finding the record means that we are applying the buff!!
-            BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->find(audience->getId());
-            if(buffIt != entertainer->getEntertainerBuffMap()->end())
-            {
-                // get the relevant modificators
-                // and make sure we apply them
-
-                // SMod_healing_dance_mind determines how big the mindbuff is
-                // 100% is the mind the customer has
-                float	buffPercentageDance = (float)entertainer->getSkillModValue(SMod_healing_dance_mind);
-                buffPercentageDance = buffPercentageDance /100;
-
-                // buffvaluepercent tells us how much of the 100% value of the mind we can apply
-                // (in other words the buffstrength according to the time we have been listening)
-                float	percentage  = ((*buffIt).second->buffValuePercent/100);
-                uint32	time	    = (*buffIt).second->buffLengthSeconds;
-
-                // apply it
-                int32	mind		= audience->getHam()->getPropertyValue(HamBar_Mind,HamProperty_BaseHitpoints);
-                mind				= static_cast<uint32>(mind*percentage);
-                mind				= static_cast<uint32>(mind*buffPercentageDance);
-
-                //yay!!! we got ourselves a buff!!!
-                BuffAttribute* mindAttribute = new BuffAttribute(mind, +mind,0,-(int)mind);
-                Buff* mindBuff = Buff::SimpleBuff(audience, audience, time*1000, opBACRC_PerformanceMind, gWorldManager->GetCurrentGlobalTick());
-                mindBuff->AddAttribute(mindAttribute);
-                audience->AddBuff(mindBuff,true);
-
-                if(buffIt  != entertainer->getEntertainerBuffMap()->end())
-                    entertainer->getEntertainerBuffMap()->erase(buffIt++);
-
-                buffIt++;
-            }
-
-        }
-
-
+        int32 amount = static_cast<int32>(ham->getPropertyValue(bar, HamProperty_BaseHitpoints) * percentage);
+        if (amount <= 0)
+            return;
+        Buff *buff = Buff::SimpleBuff(audience, audience, duration, icon, now);
+        buff->AddAttribute(new BuffAttribute(attribute, +amount, 0, -amount));
+        audience->AddBuff(buff, false);
+    };
+    if (music)
+    {
+        give(HamBar_Focus, attr_focus, opBACRC_PerformanceFocus);
+        give(HamBar_Willpower, attr_willpower, opBACRC_PerformanceWill);
     }
     else
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), audience);
+        give(HamBar_Mind, attr_mind, opBACRC_PerformanceMind);
     }
-
 }
 
-//=======================================================================================================================
-//makes a player object stop listening
-//=======================================================================================================================
-void EntertainerManager::stopListening(PlayerObject* audience,bool ooRange)
+// a watcher who gets the entertainer's buffs starts gathering one (the watch time counts from now)
+void EntertainerManager::startAudienceBuff(PlayerObject *entertainer, PlayerObject *audience, bool music)
 {
+    if (!receivesBuff(entertainer, audience))
+        return;
+    BuffMap *buffs = entertainer->getEntertainerBuffMap();
+    if (buffs->find(audience->getId()) != buffs->end())
+        return;
+    BuffStruct *buff = new BuffStruct();
+    buff->buffLengthSeconds = 0;
+    buff->buffStart = gWorldManager->GetCurrentGlobalTick();
+    buff->buffType = music ? EMBuff_Secondary : EMBuff_Primary;   // musicians: focus / willpower, dancers: mind
+    buff->buffValuePercent = 0;
+    buff->customer = audience->getId();
+    buff->passive = entertainer->getPerformanceBuffTarget() != audience->getId();
+    buffs->insert(std::make_pair(audience->getId(), buff));
+}
 
-    PlayerObject* entertainer = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(audience->getEntertainerListenToId()));
-
-    if(audience->getEntertainerListenToId()== 0 )
-    {   //make sure that we are listening to an entertainer
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), audience);
-
+// /setPerformanceBuffTarget: the one player outside the group the entertainer's performance
+// buffs (the command's target, else one nearby by name)
+void EntertainerManager::setPerformanceBuffTarget(PlayerObject *entertainer, PlayerObject *target)
+{
+    if (!target || target == entertainer)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "buff_invalid_target_self"), entertainer);
         return;
     }
-
-    if(entertainer->getPerformingState() == PlayerPerformance_Music)
-    {   //who is making music
-
-        //stops music to be heard
-        audience->setEntertainerListenToId(0);
-        gMessageLib->sendListenToId(audience);
-
-        //the caller is now removed from the audienceList
-        removeAudience(entertainer,audience);
-
-        if(ooRange)
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_out_of_range", 0, entertainer->getId(), 0), audience);
-        else
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_stop_self"), audience);
-
-        audience->setTarget(0);
-        gMessageLib->sendTargetUpdateDeltasCreo6(audience);
-
-        if (audience->getEntertainerWatchToId()== 0 )
-        {   //make sure we are not watching somebody before stopping being entertained
-            //caller will stop clap
-            gMessageLib->sendMoodString(audience,BString(""));
-            gMessageLib->sendWatchEntertainer(audience);
-        }
-
-        //now see whether we are grouped and in the buff map
-        if((entertainer->getGroupId() != 0) &&(entertainer->getGroupId() == audience->getGroupId()))
+    // the last one stops gathering, unless it's grouped
+    uint64 last = entertainer->getPerformanceBuffTarget();
+    entertainer->setPerformanceBuffTarget(target->getId());
+    if (last != 0 && last != target->getId())
+    {
+        BuffMap *buffs = entertainer->getEntertainerBuffMap();
+        BuffMap::iterator it = buffs->find(last);
+        PlayerObject *lastTarget = performerById(last);
+        if (it != buffs->end() && (!lastTarget || !receivesBuff(entertainer, lastTarget)))
         {
-            //check whether we are at a valid location
-            EMLocationType loc = entertainer->getPlayerLocation();
-            if(loc != EMLocation_PlayerStructure || loc != EMLocation_Camp || loc != EMLocation_Cantina)
-            {
-                BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->find(audience->getId());
-
-                if(buffIt  != entertainer->getEntertainerBuffMap()->end())
-                    entertainer->getEntertainerBuffMap()->erase(buffIt++);
-                return;
-            }
-
-            // make sure we are buffing
-            // finding the record means that we are applying the buff!!
-            BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->find(audience->getId());
-            if(buffIt != entertainer->getEntertainerBuffMap()->end())
-            {
-                // get the relevant modificators
-                // and make sure we apply them
-
-                // SMod_healing_dance_mind determines how big the mindbuff is
-                // 100% is the mind the customer has
-                float buffPercentageDance = static_cast<float>(entertainer->getSkillModValue(SMod_healing_music_mind)/100);
-
-
-                // buffvaluepercent tells us how much of the 100% value of the mind we can apply
-                // (in other words the buffstrength according to the time we have been listening)
-                float	percentage  = ((*buffIt).second->buffValuePercent/100);
-                uint32	time	    = (*buffIt).second->buffLengthSeconds;
-
-                // apply it
-                int32	focus		= audience->getHam()->getPropertyValue(HamBar_Focus,HamProperty_BaseHitpoints);
-                focus				= static_cast<uint8>((focus*percentage));
-                focus				= (int)(focus*buffPercentageDance);
-
-                int32	will		= audience->getHam()->getPropertyValue(HamBar_Willpower,HamProperty_BaseHitpoints);
-                will				= static_cast<uint32>(will*percentage);
-                will				= static_cast<uint32>(will*buffPercentageDance);
-
-                //yay!!! we got ourselves a buff!!!
-                BuffAttribute* focusAttribute = new BuffAttribute(attr_focus, +focus,0,-(int)focus);
-                Buff* focusBuff = Buff::SimpleBuff(audience, audience, time*1000, opBACRC_PerformanceFocus, gWorldManager->GetCurrentGlobalTick());
-                focusBuff->AddAttribute(focusAttribute);
-                audience->AddBuff(focusBuff,true);
-
-                BuffAttribute* willAttribute = new BuffAttribute(attr_willpower, +will,0,-(int)will);
-                Buff* willBuff = Buff::SimpleBuff(audience, audience, time*1000, opBACRC_PerformanceWill, gWorldManager->GetCurrentGlobalTick());
-                willBuff->AddAttribute(willAttribute);
-                audience->AddBuff(willBuff,true);
-
-                if(buffIt  != entertainer->getEntertainerBuffMap()->end())
-                    entertainer->getEntertainerBuffMap()->erase(buffIt++);
-            }
-
+            delete it->second;
+            buffs->erase(it);
         }
-
+    }
+    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "buff_set_target_self", 0, target->getId(), 0), entertainer);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "buff_set_target_other", entertainer->getId(), "", "", nameOf(entertainer)), target);
+    if (checkAudience(entertainer, target))
+        startAudienceBuff(entertainer, target, entertainer->getPerformingState() == PlayerPerformance_Music);
+}
+// stops watching, without a word
+void EntertainerManager::endWatching(PlayerObject *audience, bool applyBuff)
+{
+    uint64 dancerId = audience->getEntertainerWatchToId();
+    if (dancerId == 0)
+        return;
+    audience->setEntertainerWatchToId(0);
+    if (PlayerObject *dancer = performerById(dancerId))
+    {
+        removeAudience(dancer, audience);
+        if (applyBuff)
+            applyAudienceBuff(dancer, audience, false);
     }
 }
 
-//=======================================================================================================================
-//makes a player object start listening
-//=======================================================================================================================
-void EntertainerManager::startListening(PlayerObject* audience, PlayerObject* entertainer)
+// stops listening, without a word; a musician's own music isn't listened to
+void EntertainerManager::endListening(PlayerObject *audience, bool applyBuff)
 {
-
-    //are we already watching/listening to this entertainer??
-    if(checkAudience(entertainer,audience))
-    {
-        //we shouldnt be able to watch him several times or listen / watch at the same time
-        gMessageLib->SendSystemMessage(L"You are already being entertained by this player.", audience);
+    uint64 musicianId = audience->getEntertainerListenToId();
+    if (musicianId == 0 || musicianId == audience->getId())
         return;
-    }
-
-    if(audience->getEntertainerListenToId()== entertainer->getId())
-    {
-        gMessageLib->SendSystemMessage(L"You are already being entertained by this player.", audience);
-        return;
-    }
-
-    //is the audience on our denyservice list?
-    if (checkDenyServiceList(audience,entertainer))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_add_other"), audience);
-        return;
-    }
-
-    // is the entertainer valid???
-    if(entertainer == NULL || entertainer == audience)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), audience);
-        return;
-    }
-
-    //is the entertainer near enough???
-    if(glm::distance(entertainer->mPosition, audience->mPosition) > 60)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), audience);
-        return;
-    }
-
-    if(entertainer->getPerformingState() != PlayerPerformance_Music)
-    {
-        //we only can watch entertainers who are dancing!!!!
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), audience);
-        return;
-    }
-
-    if(audience->getPerformingState() != PlayerPerformance_None)
-    {
-        //we only can watch when we are not performing ourselves
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), audience);
-        return;
-    }
-
-
-    //start by adding the id of the dancer we are watching to our Object
-    audience->setEntertainerListenToId(entertainer->getId());
+    audience->setEntertainerListenToId(0);
     gMessageLib->sendListenToId(audience);
-
-    audience->setTarget(entertainer->getId());
-    gMessageLib->sendTargetUpdateDeltasCreo6(audience);
-
-    //makes the caller clap
-    if (audience->getEntertainerWatchToId()== 0 )//make sure we are not watching somebody before sending the packet
+    if (PlayerObject *musician = performerById(musicianId))
     {
-        gMessageLib->sendMoodString(audience,BString("entertained"));
-        gMessageLib->sendWatchEntertainer(audience);
-    }
-
-    //add the caller to our audience List
-    gEntertainerManager->addAudience(entertainer,audience);
-
-    //string name = entertainer->getFirstName().getAnsi();
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_self", 0, entertainer->getId(), 0), audience);
-
-    //are we in one group???
-    if((entertainer->getGroupId() != 0) &&(entertainer->getGroupId() == audience->getGroupId()))
-    {
-        //make sure we have not already an entry going ?
-        //BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->begin();
-        BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->find(audience->getId());
-        if(buffIt != entertainer->getEntertainerBuffMap()->end())
-        {
-            // the map is per entertainer so we can very well be on more thn one entertainer list
-            // however when we start watching the one we stop watching the one before
-            // so it is never more than one buff of one kind at once
-            entertainer->getEntertainerBuffMap()->erase(buffIt++);
-        }
-
-        //yes! lets start the (passive) buff - dancers buff mind
-        BuffStruct* buff = new(BuffStruct);
-
-        buff->buffLengthSeconds = 0;
-        buff->buffStart			= gWorldManager->GetCurrentGlobalTick();
-        buff->buffType			= EMBuff_Secondary;
-        buff->buffValuePercent	= 0;
-        buff->customer			= audience->getId();
-        buff->passive			= true;
-
-        entertainer->getEntertainerBuffMap()->insert(std::make_pair(audience->getId(),buff));
-
-    }
-
-}
-
-//=======================================================================================================================
-//makes a player object start watching
-//=======================================================================================================================
-void EntertainerManager::startWatching(PlayerObject* audience, PlayerObject* entertainer)
-{
-
-    if(checkAudience(entertainer,audience))
-    {
-        //we shouldnt be able to watch him several times or listen / watch at the same time
-        return;
-    }
-
-    // is the entertainer valid???
-    if(entertainer == NULL || entertainer == audience)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), audience);
-        return;
-    }
-
-    //is the audience on our denyservice list?
-    if (checkDenyServiceList(audience,entertainer))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "deny_service_add_other"), audience);
-        return;
-    }
-
-
-    //is the entertainer near enough???
-    //TODO range configureable ??
-    if(glm::distance(entertainer->mPosition, audience->mPosition) > 60)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), audience);
-        return;
-    }
-
-    if(entertainer->getPerformingState() != PlayerPerformance_Dance)
-    {
-        //we only can watch entertainers who are dancing!!!!
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), audience);
-        return;
-    }
-
-    if(audience->getPerformingState() != PlayerPerformance_None)
-    {
-        //we only can watch when we are not performing ourselves
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), audience);
-        return;
-    }
-
-    //atMacroString* aMS = new atMacroString();
-
-    audience->setTarget(entertainer->getId());
-    gMessageLib->sendTargetUpdateDeltasCreo6(audience);
-
-    if (audience->getEntertainerWatchToId()== 0 )//make sure we are not watching somebody before sending the packet
-    {
-        //start by adding the id of the dancer we are watching to our Object
-        audience->setEntertainerWatchToId(entertainer->getId());
-
-        //makes the caller clap
-        gMessageLib->sendMoodString(audience,BString("entertained"));
-        gMessageLib->sendWatchEntertainer(audience);
-    }
-
-
-    //add the caller to our audience List
-    gEntertainerManager->addAudience(entertainer,audience);
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_self", 0, entertainer->getId(), 0), audience);
-
-    //are we in one group???
-    if((entertainer->getGroupId() != 0) &&(entertainer->getGroupId() == audience->getGroupId()))
-    {
-        //make sure we have not already an entry going ?
-        //BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->begin();
-        BuffMap::iterator buffIt = entertainer->getEntertainerBuffMap()->find(audience->getId());
-        if(buffIt != entertainer->getEntertainerBuffMap()->end())
-        {
-            entertainer->getEntertainerBuffMap()->erase(buffIt++);
-        }
-
-        //yes! lets start the (passive) buff - dancers buff mind
-        BuffStruct* buff = new(BuffStruct);
-
-        buff->buffLengthSeconds = 0;
-        buff->buffStart			= gWorldManager->GetCurrentGlobalTick();
-        buff->buffType			= EMBuff_Primary;
-        buff->buffValuePercent	= 0;
-        buff->customer			= audience->getId();
-        buff->passive			= true;
-
-        entertainer->getEntertainerBuffMap()->insert(std::make_pair(audience->getId(),buff));
-
+        removeAudience(musician, audience);
+        if (applyBuff)
+            applyAudienceBuff(musician, audience, true);
     }
 }
 
-
-//=======================================================================================================================
-//stops the pause and resumes with the performance
-//=======================================================================================================================
-void EntertainerManager::handlePerformancePause(CreatureObject* mObject)
+// /stopwatching, or out of range
+void EntertainerManager::stopWatching(PlayerObject *audience, bool ooRange)
 {
-    PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
-    int8 text[32];
-    if(entertainer->getPerformance() == NULL) {
+    uint64 dancerId = audience->getEntertainerWatchToId();
+    endWatching(audience, true);
+    if (ooRange && dancerId)
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_out_of_range", 0, dancerId, 0), audience);
+    else
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_stop_self"), audience);
+    updateEntertainedMood(audience);
+}
+
+// /stoplistening, or out of range
+void EntertainerManager::stopListening(PlayerObject *audience, bool ooRange)
+{
+    uint64 musicianId = audience->getEntertainerListenToId();
+    endListening(audience, true);
+    if (ooRange && musicianId)
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_out_of_range", 0, musicianId, 0), audience);
+    else
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_stop_self"), audience);
+    updateEntertainedMood(audience);
+}
+
+// a player leaving the world leaves the audiences it's in (the performers' lists keep no
+// pointer to it)
+void EntertainerManager::leaveAudience(PlayerObject *audience)
+{
+    endWatching(audience, false);
+    endListening(audience, false);
+}
+
+// /listen <target>
+void EntertainerManager::startListening(PlayerObject *audience, Object *target)
+{
+    endListening(audience, true);
+    if (!target)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_stop_self"), audience);
+        updateEntertainedMood(audience);
+        return;
+    }
+    PlayerObject *musician = dynamic_cast<PlayerObject *>(target);
+    if (!musician)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_npc"), audience);
+        return;
+    }
+    if (musician == audience)
+        return;
+    if (musician->getPerformingState() != PlayerPerformance_Music)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_not_playing", 0, musician->getId(), 0), audience);
+        updateEntertainedMood(audience);
         return;
     }
 
-    //see if we have to start a Pause
-    if(entertainer->getPerformancePaused() == Pause_Start)
+    audience->setEntertainerListenToId(musician->getId());
+    gMessageLib->sendListenToId(audience);
+    if (!checkAudience(musician, audience))
+        addAudience(musician, audience);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_self", 0, musician->getId(), 0), audience);
+    updateEntertainedMood(audience);
+    startAudienceBuff(musician, audience, true);
+}
+
+// /watch <target>
+void EntertainerManager::startWatching(PlayerObject *audience, Object *target)
+{
+    endWatching(audience, true);
+    if (!target)
     {
-        int8  animation[32];
-        sprintf(animation,"skill_action_0");
-
-        gMessageLib->sendCreatureAnimation(entertainer, BString(animation));
-        gMessageLib->sendperformFlourish(entertainer, 0);
-
-        gStateManager.setCurrentPostureState(entertainer, CreaturePosture_Upright);
-        gMessageLib->sendPostureUpdate(entertainer);
-        gMessageLib->sendSelfPostureUpdate(entertainer);
-
-        entertainer->setCurrentAnimation("");
-        gMessageLib->sendAnimationString(entertainer);
-
-        //entertainer->setEntertainerPauseId(gWorldManager->addEntertainerPause(entertainer,((PerformanceStruct*)entertainer->getPerformance())->loopDuration*1000));
-        entertainer->setPerformancePaused(Pause_Paused);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_stop_self"), audience);
+        updateEntertainedMood(audience);
+        return;
     }
-    else if(entertainer->getPerformancePaused() == Pause_Paused)
+    PlayerObject *dancer = dynamic_cast<PlayerObject *>(target);
+    if (!dancer)
     {
-        entertainer->setPerformancePaused(Pause_None);
-        sprintf(text,"dance_%u",((PerformanceStruct*)entertainer->getPerformance())->danceVisualId);
-        entertainer->setCurrentAnimation(BString(text));
-        gMessageLib->sendAnimationString(entertainer);
-
-        gStateManager.setCurrentPostureState(entertainer,CreaturePosture_SkillAnimating);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_npc"), audience);
+        return;
     }
+    if (dancer == audience)
+        return;
+    if (dancer->getPerformingState() != PlayerPerformance_Dance)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_not_dancing", 0, dancer->getId(), 0), audience);
+        updateEntertainedMood(audience);
+        return;
+    }
+
+    audience->setEntertainerWatchToId(dancer->getId());
+    if (!checkAudience(dancer, audience))
+        addAudience(dancer, audience);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_self", 0, dancer->getId(), 0), audience);
+    updateEntertainedMood(audience);
+    startAudienceBuff(dancer, audience, false);
 }
 
 //=======================================================================================================================
-//checks if we still are skillanimating
-//invokes the healing and xp subroutines
-//checks if we have enough action in our pool
+// checks if we still are skillanimating
+// invokes the healing and xp subroutines
+// checks if we have enough action in our pool
 //=======================================================================================================================
-bool EntertainerManager::handlePerformanceTick(CreatureObject* mObject)
+bool EntertainerManager::handlePerformanceTick(CreatureObject *mObject)
 {
-    //check if we are still performing otherwise delete the tick and
-    //stop performing if our state != 9 (dancing)
-    PlayerObject*	entertainer	= dynamic_cast<PlayerObject*>(mObject);
-    if(!entertainer)
+    // check if we are still performing otherwise delete the tick and
+    // stop performing if our state != 9 (dancing)
+    PlayerObject *entertainer = dynamic_cast<PlayerObject *>(mObject);
+    if (!entertainer)
         return false;
 
-    //check if we need to stop the performance or if it already has been stopped
-    //Mind the pausing dancer though
-    handlePerformancePause(entertainer);
-    if((entertainer->states.getPosture() != CreaturePosture_SkillAnimating)&&(entertainer->getPerformancePaused() == Pause_None))
+    // /stopmusic's outro is over: end the performance
+    if (entertainer->isPerformingOutro())
     {
-        //stop our performance for ourselves and all watchers
+        stopEntertaining(entertainer);
+        return false;
+    }
+
+    // the performance stopped (the posture left skill-animating)
+    if (entertainer->states.getPosture() != CreaturePosture_SkillAnimating)
+    {
+        // stop our performance for ourselves and all watchers
         stopEntertaining(entertainer);
         return (false);
     }
 
-    //check distance and remove offending audience
+    // check distance and remove offending audience
     CheckDistances(entertainer);
 
-    //heal BF and Mindwounds
-    //put it before grantXp so the flourishcount is unaffected by the XPs resetting it
+    // heal BF and Mindwounds
+    // put it before grantXp so the flourishcount is unaffected by the XPs resetting it
     heal(entertainer);
-
 
     buff(entertainer);
 
-    //grant xp
+    // grant xp
     grantXP(entertainer);
 
     // check ham costs
-    Ham* ham = entertainer->getHam();
+    Ham *ham = entertainer->getHam();
 
-    if(ham->checkMainPools(0,((PerformanceStruct*)entertainer->getPerformance())->actionPointPerLoop,0))
+    if (ham->checkMainPools(0, ((PerformanceStruct *)entertainer->getPerformance())->actionPointPerLoop, 0))
     {
-        PerformanceStruct* pStruct = (PerformanceStruct*)entertainer->getPerformance();
+        PerformanceStruct *pStruct = (PerformanceStruct *)entertainer->getPerformance();
         int32 actionCost = pStruct->actionPointPerLoop;
-        entertainer->getHam()->updatePropertyValue(HamBar_Action,HamProperty_CurrentHitpoints,-(actionCost));
+        entertainer->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -(actionCost));
     }
     else
     {
-        //not enough action stop dancing
-
-
+        // not enough action stop dancing
 
         ::common::ProsePackage prose;
 
-        if(entertainer->getPerformingState() == PlayerPerformance_Dance) {
+        if (entertainer->getPerformingState() == PlayerPerformance_Dance)
+        {
             prose.base_stf_file = "performance";
             prose.base_stf_label = "dance_too_tired";
-        } else {
+        }
+        else
+        {
             prose.base_stf_file = "performance";
             prose.base_stf_label = "music_too_tired";
         }
 
-        //do the sys message before that so we get it right
+        // do the sys message before that so we get it right
         stopEntertaining(entertainer);
 
         gMessageLib->SendSystemMessage(::common::OutOfBand(prose), entertainer);
 
         return (false);
-
     }
     return (true);
-}
-
-
-//=======================================================================================================================
-//placed Instruments like omnibox/nalarbon/bandfill use this
-//warp the instrument to the user display a list of known songs and then start playing
-//=======================================================================================================================
-
-void EntertainerManager::playInstrument(PlayerObject* entertainer, Item* instrument)
-{
-    if(!entertainer || !instrument)
-    {
-        return;
-    }
-
-    uint64	instrumentId	= 0;
-
-    // check if the weapon slot is in use by something else than the unarmed default weapon
-    if(Object* object = entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left))
-    {
-        if(object != entertainer->getEquipManager()->getDefaultWeapon())
-        {
-            // TODO: put another message ?
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
-            return;
-        }
-    }
-
-    //check if another instrument is equipped
-    Item* item = dynamic_cast<Item*>(entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
-
-    if(item && item->getItemFamily() == ItemFamily_Instrument)
-    {
-        instrumentId = item->getId();
-    }
-
-    if(instrumentId)
-    {
-        //we have an instrument equipped already
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
-        return;
-    }
-
-    if ((instrument->getItemType() == ItemType_Nalargon) || (instrument->getItemType() == ItemType_nalargon_max_reebo) || (instrument->getItemType() == ItemType_omni_box))
-    {
-        if (gWorldManager->objectsInRange(entertainer->getId(), instrumentId, 6.0))
-        {
-            if(entertainer->getParentId() != instrument->getParentId())
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
-                return;
-            }
-
-            // We are in range.
-            //move player to instrument vs move instrument to player
-            entertainer->mDirection = instrument->mDirection;
-            entertainer->updatePosition(instrument->getParentId(),instrument->mPosition);
-
-
-        }
-    }
-
-    //start the selection list
-    handlestartmusic(entertainer);
 }
 
 //=======================================================================================================================
@@ -2118,18 +1653,17 @@ void EntertainerManager::playInstrument(PlayerObject* entertainer, Item* instrum
 // places an instrument when selected and used in the inventory
 //
 
-void EntertainerManager::useInstrument(PlayerObject* entertainer, Item* usedInstrument)
+void EntertainerManager::useInstrument(PlayerObject *entertainer, Item *usedInstrument)
 {
-    //we dont want to do this inmidst a performance
-    if(entertainer->getPerformingState() != PlayerPerformance_None)
+    // we dont want to do this inmidst a performance
+    if (entertainer->getPerformingState() != PlayerPerformance_None)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), entertainer);
         return;
-
     }
 
     // we still need to check whether we have the appropriate skill
-    if(!checkInstrumentSkillbyType(entertainer,usedInstrument->getItemType()))
+    if (!checkInstrumentSkillbyType(entertainer, usedInstrument->getItemType()))
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_lack_skill_instrument"), entertainer);
         stopEntertaining(entertainer);
@@ -2139,21 +1673,20 @@ void EntertainerManager::useInstrument(PlayerObject* entertainer, Item* usedInst
     // is the instrument already placed
     if (usedInstrument->getPlaced())
     {
-        //if yes, is it ours ?
-        if(entertainer->getId() != usedInstrument->getOwner())
+        // if yes, is it ours ?
+        if (entertainer->getId() != usedInstrument->getOwner())
         {
             // Nope.
             gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), entertainer);
             return;
         }
 
-        playInstrument(entertainer,usedInstrument);
-
+        playPlacedInstrument(entertainer);
         return;
     }
 
     // we have an other instrument placed already
-    if(entertainer->getPlacedInstrumentId())
+    if (entertainer->getPlacedInstrumentId())
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
         return;
@@ -2162,44 +1695,38 @@ void EntertainerManager::useInstrument(PlayerObject* entertainer, Item* usedInst
     // place it
 
     // find out what instrument we are dealing with
-    //we know at this point already that its an instrument, however we do not know whether we
+    // we know at this point already that its an instrument, however we do not know whether we
     // are allowed to place it and whether we have the necessary skill
 
     usedInstrument->setPlaced(true);
     usedInstrument->setNonPersistantCopy(0);
 
-    //mark the object we are placing right now its the permant one(!)
+    // mark the object we are placing right now its the permant one(!)
     entertainer->setPlacedInstrumentId(usedInstrument->getId());
 
-    //TODO
-    //check if we are somewhere where we may place our instrument ?
-    gNonPersistantObjectFactory->createTangible(this,ItemFamily_Instrument,usedInstrument->getItemType(),entertainer->getId(),entertainer->mPosition,"",entertainer->getClient());
-
-
+    gNonPersistantObjectFactory->createTangible(this, ItemFamily_Instrument, usedInstrument->getItemType(), entertainer->getId(), entertainer->mPosition, "", entertainer->getClient());
 }
 
-
-
 //=======================================================================================================================
-//handles callbacks of db creation of items
+// handles callbacks of db creation of items
 //=======================================================================================================================
 
-void EntertainerManager::handleObjectReady(Object* object,DispatchClient* client)
+void EntertainerManager::handleObjectReady(Object *object, DispatchClient *client)
 {
-    if (Item* placedInstrument = dynamic_cast<Item*>(object))
+    if (Item *placedInstrument = dynamic_cast<Item *>(object))
     {
         // Due to ugly hack, the newly created instrumment have the entertainer as parent.
         // Parent should be Inventory, cell or in world, as long as it's not equipped.
 
         // This kind of hack does not make the code eaiser to handle and maintain.
         // Why not use the client, already provided to this method, to get the actual player handling this object?
-        PlayerObject* player = gWorldManager->getPlayerByAccId(client->getAccountId());
+        PlayerObject *player = gWorldManager->getPlayerByAccId(client->getAccountId());
         if (player)
         {
-            //link the inventory object to the placed temporary object and vice versa
-            Item* permanentinstrument = dynamic_cast<Item*>(gWorldManager->getObjectById(player->getPlacedInstrumentId()));
+            // link the inventory object to the placed temporary object and vice versa
+            Item *permanentinstrument = dynamic_cast<Item *>(gWorldManager->getObjectById(player->getPlacedInstrumentId()));
 
-            if(!permanentinstrument)
+            if (!permanentinstrument)
             {
                 return;
             }
@@ -2209,17 +1736,17 @@ void EntertainerManager::handleObjectReady(Object* object,DispatchClient* client
             placedInstrument->setPlaced(true);
             placedInstrument->setStatic(false);
 
-            //now set the nonpersistant Instrument in the playerObject
+            // now set the nonpersistant Instrument in the playerObject
             player->setPlacedInstrumentId(placedInstrument->getId());
 
-            //place it in the gameworld
+            // place it in the gameworld
             placedInstrument->setParentId(player->getParentId());
             placedInstrument->setOwner(player->getId());
 
-            placedInstrument->mPosition  = player->mPosition;
+            placedInstrument->mPosition = player->mPosition;
             placedInstrument->mDirection = player->mDirection;
 
-            //add it to MainObjectMap and SI it will be created for all players nearby
+            // add it to MainObjectMap and SI it will be created for all players nearby
             gWorldManager->addObject(object);
         }
         else
@@ -2236,272 +1763,149 @@ void EntertainerManager::handleObjectReady(Object* object,DispatchClient* client
 }
 
 //=======================================================================================================================
-//handles the start of the individual performances on starting a band
+// handles the start of the individual performances for dancers on starting a band
 //=======================================================================================================================
-bool EntertainerManager::handleStartBandIndividual(PlayerObject* performer, BString performance)
+bool EntertainerManager::handleStartBandDanceIndividual(PlayerObject *performer, BString performance)
 {
-
-    //we cant start performing when were about to log out!
-    if(performer->getConnectionState() != PlayerConnState_Connected)
+    if (!knowsDance(performer, performance))
     {
-        return false;
-    }
-
-    SkillCommandList*	entertainerSkillCommands = performer->getSkillCommands();
-    SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
-
-    int8 musicStr[32];
-    sprintf(musicStr,"startmusic+%s",performance.getAnsi());
-
-    //check if w
-    bool found = false;
-    if(!performance.getLength())
-    {
-        //nothing selected
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), performer);
-        return false;
-    }
-
-    //check if we are able to perform this piece of music
-    while(entertainerIt != entertainerSkillCommands->end())
-    {
-        BString mEntertainerString = gSkillManager->getSkillCmdById((*entertainerIt));
-        //look for our selected dance
-        if(BString(musicStr).getCrc() == mEntertainerString.getCrc() )
-        {
-            //yay we are able to perform this dance :)
-            performer->setPerformingState(PlayerPerformance_Music);
-            gEntertainerManager->startMusicPerformance(performer,performance);
-            return true;
-        }
-        entertainerIt++;
-    }
-
-    if (found == false)
-    {
-        //no we perform the piece of music
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), performer);
-        return false;
-    }
-
-    performer->setAcceptBandFlourishes(true);
-
-    return(true);
-}
-
-//=======================================================================================================================
-//handles the start of the individual performances for dancers on starting a band
-//=======================================================================================================================
-bool EntertainerManager::handleStartBandDanceIndividual(PlayerObject* performer, BString performance)
-{
-    SkillCommandList*	entertainerSkillCommands = performer->getSkillCommands();
-    SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
-
-    int8 musicStr[32];
-    sprintf(musicStr,"startdance+%s",performance.getAnsi());
-
-    //check if we can perform the dance
-    bool found = false;
-    if(performance.getLength() >0 )
-    {
-        //check if we are able to perform this dance
-        while(entertainerIt != entertainerSkillCommands->end())
-        {
-            BString mEntertainerString = gSkillManager->getSkillCmdById((*entertainerIt));
-            //look for our selected dance
-            if(BString(musicStr).getCrc() == mEntertainerString.getCrc() )
-            {
-                //yay we are able to perform this dance :)
-                performer->setPerformingState(PlayerPerformance_Dance);
-                gEntertainerManager->startDancePerformance(performer,performance);
-                found = true;
-                return true;
-            }
-            entertainerIt++;
-        }
-    }
-
-    if (found == false)
-    {
-        //no we cannot perform the dance
+        // no we cannot perform the dance
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_fail"), performer);
         return false;
     }
-
-    performer->setAcceptBandFlourishes(true);
-
+    performer->setPerformingState(PlayerPerformance_Dance);
+    startDancePerformance(performer, performance);
     return true;
 }
 
 //======================================================================================================
-//returns the Id of the targeted Instrument
+// returns the Id of the targeted Instrument
 //======================================================================================================
-uint64 EntertainerManager::gettargetedInstrument(PlayerObject* entertainer)
+uint64 EntertainerManager::gettargetedInstrument(PlayerObject *entertainer)
 {
-    //check if we have something targeted
+    // check if we have something targeted
 
-    Item* instrument = dynamic_cast<Item*>(gWorldManager->getObjectById(entertainer->getTargetId()));
-    if(!instrument)
+    Item *instrument = dynamic_cast<Item *>(gWorldManager->getObjectById(entertainer->getTargetId()));
+    if (!instrument)
         return 0;
 
-    if(instrument->getItemFamily() == ItemFamily_Instrument)
+    if (instrument->getItemFamily() == ItemFamily_Instrument)
     {
         return instrument->getId();
     }
     return 0;
-
 }
 
-bool EntertainerManager::checkInstrumentSkill(PlayerObject* entertainer,uint64 instrumentId)
+bool EntertainerManager::checkInstrumentSkill(PlayerObject *entertainer, uint64 instrumentId)
 {
-    Item* instrument = dynamic_cast<Item*> (gWorldManager->getObjectById(instrumentId));
-    return(checkInstrumentSkillbyType(entertainer, instrument->getItemType()));
+    Item *instrument = dynamic_cast<Item *>(gWorldManager->getObjectById(instrumentId));
+    return instrument && checkInstrumentSkillbyType(entertainer, instrument->getItemType());
 }
 
 //======================================================================================================
-//checks whether we are able to play the given Instrument
+// checks whether we are able to play the given Instrument
 //======================================================================================================
-bool EntertainerManager::checkInstrumentSkillbyType(PlayerObject* entertainer,uint32 instrumentType)
+bool EntertainerManager::checkInstrumentSkillbyType(PlayerObject *entertainer, uint32 instrumentType)
 {
-    //bool check = true;
-
-    switch(instrumentType)
+    switch (instrumentType)
     {
 
-    case ItemType_bandfill: //chidinkalu horn
+    case ItemType_bandfill: // chidinkalu horn
     {
-        return(entertainer->checkSkill(SMSkill_Musician_Knowledge_2));
+        return (entertainer->checkSkill(SMSkill_Musician_Knowledge_2));
     }
     break;
 
-    case ItemType_flute_droopy: //chidinkalu horn
+    case ItemType_flute_droopy: // chidinkalu horn
     {
-        return(entertainer->checkSkill(SMSkill_Musician_Knowledge_3));
+        return (entertainer->checkSkill(SMSkill_Musician_Knowledge_3));
     }
     break;
 
     case ItemType_omni_box:
     {
-        return(entertainer->checkSkill(SMSkill_Musician_Knowledge_4));
+        return (entertainer->checkSkill(SMSkill_Musician_Knowledge_4));
     }
     break;
 
     case ItemType_nalargon_max_reebo:
     {
-        return(entertainer->checkSkill(SMSkill_MasterMusician));
+        return (entertainer->checkSkill(SMSkill_MasterMusician));
     }
     break;
 
     case ItemType_Nalargon:
     {
-        return(entertainer->checkSkill(SMSkill_MasterMusician));
+        return (entertainer->checkSkill(SMSkill_MasterMusician));
     }
     break;
 
     case ItemType_Slitherhorn:
     {
-        return(entertainer->checkSkill(SMSkill_NoviceEntertainer));
+        return (entertainer->checkSkill(SMSkill_NoviceEntertainer));
     }
     break;
 
     case ItemType_fizzz:
     {
-        return(entertainer->checkSkill(SMSkill_EntertainerMusic1));
+        return (entertainer->checkSkill(SMSkill_EntertainerMusic1));
     }
     break;
 
     case ItemType_fanfar:
     {
-        return(entertainer->checkSkill(SMSkill_EntertainerMusic3));
+        return (entertainer->checkSkill(SMSkill_EntertainerMusic3));
     }
     break;
 
     case ItemType_Kloo_Horn:
     {
-        return(entertainer->checkSkill(SMSkill_EntertainerMusic4));
+        return (entertainer->checkSkill(SMSkill_EntertainerMusic4));
     }
     break;
 
     case ItemType_mandoviol:
     {
-        return(entertainer->checkSkill(SMSkill_MasterEntertainer));
+        return (entertainer->checkSkill(SMSkill_MasterEntertainer));
     }
     break;
 
     case ItemType_traz:
     {
-        return(entertainer->checkSkill(SMSkill_MusicianNovice));
+        return (entertainer->checkSkill(SMSkill_MusicianNovice));
     }
     break;
 
-
     default:
-        return(true);
+        return (true);
     }
 
-
-
     return true;
-
 }
 
 //======================================================================================================
-//reports the id of our equipped instrument
+// reports the id of our equipped instrument
 //======================================================================================================
-uint64 EntertainerManager::getInstrument(PlayerObject* entertainer)
+uint64 EntertainerManager::getInstrument(PlayerObject *entertainer)
 {
-    //bool found = false;
+    if (Item *held = equippedInstrument(entertainer))
+        return held->getId();
 
-    // handles the instrumntselection
-
-    //need to get the equipped or targeted instrument
-    uint64	instrumentId = 0;
-
-    Item* item = dynamic_cast<Item*>(entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
-
-    if(item && item->getItemFamily() == ItemFamily_Instrument)
-    {
-        instrumentId = item->getId();
-    }
-
-    // alternatively if no instrument equipped - do we have an instrument targeted?
-
-    if (instrumentId == 0)
-    {
-        instrumentId = gettargetedInstrument(entertainer);
-
-        // make sure the instrument is placed properly.
-        if (instrumentId != 0)
-        {
-            Instrument* instrument = dynamic_cast<Instrument*>(gWorldManager->getObjectById(instrumentId));
-            if (instrument)
-            {
-                // We have a instrument targeted, but it can be ANY instrument I have or anyone elses laying at the floor.
-                uint32 instrumentType = instrument->getItemType();
-                if ((instrumentType == ItemType_Nalargon) || (instrumentType == ItemType_omni_box) || (instrumentType == ItemType_nalargon_max_reebo))
-                {
-                    // Now we know it's placeble instrument, or it's original.
-                    // Is it my placed instrument?
-                    if (entertainer->getPlacedInstrumentId() != instrument->getId())
-                    {
-                        // I just allowed the original item to have a owner tag, just to simulate the missing cell-building access system.
-
-                        if (instrument->getOwner() != entertainer->getId())
-                        {
-                            // It's NOT an item, owned by me.
-                            // For debug
-                            return 0;
-                        }
-                        // Whats left?
-                        // It's a permanet placed instrument, owned by me.
-
-                        // We do have to make a building access rights functionality.
-                    }
-                }
-            }
-        }
-    }
+    // else the targeted one; a placed omni box / nalargon only for its owner (its copy, or an
+    // original whose owner tag stands in for the missing building permissions)
+    uint64 instrumentId = gettargetedInstrument(entertainer);
+    Instrument *instrument = instrumentId ? dynamic_cast<Instrument *>(gWorldManager->getObjectById(instrumentId)) : nullptr;
+    if (instrument && isPlaceableInstrument(instrument->getItemType()) &&
+        entertainer->getPlacedInstrumentId() != instrument->getId() && instrument->getOwner() != entertainer->getId())
+        return 0;
     return instrumentId;
+}
+
+uint64 EntertainerManager::playedInstrument(PlayerObject *entertainer)
+{
+    if (entertainer->getPerformingState() == PlayerPerformance_Music && entertainer->getActiveInstrumentId() != 0)
+        return entertainer->getActiveInstrumentId();
+    return getInstrument(entertainer);
 }
 
 //======================================================================================================
@@ -2509,44 +1913,39 @@ uint64 EntertainerManager::getInstrument(PlayerObject* entertainer)
 //	Moves the player to the selected instrument, if in range. Returns true if moved succeeded (instrument was in range).
 //
 //======================================================================================================
-bool EntertainerManager::approachInstrument(PlayerObject* entertainer, uint64 instrumentId)
+bool EntertainerManager::approachInstrument(PlayerObject *entertainer, uint64 instrumentId)
 {
     bool moveSucceeded = false;
 
     // make sure the instrument is placed properly.
     if (instrumentId != 0)
     {
-        Instrument* instrument = dynamic_cast<Instrument*>(gWorldManager->getObjectById(instrumentId));
+        Instrument *instrument = dynamic_cast<Instrument *>(gWorldManager->getObjectById(instrumentId));
         if (instrument)
         {
             // We have a selected instrument.
-            uint32 instrumentType = instrument->getItemType();
-            if ((instrumentType == ItemType_Nalargon) || (instrumentType == ItemType_omni_box) || (instrumentType == ItemType_nalargon_max_reebo))
+            if (isPlaceableInstrument(instrument->getItemType()))
             {
-                // Now we know it's placeble instrument, or it's original.
-
-                if (gWorldManager->objectsInRange(entertainer->getId(), instrumentId, 6.0))
+                // a placed instrument: the musician steps to it (within 6 m)
+                if (gWorldManager->objectsInRange(entertainer->getId(), instrumentId, kInstrumentRange))
                 {
-                    // We are in range.
                     moveSucceeded = true;
-
-                    entertainer->mPosition = instrument->mPosition;
+                    // updatePosition turns the musician toward where it goes: the
+                    // instrument's facing after it
+                    entertainer->updatePosition(instrument->getParentId(), instrument->mPosition);
                     entertainer->mDirection = instrument->mDirection;
-
-                    entertainer->updatePosition(instrument->getParentId(),instrument->mPosition);
-
                 }
             }
             else
             {
                 // We approach the instrument to the entertainer, if we have it equipped.
-                Item* item = dynamic_cast<Item*>(entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
-                if (item && item->getItemFamily() == ItemFamily_Instrument)
+                Item *item = equippedInstrument(entertainer);
+                if (item)
                 {
                     if (item->getId() == instrumentId)
                     {
                         moveSucceeded = true;
-                        instrument->mPosition  = entertainer->mPosition;
+                        instrument->mPosition = entertainer->mPosition;
                         instrument->mDirection = entertainer->mDirection;
 
                         gMessageLib->sendDataTransform053(instrument);
@@ -2558,191 +1957,71 @@ bool EntertainerManager::approachInstrument(PlayerObject* entertainer, uint64 in
     return moveSucceeded;
 }
 
-//======================================================================================================
-//
-// handles startmusic when selected from a placed instruments radial
-//
-
-void EntertainerManager::handlestartmusic(PlayerObject* entertainer)
-{
-
-    if(entertainer->getPerformingState() != PlayerPerformance_None)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "already_performing_self"), entertainer);
-        return;
-
-    }
-
-    //do we have an instrument?
-    uint64 instrumentId = getInstrument(entertainer);
-    if(instrumentId == 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_no_instrument"), entertainer);
-        return;
-    }
-
-    // check if the weapon slot is in use by something else than the unarmed default weapon
-    if(Object* object = entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left))
-    {
-        if(object != entertainer->getEquipManager()->getDefaultWeapon())
-        {
-            // TODO: put another message ?
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
-
-            return;
-        }
-    }
-
-    // check if the instrument slot is in use
-    if(entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
-
-        return;
-    }
-
-    //check if we are skilled enough to use the instrument
-    if(!checkInstrumentSkill(entertainer,instrumentId))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_lack_skill_instrument"), entertainer);
-        return;
-    }
-
-    //show list box with all available songs
-    SkillCommandList*	entertainerSkillCommands = entertainer->getSkillCommands();
-    SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
-
-
-    BStringVector availableCommands;
-    uint32 nr = 0;
-    entertainerIt = entertainerSkillCommands->begin();
-    while(entertainerIt != entertainerSkillCommands->end())
-    {
-        //look for all the songs
-        if(strstr(gSkillManager->getSkillCmdById((*entertainerIt)).getAnsi(),"startmusic+"))
-        {
-            // add it to our dancelist
-            int8 str[64];
-            sprintf(str,"@%s:%s","cmd_n",gSkillManager->getSkillCmdById(*entertainerIt).getAnsi());
-            availableCommands.push_back(str);
-            nr++;
-        }
-
-        entertainerIt++;
-    }
-
-    if(nr > 0)
-    {
-        gUIManager->createNewListBox(entertainer,"handleselectmusic","select music","@performance:music_no_music_param",availableCommands,entertainer,SUI_Window_SelectMusic_Listbox,SUI_LB_OK);
-    }
-    else
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), entertainer);
-    }
-}
-
 //=============================================================================
 //
 // manages flourishes
 //
 
-void EntertainerManager::flourish(PlayerObject* entertainer, uint32 mFlourishId)
+void EntertainerManager::flourish(PlayerObject *entertainer, uint32 mFlourishId)
 {
-    //check ham
-    int32 pActionPoints;
-    Ham* ham = entertainer->getHam();
+    // no flourishes over the outro
+    if (entertainer->isPerformingOutro())
+        return;
 
-    if(entertainer->getPerformingState() == PlayerPerformance_Dance)
+    // check ham
+    int32 pActionPoints;
+    Ham *ham = entertainer->getHam();
+
+    if (entertainer->getPerformingState() == PlayerPerformance_Dance)
     {
-        pActionPoints = (((PerformanceStruct*)entertainer->getPerformance())->actionPointPerLoop)*2;
+        pActionPoints = (((PerformanceStruct *)entertainer->getPerformance())->actionPointPerLoop) * 2;
     }
     else
-        pActionPoints = (((PerformanceStruct*)entertainer->getPerformance())->actionPointPerLoop)/2;
+        pActionPoints = (((PerformanceStruct *)entertainer->getPerformance())->actionPointPerLoop) / 2;
 
-
-    if(!ham->checkMainPools(0,pActionPoints,0))
+    if (!ham->checkMainPools(0, pActionPoints, 0))
     {
-        //not enough action -> no flourish
+        // not enough action -> no flourish
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_too_tired"), entertainer);
         return;
     }
 
-    //make sure we cant spam flourishes for fast xp
-    entertainer->setFlourishCount(entertainer->getFlourishCount()+1);
-    if (entertainer->getFlourishCount()>5)
+    // make sure we cant spam flourishes for fast xp
+    entertainer->setFlourishCount(entertainer->getFlourishCount() + 1);
+    if (entertainer->getFlourishCount() > 5)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_wait_self"), entertainer);
         return;
     }
 
-    //being here means that we are performing and have enough ham
+    // being here means that we are performing and have enough ham
 
-    //update ham
-    if (entertainer->getFlourishCount()<2)
+    // update ham
+    if (entertainer->getFlourishCount() < 2)
     {
-        ham->updatePropertyValue(HamBar_Action,HamProperty_CurrentHitpoints,-pActionPoints);
+        ham->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -pActionPoints);
     }
 
-    if(entertainer->getPerformingState() == PlayerPerformance_Dance)
+    if (entertainer->getPerformingState() == PlayerPerformance_Dance)
     {
-        //send NPCAnimate
-        int8  mAnimation[32];
-        sprintf(mAnimation,"skill_action_%u",mFlourishId);
+        // send NPCAnimate
+        int8 mAnimation[32];
+        snprintf(mAnimation, sizeof(mAnimation), "skill_action_%u", mFlourishId);
 
         gMessageLib->sendCreatureAnimation(entertainer, BString(mAnimation));
     }
     else
     {
         gMessageLib->sendperformFlourish(entertainer, mFlourishId);
-        //int8  mAnimation[32];
-        //sprintf(mAnimation,"skill_action_%u",mFlourishId);
-        //gMessageLib->sendCreatureAnimation(entertainer, BString(mAnimation));
     }
-
 }
 
-
-//=============================================================================
-//
-// checks for npcs in reach to entertain them
-//
-
-void EntertainerManager::entertainInRangeNPCs(PlayerObject* entertainer) {
-    ObjectSet in_range_objects;
-
-    gSpatialIndexManager->getObjectsInRange(entertainer, &in_range_objects, ObjType_Creature, 30.0, true);
-
-    std::for_each(in_range_objects.begin(), in_range_objects.end(), [=] (Object* object) {
-        if (object->getType() != ObjType_NPC) {
-            return;
-        }
-
-        CreatureObject* npc = dynamic_cast<CreatureObject*>(object);
-        if (!npc) {
-            return;
-        }
-
-        //does our npc get entertained yet?
-        if (npc->getEntertainerListenToId() == 0) {
-            //no
-            npc->setEntertainerListenToId(entertainer->getId());
-            addAudience(entertainer,npc);
-            npc->setCurrentAnimation("entertained");
-            gMessageLib->sendAnimationString(npc);
-        }
-    });
-}
-
-
-// NOTE: THIS CODE AS ADDED BECAUSE DID NOT WANT TO BREAK CODE FOR OTHER INSTRUMENTS (by Eruptor)
 //=======================================================================================================================
-//
-// Uses a Nalargon.
-//
+// a placed instrument's radial Use (its copy, or an original placed in a building)
+//=======================================================================================================================
 
-void EntertainerManager::usePlacedInstrument(PlayerObject* entertainer, Item* usedInstrument)
+void EntertainerManager::usePlacedInstrument(PlayerObject *entertainer, Item *usedInstrument)
 {
-
     if (entertainer->getPerformingState() != PlayerPerformance_None)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "already_performing_self"), entertainer);
@@ -2751,235 +2030,60 @@ void EntertainerManager::usePlacedInstrument(PlayerObject* entertainer, Item* us
 
     // If we don't have the skills for playing the instrument,
     // we don't have to bother if it's placed or in use or whatever....
-    if (!checkInstrumentSkillbyType(entertainer,usedInstrument->getItemType()))
+    if (!checkInstrumentSkillbyType(entertainer, usedInstrument->getItemType()))
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_lack_skill_instrument"), entertainer);
-        stopEntertaining(entertainer);
         return;
     }
 
-    if ((usedInstrument->getItemType() == ItemType_Nalargon) || (usedInstrument->getItemType() == ItemType_nalargon_max_reebo) || (usedInstrument->getItemType() == ItemType_omni_box))
-    {
-        // check if another instrument is equipped
-        Item* item = dynamic_cast<Item*>(entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
-
-        if (item && item->getItemFamily() == ItemFamily_Instrument)
-        {
-            //we have an instrument equipped already
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
-            return;
-        }
-
+    if (isPlaceableInstrument(usedInstrument->getItemType()))
         playPlacedInstrument(entertainer);
-    }
 }
 
-// NOTE: THIS CODE AS ADDED BECAUSE DID NOT WANT TO BREAK CODE FOR OTHER INSTRUMENTS (by Eruptor)
-//======================================================================================================
-//
-// handles startmusic with the Nalargon when selected from a placed instruments radial
-//
+//=======================================================================================================================
+// a placed instrument: the songs known for it; nothing may be in hand but the bare hands
+//=======================================================================================================================
 
-void EntertainerManager::playPlacedInstrument(PlayerObject* entertainer)
+void EntertainerManager::playPlacedInstrument(PlayerObject *entertainer)
 {
-
     if (entertainer->getPerformingState() != PlayerPerformance_None)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "already_performing_self"), entertainer);
         return;
     }
-
-    //check if we are skilled enough to use the instrument
-    /*
-    if (!checkInstrumentSkill(entertainer,instrumentId))
-    {
-    	gMessageLib->sendSystemMessage(entertainer,L"","performance","music_lack_skill_instrument");
-    	return;
-    }
-    */
-
-    // check if the weapon slot is in use by something else than the unarmed default weapon
-    if(Object* object = entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left))
-    {
-        if(object != entertainer->getEquipManager()->getDefaultWeapon())
-        {
-            // TODO: put another message ?
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
-            return;
-        }
-    }
-
-    // check if the instrument slot is in use
-    if(entertainer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left))
+    if (holdsSomethingBesidesDefaultWeapon(entertainer))
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_must_unequip"), entertainer);
         return;
     }
 
-    //show list box with all available songs
-    SkillCommandList*	entertainerSkillCommands = entertainer->getSkillCommands();
-    SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
+    // the songs known for this instrument
+    if (!showSongList(entertainer, false, false))
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_lack_skill_song_self"), entertainer);
+}
 
+void EntertainerManager::_handleCompleteStartBand(PlayerObject *performer, BString dataStr)
+{
+    PlayerList members = performer->getInRangeGroupMembers(true);
 
-    BStringVector availableCommands;
-    uint32 nr = 0;
-    entertainerIt = entertainerSkillCommands->begin();
-    while(entertainerIt != entertainerSkillCommands->end())
+    // nobody of the band may be playing music
+    for (PlayerObject *member : members)
     {
-        //look for all the songs
-        if(strstr(gSkillManager->getSkillCmdById((*entertainerIt)).getAnsi(),"startmusic+"))
+        if (member->getPerformingState() == PlayerPerformance_Music)
         {
-            // add it to our dancelist
-            int8 str[64];
-            sprintf(str,"@%s:%s","cmd_n",gSkillManager->getSkillCmdById(*entertainerIt).getAnsi());
-            availableCommands.push_back(str);
-            nr++;
-        }
-
-        entertainerIt++;
-    }
-
-    if(nr > 0)
-    {
-        gUIManager->createNewListBox(entertainer,"handleselectmusic","select music","@performance:music_no_music_param",availableCommands,entertainer,SUI_Window_SelectMusic_Listbox,SUI_LB_OK);
-    }
-    else
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_fail"), entertainer);
-    }
-}
-
-void EntertainerManager::StartBand(PlayerObject* player, BString songName)
-{
-    gGroupManager->getGroupLeader(player, player->getGroupId(), GROUPMANAGERCALLBACK_STARTBAND, this, songName);
-}
-
-void EntertainerManager::StopBand(PlayerObject* player)
-{
-    gGroupManager->getGroupLeader(player, player->getGroupId(), GROUPMANAGERCALLBACK_STOPBAND, this);
-}
-
-void EntertainerManager::BandFlourish(PlayerObject* player, uint32 flourishId)
-{
-    gGroupManager->getGroupLeader(player, player->getGroupId(), GROUPMANAGERCALLBACK_BANDFLOURISH, this, flourishId);
-}
-
-void EntertainerManager::_handleCompleteStartBand(PlayerObject* performer, BString dataStr)
-{
-    PlayerList members;
-
-    members = performer->getInRangeGroupMembers(true);
-    bool music = true;
-
-    //check if this is a valid song we - as bandleader - can perform.
-    //then pass it to the band
-    //otherwise open listbox to check
-
-    SkillCommandList*	entertainerSkillCommands = performer->getSkillCommands();
-    SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
-
-    int8 musicStr[32];
-    sprintf(musicStr,"startmusic+%s",dataStr.getAnsi());
-
-    //check if we can perform the song
-    bool found = false;
-    if(dataStr.getLength() >0 )
-    {
-        //check if we are able to perform this piece of music
-        while(entertainerIt != entertainerSkillCommands->end())
-        {
-            BString mEntertainerString = gSkillManager->getSkillCmdById((*entertainerIt));
-            //look for our selected dance
-            if(BString(musicStr).getCrc() == mEntertainerString.getCrc() )
-            {
-                //yay we are able to perform this dance :)
-                found = true;
-            }
-            entertainerIt++;
+            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_still_playing"), performer);
+            return;
         }
     }
 
-    if (found == false)
-    {
-        //gMessageLib->sendSystemMessage(performer,L"","performance","music_invalid_song");
-        //however we might be able to squeeze the dancers in
-        music = false;
-        SkillCommandList::iterator entertainerIt = entertainerSkillCommands->begin();
-        sprintf(musicStr,"startdance+%s",dataStr.getAnsi());
-
-        //check if we can perform the dance
-        found = false;
-        if(dataStr.getLength() >0 )
-        {
-            //check if we are able to perform this piece of dance
-            while(entertainerIt != entertainerSkillCommands->end())
-            {
-                BString mEntertainerString = gSkillManager->getSkillCmdById((*entertainerIt));
-                //look for our selected dance
-                if(BString(musicStr).getCrc() == mEntertainerString.getCrc() )
-                {
-                    //yay we are able to perform this dance :)
-                    found = true;
-                }
-                entertainerIt++;
-            }
-        }
-
-
-    }
-
-    if (found == false)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_invalid_song"), performer);
-        return;
-    }
-
-    //iterate through every groupmember and invoke starband on the EntertainerManager who will check if the song
-    //is playable by the bandmember
-
-    //check if anybody is still playing
-    bool playCheck = true;
-
-    PlayerList::iterator memberIt = members.begin();
-    while(memberIt != members.end())
-    {
-        //check if we are performing
-        if((*memberIt)->getPerformingState() == PlayerPerformance_Music)
-        {
-            playCheck = false;
-        }
-        memberIt++;
-    }
-
-    if(!playCheck)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_still_playing"), performer);
-        return;
-    }
-
+    // every idle entertainer of the band starts the dance
     bool skillCheck = true;
-    memberIt = members.begin();
-    while(memberIt != members.end())
+    for (PlayerObject *member : members)
     {
-        //check if we are performing
-        if(((*memberIt)->getPerformingState() == PlayerPerformance_None)&&((*memberIt)->getConnectionState() == PlayerConnState_Connected))
-        {
-            if((*memberIt)->checkSkill(11))//Novice Entertainer
-            {
-                if(music)
-                {
-                    if(!handleStartBandIndividual((*memberIt),dataStr))
-                        skillCheck = false;
-                }
-                else
-                {
-                    if(!handleStartBandDanceIndividual((*memberIt),dataStr))
-                        skillCheck = false;
-                }
-            }
-        }
-
-        memberIt++;
+        if (member->getPerformingState() != PlayerPerformance_None || member->getConnectionState() != PlayerConnState_Connected)
+            continue;
+        if (member->checkSkill(SMSkill_NoviceEntertainer) && !handleStartBandDanceIndividual(member, dataStr))
+            skillCheck = false;
     }
 
     if (!skillCheck)
@@ -2988,53 +2092,661 @@ void EntertainerManager::_handleCompleteStartBand(PlayerObject* performer, BStri
     }
 }
 
-
-
-void EntertainerManager::_handleCompleteStopBand(PlayerObject* performer)
+namespace
 {
-    bool music = false;
+    // who /startband and /bandflourish reach (m)
+    const float kBandMemberRange = 50.0f;
+    // the outro plays this long before the performance ends
+    const uint64 kBandOutroMs = 15000;
+    // the instruments a band command can name (the instrument table's names)
+    const char *const kInstrumentNames[] = {"slitherhorn", "fizz", "fanfar", "kloo_horn", "mandoviol", "traz",
+                                            "bandfill", "flute_droopy", "omni_box", "nalargon"};
 
-    PlayerList members;
-    members = performer->getInRangeGroupMembers(true);
-    PlayerList::iterator memberIt = members.begin();
-    while(memberIt != members.end())
+    bool knowsSkillCommand(PlayerObject *player, const char *prefix, BString name)
     {
-        //check if we are performing
-        if((*memberIt)->getPerformingState() != PlayerPerformance_None)
+        if (!name.getLength())
+            return false;
+        int8 command[96];
+        snprintf(command, sizeof(command), "%s%s", prefix, name.getAnsi());
+        uint32 wanted = BString(command).getCrc();
+        SkillCommandList *commands = player->getSkillCommands();
+        for (SkillCommandList::iterator it = commands->begin(); it != commands->end(); ++it)
         {
-            music = true;
-            gEntertainerManager->stopEntertaining((*memberIt));
-
-            if((*memberIt) != performer)
-                gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_stop_band_members", performer->getId(), 0, 0), *memberIt);
-
+            if (gSkillManager->getSkillCmdById(*it).getCrc() == wanted)
+                return true;
         }
-        memberIt++;
+        return false;
     }
-    if(music)
-        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_stop_band_self"), performer);
+
+    BString songOf(PlayerObject *musician)
+    {
+        PerformanceStruct *performance = static_cast<PerformanceStruct *>(musician->getPerformance());
+        return performance ? BString(performance->performanceName) : BString("");
+    }
+
+    void bandMessage(PlayerObject *to, const char *key, uint64 tu = 0, uint64 tt = 0)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", key, tu, tt, 0), to);
+    }
 }
 
-void EntertainerManager::_handleCompleteBandFlourish(PlayerObject* entertainer, uint32 FlourishId)
+PlayerList EntertainerManager::bandMembers(PlayerObject *player, float range)
 {
-    //give notice
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_perform_band_self"), entertainer);
-
     PlayerList members;
-    members = entertainer->getInRangeGroupMembers(true);
-    PlayerList::iterator memberIt = members.begin();
-    while(memberIt != members.end())
+    members.push_back(player);
+    uint64 group = player->getGroupId();
+    if (group == 0)
+        return members;
+
+    glm::vec3 at = player->getWorldPosition();
+    const PlayerAccMap *players = gWorldManager->getPlayerAccMap();
+    for (PlayerAccMap::const_iterator it = players->begin(); it != players->end(); ++it)
     {
-        //check if we are performing
-        if((*memberIt)->getPerformingState() != PlayerPerformance_None)
-        {
-            //give notice
-            gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_perform_band_member", 0, entertainer->getId(), 0), entertainer);
-
-            if((*memberIt)->getAcceptBandFlourishes())
-                gEntertainerManager->flourish((*memberIt),FlourishId);
-
-        }
-        memberIt++;
+        PlayerObject *other = const_cast<PlayerObject *>(it->second);
+        if (!other || other == player || other->getGroupId() != group)
+            continue;
+        if (other->getConnectionState() != PlayerConnState_Connected)
+            continue;
+        if (range > 0.0f && glm::distance(at, other->getWorldPosition()) > range)
+            continue;
+        members.push_back(other);
     }
+    return members;
+}
+
+PlayerObject *EntertainerManager::bandMusician(PlayerObject *player)
+{
+    PlayerList band = bandMembers(player);
+    for (PlayerObject *member : band)
+    {
+        if (member != player && member->getPerformingState() == PlayerPerformance_Music &&
+            !member->isPerformingOutro() && member->getPerformance())
+            return member;
+    }
+    return NULL;
+}
+
+bool EntertainerManager::knowsSong(PlayerObject *player, const BString &song)
+{
+    return knowsSkillCommand(player, "startmusic+", song);
+}
+
+bool EntertainerManager::knowsDance(PlayerObject *player, const BString &dance)
+{
+    return knowsSkillCommand(player, "startdance+", dance);
+}
+
+bool EntertainerManager::isInstrumentName(const BString &instrument)
+{
+    BString wanted = instrument;
+    wanted.toLower();
+    if (!wanted.getLength())
+        return false;
+    for (const char *name : kInstrumentNames)
+    {
+        if (strncmp(name, wanted.getAnsi(), wanted.getLength()) == 0)
+            return true;
+    }
+    return false;
+}
+
+bool EntertainerManager::playsInstrument(PlayerObject *musician, const BString &instrument)
+{
+    if (!instrument.getLength())
+        return true;
+    Item *item = dynamic_cast<Item *>(gWorldManager->getObjectById(playedInstrument(musician)));
+    if (!item)
+        return false;
+    BString model = item->getModelString();
+    model.toLower();
+    BString wanted = instrument;
+    wanted.toLower();
+    int8 pattern[96];
+    snprintf(pattern, sizeof(pattern), "shared_%s", wanted.getAnsi());
+    return strstr(model.getAnsi(), pattern) != NULL;
+}
+
+void EntertainerManager::startMusicOutro(PlayerObject *musician)
+{
+    if (musician->getPerformingState() != PlayerPerformance_Music || musician->isPerformingOutro())
+        return;
+
+    // The song's outro first (music flourish -1; the clients play the outro sample), the
+    // performance ends when it's over. The performance tick (XP, healing, action) stops now;
+    // the next one, after the outro, ends the performance (handlePerformanceTick).
+    gWorldManager->removeEntertainerToProcess(musician->getEntertainerTaskId());
+    musician->setPerformingOutro(true);
+    gMessageLib->sendperformFlourish(musician, static_cast<uint32>(-1));
+    musician->setEntertainerTaskId(gWorldManager->addEntertainerToProccess(musician, kBandOutroMs));
+}
+
+void EntertainerManager::startBand(PlayerObject *issuer, BString song)
+{
+    // the command's checks (here: the song list's pick comes here too)
+    if (issuer->states.checkStatesEither(CreatureState_Combat | CreatureState_Tumbling | CreatureState_Swimming))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), issuer);
+        return;
+    }
+    if (issuer->getPerformingState() != PlayerPerformance_None)
+    {
+        bandMessage(issuer, "already_performing_self");
+        return;
+    }
+
+    // a dance the leader knows: mmoserver's dance troupe (the band's dancers start together)
+    if (!knowsSong(issuer, song) && knowsDance(issuer, song) && !bandMusician(issuer))
+    {
+        _handleCompleteStartBand(issuer, song);
+        return;
+    }
+
+    if (getInstrument(issuer) == 0)
+    {
+        bandMessage(issuer, "music_no_instrument");
+        return;
+    }
+    if (issuer->isPerformingOutro())
+    {
+        bandMessage(issuer, "music_outro_wait");
+        return;
+    }
+
+    // the band plays already: the band joins in with its song
+    PlayerObject *playing = bandMusician(issuer);
+    bool joining = playing != NULL;
+    if (joining)
+        song = songOf(playing);
+
+    // no song and no band song: the song list
+    if (!joining && !song.getLength())
+    {
+        if (!showSongList(issuer, true, false))
+            bandMessage(issuer, "music_lack_skill_song_self");
+        return;
+    }
+
+    if (!song.getLength() || getPerformance(song) == NULL)
+    {
+        bandMessage(issuer, "music_invalid_song");
+        return;
+    }
+    if (!knowsSong(issuer, song))
+    {
+        bandMessage(issuer, joining ? "music_lack_skill_song_band" : "music_lack_skill_song_self");
+        return;
+    }
+
+    issuer->setPerformingState(PlayerPerformance_Music);
+    startMusicPerformance(issuer, song, false);
+    if (issuer->getPerformingState() != PlayerPerformance_Music)
+        return;
+
+    // the idle members in range with an instrument and the song start with it (at the same
+    // time: the same performance start); who lacks the song is told, the leader too
+    bool lacking = false;
+    PlayerList band = bandMembers(issuer, kBandMemberRange);
+    for (PlayerObject *member : band)
+    {
+        if (member == issuer || member->getPerformingState() != PlayerPerformance_None || getInstrument(member) == 0)
+            continue;
+        if (!knowsSong(member, song))
+        {
+            bandMessage(member, "music_lack_skill_song_band");
+            lacking = true;
+            continue;
+        }
+        member->setPerformingState(PlayerPerformance_Music);
+        startMusicPerformance(member, song, false);
+    }
+
+    bandMessage(issuer, joining ? "music_band_join_song_self" : "music_start_band_self");
+    PlayerList everyone = bandMembers(issuer);
+    for (PlayerObject *member : everyone)
+    {
+        if (member != issuer)
+            bandMessage(member, joining ? "music_band_join_song_members" : "music_start_band_members", issuer->getId());
+    }
+    if (lacking)
+        bandMessage(issuer, "music_lack_skill_band_member");
+}
+
+void EntertainerManager::stopBand(PlayerObject *issuer)
+{
+    PlayerList band = bandMembers(issuer);
+    bandMessage(issuer, "music_prepare_stop_band_self");
+    for (PlayerObject *member : band)
+    {
+        if (member != issuer)
+            bandMessage(member, "music_prepare_stop_band_members", issuer->getId());
+    }
+
+    // every member playing music plays its outro; when the leader's ends, it tells the band
+    // (stopEntertaining). Dancers dance on.
+    for (PlayerObject *member : band)
+    {
+        if (member->getPerformingState() != PlayerPerformance_Music || member->isPerformingOutro())
+            continue;
+        member->setBandStopRole(member == issuer ? 1 : 2);
+        startMusicOutro(member);
+    }
+}
+
+void EntertainerManager::bandFlourish(PlayerObject *issuer, uint32 flourishId, const BString &instrument)
+{
+    if (issuer->getPerformingState() == PlayerPerformance_None)
+    {
+        bandMessage(issuer, "flourish_not_performing");
+        return;
+    }
+    // the PreCU flourishes: 1..8
+    if (flourishId < 1 || flourishId > 8)
+    {
+        bandMessage(issuer, "flourish_not_valid");
+        return;
+    }
+    if (instrument.getLength() && !isInstrumentName(instrument))
+    {
+        bandMessage(issuer, "flourish_instrument_unknown");
+        return;
+    }
+
+    // the band in range performing what the leader performs (or playing the named
+    // instrument), that accepts band flourishes
+    PlayerList band = bandMembers(issuer, kBandMemberRange);
+    for (PlayerObject *member : band)
+    {
+        if (!member->getAcceptBandFlourishes() || member->isPerformingOutro())
+            continue;
+        if (member->getPerformingState() == PlayerPerformance_None)
+            continue;
+        if (instrument.getLength())
+        {
+            if (member->getPerformingState() != PlayerPerformance_Music || !playsInstrument(member, instrument))
+                continue;
+        }
+        else if (member->getPerformingState() != issuer->getPerformingState())
+            continue;
+
+        flourish(member, flourishId);
+        if (member == issuer)
+            bandMessage(issuer, "flourish_perform_band_self");
+        else
+            bandMessage(member, "flourish_perform_band_member", 0, issuer->getId());
+    }
+}
+
+void EntertainerManager::changeBandMusic(PlayerObject *issuer, BString song)
+{
+    if (issuer->getPerformingState() != PlayerPerformance_Music)
+    {
+        bandMessage(issuer, "music_must_be_performing_self");
+        return;
+    }
+    if (issuer->isPerformingOutro())
+    {
+        bandMessage(issuer, "music_outro_wait");
+        return;
+    }
+    if (playedInstrument(issuer) == 0)
+    {
+        bandMessage(issuer, "music_no_instrument");
+        return;
+    }
+    // no song: the song list
+    if (!song.getLength())
+    {
+        if (!showSongList(issuer, true, true))
+            bandMessage(issuer, "music_lack_skill_song_self");
+        return;
+    }
+    if (getPerformance(song) == NULL)
+    {
+        bandMessage(issuer, "music_invalid_song");
+        return;
+    }
+    if (!knowsSong(issuer, song))
+    {
+        bandMessage(issuer, "music_lack_skill_song_self");
+        return;
+    }
+
+    // every member playing music plays the new song on its instrument; who lacks it stops,
+    // and the leader hears of it
+    bool lacking = false;
+    PlayerList band = bandMembers(issuer);
+    for (PlayerObject *member : band)
+    {
+        if (member->getPerformingState() != PlayerPerformance_Music || member->isPerformingOutro())
+            continue;
+        if (member != issuer && !knowsSong(member, song))
+        {
+            bandMessage(member, "music_lack_skill_song_band");
+            stopEntertaining(member);
+            lacking = true;
+            continue;
+        }
+        changeMusic(member, song);
+    }
+    if (lacking)
+        bandMessage(issuer, "music_lack_skill_band_member");
+}
+
+bool EntertainerManager::joinBand(PlayerObject *musician)
+{
+    PlayerObject *playing = bandMusician(musician);
+    if (!playing)
+        return false;
+
+    BString song = songOf(playing);
+    if (!knowsSong(musician, song))
+    {
+        bandMessage(musician, "music_lack_skill_song_band");
+        return true;
+    }
+    musician->setPerformingState(PlayerPerformance_Music);
+    startMusicPerformance(musician, song, false);
+    if (musician->getPerformingState() == PlayerPerformance_Music)
+        bandMessage(musician, "music_join_band_self");
+    return true;
+}
+
+void EntertainerManager::checkBandOnGroupJoin(PlayerObject *player)
+{
+    if (player->getPerformingState() != PlayerPerformance_Music || player->isPerformingOutro())
+        return;
+    PlayerObject *playing = bandMusician(player);
+    if (!playing)
+        return;
+    BString mine = songOf(player);
+    BString theirs = songOf(playing);
+    if (strcmp(mine.getAnsi(), theirs.getAnsi()) == 0)
+        return;
+    bandMessage(player, "music_join_band_stop");
+    stopEntertaining(player);
+}
+
+//======================================================================================================================
+//
+// the performance commands with their argument (startMusic, changeMusic, startDance,
+// changeDance): the command handlers and the selection lists both run them
+//
+
+namespace
+{
+
+    void performanceMessage(PlayerObject *player, const char *message)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("performance", message), player);
+    }
+
+    BString lowered(BString name)
+    {
+        name.convert(BSTRType_ANSI);
+        name.toLower();
+        return name;
+    }
+
+    // the list text: the name with its first letter upper case, the rest lower case
+    BString displayName(const BString &name)
+    {
+        std::string text = name.getAnsi();
+        for (char &c : text)
+            c = static_cast<char>(::tolower(static_cast<unsigned char>(c)));
+        if (!text.empty())
+            text[0] = static_cast<char>(::toupper(static_cast<unsigned char>(text[0])));
+        return BString(text.c_str());
+    }
+
+    const char *kSelectMusic = "selectMusic";
+    const char *kSelectMusicChange = "selectMusicChange";
+    const char *kSelectMusicBand = "selectMusicBand";
+    const char *kSelectMusicBandChange = "selectMusicBandChange";
+    const char *kSelectDance = "selectDance";
+    const char *kSelectDanceChange = "selectDanceChange";
+}
+
+void EntertainerManager::cmdStartMusic(PlayerObject *performer, BString song)
+{
+    song = lowered(song);
+
+    // the last song's outro still plays (music_outro_wait)
+    if (performer->isPerformingOutro())
+    {
+        performanceMessage(performer, "music_outro_wait");
+        return;
+    }
+    if (performer->getPerformingState() != PlayerPerformance_None)
+    {
+        performanceMessage(performer, "already_performing_self");
+        return;
+    }
+    if (performer->states.checkStatesEither(CreatureState_Combat | CreatureState_Tumbling | CreatureState_Swimming))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), performer);
+        return;
+    }
+
+    // the band plays: join its song, whatever was asked
+    if (joinBand(performer))
+        return;
+
+    if (!song.getLength())
+    {
+        if (!showSongList(performer, false, false))
+            performanceMessage(performer, "music_lack_skill_song_self");
+        return;
+    }
+    if (getPerformance(song) == NULL)
+    {
+        performanceMessage(performer, "music_invalid_song");
+        return;
+    }
+    if (!knowsSong(performer, song))
+    {
+        performanceMessage(performer, "music_lack_skill_song_self");
+        return;
+    }
+
+    performer->setPerformingState(PlayerPerformance_Music);
+    startMusicPerformance(performer, song);
+}
+
+void EntertainerManager::cmdChangeMusic(PlayerObject *performer, BString song)
+{
+    song = lowered(song);
+
+    if (performer->getPerformingState() != PlayerPerformance_Music)
+    {
+        performanceMessage(performer, "music_must_be_performing_self");
+        return;
+    }
+    if (performer->isPerformingOutro())
+    {
+        performanceMessage(performer, "music_outro_wait");
+        return;
+    }
+    // in a playing band only /changebandmusic changes the song
+    if (bandMusician(performer))
+    {
+        performanceMessage(performer, "music_must_match_band");
+        return;
+    }
+    if (!song.getLength())
+    {
+        if (!showSongList(performer, false, true))
+            performanceMessage(performer, "music_lack_skill_song_self");
+        return;
+    }
+    if (getPerformance(song) == NULL)
+    {
+        performanceMessage(performer, "music_invalid_song");
+        return;
+    }
+    if (!knowsSong(performer, song))
+    {
+        performanceMessage(performer, "music_lack_skill_song_self");
+        return;
+    }
+
+    changeMusic(performer, song);
+}
+
+void EntertainerManager::cmdStartDance(PlayerObject *performer, BString dance)
+{
+    dance = lowered(dance);
+
+    // no dance: the list of the dances known
+    if (!dance.getLength())
+    {
+        showDanceList(performer, false);
+        return;
+    }
+    if (performer->getPerformingState() != PlayerPerformance_None)
+    {
+        performanceMessage(performer, "already_performing_self");
+        return;
+    }
+
+    if (performer->getSamplingState())
+    {
+        performer->getSampleData()->mPendingSample = false;
+        gMessageLib->SendSystemMessage(::common::OutOfBand("survey", "sample_cancel"), performer);
+    }
+
+    if (performer->states.checkStatesEither(CreatureState_Combat | CreatureState_Tumbling | CreatureState_Swimming | CreatureState_Crafting))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), performer);
+        return;
+    }
+
+    PerformanceStruct *performance = getPerformance(dance);
+    if (performance == NULL || performance->requiredInstrument != 0)
+    {
+        performanceMessage(performer, "dance_unknown_self");
+        return;
+    }
+    if (!knowsDance(performer, dance))
+    {
+        performanceMessage(performer, "dance_lack_skill_self");
+        return;
+    }
+
+    performer->setPerformingState(PlayerPerformance_Dance);
+    startDancePerformance(performer, dance);
+}
+
+void EntertainerManager::cmdChangeDance(PlayerObject *performer, BString dance)
+{
+    dance = lowered(dance);
+
+    if (!dance.getLength())
+    {
+        showDanceList(performer, true);
+        return;
+    }
+    if (performer->getPerformingState() != PlayerPerformance_Dance)
+    {
+        performanceMessage(performer, "dance_must_be_performing_self");
+        return;
+    }
+    PerformanceStruct *performance = getPerformance(dance);
+    if (performance == NULL || performance->requiredInstrument != 0)
+    {
+        performanceMessage(performer, "dance_unknown_self");
+        return;
+    }
+    if (!knowsDance(performer, dance))
+    {
+        performanceMessage(performer, "dance_lack_skill_self");
+        return;
+    }
+
+    changeDance(performer, dance);
+}
+
+//======================================================================================================================
+//
+// the selection lists: the songs the player knows for the instrument in hand, the dances the
+// player knows, in the performance table's order; the pick runs the command that opened the
+// list. The window's event string keeps which.
+//
+
+bool EntertainerManager::showSongList(PlayerObject *player, bool band, bool change)
+{
+    Item *instrument = dynamic_cast<Item *>(gWorldManager->getObjectById(playedInstrument(player)));
+    if (!instrument)
+    {
+        performanceMessage(player, "music_no_instrument");
+        return true;
+    }
+
+    BStringVector songs;
+    for (PerformanceList::iterator it = mPerformanceList.begin(); it != mPerformanceList.end(); ++it)
+    {
+        PerformanceStruct *performance = *it;
+        if (performance->requiredInstrument == 0 || performance->requiredInstrument != instrument->getItemType())
+            continue;
+        BString name(performance->performanceName);
+        if (!knowsSong(player, name))
+            continue;
+        BString shown = displayName(name);
+        bool listed = false;
+        for (BStringVector::iterator song = songs.begin(); song != songs.end() && !listed; ++song)
+            listed = strcmp(song->getAnsi(), shown.getAnsi()) == 0;
+        if (!listed)
+            songs.push_back(shown);
+    }
+    if (songs.empty())
+        return false;
+
+    const char *event = band ? (change ? kSelectMusicBandChange : kSelectMusicBand) : (change ? kSelectMusicChange : kSelectMusic);
+    gUIManager->createNewListBox(player, event, "@performance:available_songs", "@performance:select_song", songs, player,
+                                 SUI_Window_SelectMusic_Listbox, SUI_LB_OKCANCEL);
+    return true;
+}
+
+bool EntertainerManager::showDanceList(PlayerObject *player, bool change)
+{
+    BStringVector dances;
+    for (PerformanceList::iterator it = mPerformanceList.begin(); it != mPerformanceList.end(); ++it)
+    {
+        PerformanceStruct *performance = *it;
+        if (performance->requiredInstrument != 0)
+            continue;
+        BString name(performance->performanceName);
+        if (knowsDance(player, name))
+            dances.push_back(displayName(name));
+    }
+    if (dances.empty())
+        return false;
+
+    gUIManager->createNewListBox(player, change ? kSelectDanceChange : kSelectDance, "@performance:available_dances", "@performance:select_dance",
+                                 dances, player, SUI_Window_SelectDance_Listbox, SUI_LB_OKCANCEL);
+    return true;
+}
+
+void EntertainerManager::performanceSelected(PlayerObject *player, UIWindow *window, int32 element)
+{
+    UIListBox *list = dynamic_cast<UIListBox *>(window);
+    if (!list || element < 0 || static_cast<size_t>(element) >= list->getDataItems()->size())
+        return;
+
+    BString name = lowered(list->getDataItems()->at(element));
+    BString event = window->getEventStr();
+    event.convert(BSTRType_ANSI);
+    const char *mode = event.getAnsi();
+
+    if (strcmp(mode, kSelectMusic) == 0)
+        cmdStartMusic(player, name);
+    else if (strcmp(mode, kSelectMusicChange) == 0)
+        cmdChangeMusic(player, name);
+    else if (strcmp(mode, kSelectMusicBand) == 0)
+        startBand(player, name);
+    else if (strcmp(mode, kSelectMusicBandChange) == 0)
+        changeBandMusic(player, name);
+    else if (strcmp(mode, kSelectDance) == 0)
+        cmdStartDance(player, name);
+    else if (strcmp(mode, kSelectDanceChange) == 0)
+        cmdChangeDance(player, name);
 }

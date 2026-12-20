@@ -316,6 +316,8 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCChangeDance, std::bind(&ObjectController::_handleChangeDance, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCDenyService, std::bind(&ObjectController::_handleDenyService, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCStartBand, std::bind(&ObjectController::_handleStartBand, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCChangeBandMusic, std::bind(&ObjectController::_handleChangeBandMusic, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCSetPerformanceBuffTarget, std::bind(&ObjectController::_handleSetPerformanceBuffTarget, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCStopBand, std::bind(&ObjectController::_handleStopBand, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCBandFlourish, std::bind(&ObjectController::_handleBandFlourish, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCImageDesign, std::bind(&ObjectController::_handleImageDesign, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));

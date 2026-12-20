@@ -492,6 +492,8 @@ private:
     void	_handlePauseMusic(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleChangeDance(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleChangeMusic(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleChangeBandMusic(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleSetPerformanceBuffTarget(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleDenyService(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleStartBand(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleStopBand(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);

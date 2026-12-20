@@ -42,13 +42,6 @@ enum PerformingState
     PlayerPerformance_Music		= 2
 };
 
-enum PerformingPause
-{
-    Pause_None					= 0,
-    Pause_Start					= 1,
-    Pause_Paused				= 2
-};
-
 //=============================================================================
 
 enum CreatureGroup

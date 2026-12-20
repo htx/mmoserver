@@ -136,6 +136,9 @@ public:
     uint32                      getEncryptKey(void)                             {
         return mEncryptKey;
     }
+    // the request id of the SessionRequest this session answered (a new one from the same
+    // address means the peer started over)
+    uint32                      getRequestId(void) const                        { return mRequestId; }
     SessionStatus               getStatus(void)                                 {
         return mStatus;
     }
@@ -284,6 +287,7 @@ private:
     uint16                      mPort;                    // stored in network order
     uint32                      mEncryptKey;
     uint32                      mRequestId;
+    uint32                      mOutgoingConnectionId = 0;   // the id our own SessionRequest carries
     uint32                      mOutgoingPingSequence;
 
     // Incoming fragmented packet processing.

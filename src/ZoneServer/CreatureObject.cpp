@@ -133,6 +133,15 @@ CreatureObject::CreatureObject()
 
 CreatureObject::~CreatureObject()
 {
+    // the buffs still running go with it: left in the buff scheduler, one ending later would
+    // change a creature that is gone (a player who closed the client, a despawned creature)
+    for (Buff* buff : mBuffList)
+    {
+        if (!buff)
+            continue;
+        gWorldManager->removeBuffToProcess(buff->GetID());
+        delete buff;
+    }
     mBuffList.clear();
 }
 
@@ -248,6 +257,8 @@ SkillModsList::iterator CreatureObject::findSkillMod(uint32 modId)
 
 //=============================================================================
 
+// a skill mod's value; 0 for one the creature hasn't got (this was -1000, which callers
+// storing the value unsigned turned into ~4.29e9)
 int32 CreatureObject::getSkillModValue(uint32 modId)
 {
     SkillModsList::iterator it = mSkillMods.begin();
@@ -260,7 +271,7 @@ int32 CreatureObject::getSkillModValue(uint32 modId)
         ++it;
     }
 
-    return(-1000);
+    return(0);
 }
 
 //=============================================================================

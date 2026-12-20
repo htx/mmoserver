@@ -33,7 +33,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <vector>
 
 #include "DatabaseManager/DatabaseCallback.h"
-#include "GroupManagerCallback.h"
 #include "Utils/bstring.h"
 #include "Utils/typedefs.h"
 
@@ -50,7 +49,6 @@ class Message;
 class MessageDispatch;
 class MissionObject;
 class PlayerObject;
-class GroupManagerCallbackContainer;
 
 typedef std::vector<std::pair<MissionObject*,uint32> >	MissionGroupRangeList;
 typedef std::vector<GroupObject*>						GroupList;
@@ -84,10 +82,6 @@ public:
 
     GroupObject*		getGroupObject(uint64 id);
 
-    void				getGroupLeader(PlayerObject* requester, uint64 groupId, uint32 operation, GroupManagerCallback* callback);
-    void				getGroupLeader(PlayerObject* requester, uint64 groupId, uint32 operation, GroupManagerCallback* callback, BString arg);
-    void				getGroupLeader(PlayerObject* requester, uint64 groupId, uint32 operation, GroupManagerCallback* callback, uint32 flourishId);
-
     void				addGroupObject(GroupObject* group) {
         mGroupList.push_back(group);
     }
@@ -103,9 +97,6 @@ private:
     void				_processIsmGroupLootModeResponse(Message* message, DispatchClient* client);
     void				_processIsmGroupLootMasterResponse(Message* message, DispatchClient* client);
     void				_processIsmGroupInviteInRangeRequest(Message* message, DispatchClient* client);
-    void				_processIsmIsGroupLeaderResponse(Message* message, DispatchClient* client);
-
-    uint64				_insertLeaderRequest(GroupManagerCallbackContainer* container);
 
     static GroupManager*	mSingleton;
     static bool				mInsFlag;
@@ -113,9 +104,6 @@ private:
     Database*				mDatabase;
     MessageDispatch*		mMessageDispatch;
     GroupList				mGroupList;
-
-    std::map<uint64, GroupManagerCallbackContainer*> mLeaderRequests;
-    uint64					mLeaderRequestInc;
 
 };
 

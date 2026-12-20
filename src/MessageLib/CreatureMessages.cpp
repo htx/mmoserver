@@ -1745,6 +1745,11 @@ void MessageLib::sendTerrainNegotiation(CreatureObject* creatureObject)
 
 void MessageLib::sendListenToId(PlayerObject* playerObject)
 {
+    // Also called while a performer is destroyed after logging out (PlayerObject's
+    // destructor stops the performance): there is no client to tell then.
+    if(!playerObject || !playerObject->isConnected())
+        return;
+
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opDeltasMessage);
     mMessageFactory->addUint64(playerObject->getId());

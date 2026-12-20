@@ -87,32 +87,6 @@ HoloStruct* EntertainerManager::getHoloEmoteByClientCRC(uint32 crc)
 
 //======================================================================================================================
 
-BString EntertainerManager::getHoloNames()
-{
-    int8 collection[512];
-    bool isNew = true;
-
-    HoloEmoteEffects::iterator it = mHoloList.begin();
-    while(it != mHoloList.end())
-    {
-        if ((*it)->pCRC != BString("all").getCrc())
-        {
-            if(isNew)
-            {
-                sprintf(collection,"%s",(*it)->pEmoteName);
-                isNew = false;
-            }
-            else
-                sprintf(collection,"%s, %s",collection,(*it)->pEmoteName);
-        }
-        it++;
-    }
-
-    return collection;
-}
-
-//======================================================================================================================
-
 HoloStruct* EntertainerManager::getHoloEmoteIdbyName(BString name)
 {
 

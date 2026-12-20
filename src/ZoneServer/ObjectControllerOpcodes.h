@@ -159,6 +159,8 @@ enum object_controller_entertainer_functions
     opOCChangeMusic						= 0xB5220E24,
     opOCDenyService						= 0x180AB134,
     opOCStartBand						= 0xFF455C54,
+    opOCChangeBandMusic					= 0x798E29AB,
+    opOCSetPerformanceBuffTarget		= 0xE78EAFDD,
     opOCStopBand						= 0x69ED1B98,
     opOCBandFlourish					= 0xF4C60EC3,
     opOCImageDesign						= 0xdfc959ba,

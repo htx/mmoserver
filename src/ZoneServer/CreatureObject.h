@@ -212,8 +212,13 @@ class CreatureObject : public MovingObject
         uint64				getEntertainerListenToId(){return mEntertainerListenToId;}
         void				setEntertainerListenToId(uint64 listenToId){mEntertainerListenToId= listenToId;}
 
-        PerformingPause		getPerformancePaused(){return mPerformancePaused;}
-        void				setPerformancePaused(PerformingPause paused){mPerformancePaused = paused;}
+
+        // /stopmusic: the song's outro plays (music flourish -1) before the performance ends
+        bool				isPerformingOutro() const { return mPerformingOutro; }
+        // in a /stopband outro: 0 not, 1 the one who stopped the band, 2 another band member
+        uint8				getBandStopRole() const { return mBandStopRole; }
+        void				setBandStopRole(uint8 role) { mBandStopRole = role; }
+        void				setPerformingOutro(bool outro){ mPerformingOutro = outro; }
 
         float				getLastEntertainerXP(){mLastEntertainerXP --; if (mLastEntertainerXP <= 0){mLastEntertainerXP = 0;} return mLastEntertainerXP;}
         void				setLastEntertainerXP(float lastEntertainerXP){mLastEntertainerXP = lastEntertainerXP;}
@@ -330,7 +335,8 @@ class CreatureObject : public MovingObject
 
         CreatureGroup		mCreoGroup;
         CreaturePvPStatus	mPvPStatus;
-        PerformingPause		mPerformancePaused;
+        bool				mPerformingOutro = false;
+        uint8				mBandStopRole = 0;
         PerformingState		mPendingPerform;
 
         uint64				mCurrentIncapTime;

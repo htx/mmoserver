@@ -35,7 +35,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/bstring.h"
 #include "DatabaseManager/DatabaseCallback.h"
 #include "ObjectFactoryCallback.h"
-#include "GroupManagerCallback.h"
 
 #define gEntertainerManager	EntertainerManager::getSingletonPtr()
 
@@ -47,7 +46,9 @@ class MessageDispatch;
 class PlayerObject;
 class CreatureObject;
 class Item;
+class UIWindow;
 class Object;
+typedef std::list<PlayerObject*>				PlayerList;
 
 struct BuffStruct;
 
@@ -61,21 +62,11 @@ enum EMQueryType
     EMQuery_DenyServiceFindName	=	2,
     EMQuery_DenyServiceListNames=	3,
     EMQuery_LoadIDAttributes	=	4,
-    EMQuery_IDMoneyTransaction	=	5,
     EMQuery_IDMigrateStats		=	6,
     EMQuery_LoadHoloEmotes		=	7,
     EMQuery_IDFinances			=	8
 
 };
-
-//======================================================================================================================
-
-enum EMTimer
-{
-    EMTimer_PerformanceTick		=	0
-};
-
-
 
 //======================================================================================================================
 
@@ -121,14 +112,15 @@ struct HoloStruct
 
 //======================================================================================================================
 
+// a group's pooled healing skill mods (signed: a mod can be lowered below 0)
 struct ModifierStruct
 {
-    uint32 pHealingDanceMindMod;
+    int32 pHealingDanceMindMod;
     int32 pHealingDanceShockMod;
-    uint32 pHealingDanceWoundMod;
-    uint32 pHealingMusicMindMod;
+    int32 pHealingDanceWoundMod;
+    int32 pHealingMusicMindMod;
     int32 pHealingMusicShockMod;
-    uint32 pHealingMusicWoundMod;
+    int32 pHealingMusicWoundMod;
 };
 
 
@@ -152,20 +144,17 @@ public:
     EMQueryType			mQueryType;
     DispatchClient*		mClient;
 
-    PlayerObject*		performer;
-    PlayerObject*		customer;
+    PlayerObject*		performer = nullptr;
+    PlayerObject*		customer = nullptr;
     BString				outCastName;
-    int32				amountcash;
-    int32				amountbank;
+    int32				amountcash = 0;
+    int32				amountbank = 0;
 };
 
 //======================================================================================================================
 
-class EntertainerManager : public DatabaseCallback, public ObjectFactoryCallback, public GroupManagerCallback
+class EntertainerManager : public DatabaseCallback, public ObjectFactoryCallback
 {
-    friend class ObjectFactory;
-    friend class PlayerObject;
-
 public:
     //System
 
@@ -180,7 +169,6 @@ public:
 
     virtual void			handleDatabaseJobComplete(void* ref,DatabaseResult* result);
     void					handleObjectReady(Object* object,DispatchClient* client);
-    void					handleGroupManagerCallback(uint64 playerId, GroupManagerCallbackContainer* container);
 
     //=========================================================
     //=========================================================
@@ -189,7 +177,6 @@ public:
     IDStruct*				getIDAttribute(uint32 CustomizationCRC);
     HoloStruct*				getHoloEmoteByClientCRC(uint32 crc);
     HoloStruct*				getHoloEmoteByCRC(uint32 crc);
-    BString					getHoloNames();
     HoloStruct*				getHoloEmoteIdbyName(BString name);
     PerformanceStruct*		getPerformance(BString performance);
     PerformanceStruct*		getPerformance(BString performance,uint32 type);
@@ -199,20 +186,20 @@ public:
     // Entertainer
 
     //Music
-    void					startMusicPerformance(PlayerObject* pEntertainer,BString performance);
+    // announce: "music_start_self" (band starts and joins send their own messages)
+    void					startMusicPerformance(PlayerObject* pEntertainer,BString performance, bool announce = true);
     void					changeMusic(PlayerObject* entertainer,BString performance);
 
+    // /listen, /stoplistening (target null: stop); out of range
     void					stopListening(PlayerObject* audience,bool ooRange = false);
-    void					startListening(PlayerObject* audience, PlayerObject* entertainer);
+    void					startListening(PlayerObject* audience, Object* target);
 
+    // an omni box / nalargon from the inventory: a copy placed at the player's feet (or the
+    // copy already placed: played)
     void					useInstrument(PlayerObject* pPlayerObject, Item* pItem);
-    //  Private
-    // void					playInstrument(PlayerObject* entertainer, Item* pInstrument);
+    // a placed instrument's radial Use: the songs known for it
     void					usePlacedInstrument(PlayerObject* entertainer, Item* usedInstrument);
-    void					playPlacedInstrument(PlayerObject* entertainer);
 
-    void					handlestartmusic(PlayerObject* performer);
-    bool					handleStartBandIndividual(PlayerObject* performer, BString performance);
     bool					handleStartBandDanceIndividual(PlayerObject* performer, BString performance);
     uint64					gettargetedInstrument(PlayerObject* entertainer);
     bool					checkInstrumentSkillbyType(PlayerObject* entertainer,uint32 instrumentType);
@@ -222,13 +209,25 @@ public:
     void					startDancePerformance(PlayerObject* mPerformer,BString performance);
     void					changeDance(PlayerObject* entertainer,BString performance);
 
+    // /watch, /stopwatching (target null: stop); out of range
     void					stopWatching(PlayerObject* audience,bool ooRange = false);
-    void					startWatching(PlayerObject* audience, PlayerObject* entertainer);
+    void					startWatching(PlayerObject* audience, Object* target);
 
     //Audience
+    // a player leaving the world: out of the audiences it's in, quietly
+    void					leaveAudience(PlayerObject* audience);
+    void					endWatching(PlayerObject* audience, bool applyBuff);
+    void					endListening(PlayerObject* audience, bool applyBuff);
+    void					updateEntertainedMood(PlayerObject* audience);
+    void					applyAudienceBuff(PlayerObject* entertainer, PlayerObject* audience, bool music);
+    void					startAudienceBuff(PlayerObject* entertainer, PlayerObject* audience, bool music);
+    bool					receivesBuff(PlayerObject* entertainer, PlayerObject* audience);
+    void					setPerformanceBuffTarget(PlayerObject* entertainer, PlayerObject* target);
+    // a heal tick's amounts healed (for the healing experience)
+    struct HealedAmounts { uint32 mind = 0; uint32 secondary = 0; uint32 fatigue = 0; };
+    HealedAmounts			healMind(CreatureObject* creature, float woundHeal, float fatigueHeal);
     bool					checkAudience(PlayerObject* entertainer,CreatureObject* audience);
     void					addAudience(PlayerObject* entertainer,CreatureObject* audience);
-    void					addOutcastName(PlayerObject* entertainer,PlayerObject* outcast);
     void					toggleOutcastId(PlayerObject* entertainer,uint64 outCastId, BString outCastName);
     void					verifyOutcastName(PlayerObject* entertainer,BString outCastName);
     void					removeAudience(PlayerObject* entertainer,CreatureObject* mAudience);
@@ -239,7 +238,6 @@ public:
 
 
     bool					handlePerformanceTick(CreatureObject* mObject);
-    void					handlePerformancePause(CreatureObject* mObject);
     void					stopEntertaining(PlayerObject* entertainer);
     void					grantXP(PlayerObject* entertainer);
     void					heal(PlayerObject* entertainer);
@@ -248,11 +246,44 @@ public:
 
     void					CheckDistances(PlayerObject* entertainer);
     void					flourish(PlayerObject* entertainer, uint32 mFlourishId);
-    void					entertainInRangeNPCs(PlayerObject* entertainer);
 
-    void					StartBand(PlayerObject* player, BString songName);
-    void					StopBand(PlayerObject* player);
-    void					BandFlourish(PlayerObject* player, uint32 flourishId);
+    // The band:
+    // the player's group's members on this zone (just the player when ungrouped),
+    // within range metres when range > 0. Any member may lead a command.
+    PlayerList				bandMembers(PlayerObject* player, float range = 0.0f);
+    // a band member other than the player playing music (not in its outro); NULL if none
+    PlayerObject*			bandMusician(PlayerObject* player);
+    bool					knowsSong(PlayerObject* player, const BString& song);
+    bool					knowsDance(PlayerObject* player, const BString& dance);
+    // the song's outro (music flourish -1), the performance ends 15 s later
+    void					startMusicOutro(PlayerObject* musician);
+    // /startband, /stopband, /bandflourish, /changebandmusic (the PreCU client's band
+    // commands; /bandSolo and /bandPause came later)
+    void					startBand(PlayerObject* issuer, BString song);
+    void					stopBand(PlayerObject* issuer);
+    void					bandFlourish(PlayerObject* issuer, uint32 flourishId, const BString& instrument);
+    void					changeBandMusic(PlayerObject* issuer, BString song);
+    // /startmusic while the band plays: the band's song
+    bool					joinBand(PlayerObject* musician);
+    // joined a group while playing music: a band playing another song stops it
+    void					checkBandOnGroupJoin(PlayerObject* player);
+    // the performance commands with their argument (startMusic, changeMusic, startDance,
+    // changeDance; /startBand and /changeBandMusic are startBand and
+    // changeBandMusic): the command handlers and the selection lists run them. No argument:
+    // the selection list.
+    void					cmdStartMusic(PlayerObject* performer, BString song);
+    void					cmdChangeMusic(PlayerObject* performer, BString song);
+    void					cmdStartDance(PlayerObject* performer, BString dance);
+    void					cmdChangeDance(PlayerObject* performer, BString dance);
+    // the selection lists: the songs known for the instrument in hand / the dances known;
+    // false if there are none
+    bool					showSongList(PlayerObject* player, bool band, bool change);
+    bool					showDanceList(PlayerObject* player, bool change);
+    // a list's pick (OK with a row): the command that opened it with that song or dance
+    void					performanceSelected(PlayerObject* player, UIWindow* window, int32 element);
+    // the musician plays this instrument (its template name starts with it); "" any
+    bool					playsInstrument(PlayerObject* musician, const BString& instrument);
+    static bool				isInstrumentName(const BString& instrument);
     //=========================================================
     //=========================================================
     // Imagedesigner
@@ -270,13 +301,17 @@ private:
 
     EntertainerManager(Database* database,MessageDispatch* dispatch);
 
-    void					playInstrument(PlayerObject* entertainer, Item* instrument);
+    // the instrument in hand, else the targeted one (a placed omni box / nalargon only its
+    // owner's); 0 if none
     uint64					getInstrument(PlayerObject* entertainer);
+    // the instrument a musician plays while performing (the one it started on), else getInstrument
+    uint64					playedInstrument(PlayerObject* entertainer);
     bool					approachInstrument(PlayerObject* entertainer, uint64 instrumentId);
+    // a placed instrument's song list (useInstrument / usePlacedInstrument)
+    void					playPlacedInstrument(PlayerObject* entertainer);
 
+    // the band's dancers start the leader's dance together (startBand with a dance)
     void					_handleCompleteStartBand(PlayerObject* performer, BString dataStr);
-    void					_handleCompleteStopBand(PlayerObject* performer);
-    void					_handleCompleteBandFlourish(PlayerObject* entertainer, uint32 FlourishId);
 
 
     static EntertainerManager*	mSingleton;
@@ -285,7 +320,6 @@ private:
     Database*					mDatabase;
     MessageDispatch*			mMessageDispatch;
 
-    PerformanceStruct*			mPerformanceHandler;
     PerformanceList				mPerformanceList;
     IdList						mIDList;
     HoloEmoteEffects			mHoloList;
