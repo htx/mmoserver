@@ -116,8 +116,9 @@ void ContainerManager::unRegisterPlayerFromContainer(Object* container, PlayerOb
 	}
 	else
     if(!player->unRegisterWatcher(container))	{
-		DLOG(INFO) << "ContainerManager::unRegisterPlayerFromContainer :: unregister container " << container->getId()  << " from  player " << player->getId() << "failed" ;
-		assert(false);
+		// The player wasn't watching it (a cell of the building it logged out in): nothing to
+		// undo. Logged, not asserted: aborting here took the whole zone down on logout.
+		LOG(WARNING) << "ContainerManager::unRegisterPlayerFromContainer :: unregister container " << container->getId()  << " from player " << player->getId() << " failed";
 	}
 }
 

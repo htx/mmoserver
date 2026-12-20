@@ -179,6 +179,13 @@ NPCObject* PersistentNpcFactory::_createPersistentNpc(DatabaseResult* result)
 
     result->getNextRow(mPersistentNpcBinding,(void*)npc);
 
+    // The table's posture and states (cantina patrons sitting in their chairs: posture 8 with
+    // CreatureState_SittingOnChair). The binding fills the old mPosture / mState members, but
+    // the baselines and the posture rules use states, which nothing set from them.
+    npc->states.setPosture(npc->mPosture & 0xff);
+    if (npc->mState != 0)
+        npc->states.toggleActionOn(static_cast<CreatureState>(npc->mState));
+
     npc->mHam.mHealth.setCurrentHitPoints(500);
     npc->mHam.mAction.setCurrentHitPoints(500);
     npc->mHam.mMind.setCurrentHitPoints(500);

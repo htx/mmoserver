@@ -203,8 +203,20 @@ void SpatialIndexManager::UpdateObject(Object *updateObject)
             // we teleported destroy all and create everything new
             DLOG(INFO) << "ContainerManager::UpdateObject :: " << updateObject->getId() <<"teleportation from bucket" << oldBucket << " to bucket" << newBucket;
 
-            // remove us from everything
-            RemoveObjectFromWorld(updateObject);
+            // remove us from everything. Players and creatures are always in the grid, also
+            // in a cell, but RemoveObjectFromWorld(Object*) only takes contained objects out
+            // of their container: a player in a building kept the old bucket's grid entry,
+            // which outlived the player after logout (the zone crashed when a creature spawned
+            // near it). Take them out of the grid directly; they stay in their cell.
+            ObjectType const type = updateObject->getType();
+            if (updateObject->getParentId() != 0 && (type == ObjType_Player || type == ObjType_Creature || type == ObjType_NPC))
+            {
+                if (type == ObjType_Player)
+                    LOG(INFO) << "SpatialIndexManager::UpdateObject :: player " << updateObject->getId() << " in cell " << updateObject->getParentId() << " jumped from bucket " << oldBucket << " to " << newBucket;
+                _RemoveObjectFromGrid(updateObject);
+            }
+            else
+                RemoveObjectFromWorld(updateObject);
 
             // sets the new gridcell, updates subcells
             getGrid()->AddObject(updateObject);
