@@ -198,8 +198,7 @@ void ObjectController::_handleflourish(uint64 targetId,Message* message,ObjectCo
         return;
     }
 
-    //give notice
-    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_perform"), entertainer);
+    // the notice comes once the flourish is played (not when too tired or flourishing too often)
     gEntertainerManager->flourish(entertainer,mFlourishId);
 }
 

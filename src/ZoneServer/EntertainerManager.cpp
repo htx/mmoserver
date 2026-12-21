@@ -1995,6 +1995,7 @@ void EntertainerManager::flourish(PlayerObject *entertainer, uint32 mFlourishId)
     }
 
     // being here means that we are performing and have enough ham
+    gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "flourish_perform"), entertainer);
 
     // update ham
     if (entertainer->getFlourishCount() < 2)
