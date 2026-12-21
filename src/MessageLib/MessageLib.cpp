@@ -382,7 +382,11 @@ void MessageLib::_sendToInRange(Message* message, Object* const object, unsigned
     ObjectListType in_range_players;
 	mGrid->GetPlayerViewingRangeCellContents(object->getGridBucket(), &in_range_players);
 
+    // The object itself, if a player, is among those in range: with to_self it
+    // got every message twice (a list delta then added its entry twice).
+    Object* const self = object;
     std::for_each(in_range_players.begin(), in_range_players.end(), [=] (Object* object) {
+        if (to_self && object == self) return;
         PlayerObject* player = static_cast<PlayerObject*>(object);
         if(_checkPlayer(player)) {
             // clone our message

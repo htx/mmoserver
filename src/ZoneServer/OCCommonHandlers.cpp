@@ -25,10 +25,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 
+#include <set>
 #include "OCCommonHandlers.h"
 #include "Bank.h"
 #include "BankTerminal.h"
 #include "CellObject.h"
+#include "EntertainerManager.h"
+#include "Item_Enums.h"
+#include "Weapon.h"
 #include "Container.h"
 #include "ContainerObjectFactory.h"
 #include "CraftingTool.h"
@@ -160,7 +164,7 @@ void ObjectController::_handleOpenContainer(uint64 targetId,Message* message,Obj
 	{
 		if(glm::distance(playerObject->getWorldPosition(), itemObject->getWorldPosition()) > 10)
 		{
-			gMessageLib->SendSystemMessage(L"", playerObject, "system_msg", "out_of_range");
+			gMessageLib->SendSystemMessage(::common::OutOfBand("system_msg", "out_of_range"), playerObject);
 			return;
 		}
 
@@ -452,7 +456,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 		{
 			// We don't allow users to place item in the container.
 			// gMessageLib->sendSystemMessage(playerObject,L"","event_perk","chest_can_not_add");
-			gMessageLib->SendSystemMessage(L"",playerObject,"error_message","remove_only");
+			gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "remove_only"), playerObject);
 			return false;
 		}
 	}
@@ -499,7 +503,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 			else
 			{
 				//This container is full. 
-				gMessageLib->SendSystemMessage(L"",playerObject,"container_error_message","container03");
+				gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container03"), playerObject);
 				return false;
 			}
 			
@@ -507,7 +511,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 		else
 		{
 			//You do not have permission to access that container. 
-			gMessageLib->SendSystemMessage(L"",playerObject,"container_error_message","container08");
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), playerObject);
 			return false;
 		}
 
@@ -524,7 +528,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 		if(!access)
 		{
 			//You do not have permission to access that container. 
-			gMessageLib->SendSystemMessage(L"",playerObject,"container_error_message","container08");
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), playerObject);
 			return false;
 		}
 		
@@ -533,7 +537,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 		if(!fit)
 		{
 			//This container is full. 
-			gMessageLib->SendSystemMessage(L"",playerObject,"container_error_message","container03");
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container03"), playerObject);
 			return false;
 		}
 	}	
@@ -557,7 +561,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 	if(containedContainersize >= containingContainersize)
 	{
 		//This item is too bulky to fit inside this container.
-		gMessageLib->SendSystemMessage(L"",playerObject,"container_error_message","container12");
+		gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container12"), playerObject);
 		return false;
 	}
 
@@ -805,6 +809,27 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 
 	//lets begin by getting the target Object
 
+	// An omni box or nalargon "dropped" in a building that isn't one's own (a cantina) is
+	// placed like Use places it: a copy at the musician's feet, to play there; the real one
+	// stays in the inventory (no permission to leave items in public buildings, and a dropped
+	// original's owner isn't kept). In one's own house it's a plain drop.
+	if (item && item->getItemFamily() == ItemFamily_Instrument && inventory && tangible->getParentId() == inventory->getId() &&
+		(item->getItemType() == ItemType_Nalargon || item->getItemType() == ItemType_omni_box || item->getItemType() == ItemType_nalargon_max_reebo))
+	{
+		if (CellObject* dropCell = dynamic_cast<CellObject*>(newContainer))
+		{
+			BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(dropCell->getParentId()));
+			if (building && !building->hasAdminRights(playerObject->getId()))
+			{
+				if (playerObject->getPlacedInstrumentId() == 0)
+					gEntertainerManager->useInstrument(playerObject, item);
+				else
+					gMessageLib->SendSystemMessage(::common::OutOfBand("system_msg", "wrong_state"), playerObject);
+				return;
+			}
+		}
+	}
+
 	if(!checkTargetContainer(targetContainerId,itemObject))
 	{
 		LOG(INFO) << "Transfer of " << targetId << " refused: the target container " << targetContainerId << " does not take it";
@@ -881,11 +906,41 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	PlayerObject* player = dynamic_cast<PlayerObject*>(newContainer);
 	if(player)
 	{
-		//equip / unequip handles the db side, too
-		if(!player->getEquipManager()->EquipItem(item))
+		EquipManager* equipManager = player->getEquipManager();
+		if(item && inventory && equipManager->CheckEquipable(item))
 		{
-			LOG(WARNING) << "ObjectController::_handleTransferItemMisc: Error equipping  " << item->getId();
-			//panik!!!!!!
+			// What the item's slots hold goes into the inventory first: equipping a
+			// slitherhorn puts the knife in that hand away. The slot maps alone would swap
+			// it out silently, still held for the clients and the player's in the database.
+			std::set<Object*> displaced;
+			uint64 mask = item->getEquipSlotMask();
+			for(uint64 slot = 1; slot < CREATURE_MAX_SLOT; slot = slot << 1)
+			{
+				if((mask & slot) != slot)
+					continue;
+				Object* occupant = equipManager->getEquippedObject(static_cast<CreatureEquipSlot>(slot));
+				if(occupant && occupant != itemObject && occupant != static_cast<Object*>(equipManager->getDefaultWeapon()) && occupant != inventory)
+					displaced.insert(occupant);
+			}
+			for(Object* occupant : displaced)
+			{
+				if(!equipManager->unEquipItem(occupant))
+					continue;
+				occupant->setParentIdIncDB(inventory->getId());
+				inventory->addObjectSecure(occupant);
+				gContainerManager->updateObjectPlayerRegistrations(inventory, player, occupant, 0xffffffff);
+			}
+
+			//equip / unequip handles the db side, too
+			if(!equipManager->EquipItem(item))
+			{
+				LOG(WARNING) << "ObjectController::_handleTransferItemMisc: Error equipping  " << item->getId();
+			}
+		}
+		else
+		{
+			// not for this player (race, faction, performing): CheckEquipable said why
+			LOG(INFO) << "ObjectController::_handleTransferItemMisc: " << targetId << " can't be equipped";
 		}
 		// The weapon in hand may have changed: the target window's accuracy.
 		gCombatManager->sendWeaponRanges(player);
@@ -1306,8 +1361,10 @@ void ObjectController::handleObjectMenuRequest(Message* message)
         CellObject* playerCell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(playerObject->getParentId()));
         if(playerCell && (playerCell->getParentId() == itemCell->getParentId()))
         {
+            // a house of one's own (admin rights), not any building: in a cantina an item has
+            // no move / rotate menu, and an instrument placed there keeps its play menu
             PlayerStructure* pS = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(playerCell->getParentId()));
-            if(pS)
+            if(pS && pS->hasAdminRights(playerObject->getId()))
                 requestedObject->prepareCustomRadialMenuInCell(playerObject,static_cast<uint8>(itemCount));
         }
     }

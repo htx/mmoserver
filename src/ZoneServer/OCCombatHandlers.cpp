@@ -214,10 +214,10 @@ void ObjectController::_handlePeace(uint64 targetId,Message* message,ObjectContr
     PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
     if (player)
     {
-        // player->removeAllDefender();
+        // The defenders go, for everyone who sees the player (a clear-all
+        // delta; the whole baseline went to the player alone before).
         player->mDefenders.clear();
-
-        // gMessageLib->sendDefenderUpdate(player,4,0,0);
+        gMessageLib->sendDefenderUpdate(player,4,0,0);
 
         player->setCombatTargetId(0);
 
@@ -225,10 +225,11 @@ void ObjectController::_handlePeace(uint64 targetId,Message* message,ObjectContr
         // peace state automatically removes the combat states
         gStateManager.setCurrentActionState(player,CreatureState_Peace);
 
-        gMessageLib->sendBaselinesCREO_6(player,player);
-        gMessageLib->sendEndBaselines(player->getPlayerObjId(),player);
-                
         player->disableAutoAttack();
+
+        // What is still queued to fight goes too, each acknowledged to the
+        // client (its combat queue window empties).
+        clearCombatQueue();
 
         //End any duels if both players press peace
         

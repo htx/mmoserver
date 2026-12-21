@@ -43,6 +43,10 @@ public:
 
 
     virtual void	prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
+    // in a house, too: a placed instrument's menu is its play / stop, not a decoration's
+    virtual void	prepareCustomRadialMenuInCell(CreatureObject* creatureObject, uint8 itemCount) {
+        prepareCustomRadialMenu(creatureObject, itemCount);
+    }
     virtual void	handleObjectMenuSelect(uint8 messageType,Object* srcObject);
     void			sendAttributes(PlayerObject* playerObject);
 

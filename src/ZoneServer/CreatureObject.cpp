@@ -769,6 +769,7 @@ void CreatureObject::incap()
         if (player)
         {
             player->disableAutoAttack();
+            player->setCombatTargetId(0);
             player->getController()->clearCombatQueue();
         }
         //See if our player is mounted -- if so dismount him
@@ -801,6 +802,9 @@ void CreatureObject::incap()
             states.clearAllStates();
             gMessageLib->sendStateUpdate(this);
             gStateManager.setCurrentPostureState(this, CreaturePosture_Incapacitated);
+            // out of the fight: off its attackers' lists, its own emptied (the
+            // creatures that fought it stop; it was left in theirs before)
+            leaveCombat(false);
 
             // send timer updates
             mCurrentIncapTime = static_cast<uint64>(incapSeconds) * 1000;
@@ -891,32 +895,8 @@ void CreatureObject::die(uint64 killerId)
         // update duel lists
         player->clearDuelList();
 
-        // update defender lists
-        ObjectIDList::iterator defenderIt = mDefenders.begin();
-        while (defenderIt != mDefenders.end())
-        {
-            if (CreatureObject* defenderCreature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById((*defenderIt))))
-            {
-                defenderCreature->removeDefenderAndUpdateList(this->getId());
-
-                if (PlayerObject* defenderPlayer = dynamic_cast<PlayerObject*>(defenderCreature))
-                {
-                    gMessageLib->sendUpdatePvpStatus(this,defenderPlayer);
-                    // gMessageLib->sendDefenderUpdate(defenderPlayer,0,0,this->getId());
-                }
-
-                // Defender not hostile to me any more.
-                gMessageLib->sendUpdatePvpStatus(defenderCreature, player);
-
-                // if no more defenders, clear combat state
-                if (!defenderCreature->getDefenders()->size())
-                {
-                    gStateManager.setCurrentActionState(defenderCreature, CreatureState_Peace);
-                }
-            }
-            // If we remove self from all defenders, then we should remove all defenders from self. Remember, we are dead.
-            defenderIt = mDefenders.erase(defenderIt);
-        }
+        // update defender lists (we are dead: nobody fights us, we fight nobody)
+        leaveCombat(true);
 
         // bring up the clone selection window: the player's stored clone
         // (bind) first, then every cloning facility on the planet, nearest
@@ -1134,16 +1114,66 @@ void CreatureObject::clearDefenders()
 
 //=============================================================================
 
+// A player out of the fight (incapacitated, dead): it goes off its
+// defenders' lists, they off its own (one clear-all delta); a defender with
+// nobody left makes peace (a player: no target, no auto-attack). At death
+// the pvp status is also sent anew (no longer hostile); an incapacitated
+// player stays hostile (a duel goes on).
+void CreatureObject::leaveCombat(bool updatePvp)
+{
+    PlayerObject* self = dynamic_cast<PlayerObject*>(this);
+    bool hadDefenders = false;
+    ObjectIDList::iterator defenderIt = mDefenders.begin();
+    while (defenderIt != mDefenders.end())
+    {
+        if (CreatureObject* defenderCreature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById((*defenderIt))))
+        {
+            defenderCreature->removeDefenderAndUpdateList(this->getId());
+
+            PlayerObject* defenderPlayer = dynamic_cast<PlayerObject*>(defenderCreature);
+            if (updatePvp && self)
+            {
+                if (defenderPlayer)
+                {
+                    gMessageLib->sendUpdatePvpStatus(this, defenderPlayer);
+                }
+                // Defender not hostile to me any more.
+                gMessageLib->sendUpdatePvpStatus(defenderCreature, self);
+            }
+
+            // if no more defenders, clear combat state
+            if (!defenderCreature->getDefenders()->size())
+            {
+                if (defenderPlayer)
+                {
+                    defenderPlayer->setCombatTargetId(0);
+                    defenderPlayer->disableAutoAttack();
+                }
+                gStateManager.setCurrentActionState(defenderCreature, CreatureState_Peace);
+            }
+        }
+        defenderIt = mDefenders.erase(defenderIt);
+        hadDefenders = true;
+    }
+    // and the clients hear it (the list went without a word before)
+    if (hadDefenders)
+    {
+        gMessageLib->sendDefenderUpdate(this,4,0,0);
+    }
+}
+
+//=============================================================================
+
 void CreatureObject::removeAllDefender(void)
 {
-    ObjectIDList::iterator it = mDefenders.begin();
-    uint16 index = 0;
-    while (it != mDefenders.end())
+    // One clear-all: removing at 0, 1, 2... while the list shrinks took the
+    // wrong entries out of the clients' lists.
+    if (mDefenders.empty())
     {
-        gMessageLib->sendDefenderUpdate(this,0,index,(*it));
-        it = mDefenders.erase(it);
-        index++;
+        return;
     }
+    mDefenders.clear();
+    gMessageLib->sendDefenderUpdate(this,4,0,0);
 }
 
 //=============================================================================
@@ -1189,22 +1219,13 @@ bool CreatureObject::setAsActiveDefenderAndUpdateList(uint64 defenderId)
     {
         if (index != 0)
         {
-            // Move the defender to top of list.
+            // Move the defender to top of list (the current target is the
+            // first): out where it was, in at 0, as deltas to everyone who
+            // sees us (the whole baseline went to the player alone before).
             (void)mDefenders.erase(it);
             mDefenders.push_front(defenderId);
-            // gMessageLib->sendDefenderUpdate(this,2,0,defenderId);
-
-            // gMessageLib->sendNewDefenderList(this);
-
-            // THIS code should be in player, not creature, for obvious reasons.
-            PlayerObject* player = dynamic_cast<PlayerObject*>(this);
-            assert(player && "CreatureObject::setAsActiveDefenderAndUpdateList This should always be a player object");
-
-            gMessageLib->sendBaselinesCREO_6(player,player);
-            gMessageLib->sendEndBaselines(player->getPlayerObjId(),player);
-
-            // gMessageLib->sendDefenderUpdate(this,0,0,0);
-            // gMessageLib->sendDefenderUpdate(this,1,0,defenderId);		// Overwrite whatever we have there
+            gMessageLib->sendDefenderUpdate(this,0,index,defenderId);
+            gMessageLib->sendDefenderUpdate(this,1,0,defenderId);
         }
     }
     else
@@ -1475,6 +1496,12 @@ void CreatureObject::makePeaceWithDefender(uint64 defenderId)
         {
             // Update player (my self) with the new status.
             gMessageLib->sendUpdatePvpStatus(this,attackerPlayer);
+            // Nobody left to fight: the fight is over for the player too, its
+            // auto-attack and queued attacks with it (else coming back in range
+            // started it all again).
+            attackerPlayer->disableAutoAttack();
+            attackerPlayer->setCombatTargetId(0);
+            attackerPlayer->getController()->clearCombatQueue();
         }
         else
         {
@@ -1509,6 +1536,9 @@ void CreatureObject::makePeaceWithDefender(uint64 defenderId)
             if (defenderPlayer)
             {
                 gMessageLib->sendUpdatePvpStatus(defenderCreature,defenderPlayer);
+                defenderPlayer->disableAutoAttack();
+                defenderPlayer->setCombatTargetId(0);
+                defenderPlayer->getController()->clearCombatQueue();
             }
             else
             {

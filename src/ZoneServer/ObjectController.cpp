@@ -72,6 +72,13 @@ using ::common::IEventPtr;
 using ::swg_protocol::object_controller::PostCommandEvent;
 using ::swg_protocol::object_controller::PreCommandEvent;
 
+namespace {
+// How long auto-attack waits before swinging again at a target out of range.
+const uint64 kOutOfRangeRetryMs = 1000;
+// How many commands may wait in the queue.
+const uint32 kMaxQueuedCommands = 16;
+}
+
 //=============================================================================
 //
 // Constructor
@@ -350,8 +357,19 @@ bool ObjectController::_processCommandQueue()
         // behind it. Non-combat commands (look-ats, attribute requests...)
         // waited behind combat cooldowns before, and in a long fight the
         // queue overflowed ("Too many commands queued", KNOWN_ISSUES #5h).
+        // What waits for the combat cooldown (and starts one): the combat queue's
+        // normal-priority commands. The client marks those in the sequence (bit
+        // 0x40000000, its command table's defaultPriority "normal"); immediate and
+        // front ones (kneel, stand, prone...) carry none and run at once — the
+        // database has no priority column. Auto-attack (sequence 0) is normal.
+        // Peace ends the fight at once whatever its priority.
         auto isCombat = [] (ObjControllerCommandMessage* msg) {
-            return msg->getCmdProperties() && msg->getCmdProperties()->mAddToCombatQueue;
+            if (!msg->getCmdProperties() || !msg->getCmdProperties()->mAddToCombatQueue || msg->getOpcode() == opOCpeace)
+            {
+                return false;
+            }
+            uint32 sequence = msg->getSequence();
+            return sequence == 0 || (sequence & 0x40000000) != 0;
         };
         CommandQueue::iterator cmdIt = mCommandQueue.begin();
         if (isCombat(*cmdIt) && mNextCommandExecution > currentTime)
@@ -364,7 +382,7 @@ bool ObjectController::_processCommandQueue()
         {
             ObjControllerCommandMessage* cmdMsg = *cmdIt;
 
-            if (cmdMsg->getCmdProperties()->mAddToCombatQueue)
+            if (isCombat(cmdMsg))
             {
                 // Compensate combat command for any lag, i.e. command arriving late.
                 mUnderrunTime += (currentTime - mNextCommandExecution);
@@ -376,6 +394,10 @@ bool ObjectController::_processCommandQueue()
             uint64		targetId	= cmdMsg->getTargetId();
             uint32		reply1		= 0;
             uint32		reply2		= 0;
+            // what the acknowledgement tells the client the command takes: its own
+            // time, a combat command's cooldown when it ran, nothing when it failed
+            // (the client's combat queue shows a running command that long)
+            float		waitSeconds	= static_cast<float>(cmdMsg->getExecutionTime()) / 1000;
 
             ObjectControllerCmdProperties*	cmdProperties = cmdMsg->getCmdProperties();
 
@@ -389,6 +411,7 @@ bool ObjectController::_processCommandQueue()
                 // An attack's cooldown comes from the combat rules (the
                 // weapon's speed); other combat commands use their own.
                 uint64 attackDelay = 0;
+                bool outOfRangeRetry = false;
 
                 // keep a pointer to the start
                 uint16	paramsIndex = 0;
@@ -458,17 +481,36 @@ bool ObjectController::_processCommandQueue()
                 case ObjControllerCmdGroup_Area_Attack:
                 case ObjControllerCmdGroup_Attack:
                 {
-                    // If player activated combat or me returning fire, the peace is ended, and auto-attack allowed.
-                    gStateManager.setCurrentActionState(player, CreatureState_Combat);
-                    // TODO: add auto attack to enter combat state.
-                    player->enableAutoAttack();
-
                     // CreatureObject* creature = NULL;
                     if (targetId != 0)
                     {
-                        cmdExecutedOk = gCombatManager->handleAttack(player, targetId, cmdProperties, &attackDelay);
-                        if (!cmdExecutedOk)
+                        uint32 failStatus = 0;
+                        uint32 failDetail = 0;
+                        cmdExecutedOk = gCombatManager->handleAttack(player, targetId, cmdProperties, &attackDelay, &failStatus, &failDetail);
+                        if (cmdExecutedOk)
                         {
+                            // An attack that happened starts (or keeps) the fight: the
+                            // combat state, auto-attack. One refused (no valid target,
+                            // out of range) leaves the player as it was.
+                            gStateManager.setCurrentActionState(player, CreatureState_Combat);
+                            player->enableAutoAttack();
+                        }
+                        if (!cmdExecutedOk && failStatus == 4)
+                        {
+                            // Out of range: the swing is skipped, the fight goes on.
+                            // Auto-attack keeps its target and tries again once
+                            // the player has closed in; a queued special just fails.
+                            reply1 = failStatus;
+                            reply2 = failDetail;
+                            if (!message)
+                            {
+                                outOfRangeRetry = true;
+                            }
+                        }
+                        else if (!cmdExecutedOk)
+                        {
+                            reply1 = failStatus;
+                            reply2 = failDetail;
                             // We have lost our target.
                             player->setCombatTargetId(0);
                             player->disableAutoAttack();
@@ -499,7 +541,9 @@ bool ObjectController::_processCommandQueue()
                     }
                     else
                     {
+                        // nothing to attack (CEC_TargetType)
                         cmdExecutedOk = false;
+                        reply1 = 3;
                         player->setCombatTargetId(0);
                     }
                 }
@@ -522,7 +566,7 @@ bool ObjectController::_processCommandQueue()
                 }
 
                 // Do not mess with cooldowns for non combat commands...
-                if (cmdMsg->getCmdProperties()->mAddToCombatQueue)
+                if (isCombat(cmdMsg))
                 {
                     // Set up the cooldown time.
                     uint64 cooldown = attackDelay ? attackDelay : cmdProperties->mDefaultTime;
@@ -541,11 +585,14 @@ bool ObjectController::_processCommandQueue()
                     if (cmdExecutedOk)
                     {
                         mNextCommandExecution = currentTime + timeToNextCommand;
+                        waitSeconds = static_cast<float>(cooldown) / 1000;
                     }
                     else
                     {
                         // we will not spam the command queue if auto-attack is set to an invalid target.
-                        mNextCommandExecution = currentTime;
+                        // An auto-attack out of range looks again in a second.
+                        mNextCommandExecution = currentTime + (outOfRangeRetry ? kOutOfRangeRetryMs : 0);
+                        waitSeconds = 0;
                     }
                 }
 
@@ -564,8 +611,8 @@ bool ObjectController::_processCommandQueue()
             //its processed, so ack and delete it
             if (message && cmdMsg->getSequence())
             {
-                // if (PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
-                gMessageLib->sendCommandQueueRemove(cmdMsg->getSequence(),(static_cast<float>(cmdMsg->getExecutionTime())/1000),reply1,reply2,player);
+                if (reply1 != 0) waitSeconds = 0;
+                gMessageLib->sendCommandQueueRemove(cmdMsg->getSequence(),waitSeconds,reply1,reply2,player);
             }
 
             // Be aware, internally created messages are NULL (auto-attack)
@@ -711,6 +758,32 @@ void ObjectController::enqueueCommandMessage(Message* message)
                 mNextCommandExecution = now;
             }
         }
+        // A full queue (more than 15 commands waiting) refuses a normal-priority command
+        // (one the client numbered with the normal bit): the client is told it's gone, so
+        // its combat queue window drops the row. Nothing already waiting is replaced.
+        if (sequence & 0x40000000)
+        {
+            uint32 waiting = 0;
+            for (CommandQueue::iterator it = mCommandQueue.begin(); it != mCommandQueue.end(); ++it)
+            {
+                if ((*it)->getSequence())
+                {
+                    ++waiting;
+                }
+            }
+            if (waiting >= kMaxQueuedCommands)
+            {
+                if (PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+                {
+                    gMessageLib->sendCommandQueueRemove(sequence, 0.0f, 0, 0, player);
+                }
+                newMessage->setPendingDelete(true);
+                cmdMsg->~ObjControllerCommandMessage();
+                mCmdMsgPool.free(cmdMsg);
+                return;
+            }
+        }
+
         // add it
         if ((sequence && cmdProperties->mAddToCombatQueue) || (mCommandQueue.empty()))
         {

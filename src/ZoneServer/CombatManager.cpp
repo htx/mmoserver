@@ -343,8 +343,17 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 
 //======================================================================================================================
 
-bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, ObjectControllerCmdProperties *cmdProperties, uint64* delayMs)
+bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, ObjectControllerCmdProperties *cmdProperties, uint64* delayMs,
+                                 uint32* failStatus, uint32* failDetail)
 {
+    // The command queue's statuses (the client's cmd_err lines): 1 locomotion,
+    // 3 invalid target, 4 target out of range.
+    auto fail = [&] (uint32 status, uint32 detail) {
+        if (failStatus) *failStatus = status;
+        if (failDetail) *failDetail = detail;
+        return false;
+    };
+
     CreatureObject* defender = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId));
 
     // get the current weapon
@@ -356,38 +365,41 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
 
     if (!defender)
     {
-        return(false);
+        return fail(3, 0);
     }
 
-    // if we are out of range, skip this attack.
+    // An incapacitated or dead attacker: the client says nothing for these
+    // locomotions (19 incapacitated, 20 dead).
+    if (attacker->isIncapacitated())
+    {
+        return fail(1, 19);
+    }
+    if (attacker->isDead())
+    {
+        return fail(1, 20);
+    }
+
+    // if we are out of range, skip this attack: the client tells the player
+    // (cmd_err target_range_prose) from the queue's status.
     if (!mRules.inRange(buildWeapon(weapon), glm::distance(attacker->mPosition, defender->mPosition)))
     {
-        // Target out of range.
-        PlayerObject* playerAttacker = dynamic_cast<PlayerObject*>(attacker);
-        if (playerAttacker && playerAttacker->isConnected())
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), playerAttacker);
-        }
-        // It's like you shoot but missed, maintain cooldown.
-        // return true;
-        return false;
+        return fail(4, 0);
     }
 
-    if(_verifyCombatState(attacker,defender->getId()))
+    if(!_verifyCombatState(attacker,defender->getId()))
     {
-
-        // Execute the attack
-        // An unpaid special does nothing: no other targets, no posture.
-        if (_executeAttack(attacker,defender,cmdProperties,weapon,delayMs) != kNotPaid)
-        {
-            _attackArea(attacker, defender, cmdProperties, weapon);
-            _setAttackerEndPosture(attacker, cmdProperties);
-        }
-
-        return(true);
+        return fail(3, 0);
     }
 
-    return(false);
+    // Execute the attack
+    // An unpaid special does nothing: no other targets, no posture.
+    if (_executeAttack(attacker,defender,cmdProperties,weapon,delayMs) != kNotPaid)
+    {
+        _attackArea(attacker, defender, cmdProperties, weapon);
+        _setAttackerEndPosture(attacker, cmdProperties);
+    }
+
+    return(true);
 }
 
 //======================================================================================================================

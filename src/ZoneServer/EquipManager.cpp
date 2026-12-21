@@ -301,8 +301,6 @@ bool EquipManager::unEquipItem(Object* object)
 
 
     //gMessageLib->sendDestroyObject_InRange(object->getId(),owner,false);
-    gMessageLib->sendEquippedListUpdate_InRange(owner);
-
     removeEquippedObject(object);
 
     //check whether the hairslot is now free
@@ -313,6 +311,9 @@ bool EquipManager::unEquipItem(Object* object)
         //if we have hair equip it
         addEquippedObject(CreatureEquipSlot_Hair,playerHair);
     }
+
+    // the list without the item (sent before it was taken out, clients kept wearing it)
+    gMessageLib->sendEquippedListUpdate_InRange(owner);
 
     // if we unequiped our weapon, set the unarmed default weapon
     if(item->getItemFamily() == ItemFamily_Weapon && (item->getEquipSlotMask() & CreatureEquipSlot_Hold_Left) == CreatureEquipSlot_Hold_Left)

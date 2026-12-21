@@ -244,6 +244,8 @@ class CreatureObject : public MovingObject
         ObjectIDList*		getDefenders(){ return &mDefenders; }
         void				addDefender(uint64 defenderId);
         void				removeAllDefender(void);
+        // out of every fight (incapacitated, dead), see the .cpp
+        void				leaveCombat(bool updatePvp);
 
         void				removeDefenderAndUpdateList(uint64 defenderId);
         bool				setAsActiveDefenderAndUpdateList(uint64 defenderId);

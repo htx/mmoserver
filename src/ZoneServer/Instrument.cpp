@@ -199,15 +199,18 @@ void Instrument::prepareCustomRadialMenu(CreatureObject* player, uint8 itemCount
     PlayerObject* playerObject = dynamic_cast<PlayerObject*>(player);
 
     mRadialMenu.reset();
-    mRadialMenu = RadialMenuPtr(new RadialMenu());
 
     // RadialMenu* radial	= new RadialMenu();
 
     //string mInstrumentString = instrument->getName();
     uint32 instrumentNr = this->getItemType();
 
+    // Handheld instruments have no menu of their own: without one the client's (equip,
+    // examine, destroy...) goes back as it came, as for other items. An empty menu here
+    // cleared it.
     if ((instrumentNr == ItemType_Nalargon) || (instrumentNr == ItemType_omni_box) || (instrumentNr == ItemType_nalargon_max_reebo))
     {
+        mRadialMenu = RadialMenuPtr(new RadialMenu());
 
         uint32 radId = 1;
         //  We have to know if this is the real one or the copy.

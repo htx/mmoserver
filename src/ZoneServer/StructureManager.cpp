@@ -654,12 +654,12 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 				Inventory* inventory	= dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
 				if(!inventory->checkSlots(1))
 				{
-					gMessageLib->SendSystemMessage(L"",player,"player_structure","inventory_full");
+					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "inventory_full"), player);
 					it = objectList->erase(it);
 					continue;
 				}
 
-				gMessageLib->SendSystemMessage(L"",player,"player_structure","deed_reclaimed");
+				gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "deed_reclaimed"), player);
 
 				//update the deeds attributes and set the new owner id (owners inventory = characterid +1)
 				StructureManagerAsyncContainer* asyncContainer;
@@ -675,7 +675,7 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 			//delete the deed
 			{
 
-				gMessageLib->SendSystemMessage(L"",player,"player_structure","structure_destroyed");
+				gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "structure_destroyed"), player);
 				
 				//deletes the deed
 				int8 sql[200];
@@ -1072,7 +1072,7 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 				factory->setActive(false);
 				gMessageLib->SendUpdateFactoryWorkAnimation(factory);
 			}
-			gMessageLib->SendSystemMessage(L"",player,"manf_station","schematic_removed");
+			gMessageLib->SendSystemMessage(::common::OutOfBand("manf_station", "schematic_removed"), player);
 			
 		}
 		break;

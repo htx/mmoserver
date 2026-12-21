@@ -183,6 +183,7 @@ void StateManager::setCurrentActionState(CreatureObject* object, CreatureState n
         // check if we can transition to the new state
         if (mActionStateMap[newState]->CanTransition(object, newState))
         {
+            uint64 before = object->states.getAction();
             // check which states to remove
             std::vector<uint64>::const_iterator states_it = mActionStateMap[newState]->statesToRemove().begin();
             while(states_it != mActionStateMap[newState]->statesToRemove().end())
@@ -192,6 +193,14 @@ void StateManager::setCurrentActionState(CreatureObject* object, CreatureState n
             }
             // Enter new State
             mActionStateMap[newState]->Enter(object);
+            // Clients see the states only through the creature's state deltas
+            // (entering combat, making peace): without them a client never
+            // learns that its player is in combat (the combat queue window
+            // shows while it is).
+            if (object->states.getAction() != before)
+            {
+                gMessageLib->sendStateUpdate(object);
+            }
         }
         else
         {

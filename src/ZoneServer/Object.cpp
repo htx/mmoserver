@@ -197,8 +197,16 @@ void Object::faceObject(Object* target_object) {
 //=============================================================================
 
 void Object::facePosition(const glm::vec3& target_position) {
-    // Create a mirror direction vector for the direction we want to face.
-    glm::vec3 direction_vector = glm::normalize(target_position - mPosition);
+    // Standing on it already (a musician stepping to the placed instrument under him): no way
+    // to face, keep the facing. normalize() of a zero vector is NaN, sent to every client.
+    glm::vec3 offset = target_position - mPosition;
+    offset.y = 0.0f;
+    if (glm::dot(offset, offset) < 1e-6f)
+        return;
+
+    // Create a mirror direction vector for the direction we want to face (level: a target
+    // straight above or below would make the look-at degenerate too).
+    glm::vec3 direction_vector = glm::normalize(offset);
     direction_vector.x = -direction_vector.x;
 
     // Create a lookat matrix from the direction vector and convert it to a quaternion.
@@ -898,7 +906,7 @@ bool Object::checkCapacity(uint8 amount, PlayerObject* player) {
     uint16_t contentCount = getHeadCount();
 
     if(player&&(mCapacity-contentCount < amount)) {
-        gMessageLib->SendSystemMessage(L"",player,"container_error_message","container3");
+        gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container03"), player);
     }
 
     return (mCapacity-contentCount) >= amount;
