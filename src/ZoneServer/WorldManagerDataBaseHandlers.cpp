@@ -35,7 +35,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 
 #include "ScriptEngine/ScriptEngine.h"
-#include "ScriptEngine/ScriptSupport.h"
 
 #include "CharacterLoginHandler.h"
 #include "CreatureSpawnRegion.h"
@@ -229,8 +228,8 @@ void WorldManager::_loadWorldObjects()
         // load world scripts (the tutorial too: config_zone_scripts decides)
         {
             stringstream query_stream;
-            query_stream << "SELECT priority,file FROM "<<mDatabase->galaxy()<<".config_zone_scripts WHERE planet_id=" << mZoneId
-                         << " ORDER BY id;";
+            query_stream << "SELECT file FROM "<<mDatabase->galaxy()<<".config_zone_scripts WHERE planet_id=" << mZoneId
+                         << " ORDER BY priority DESC, id;";
             mDatabase->executeAsyncSql(query_stream, [=] (DatabaseResult* result) {
                 if (! result) {
                     return;
@@ -240,16 +239,8 @@ void WorldManager::_loadWorldObjects()
 
                 while(result_set->next())
                 {
-                    Script* script = gScriptEngine->createScript();
-                    script->setPriority(result_set->getUInt("priority"));
-                    script->setFileName(result_set->getString("file").c_str());
-                    mWorldScripts.push_back(script);
+                    mWorldScripts.push_back(result_set->getString("file").c_str());
                 }
-
-				if (mWorldScripts.size())
-				{
-					LOG(INFO) << "Loaded " << mWorldScripts.size() << " World Scripts";
-				}
             });
         }
 

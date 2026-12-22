@@ -36,7 +36,7 @@ See [[Database]] for installing and managing it.
 
 ```
 data/config/        server settings (one .cfg per server, general.cfg for all)
-data/script/        Lua scripts, by system: world/, tutorial/, commands/, ai/, quests/...
+data/script/        C# scripts, by system: world/, tutorial/, commands/, ai/, quests/...
                     (data/script/README.md)
 data/heightmaps/    planet terrain, baked from the client's
 mmoserverdb/        database schema, data, procedures, migrations and setup.sh
@@ -55,13 +55,12 @@ their working directory.
 | `src/ConnectionServer`, `LoginServer`, `ChatServer`, `PingServer`, `ZoneServer` | the servers |
 | `src/NetworkManager`, `MessageLib`, `SwgProtocol` | the SWG network protocol and its messages |
 | `src/DatabaseManager` | database access (MySQL Connector/C++) |
-| `src/ScriptEngine` | Lua 5.1 scripting, bound with tolua++ |
+| `src/ScriptEngine` | the C# scripts' runtime in the zone (`src/Scripting` is what they are written against) |
 | `src/Common`, `src/Utils`, `src/anh` | shared code |
 
 ## Scripting
 
-Game content is moving from C++ into Lua scripts (`data/script`), so it can
-change without rebuilding. Today the tutorial and a few world scripts are
-Lua; the plan is in
+Game content is moving from C++ into C# scripts (`data/script`), so it can
+change while the zones run. Today the tutorial, the combat rules, a quest and
+a few world scripts are there; how to write them, and what is still in C++, is in
 [Scripting](https://github.com/swganh/mmoserver/blob/master/docs/SCRIPTING.md).
-Lua must stay at version 5.1, which the bindings are written for.

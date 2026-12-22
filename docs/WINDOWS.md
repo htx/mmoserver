@@ -20,6 +20,9 @@ firewall rule name them.
   development with C++** workload. It includes the MSVC compiler, CMake,
   Ninja and vcpkg.
 - **Git for Windows**.
+- The **.NET SDK**, 10 or later, for the scripts (`docs/SCRIPTING.md`):
+  `winget install Microsoft.DotNet.SDK.10`. A machine that only runs the
+  servers needs the .NET runtime.
 - About 20 GB free: vcpkg builds Boost, MySQL Connector/C++ and the other
   dependencies from source the first time (30-60 minutes); later builds
   reuse them.

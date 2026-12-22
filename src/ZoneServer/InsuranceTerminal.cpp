@@ -159,9 +159,6 @@ void InsuranceTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObje
                 gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "insure_success"), playerObject);
 
                 gScriptEngine->raiseEvent(ScriptEvent("items_insured", getId(), playerObject->getId()));
-
-                // Inform Tutorial about the insurance.
-                playerObject->getTutorial()->tutorialResponse("insureItemsDone");
             }
         }
         else

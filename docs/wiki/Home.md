@@ -37,7 +37,7 @@ Reference material lives in the repository, next to the code it describes:
 - [Test plan](https://github.com/swganh/mmoserver/blob/master/docs/TEST_PLAN.md):
   what has been confirmed with a client
 - [Scripting](https://github.com/swganh/mmoserver/blob/master/docs/SCRIPTING.md):
-  the plan for moving content into Lua scripts
+  writing scripts, and what is still to move into them
 
 The wiki has the guides; the repository has the reference. These pages are
 kept in the repository too (`docs/wiki`), so changes to them can be reviewed

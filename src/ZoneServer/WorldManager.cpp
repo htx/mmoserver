@@ -50,7 +50,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "ScriptEngine/ScriptEngine.h"
-#include "ScriptEngine/ScriptSupport.h"
 
 #include "AdminManager.h"
 #include "Buff.h"
@@ -77,7 +76,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MissionManager.h"
 #include "MissionObject.h"
 #include "NpcManager.h"
-#include "CrowdPleaser.h"
 #include "NPCObject.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
@@ -156,7 +154,6 @@ WorldManager::WorldManager(uint32 zoneId,ZoneServer* zoneServer,Database* databa
         MissionManager::Init(database,mZoneId);
 
     // register world script hooks
-    _registerScriptHooks();
 
     // initiate loading of objects
     int8 sql[128];
@@ -199,14 +196,6 @@ WorldManager*	WorldManager::Init(uint32 zoneId,ZoneServer* zoneServer,Database* 
 
 void WorldManager::Shutdown()
 {
-    // clear scripts
-    ScriptList::iterator scriptIt = mWorldScripts.begin();
-
-    while(scriptIt != mWorldScripts.end())
-    {
-        gScriptEngine->removeScript(*scriptIt);
-        scriptIt = mWorldScripts.erase(scriptIt);
-    }
 
     // objects
     PlayerAccMap::iterator playerIt = mPlayerAccMap.begin();
@@ -724,17 +713,6 @@ bool WorldManager::_handleWildLairs(uint64 callTime, void* ref)
 
 //======================================================================================================================
 
-bool WorldManager::_handleCrowdPleaser(uint64 callTime, void* ref)
-{
-    if (gCrowdPleaser)
-    {
-        gCrowdPleaser->update();
-    }
-    return true;
-}
-
-//======================================================================================================================
-
 bool WorldManager::_handleGroupObjectTimers(uint64 callTime, void* ref)
 {
     //iterate through all groups and update the missionwaypoints
@@ -901,7 +879,6 @@ void WorldManager::_handleLoadComplete()
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleReadyNpcs),5,1000,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleActiveNpcs),5,250,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleWildLairs),5,3000,NULL);
-	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleCrowdPleaser),5,1000,NULL);
 
 	// Initialize static creature lairs.
 	mAdminScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleAdminRequests),5,5000,NULL);
@@ -1143,25 +1120,14 @@ uint32 WorldManager::getAttributeId(uint32 keyId)
 
 void WorldManager::_startWorldScripts()
 {
-    ScriptList::iterator scriptIt = mWorldScripts.begin();
-
-    while(scriptIt != mWorldScripts.end())
+    for(const std::string& file : mWorldScripts)
     {
-        (*scriptIt)->run();
-
-        ++scriptIt;
+        if(!gScriptEngine->dotNet().run(file))
+        {
+            LOG(ERR) << "There is no script " << file << " (config_zone_scripts)";
+        }
     }
-    LOG(ERR) << "Loaded world scripts";
-}
-
-//======================================================================================================================
-//
-// script callback, lets scripts register themselves for an event
-//
-
-void WorldManager::ScriptRegisterEvent(void* script,std::string eventFunction)
-{
-    mWorldScriptsListener.registerScript(reinterpret_cast<Script*>(script),(int8*)eventFunction.c_str());
+    LOG(INFO) << "Started " << mWorldScripts.size() << " world scripts";
 }
 
 //======================================================================================================================
@@ -1188,15 +1154,15 @@ void WorldManager::	zoneSystemMessage(std::string message)
     }
 }
 
-//======================================================================================================================
-//
-// register our script hooks with the listener
-//
-
-void WorldManager::_registerScriptHooks()
+void WorldManager::zoneSystemMessage(const std::wstring& message)
 {
-    mWorldScriptsListener.registerFunction("onPlayerEntered");
-    mWorldScriptsListener.registerFunction("onPlayerLeft");
+    for(const auto& entry : mPlayerAccMap)
+    {
+        if(entry.second->isConnected())
+        {
+            gMessageLib->SendSystemMessage(message, entry.second);
+        }
+    }
 }
 
 //======================================================================================================================

@@ -2,7 +2,7 @@
 
 MMOServer is a server emulator for [Star Wars Galaxies][1], aiming at the
 Pre-Combat Upgrade (pre-CU) experience. It was originally developed by the
-SWG:ANH team. The servers are written in C++ with Lua scripting.
+SWG:ANH team. The servers are written in C++ with C# scripting.
 
 The project is being revived. Guides for running a server and getting
 started are on the [wiki](https://github.com/swganh/mmoserver/wiki) (kept in
@@ -24,22 +24,16 @@ Linux is the primary platform. These steps are tested on Ubuntu 24.04 LTS and
 
 ### 1. Install the dependencies ###
 
-Ubuntu 24.04:
+Ubuntu 24.04 and 26.04:
 
     sudo apt install build-essential cmake ninja-build \
-        libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev liblua5.1-0-dev \
-        libtolua++5.1-dev libnoise-dev libglm-dev libgtest-dev \
-        libmysqlclient-dev zlib1g-dev
-
-Ubuntu 26.04 no longer has `libtolua++5.1-dev`. Leave it out; the build
-downloads tolua++ (checksum-verified) and compiles it itself:
-
-    sudo apt install build-essential cmake ninja-build \
-        libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev liblua5.1-0-dev \
+        libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev \
         libnoise-dev libglm-dev libgtest-dev \
-        libmysqlclient-dev zlib1g-dev
+        libmysqlclient-dev zlib1g-dev dotnet-sdk-10.0
 
-The script engine needs Lua **5.1**; newer Lua versions do not work.
+The scripts (`docs/SCRIPTING.md`) need .NET **10** or later. The SDK includes
+the runtime; a machine that only runs the servers needs `dotnet-runtime-10.0`.
+Any other way to install .NET works too, if the packages don't have it.
 
 ### 2. Build ###
 
@@ -75,12 +69,10 @@ Presets: `linux-debug`, `linux-release`, `linux-vcpkg-debug`,
 ### Building with vcpkg ###
 
 [vcpkg][2] builds every dependency from source, so it works on distributions
-without the packages above and will be the route for Windows builds. Lua 5.1
-and tolua++ are not in the vcpkg registry; they come from the overlay ports in
-`tools/vcpkg/ports`.
+without the packages above and will be the route for Windows builds.
 
     sudo apt install build-essential cmake ninja-build git curl zip unzip tar pkg-config libtirpc-dev \
-        autoconf autoconf-archive automake libtool
+        autoconf autoconf-archive automake libtool dotnet-sdk-10.0
     ./build_server.sh --vcpkg -t
 
 This uses `$VCPKG_ROOT` if it is set, and otherwise clones vcpkg into

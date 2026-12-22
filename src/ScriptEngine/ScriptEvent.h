@@ -18,13 +18,11 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include <map>
 #include <string>
 
-// Something that happened in the game that scripts can wait for
-// (LuaScriptEngine.WaitEvent) or listen to (LuaScriptEngine.OnEvent).
-//
-// Raised with gScriptEngine->raiseEvent(...) and delivered on the next
-// script engine tick, never in the middle of the game code that raised it.
-// In Lua it is a table: { name = ..., subject = ..., source = ..., <fields> }.
-// The event names and their fields are listed in docs/SCRIPTING.md.
+// Something that happened in the zone, for the scripts that wait for it or
+// listen to it (Script.WaitEvent, Script.On). Raised with
+// gScriptEngine->raiseEvent(...) and delivered with the next pass of the main
+// loop, never in the middle of the code that raised it. The events and their
+// fields are listed in docs/SCRIPTING.md.
 struct ScriptEvent
 {
     ScriptEvent() : subject(0), source(0) {}

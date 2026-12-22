@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Every C# script in this folder, as Scripts.dll. Open this file in an
+       editor to write scripts; how to build them: docs/SCRIPTING.md. -->
+  <ItemGroup>
+    <Using Include="Mmo.Scripting" />
+    <!-- Not copied: the zone has it. -->
+    <ProjectReference Include="../../src/Scripting/Mmo.Scripting.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

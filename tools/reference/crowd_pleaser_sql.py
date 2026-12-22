@@ -19,14 +19,15 @@ Sources:
 - theater_seats.csv: the hall's 56 seats, from the client's interior layouts
   (interiorlayout/shared_guild_theatre_style_*.ilf, the same in all).
 RECONSTRUCTED: which line follows which, the pay, how long a show and each
-step of the audition last, the audience's size and judgement (CrowdPleaser.cpp).
+step of the audition last, the audience's size and judgement
+(data/script/quests/crowd_pleaser.cs).
 """
 
 import csv
 import os
 
 MANAGERS = [47513076581, 47513079553, 47513081209, 47513081551, 47513082299, 47513082697, 47513083585, 47513083855]
-FAMILY_MANAGER = 13     # NpcFamily_TheaterManager
+FAMILY_MANAGER = 13     # NpcFamily_Scripted
 CONVERSATION = 130
 OPTION_FIRST = 3201
 BATCH_FIRST = 3201
@@ -34,7 +35,7 @@ NPC_FIRST = 12501       # non_persistent_npcs
 ITEM_DANCE, ITEM_MUSIC = 3401, 3402
 STF = "conversation/quest_crowd_pleaser_manager"
 
-# The answers' events (TheaterManager.cpp).
+# The answers' events (crowd_pleaser.cs, Choice).
 MUSIC, DANCE, AUDITION, PROMOTE, SHOW, ANOTHER, OTHER_ART = range(40, 47)
 
 # show: people to entertain before it, seconds until it starts, seconds it
@@ -43,7 +44,7 @@ MUSIC, DANCE, AUDITION, PROMOTE, SHOW, ANOTHER, OTHER_ART = range(40, 47)
 SHOWS = [(0, 0, 30, 30, 3, 500), (1, 10, 180, 120, 10, 1000), (2, 20, 150, 150, 14, 2000), (3, 30, 120, 180, 18, 5000)]
 
 # page: (what the manager says, [(answer, page it leads to, event)]). The
-# first page of a talk is chosen by how far the player is (CrowdPleaser.cpp,
+# first page of a talk is chosen by how far the player is (crowd_pleaser.cs,
 # the page numbers).
 PAGES = {
     1: ("s_2a8b6bf", [("s_3ef23ade", 0, 0)]),                    # not an entertainer

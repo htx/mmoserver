@@ -662,7 +662,7 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         return 0;
     }
 
-    // The combat rules (data/script/combat/rules.lua) decide the outcome.
+    // The combat rules (data/script/combat/rules.cs) decide the outcome.
     // A creature's damage is its own, not its weapon's.
     CombatAttack attack;
     attack.attacker = gCombatManager->buildSide(attacker);

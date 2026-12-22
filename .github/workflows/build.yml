@@ -23,6 +23,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The scripts are C# (docs/SCRIPTING.md).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
       - name: Install dependencies
         run: |
           # The runner image's Microsoft package source, which the jobs don't use,
@@ -31,8 +36,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build \
-            libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev liblua5.1-0-dev \
-            libtolua++5.1-dev libnoise-dev libglm-dev libgtest-dev \
+            libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev \
+            libnoise-dev libglm-dev libgtest-dev \
             libmysqlclient-dev zlib1g-dev
 
       # The plain, preset-less configure must work without any -D flags.
@@ -43,8 +48,7 @@ jobs:
       - name: Build and test
         run: ./build_server.sh -t ${{ matrix.config == 'release' && '-r' || '' }}
 
-  # Ubuntu 26.04 dropped libtolua++5.1-dev, so this also covers building
-  # tolua++ from source, and the newer GCC 15 / Boost 1.90 / GLM 1.0.
+  # The newer GCC 15 / Boost 1.90 / GLM 1.0.
   linux-2604:
     name: Linux ${{ matrix.config }} (Ubuntu 26.04 packages)
     runs-on: ubuntu-24.04
@@ -58,8 +62,8 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build git ca-certificates \
-            libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev liblua5.1-0-dev \
+            build-essential cmake ninja-build git ca-certificates dotnet-sdk-10.0 \
+            libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev \
             libnoise-dev libglm-dev libgtest-dev libmysqlclient-dev zlib1g-dev
 
       - uses: actions/checkout@v4
@@ -200,6 +204,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The scripts are C# (docs/SCRIPTING.md).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
       - name: Install build tools
         run: |
           # The runner image's Microsoft package source, which the jobs don't use,
@@ -222,7 +231,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-ubuntu-24.04-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'tools/vcpkg/ports/**') }}-${{ github.run_id }}
+          key: vcpkg-ubuntu-24.04-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}-${{ github.run_id }}
           restore-keys: vcpkg-ubuntu-24.04-
 
       - name: Build and test
@@ -256,6 +265,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The scripts are C# (docs/SCRIPTING.md).
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
       # Use the vcpkg release matching the baseline in vcpkg-configuration.json.
       - name: Set up vcpkg
         shell: pwsh
@@ -269,7 +283,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
-          key: vcpkg-windows-2025-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'tools/vcpkg/ports/**') }}-${{ github.run_id }}
+          key: vcpkg-windows-2025-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json') }}-${{ github.run_id }}
           restore-keys: vcpkg-windows-2025-
 
       - name: Check the PowerShell scripts parse

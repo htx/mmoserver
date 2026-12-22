@@ -95,9 +95,6 @@ bool QuestGiver::preProcessfilterConversation(ActiveConversation* av, Conversati
     bool status = true;
     if (gWorldConfig->isTutorial())
     {
-        // Inform Tutorial about start of npc conversations.
-        player->getTutorial()->npcConversationHasStarted(this->getId());
-
         // Have to do a dirty test of when the npc gives the player a weapon.
 #if defined(_MSC_VER)
         if (this->mId == 47513085665)
@@ -245,12 +242,6 @@ void QuestGiver::stopConversation(PlayerObject* player)
 {
     if (player)
     {
-        if (gWorldConfig->isInstance())
-        {
-            // Inform Tutorial about stop of npc conversations.
-            player->getTutorial()->npcConversationHasEnded(this->getId());
-        }
-
         if (player->getId() == getLastConversationTarget())
         {
             gWorldManager->addNpcConversation(15000, this);	// NPC will restore it's facing 15 seconds after finished conversation.

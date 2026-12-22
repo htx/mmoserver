@@ -1,0 +1,163 @@
+using System.Numerics;
+
+namespace Mmo.Scripting;
+
+/// <summary>
+/// A text of the client's string files, with what it leaves open: %TT, %TU and
+/// %TO as given, %DI a number. Or a plain text.
+/// </summary>
+public sealed record Message(string File, string Key)
+{
+    public string Target { get; init; } = "";
+    public string You { get; init; } = "";
+    public string Other { get; init; } = "";
+    /// <summary>%TO from a string file itself.</summary>
+    public (string File, string Key) OtherKey { get; init; } = ("", "");
+    public int Number { get; init; }
+
+    internal Value[] Values => [File, Key, You, Target, Other, OtherKey.File, OtherKey.Key, Number];
+}
+
+/// <summary>
+/// Something in the zone, by its id. It may be gone by the next tick: asking
+/// it then gives nothing, telling it does nothing.
+/// </summary>
+public class WorldObject(ulong id)
+{
+    public ulong Id { get; } = id;
+
+    public bool Exists => Zone.Call("object_exists", Id).Yes;
+
+    /// <summary>The cell (room) it is in, or whatever else holds it; 0 in the open.</summary>
+    public ulong Parent => Zone.Call("object_parent", Id).Integer;
+
+    /// <summary>The building it is in; 0 in the open.</summary>
+    public ulong Building => Parent is var cell and not 0 ? Zone.Call("object_parent", cell).Integer : 0;
+
+    /// <summary>In its room, or in the world.</summary>
+    public Vector3 Position => new((float)Zone.Call("object_place", Id, 0).Number, (float)Zone.Call("object_place", Id, 1).Number,
+        (float)Zone.Call("object_place", Id, 2).Number);
+
+    /// <summary>By the positions of both: they have to be in the same room, or in none.</summary>
+    public float DistanceTo(WorldObject other) => Vector3.Distance(Position, other.Position);
+
+    public void Destroy() => Zone.Call("object_destroy", Id);
+
+    /// <summary>A text of the client's string files that rises from it, for one player.</summary>
+    public void FlyText(Player player, string file, string key, byte red = 255, byte green = 255, byte blue = 255, int display = 0) =>
+        Zone.Call("object_fly_text", Id, player.Id, file, key, (int)red, (int)green, (int)blue, display);
+
+    /// <summary>How many things of this player are in it (the tutorial's shared containers).</summary>
+    public int CountOf(Player player) => Zone.Call("container_count", Id, player.Id).Int;
+
+    public override bool Equals(object? other) => other is WorldObject same && same.Id == Id;
+    public override int GetHashCode() => Id.GetHashCode();
+    public override string ToString() => $"{GetType().Name} {Id}";
+}
+
+public class Creature(ulong id) : WorldObject(id)
+{
+    /// <summary>Also when it is no more.</summary>
+    public bool IsDead => Zone.Call("creature_dead", Id).Yes;
+    public bool InCombat => Zone.Call("creature_combat", Id).Yes;
+
+    /// <summary>What it looks at; 0: nothing.</summary>
+    public ulong Target => Zone.Call("creature_target", Id).Integer;
+
+    public int PointsOf(Pool pool) => Zone.Call("creature_points", Id, (int)pool).Int;
+
+    /// <summary>Says a text, or "@file:key", for all around or only for one player.</summary>
+    public void Say(string text, Player? to = null) => Zone.Call("creature_say", Id, to?.Id ?? 0, text, false);
+    public void Shout(string text, Player? to = null) => Zone.Call("creature_say", Id, to?.Id ?? 0, text, true);
+    public void Say(Message text, Player? to = null) => Zone.Call("creature_say_message", [Id, to?.Id ?? 0, .. text.Values]);
+
+    /// <summary>An animation by the client's name for it ("applause_polite").</summary>
+    public void Animate(string animation, Player? to = null) => Zone.Call("creature_animate", Id, to?.Id ?? 0, animation);
+
+    /// <summary>One of the conversation animations, looking at somebody.</summary>
+    public void Gesture(int animation, WorldObject at, Player to) => Zone.Call("creature_gesture", Id, to.Id, animation, at.Id);
+
+    /// <summary>One of the client's effects at it, for one player ("clienteffect/...").</summary>
+    public void Effect(string effect, Player to) => Zone.Call("creature_effect", Id, to.Id, effect);
+
+    public void Kill() => Zone.Call("creature_kill", Id);
+    public void MakeAttackable(Player by) => Zone.Call("creature_attackable", Id, by.Id);
+}
+
+/// <summary>What a player performs: a dance or a song, by its name.</summary>
+public readonly record struct Performance(bool Music, string Name);
+
+public sealed class Player(ulong id) : Creature(id)
+{
+    public string Name => Zone.Call("player_name", Id).Text;
+
+    /// <summary>False from the moment the connection is lost; the character stays a minute.</summary>
+    public bool IsConnected => Zone.Call("player_connected", Id).Yes;
+
+    /// <summary>Connected, and its client shows the world.</summary>
+    public bool IsReady => Zone.Call("player_ready", Id).Yes;
+
+    /// <summary>A system message: a text, or "@file:key".</summary>
+    public void Tell(string text) => Zone.Call("player_tell", Id, text);
+    public void Tell(Message text) => Zone.Call("player_tell_message", [Id, .. text.Values]);
+
+    /// <summary>One of the client's sounds, by its number.</summary>
+    public void Play(int sound) => Zone.Call("player_sound", Id, sound);
+
+    /// <summary>The commands of its skills and those it has learned: "startdance+basic".</summary>
+    public string[] Commands => Zone.Call("player_commands", Id).Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Teaches a command for good; false if it knows it, or there is none.</summary>
+    public bool Learn(string command) => Zone.Call("player_learn", Id, command).Yes;
+
+    public int SkillMod(string name) => Zone.Call("player_skill_mod", Id, name).Int;
+    public int SkillPointsLeft => Zone.Call("player_skill_points", Id).Int;
+
+    public Performance? Performing => Zone.Call("player_performing", Id).Text is { Length: > 0 } what
+        ? new Performance(what.StartsWith("music:"), what[(what.IndexOf(':') + 1)..])
+        : null;
+
+    /// <summary>Credits into the inventory (less than 0: out of it); false if that cannot be.</summary>
+    public bool Pay(int credits) => Zone.Call("player_pay", Id, credits).Yes;
+
+    public bool HasRoomFor(int items) => Zone.Call("player_room", Id, items).Yes;
+
+    /// <summary>A new item into the inventory, by the item tables' family and type.</summary>
+    public void Give(int family, int type) => Zone.Call("player_give", Id, family, type);
+
+    public void Move(ulong cell, Vector3 to) => Zone.Call("player_move", Id, cell, to.X, to.Y, to.Z);
+
+    /// <summary>Shows or hides a part of the client's screen ("radar", "all").</summary>
+    public void Hud(string element, bool shown = true) => Zone.Call("player_hud", Id, element, shown);
+    public void OpenHolocron() => Zone.Call("player_holocron", Id);
+
+    /// <summary>Asks the client to report an action once (event client_report).</summary>
+    public void AskFor(string report) => Zone.Call("player_ask_report", Id, report);
+}
+
+public sealed class Npc(ulong id) : Creature(id)
+{
+    /// <summary>A melon for the corpse: a new item of this type into what the NPC carries.</summary>
+    public void Carry(int itemType, Player owner) => Zone.Call("npc_carry", Id, itemType, owner.Id);
+}
+
+public sealed class Item(ulong id) : WorldObject(id)
+{
+    public int Type => Zone.Call("item_type", Id).Int;
+
+    /// <summary>Takes it out of the inventory it is in, for good.</summary>
+    public void Use() => Zone.Call("item_remove", Id);
+}
+
+/// <summary>Where and how an NPC appears.</summary>
+public sealed record Place(ulong Cell, Vector3 Position)
+{
+    /// <summary>Which way it looks, in radians.</summary>
+    public float Facing { get; init; }
+
+    /// <summary>In a chair there.</summary>
+    public bool Seated { get; init; }
+
+    /// <summary>Only this player sees it, and it goes with them.</summary>
+    public Player? For { get; init; }
+}

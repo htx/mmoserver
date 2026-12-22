@@ -40,14 +40,14 @@ client, `docs/TEST_PLAN.md`.
   never used, for reference or otherwise: it puts the project and everyone
   hosting it at legal risk.
 - **The code is GPL**; contributions are under the same licence.
-- **Lua stays at 5.1**, which the script bindings are written for.
+- **Scripts are C#** (.NET 10 or later); the zones and the build need it.
 - **The database is MariaDB** ([[Database]]).
 
 ## Where the project is going
 
 The [Roadmap](https://github.com/swganh/mmoserver/blob/master/docs/ROADMAP.md)
 has the phases: a reproducible build (Linux done, Windows in progress), a
-runnable server (in progress), moving content into Lua scripts, then
+runnable server (in progress), moving content into scripts, then
 content and pre-CU gameplay. Good first areas: testing with a client and
-reporting results, the open items in Known issues, and the tutorial's Lua
-script ([Scripting](https://github.com/swganh/mmoserver/blob/master/docs/SCRIPTING.md)).
+reporting results, the open items in Known issues, and the scripts
+([Scripting](https://github.com/swganh/mmoserver/blob/master/docs/SCRIPTING.md)).

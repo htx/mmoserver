@@ -134,9 +134,21 @@ function Show-Status {
     }
 }
 
+# The .NET runtime the zones run their scripts with, 10 or later: looked for
+# where they do (src\ScriptEngine\DotNetScripts.cpp).
+function Test-DotNet {
+    foreach ($root in $env:DOTNET_ROOT, (Join-Path $env:ProgramFiles 'dotnet')) {
+        if ($root -and (Test-Path (Join-Path $root 'host\fxr\[1-9][0-9].*')) -and
+            (Test-Path (Join-Path $root 'shared\Microsoft.NETCore.App\[1-9][0-9].*'))) { return $true }
+    }
+    return $false
+}
+
 function Start-Servers {
     if (-not (Test-Path (Join-Path $binDir 'ConnectionServer.exe'))) { throw "No build in $binDir (run .\build_server.ps1)" }
     if (-not (Test-Path (Join-Path $binDir 'config\general.cfg'))) { throw "$binDir\config missing (run .\build_server.ps1)" }
+    if (-not (Test-Path (Join-Path $binDir 'dotnet\scripts\Scripts.dll'))) { throw "No scripts in $binDir\dotnet (run .\build_server.ps1)" }
+    if (-not (Test-DotNet)) { throw 'The .NET runtime, 10 or later, is not installed (winget install Microsoft.DotNet.Runtime.10)' }
     New-Item -ItemType Directory -Force $runDir, $logDir | Out-Null
 
     $zones = if ($Zones) { $Zones } else { @('tutorial', 'tatooine') }

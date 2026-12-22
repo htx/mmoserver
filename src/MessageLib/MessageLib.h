@@ -380,7 +380,7 @@ public:
 
     // WeaponRanges (ObjController 0x140): the weapon's range data, for the
     // client's accuracy display. Fields not documented (SWGANH wiki: LONG,
-    // then five INTs); data/script/combat/rules.lua (rules.clientRanges)
+    // then five INTs); data/script/combat/rules.cs (ClientRanges)
     // decides them: layout "i" int32 or "f" float per value.
     void				sendWeaponRanges(PlayerObject* player, uint64 weaponId, const std::string& layout, const std::vector<double>& values);
     void				sendDataTransformWithParent0B(Object* object);

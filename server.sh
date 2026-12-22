@@ -98,10 +98,28 @@ start_one() {
     echo "$name: started (pid $!, log logs/$name.out)"
 }
 
+# The .NET runtime the zones run their scripts with, 10 or later: looked for
+# where they do (src/ScriptEngine/DotNetScripts.cpp).
+has_dotnet() {
+    local root file
+    local roots=("${DOTNET_ROOT:-}")
+    for file in /etc/dotnet/install_location_x64 /etc/dotnet/install_location_arm64 /etc/dotnet/install_location; do
+        [[ -f $file ]] && roots+=("$(head -n 1 "$file")")
+    done
+    roots+=(/usr/share/dotnet /usr/lib/dotnet /usr/lib64/dotnet /usr/local/share/dotnet "$HOME/.dotnet")
+    for root in "${roots[@]}"; do
+        [[ $root ]] && compgen -G "$root/host/fxr/[1-9][0-9].*" > /dev/null \
+            && compgen -G "$root/shared/Microsoft.NETCore.App/[1-9][0-9].*" > /dev/null && return 0
+    done
+    return 1
+}
+
 # Checks the build and sets servers=(core servers, then the given zones).
 prepare() {
     [[ -x $bin_dir/ConnectionServer ]] || { echo "error: no build in $bin_dir (run ./build_server.sh)" >&2; exit 1; }
     [[ -f $bin_dir/config/general.cfg ]] || { echo "error: $bin_dir/config missing (run ./build_server.sh)" >&2; exit 1; }
+    [[ -f $bin_dir/dotnet/scripts/Scripts.dll ]] || { echo "error: no scripts in $bin_dir/dotnet (run ./build_server.sh)" >&2; exit 1; }
+    has_dotnet || { echo "error: the .NET runtime, 10 or later, is not installed (sudo apt install dotnet-runtime-10.0)" >&2; exit 1; }
     mkdir -p "$run_dir" "$log_dir"
 
     local zones=("$@") name

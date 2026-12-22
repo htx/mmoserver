@@ -43,7 +43,7 @@ enum NPCFamily
     NpcFamily_MissionLairs = 10,		//
     NpcFamily_InvisibleLairs = 11,		//
     NpcFamily_JunkDealer = 12,			// Buyers of loot (JunkDealer, docs/JUNK_DEALERS.md)
-    NpcFamily_TheaterManager = 13		// The guild theaters' (TheaterManager, docs/CROWD_PLEASER.md)
+    NpcFamily_Scripted = 13				// Their talk is a C# script's (ScriptedNpc, docs/SCRIPTING.md)
 };
 
 //=============================================================================

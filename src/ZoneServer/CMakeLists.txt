@@ -11,11 +11,12 @@ AddMMOServerExecutable(ZoneServer
         SwgProtocol
         ScriptEngine
     LIBRARIES
-        mmo::lua
-        mmo::tolua
         mmo::noise
 )
 
 # Visual Studio solutions: the zone F5 starts; change it in the project's
 # Debugging properties.
 set_target_properties(ZoneServer PROPERTIES VS_DEBUGGER_COMMAND_ARGUMENTS "--ZoneName tutorial")
+
+# A zone does not run without its scripts, nor with those of another version.
+add_dependencies(ZoneServer csharp_scripts)

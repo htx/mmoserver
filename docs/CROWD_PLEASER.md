@@ -4,8 +4,8 @@ A concert series for a dancer or a musician: an audition, three shows with
 promotion before each, and a scroll at the end. The managers stand backstage
 in the eight guild theaters (Corellia, Naboo, Talus, Tatooine, Rori).
 
-`CrowdPleaser` runs it, `TheaterManager` is the NPC (family 13),
-`PerformanceScroll` the reward. The data is migration 128, written by
+The script is `data/script/quests/crowd_pleaser.cs` (docs/SCRIPTING.md), which
+the planets with theaters start. The data is migration 128, written by
 `tools/reference/crowd_pleaser_sql.py` (edit that, not the migration).
 
 ## What the sources say
@@ -64,7 +64,7 @@ the server finds a command by its place.
 - `crowd_pleaser_shows`: people, waits, lengths, audience and pay. The
   manager's lines name the people and the waits; change both or neither.
 - `crowd_pleaser_progress`, `crowd_pleaser_audience`: each character's step
-  (`CrowdPleaser::Step`) and whom they have entertained.
+  (`CrowdPleaser.Step`) and whom they have entertained.
 - `crowd_pleaser_npcs`, `crowd_pleaser_seats`, `performance_scrolls`.
 
 ## Reconstructed, to tune

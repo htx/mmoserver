@@ -34,8 +34,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <functional>
 
+#include "Utils/bstring.h"
 #include "Utils/typedefs.h"
-#include "ScriptEngine/ScriptEventListener.h"
 #include "DatabaseManager/DatabaseCallback.h"
 
 
@@ -48,7 +48,6 @@ class Message;
 class Database;
 class DatabaseCallback;
 class DatabaseResult;
-class Script;
 
 #define gObjectControllerCommands		ObjectControllerCommandMap::getSingletonPtr()
 #define gObjControllerCmdMap			((ObjectControllerCommandMap::getSingletonPtr())->mCommandMap)
@@ -77,7 +76,6 @@ public:
 
     void								handleDatabaseJobComplete(void* ref,DatabaseResult* result);
 
-    void								ScriptRegisterEvent(void* script,std::string eventFunction);
 
     const CommandMap& getCommandMap();
 
@@ -85,7 +83,6 @@ public:
 
     OriginalCommandMap				mCommandMap;
     CmdPropertyMap			mCmdPropertyMap;
-    ScriptEventListener		mCmdScriptListener;
 
 private:
 
@@ -117,7 +114,6 @@ public:
 
     ~ObjectControllerCmdProperties() {}
 
-    Script*	mScript;
 
     // generic
     uint32	mCmdCrc;

@@ -32,12 +32,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string>
 #include <vector>
 
-struct lua_State;
+// The combat rules (data/script/combat/rules.cs): what an attack does. The
+// zone fills a CombatAttack from its objects, the rules work out the outcome.
+// They are called directly, not started like other scripts. When there are
+// none, or they fail, the answer says so (false, or !ok).
 
-// The combat rules script (data/script/combat/rules.lua): what an attack
-// does. The zone fills a CombatAttack from its objects, the script works
-// out the outcome. The script runs in its own Lua state, apart from the
-// zone's scripts, and is called directly (no coroutines, no waiting).
+class DotNetScripts;
 
 struct CombatSide
 {
@@ -131,12 +131,9 @@ struct CombatOutcome
 class CombatRules
 {
 public:
-    CombatRules();
-    ~CombatRules();
+    CombatRules() : mScripts(nullptr) {}
 
-    // Loads the rules script; false (and logged) if it fails.
-    bool            load(const std::string& path);
-    bool            isLoaded() const { return mRules != 0; }
+    void            use(const DotNetScripts& scripts) { mScripts = &scripts; }
 
     CombatOutcome   attack(const CombatAttack& attack);
     bool            inRange(const CombatWeapon& weapon, float distance);
@@ -167,17 +164,8 @@ public:
     // (send nothing then) or the layout is not valid.
     bool            clientRanges(const CombatWeapon& weapon, std::string& layout, std::vector<double>& values);
 
-    // For the tests: the Lua state, with the rules table in global "rules".
-    lua_State*      state() { return mState; }
-
 private:
-    CombatRules(const CombatRules&);
-    CombatRules& operator=(const CombatRules&);
-
-    bool            _call(const char* function, int args, int results);
-
-    lua_State*      mState;
-    int             mRules;     // registry reference to the rules table, 0 if none
+    const DotNetScripts*    mScripts;
 };
 
 #endif

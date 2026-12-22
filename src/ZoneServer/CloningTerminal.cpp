@@ -98,9 +98,6 @@ void CloningTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObject
                         gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "clone_success"), playerObject);
 
                         gScriptEngine->raiseEvent(ScriptEvent("clone_saved", getId(), playerObject->getId()));
-
-                        // Inform Tutorial about the cloning.
-                        playerObject->getTutorial()->tutorialResponse("cloneDataSaved");
                     }
                 }
                 else
@@ -191,12 +188,6 @@ void CloningTerminal::handleUIEvent(uint32 action,int32 element,BString inputStr
 
                 // Clone location successfully updated
                 gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "clone_success"), playerObject);
-
-                // Re-enable when/if we starts to use the "coupon" for a free cloning in the Tutorial.
-                // if (playerObject->isConnected() && gWorldConfig->isTutorial())
-                // {
-                // 	playerObject->getTutorial()->tutorialResponse("cloneDataSaved");
-                // }
             }
             else
             {

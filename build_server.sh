@@ -9,9 +9,12 @@ basedir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # Ubuntu 24.04 / Debian packages for the default (system packages) build.
 apt_build_tools=(build-essential cmake ninja-build)
-apt_libraries=(libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev liblua5.1-0-dev
-    libtolua++5.1-dev libnoise-dev libglm-dev libgtest-dev
+apt_libraries=(libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev
+    libnoise-dev libglm-dev libgtest-dev
     "libmysqlclient-dev|default-libmysqlclient-dev|libmariadb-dev" zlib1g-dev)
+# Builds the scripts (docs/SCRIPTING.md). Any version from 10 on will do, from
+# the packages or from Microsoft, so the command is asked, not dpkg.
+apt_dotnet=dotnet-sdk-10.0
 # Tools vcpkg needs to build the dependencies itself (libtirpc-dev is for
 # libmysql, the autotools for libsodium).
 apt_vcpkg_tools=(build-essential cmake ninja-build git curl zip unzip tar pkg-config libtirpc-dev
@@ -71,6 +74,12 @@ for tool in cmake ninja c++; do
     command -v "$tool" >/dev/null || missing_tools+=("$tool")
 done
 
+# Not through a pipe: grep -q would end apt-cache early, and pipefail make that
+# a failure.
+is_available() {
+    [[ $(apt-cache policy "$1" 2>/dev/null) == *'Candidate: '[0-9]* ]]
+}
+
 missing_packages=()
 if command -v dpkg-query >/dev/null; then
     if [[ $use_vcpkg ]]; then
@@ -80,9 +89,6 @@ if command -v dpkg-query >/dev/null; then
     fi
     is_installed() {
         dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"
-    }
-    is_available() {
-        apt-cache policy "$1" 2>/dev/null | grep -q 'Candidate: [0-9]'
     }
     for entry in "${wanted[@]}"; do
         IFS='|' read -r -a alternatives <<< "$entry"
@@ -94,10 +100,6 @@ if command -v dpkg-query >/dev/null; then
             fi
         done
         [[ $found ]] && continue
-        # Ubuntu 26.04+ dropped tolua++; CMake then builds it from source.
-        if [[ $entry == libtolua++5.1-dev ]] && ! is_available "$entry"; then
-            continue
-        fi
         # Suggest the first alternative this system's apt can install.
         suggestion=${alternatives[0]}
         for package in "${alternatives[@]}"; do
@@ -110,6 +112,14 @@ if command -v dpkg-query >/dev/null; then
     done
 fi
 
+if ! grep -qE '^[1-9][0-9]\.' <<< "$(dotnet --list-sdks 2>/dev/null)"; then
+    if is_available "$apt_dotnet"; then
+        missing_packages+=("$apt_dotnet")
+    else
+        missing_tools+=("dotnet (the .NET SDK, 10 or later: https://dotnet.microsoft.com/download)")
+    fi
+fi
+
 if [[ ${#missing_packages[@]} -gt 0 ]]; then
     echo "Missing packages. Install them with:" >&2
     echo >&2
@@ -118,7 +128,7 @@ if [[ ${#missing_packages[@]} -gt 0 ]]; then
     exit 1
 elif [[ ${#missing_tools[@]} -gt 0 ]]; then
     echo "error: required tools not found: ${missing_tools[*]}" >&2
-    echo "On Debian/Ubuntu: sudo apt install ${apt_build_tools[*]} ${apt_libraries[*]//|*/}" >&2
+    echo "On Debian/Ubuntu: sudo apt install ${apt_build_tools[*]} ${apt_libraries[*]//|*/} $apt_dotnet" >&2
     exit 1
 fi
 

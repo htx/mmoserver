@@ -115,14 +115,6 @@ void Food::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         {
             gScriptEngine->raiseEvent(ScriptEvent("food_eaten", getId(), playerObject->getId()));
 
-            if (gWorldConfig->isTutorial())
-            {
-                if (playerObject->isConnected())
-                {
-                    playerObject->getTutorial()->tutorialResponse("foodUsed");
-
-                }
-            }
 
             handleFoodUse(srcObject);
         }

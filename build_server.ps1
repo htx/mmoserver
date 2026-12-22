@@ -57,6 +57,13 @@ function Invoke-Checked {
     if ($LASTEXITCODE -ne 0) { throw "$Exe $($Arguments -join ' ') failed (exit code $LASTEXITCODE)" }
 }
 
+# --- .NET SDK ------------------------------------------------------------------
+# The scripts are C# (docs/SCRIPTING.md).
+$sdks = if (Get-Command dotnet -ErrorAction SilentlyContinue) { dotnet --list-sdks } else { @() }
+if (-not ($sdks -match '^[1-9][0-9]\.')) {
+    throw 'The .NET SDK, 10 or later, is required. Install it with: winget install Microsoft.DotNet.SDK.10'
+}
+
 # --- Visual Studio developer environment ----------------------------------------
 # vcpkg builds the libraries with the newest MSVC in the newest Visual Studio.
 # The servers must be built with the same one: a static library from a newer

@@ -34,7 +34,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NPCObject.h"
 #include "Inventory.h"
 #include "ScriptEngine/ScriptEngine.h"
-#include "ScriptEngine/ScriptSupport.h"
 #include "Utils/utils.h"
 #include "Utils/clock.h"
 

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The scripts of dotnet_scripts_unittest.cc. -->
+  <PropertyGroup>
+    <AssemblyName>Scripts</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Mmo.Scripting" />
+    <!-- The real ones: combat_rules_dotnet_unittest.cc, tutorial_unittest.cc. -->
+    <Compile Include="../../../../data/script/combat/rules.cs" />
+    <Compile Include="../../../../data/script/tutorial/*.cs" />
+    <ProjectReference Include="../../../Scripting/Mmo.Scripting.csproj" Private="false" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

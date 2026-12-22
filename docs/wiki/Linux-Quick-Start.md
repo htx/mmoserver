@@ -26,16 +26,13 @@ cd mmoserver
 
 ## 2. Install the build tools and libraries
 
-Ubuntu 26.04:
+Ubuntu 24.04 and 26.04:
 
 ```bash
 sudo apt install build-essential cmake ninja-build \
-    libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev liblua5.1-0-dev \
+    libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev dotnet-sdk-10.0 \
     libnoise-dev libglm-dev libgtest-dev libmysqlclient-dev zlib1g-dev
 ```
-
-Ubuntu 24.04: the same line plus `libtolua++5.1-dev`. (26.04 no longer has
-that package; the build downloads tolua++ and compiles it itself.)
 
 If you miss a package, `build_server.sh` says which and prints the
 `apt install` line for it.

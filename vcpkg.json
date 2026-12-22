@@ -19,7 +19,6 @@
     "gtest",
     "libnoise",
     "libsodium",
-    "lua51",
     {
       "name": "mysql-connector-cpp",
       "default-features": false,
@@ -28,7 +27,6 @@
       ]
     },
     "tbb",
-    "toluapp",
     "zlib"
   ]
 }

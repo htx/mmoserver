@@ -24,6 +24,7 @@ License along with this library; if not, write to the Free Software
 Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
+#include "ScriptEngine/ScriptEngine.h"
 #include "CombatManager.h"
 #include "EVQueueSize.h"
 #include "EVCmdProperty.h"
@@ -596,15 +597,16 @@ bool ObjectController::_processCommandQueue()
                     }
                 }
 
-                // execute any attached scripts
-                if (message)	// Auto-attack commands have no message body.
+                // tell the scripts, if one is attached
+                if (message && cmdProperties->mScriptHook.getLength())	// Auto-attack commands have no message body.
                 {
                     BString params;
                     message->setIndex(paramsIndex);
                     message->getStringUnicode16(params);
                     params.convert(BSTRType_ANSI);
-
-                    gObjectControllerCommands->mCmdScriptListener.handleScriptEvent(cmdProperties->mCommandStr.getAnsi(),params);
+                    gScriptEngine->raiseEvent(ScriptEvent("command_used", mObject->getId())
+                        .set("command", std::string(cmdProperties->mCommandStr.getAnsi()))
+                        .set("parameters", std::string(params.getAnsi())));
                 }
             }
 

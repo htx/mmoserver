@@ -13,6 +13,23 @@ with a client), or **fixed**.
 
 ## Connection and stability
 
+### 69. Two saves close together can land in the wrong order — fixed for scripts and the tutorial, open elsewhere
+
+Seen Dec 2026: the tutorial went from step 7 to 8 at once, and the database
+said 7 afterwards. The database has several worker threads, and a later job
+can overtake an earlier one. Scripts' queries now run one after the other
+(`src/Scripting/Db.cs`), and the tutorial's step only goes up. Other C++ code
+that saves the same row twice in a moment (`executeAsyncSql`,
+`executeSqlAsync`) can still be hit.
+
+### 68. The tutorial's drum looks empty after the zone was restarted — open, low
+
+Seen Dec 2026: a character created before the tutorial zone started opens the
+drum with their first items and sees nothing in it, though the items are in the
+database. What the zone loads with its containers at the start is not shown to
+the player it belongs to; items made after the start are. Closing the drum goes
+on with the tutorial, but the food for the next step is in it.
+
 ### 66. NPCs attack through walls (no line of sight) — terrain and buildings' outer walls done, to test; indoors open
 
 Seen Dec 2026 at Bestine: a garrison dark trooper shot a player through a

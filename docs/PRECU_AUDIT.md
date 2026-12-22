@@ -57,7 +57,7 @@ heal, trade) are in place. The gaps are in three areas:
 
 | System | State | Notes |
 |---|---|---|
-| HAM, to-hit, damage, weapons, postures, states | Tested | Rules in `data/script/combat/rules.lua`; `docs/COMBAT.md` |
+| HAM, to-hit, damage, weapons, postures, states | Tested | Rules in `data/script/combat/rules.cs`; `docs/COMBAT.md` |
 | Specials, including area and cone attacks | Tested | Migrations 010, 012, 013 |
 | Wounds, battle fatigue, bleeding | Tested | |
 | Players' worn armour in combat | Missing | Needs the 2004 guide, pp. 168-169 |

@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "Tutorial.h"
 #include "WorldConfig.h"
+#include "MessageLib/MessageLib.h"
 
 //=============================================================================
 
@@ -64,8 +65,8 @@ void MissionTerminal::prepareCustomRadialMenu(CreatureObject* creatureObject, ui
                 if ((tutorial->getSubState() != 21) && (tutorial->getSubState() != 22))
                 {
                     // "You cannot take a mission from this terminal.  To take a mission, you will need to find a mission terminal on a planet."
-                    tutorial->scriptSystemMessage("@newbie_tutorial/system_messages:mission_terminal");
-                    tutorial->scriptPlayMusic(3397);		// sound/tut_00_mission_terminal.snd
+                    gMessageLib->SendSystemMessage(L"@newbie_tutorial/system_messages:mission_terminal", player);
+                    gMessageLib->sendPlayMusicMessage(3397, player);		// sound/tut_00_mission_terminal.snd
                 }
             }
         }

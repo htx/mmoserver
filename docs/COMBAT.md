@@ -3,7 +3,7 @@
 A review of the combat code as it stands (Nov 2026), from reading it and
 from fights on the VM: what is implemented, the actual maths, what is
 missing, and what should move to scripts or data. The maths of an attack
-is now in a script, `data/script/combat/rules.lua` ("The combat rules"
+is now in a script, `data/script/combat/rules.cs` ("The combat rules"
 below). The original pre-CU rules
 come from the Prima guides (`docs/SOURCES.md`); this page describes the
 code, not the original.
@@ -57,9 +57,9 @@ in the database yet; the rules take it as `to_hit` when it is.
 
 ## The combat rules
 
-`data/script/combat/rules.lua`, loaded by every zone at start (its own Lua
-state, called directly on each attack; `src/ScriptEngine/CombatRules.*`).
-If the script is missing or fails, attacks fall back to the old rules (two
+`data/script/combat/rules.cs`, asked for each attack
+(docs/SCRIPTING.md, "The combat rules"; `src/ScriptEngine/CombatRules.*`).
+If the rules are missing or fail, attacks fall back to the old rules (two
 hits in three, the weapon's damage, `defaulttime`). Unit tests:
 `src/ScriptEngine/combat_rules_unittest.cc`.
 
@@ -403,7 +403,7 @@ scripts for behaviour:
 | Part | Where | Why |
 |---|---|---|
 | The command queue, cooldowns, auto-attack, states, HAM, regen ticks, incap/death | C++ | the engine; runs every tick for everyone |
-| The to-hit and damage formulas | script (`combat/rules.lua`) | run on every attack; communities rebalance without rebuilding |
+| The to-hit and damage formulas | script (`combat/rules.cs`) | run on every attack; communities rebalance without rebuilding |
 | Weapon stats, creature stats, skill mods, armour | data (items, `non_persistent_npc_attributes`, skill tables) | already data; needs the right values (Prima) |
 | Special attacks: costs, multipliers, pools, state chances, animations | data (`command_table`) | the server already reads all of these columns |
 | Creature behaviour: aggro, fleeing, special moves, calling for help, the tutorial bandit's grenade | scripts (`ai/`), on events | content, varies per creature |
@@ -541,9 +541,9 @@ and the point blank modifier of most pistols (0 for -5 to -20).
 
 | Rule | Code today |
 |---|---|
-| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures (rules.lua); not certification or states |
-| Attack time from the weapon's attack speed | the weapon's speed and speed mods (rules.lua) |
-| Armour rating and effectiveness | creatures' (rules.lua); not players' worn armour |
+| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures (rules.cs); not certification or states |
+| Attack time from the weapon's attack speed | the weapon's speed and speed mods (rules.cs) |
+| Armour rating and effectiveness | creatures' (rules.cs); not players' worn armour |
 | Specials: time, damage, cost and to-hit from the weapon | 4 combat specials in `command_table`; costs fixed, not from the weapon |
 | Effects rolled per effect, with durations | always applied, no duration |
 | Bleeding, wounds, battle fatigue | wounds and bleeding from the combat rules; medics and entertainers heal them |
@@ -559,7 +559,7 @@ and the point blank modifier of most pistols (0 for -5 to -20).
 2. Read the original rules: done (both guides' combat chapters, the
    Marksman and Brawler chapters). The numbers behind accuracy are in
    neither guide: measure the client's accuracy display instead.
-3. To-hit and damage from those rules: done, in `combat/rules.lua`; the
+3. To-hit and damage from those rules: done, in `combat/rules.cs`; the
    weapons' ranges and the noob CDEF: migration 007. Next: tune the
    reconstructed numbers in play.
 4. Creature to-hit, HAM, killers and pack assist from the creature

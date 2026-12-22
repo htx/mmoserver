@@ -34,7 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "QuestGiver.h"
 #include "Recruiter.h"
 #include "JunkDealer.h"
-#include "TheaterManager.h"
+#include "ScriptedNpc.h"
 #include "Trainer.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
@@ -170,8 +170,8 @@ NPCObject* PersistentNpcFactory::_createPersistentNpc(DatabaseResult* result)
     case NpcFamily_JunkDealer:
         npc	= new JunkDealer();
         break;
-    case NpcFamily_TheaterManager:
-        npc	= new TheaterManager();
+    case NpcFamily_Scripted:
+        npc	= new ScriptedNpc();
         break;
 
     default:

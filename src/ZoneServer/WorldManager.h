@@ -35,7 +35,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SpatialIndexManager.h"
 
 
-#include "ScriptEngine/ScriptEventListener.h"
 
 #include "DatabaseManager/DatabaseCallback.h"
 
@@ -54,7 +53,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "MathLib/Rectangle.h"
 
-#include "ScriptEngine/ScriptEventListener.h"
 
 #include "ZoneServer/ObjectFactoryCallback.h"
 #include "ZoneServer/TangibleEnums.h"
@@ -70,7 +68,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 class DispatchClient;
 class WMAsyncContainer;
-class Script;
 class NPCObject;
 class CreatureSpawnRegion;
 class Shuttle;
@@ -417,8 +414,8 @@ public:
     }
     void					updateWeather(float cloudX,float cloudY,float cloudZ,uint32 weatherType);
     void					zoneSystemMessage(std::string message);
+    void					zoneSystemMessage(const std::wstring& message);
 
-    void					ScriptRegisterEvent(void* script,std::string eventFunction);
 
     // non-persistent ids in use
     uint64					getRandomNpId();
@@ -474,7 +471,6 @@ private:
     bool	_handleGeneralObjectTimers(uint64 callTime, void* ref);
     bool	_handleGroupObjectTimers(uint64 callTime, void* ref);
     bool	_handleWildLairs(uint64 callTime, void* ref);
-    bool	_handleCrowdPleaser(uint64 callTime, void* ref);
 
     bool	_handleDormantNpcs(uint64 callTime, void* ref);
     bool	_handleReadyNpcs(uint64 callTime, void* ref);
@@ -500,7 +496,6 @@ private:
     void    _loadPlanetNamesAndFiles();
 
     // load our script hooks
-    void	_registerScriptHooks();
 
 
     /** Stores the characters position in the database asynchronously.
@@ -557,10 +552,9 @@ private:
     PlayerList					mPlayersToRemove;
     RegionDeleteList			mRegionDeleteList;
     ShuttleList					mShuttleList;
-    ScriptList					mWorldScripts;
+    std::vector<std::string>	mWorldScripts;		// config_zone_scripts
     CreatureQueue				mObjControllersToProcess;
     Weather						mCurrentWeather;
-    ScriptEventListener			mWorldScriptsListener;
     Anh_Utils::Scheduler*		mAdminScheduler;
     Anh_Utils::VariableTimeScheduler* mBuffScheduler;
     Database*								mDatabase;

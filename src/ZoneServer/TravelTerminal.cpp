@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "Tutorial.h"
 #include "WorldConfig.h"
+#include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
 
 #ifdef WIN32
@@ -73,20 +74,19 @@ void TravelTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 				Tutorial* tutorial = playerObject->getTutorial();
 
 				// 26: the release documents are delivered; 27: the oath is
-				// sworn too (tutorial/part1.lua).
+				// sworn too (tutorial/tutorial.cs).
 				if (tutorial->getSubState() < 26)
 				{
 					// The quatermaster speaks...
-					#if defined(_MSC_VER)
-					tutorial->spatialChat(47513085685, "@newbie_tutorial/newbie_convo:quarter_wait");
-					#else
-					tutorial->spatialChat(47513085685LLU, "@newbie_tutorial/newbie_convo:quarter_wait");
-					#endif
+					if (CreatureObject* quartermaster = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(47513085685ULL)))
+					{
+						gMessageLib->SendSpatialChat(quartermaster, L"@newbie_tutorial/newbie_convo:quarter_wait", playerObject);
+					}
 				}
 				else if (tutorial->getSubState() < 27)
 				{
 					// "You cannot become a citizen of Star Wars Galaxies until you promise..."
-					tutorial->scriptSystemMessage("@newbie_tutorial/system_messages:swear_reminder");
+					gMessageLib->SendSystemMessage(L"@newbie_tutorial/system_messages:swear_reminder", playerObject);
 				}
 				else
 				{

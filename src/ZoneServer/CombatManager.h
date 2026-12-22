@@ -69,7 +69,7 @@ public:
     BString					getDefaultSpam(uint32 weaponGroup);
 
     // delayMs, if given, gets the time to the attacker's next attack, from
-    // the combat rules (data/script/combat/rules.lua).
+    // the combat rules (data/script/combat/rules.cs).
     // false if the attack didn't happen; then failStatus (if given) is the command queue's
     // status for it (3 no valid target, 4 out of range, 1 the attacker can't, with the
     // locomotion in failDetail) and 0 for no reason worth telling

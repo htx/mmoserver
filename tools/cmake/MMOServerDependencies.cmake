@@ -3,12 +3,12 @@
 # Two setups are supported without any -D flags:
 #   * System packages (Debian/Ubuntu apt, see README), found through the
 #     packages' own CMake configs or the standard CMake find modules.
-#   * vcpkg manifest mode (vcpkg.json + tools/vcpkg/ports overlays), found
+#   * vcpkg manifest mode (vcpkg.json), found
 #     through the configs vcpkg installs.
 #
 # Targets provided for the rest of the build:
-#   mmo::boost   mmo::glm   mmo::lua   mmo::mysql   mmo::noise
-#   mmo::tolua   TBB::tbb   ZLIB::ZLIB GTest::gtest_main
+#   mmo::boost   mmo::glm   mmo::mysql   mmo::noise
+#   TBB::tbb   ZLIB::ZLIB GTest::gtest_main
 
 include_guard(GLOBAL)
 
@@ -51,61 +51,6 @@ add_library(mmo::glm ALIAS mmo_glm)
 target_link_libraries(mmo_glm INTERFACE glm::glm)
 # The code uses gtx extensions, which GLM >= 0.9.9 only enables on request.
 target_compile_definitions(mmo_glm INTERFACE GLM_ENABLE_EXPERIMENTAL)
-
-# --- Lua 5.1 -------------------------------------------------------------------
-# The script engine uses the Lua 5.1 C API (LUA_GLOBALSINDEX, luaL_register),
-# so newer Lua versions do not work.
-add_library(mmo_lua INTERFACE)
-add_library(mmo::lua ALIAS mmo_lua)
-find_package(unofficial-lua51 CONFIG QUIET)
-if(unofficial-lua51_FOUND)
-    target_link_libraries(mmo_lua INTERFACE unofficial::lua51::lua51)
-else()
-    find_package(Lua51 REQUIRED)
-    target_include_directories(mmo_lua INTERFACE ${LUA_INCLUDE_DIR})
-    target_link_libraries(mmo_lua INTERFACE ${LUA_LIBRARIES})
-endif()
-
-# --- tolua++ -------------------------------------------------------------------
-# Only the library is needed: the generated bindings and the matching
-# tolua++.h are committed in src/ScriptEngine/glue_files.
-add_library(mmo_tolua INTERFACE)
-add_library(mmo::tolua ALIAS mmo_tolua)
-find_package(unofficial-toluapp CONFIG QUIET)
-if(unofficial-toluapp_FOUND)
-    target_link_libraries(mmo_tolua INTERFACE unofficial::toluapp::toluapp)
-else()
-    # Debian/Ubuntu name it libtolua++5.1.
-    find_library(TOLUAPP_LIBRARY NAMES tolua++5.1 tolua++ toluapp)
-endif()
-if(TOLUAPP_LIBRARY)
-    target_link_libraries(mmo_tolua INTERFACE ${TOLUAPP_LIBRARY} mmo::lua)
-elseif(NOT unofficial-toluapp_FOUND)
-    # Ubuntu 26.04 and later no longer package tolua++, so build the runtime
-    # library from the same checksummed source as the vcpkg overlay port.
-    message(STATUS "tolua++ not found; building it from source")
-    enable_language(C)
-    include(FetchContent)
-    FetchContent_Declare(toluapp
-        URL "https://archive.ubuntu.com/ubuntu/pool/universe/t/tolua++/tolua++_1.0.93+repack.orig.tar.gz"
-            "https://deb.debian.org/debian/pool/main/t/tolua++/tolua++_1.0.93+repack.orig.tar.gz"
-        URL_HASH SHA256=084b6cda15203ebb085b923b3fa30cdb29a91eb506469b8f4477f6f6eff11f35
-        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-        # The tarball has no CMakeLists.txt: only fetch it, the library is
-        # defined below.
-        SOURCE_SUBDIR no-cmake-project)
-    FetchContent_MakeAvailable(toluapp)
-
-    add_library(mmo_toluapp_bundled STATIC
-        ${toluapp_SOURCE_DIR}/src/lib/tolua_event.c
-        ${toluapp_SOURCE_DIR}/src/lib/tolua_is.c
-        ${toluapp_SOURCE_DIR}/src/lib/tolua_map.c
-        ${toluapp_SOURCE_DIR}/src/lib/tolua_push.c
-        ${toluapp_SOURCE_DIR}/src/lib/tolua_to.c)
-    target_include_directories(mmo_toluapp_bundled PRIVATE ${toluapp_SOURCE_DIR}/include)
-    target_link_libraries(mmo_toluapp_bundled PUBLIC mmo::lua)
-    target_link_libraries(mmo_tolua INTERFACE mmo_toluapp_bundled)
-endif()
 
 # --- libnoise ------------------------------------------------------------------
 # The code includes <noise/noise.h>. vcpkg installs the headers that way,

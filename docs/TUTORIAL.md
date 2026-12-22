@@ -1,7 +1,7 @@
 # The tutorial
 
 The new-player tutorial on the Imperial space station: what the original
-(pre-CU) one did, and how ours does it. Script: `data/script/tutorial/part1.lua`,
+(pre-CU) one did, and how ours does it. Script: `data/script/tutorial/tutorial.cs`,
 one per player, started by `Tutorial.cpp`.
 
 ## Sources
@@ -46,7 +46,7 @@ The prompts call it "PART ONE OF NINE" etc. (`part_1` … `part_9`).
 | 8. Missions and waypoints | 21-23 | the mission terminal, the release documents (22) |
 | 9. Bye | 24-27 | the Quartermaster (25), the oath (26), travel (27) |
 
-All parts run on events (`tutorial/progress.lua`): each step checks first
+All parts run on events (`tutorial/progress.cs`): each step checks first
 whether the player has already done it, so a player who is ahead gets no
 prompt for it; reminders only come after a pause; prompts never talk over
 each other. The sub-states that C++ checks are gates: on every tick,

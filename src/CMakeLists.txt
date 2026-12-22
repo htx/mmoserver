@@ -7,6 +7,7 @@ add_subdirectory(DatabaseManager)
 add_subdirectory(MessageLib)
 add_subdirectory(SwgProtocol)
 add_subdirectory(ScriptEngine)
+add_subdirectory(Scripting)
 
 # executables
 add_subdirectory(ChatServer)

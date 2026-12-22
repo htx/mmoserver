@@ -67,8 +67,8 @@ CombatManager::CombatManager(Database* database) :
     // load default attack animations
     mDatabase->executeSqlAsync(this, 0, "SELECT id,defaultAttackAnimationCrc,defaultCombatSpam FROM %s.weapon_groups ORDER BY id",mDatabase->galaxy());
 
-    // Without the script, attacks fall back to the old fixed rules.
-    mRules.load("script/combat/rules.lua");
+    // The rules come with the scripts (ZoneServer). Without them, attacks fall
+    // back to the old fixed rules.
 
     // Stuns, dizziness and the like wear off (their durations: the special
     // moves table, migration 010).
@@ -1218,7 +1218,7 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 	int32	multipliedDamage		= 0;
 	BString	combatSpam				= "melee";
 
-	// The combat rules (data/script/combat/rules.lua) decide the outcome.
+	// The combat rules (data/script/combat/rules.cs) decide the outcome.
 	CombatAttack attack = _buildAttack(attacker, defender, cmdProperties, weapon);
 
 	// A special the attacker cannot pay for does not happen. Its other

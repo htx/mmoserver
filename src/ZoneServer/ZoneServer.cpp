@@ -59,7 +59,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NonPersistentItemFactory.h"
 #include "LootManager.h"
 #include "JunkManager.h"
-#include "CrowdPleaser.h"
+#include "ScriptFunctions.h"
 #include "BuildingCollision.h"
 #include "NonPersistentNpcFactory.h"
 #include "nonPersistantObjectFactory.h"
@@ -72,9 +72,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 // External references
 #include "MessageLib/MessageLib.h"
 #include "ScriptEngine/ScriptEngine.h"
-#include "ScriptEngine/ScriptSupport.h"
-#include "ScriptEngine/glue_files/tolua++.h"
-#include "ScriptEngine/glue_files/LuaInterface.h"
 #include "NetworkManager/NetworkManager.h"
 #include "NetworkManager/Service.h"
 #include "DatabaseManager/Database.h"
@@ -95,6 +92,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/FactionManager.h"
 
 #include <boost/thread/thread.hpp>
+#include <cstdlib>
 
 using anh::event_dispatcher::EventDispatcher;
 using std::make_shared;
@@ -110,6 +108,43 @@ using utils::Singleton;
 //======================================================================================================================
 
 ZoneServer* gZoneServer = NULL;
+
+//======================================================================================================================
+
+namespace {
+
+void startScripts(uint32 zoneId, const std::string& zoneName)
+{
+    DotNetZoneApi zone = {};
+    zone.planetId = zoneId;
+    zone.planet = zoneName.c_str();
+    zone.log = [] (int32_t level, const char* text) {
+        if(level == 0)
+        {
+            LOG(INFO) << "[script] " << text;
+        }
+        else if(level == 1)
+        {
+            LOG(WARNING) << "[script] " << text;
+        }
+        else
+        {
+            LOG(ERR) << "[script] " << text;
+        }
+    };
+    zone.raiseEvent = [] (const DotNetEventData* event) { gScriptEngine->raiseEvent(DotNetScripts::toEvent(*event)); };
+    zone.find = ScriptFunctions::find;
+    zone.call = ScriptFunctions::call;
+    if(!gScriptEngine->dotNet().start("dotnet", zone))
+    {
+        // No combat rules, no tutorial, no quests: not a server to play on.
+        LOG(ERR) << "The zone cannot run without its scripts (docs/SCRIPTING.md): see above";
+        std::exit(1);
+    }
+    gCombatManager->rules().use(gScriptEngine->dotNet());
+}
+
+}
 
 //======================================================================================================================
 
@@ -263,7 +298,6 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     FactionManager::Init(mDatabase, factionSettings);
     LootManager::Init(mDatabase);
     JunkManager::Init(mDatabase);
-    CrowdPleaser::Init(mDatabase);
     // Buildings' outer walls, for line of sight (KNOWN_ISSUES #66).
     gBuildingCollision->init("navigation/", mZoneName);
     (void)ForageManager::Instance();
@@ -293,8 +327,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     ham_service_ = std::unique_ptr<zone::HamService>(new zone::HamService(Singleton<common::EventDispatcher>::Instance(), gObjControllerCmdPropertyMap));
 
     ScriptEngine::Init();
-    // The game's classes and functions for scripts (tolua++ bindings).
-    tolua_LuaInterface_open(gScriptEngine->getMasterState());
+    startScripts(zoneId, mZoneName);
 
     mCharacterLoginHandler = new CharacterLoginHandler(mDatabase, mMessageDispatch);
 
@@ -319,7 +352,6 @@ ZoneServer::~ZoneServer(void)
 
     gWorldManager->Shutdown();	// Should be closed before script engine and script support, due to halting of scripts.
     gScriptEngine->shutdown();
-    ScriptSupport::Instance()->destroyInstance();
 
     delete mMessageDispatch;
 

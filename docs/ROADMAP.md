@@ -13,7 +13,7 @@ bugs are in `docs/KNOWN_ISSUES.md`, and the scripting plan is in
   `mmoserverdb/setup.sh` and `server.sh`.
 - **Developers work on Windows**, building and debugging the servers in
   Visual Studio against a database on a Linux VM or a remote host.
-- **The C++ core provides mechanics; content lives in Lua scripts** that
+- **The C++ core provides mechanics; content lives in C# scripts** that
   can be changed without rebuilding (`docs/SCRIPTING.md`). Everything stays
   GPL.
 - **Tools for the people running a server**: a management portal for
@@ -67,7 +67,7 @@ and what still needs a client test is in `docs/TEST_PLAN.md`.
 | 2. Runnable server | Installer, launcher and runtime fixes done (PRs #2 and #3 on the fork); client tests in `docs/TEST_PLAN.md`; security and remote database access to do |
 | 3. Refactoring: scripts first, then modernisation | Planned (`docs/SCRIPTING.md`) |
 | 4. Content | Planned |
-| 5. Pre-CU gameplay | Combat in progress: data-driven rules (`data/script/combat/rules.lua`), specials, brawler moves, incapacitation and cloning, wounds, bleeding and battle fatigue, medic and entertainer healing; creature AI (roam, aggro, fight back, leash); lairs spawn (`docs/COMBAT.md`) |
+| 5. Pre-CU gameplay | Combat in progress: data-driven rules (`data/script/combat/rules.cs`), specials, brawler moves, incapacitation and cloning, wounds, bleeding and battle fatigue, medic and entertainer healing; creature AI (roam, aggro, fight back, leash); lairs spawn (`docs/COMBAT.md`) |
 | Tools: portal, load testing | Portal started: accounts, password resets, staff roles and permissions (`portal/`). The rest of the portal and load testing planned (below) |
 
 ## Next steps
@@ -127,7 +127,7 @@ and friends (#21).
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi
    Trials (August 2004, the Publish 14 client's own). Raised Dec 2026:
-   make the unlock a script (Lua) with these routes built in, so a
+   make the unlock a script with these routes built in, so a
    community picks one or writes its own. The lightsaber components
    (krayt pearls, power crystals) come with it: loot pools for the
    creatures that dropped them (migration 110's `loot_pool_items`), and
@@ -169,8 +169,8 @@ best combined with the move to prepared statements in phase 3.
 
 ## Phase 1: reproducible build
 
-Done for Linux: CMake with imported targets, presets, vcpkg manifest with
-Lua 5.1 and tolua++ overlay ports, `build_server.sh`, verified heightmap
+Done for Linux: CMake with imported targets, presets, vcpkg manifest,
+`build_server.sh`, verified heightmap
 downloads, CI on Ubuntu 24.04 and 26.04 plus the vcpkg route.
 
 **Windows (in progress, `docs/WINDOWS.md`):** `windows-debug` and
@@ -220,16 +220,15 @@ Remaining:
 
 Once Linux and Windows both build. Two parts, in this order.
 
-**Scripts first** (`docs/SCRIPTING.md`): inventory of what is in Lua versus
-C++ (with swganh's split as a reference), event hooks instead of polling, a
-small documented script API, the tutorial moved onto it and its C++
-special cases (38 `isTutorial()` checks, hard-coded NPC and terminal ids)
-removed, then the same for other content; bindings that build on both
-platforms (tolua++ built as part of the build, or sol2), Lua staying 5.1.
+**Scripts first** (`docs/SCRIPTING.md`): done in Dec 2026: C# in the place of
+Lua, event hooks instead of polling, a documented set of functions, the
+tutorial and the first quest on them. Open: the tutorial's C++ special cases
+(`isTutorial()` checks, hard-coded NPC and terminal ids), then the same for
+other content.
 
 **Then modernisation and robustness:**
 - **Dependency upgrades**: current Boost, oneTBB, Connector/C++; replace
-  `boost::thread`/`mutex`/`future` with `std::`. Lua stays 5.1.
+  `boost::thread`/`mutex`/`future` with `std::`.
 - **Warnings to zero** with `-Wall -Wextra` / `/W4`, and ASan/UBSan builds
   in CI.
 - **Tests**: a ZoneServer unit test target (its `main` lives in

@@ -36,7 +36,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "MessageLib/MessageLib.h"
 #include "ScriptEngine/ScriptEngine.h"
-#include "ScriptEngine/ScriptSupport.h"
 #include "Utils/Scheduler.h"
 #include "Utils/VariableTimeScheduler.h"
 #include "Utils/utils.h"
@@ -176,13 +175,6 @@ bool WorldManager::addObject(Object* object,bool manual)
 			player->getHam()->updateRegenRates();	// ERU: Note sure if this is needed here.
 			player->getHam()->checkForRegen();
 			player->getStomach()->checkForRegen();
-
-			// onPlayerEntered event, notify scripts
-            std::stringstream params;
-			params << getPlanetNameThis() << " " << player->getFirstName().getAnsi() 
-                    << " " << static_cast<uint32>(mPlayerAccMap.size());
-
-			mWorldScriptsListener.handleScriptEvent("onPlayerEntered",params.str().c_str());
 
 			gScriptEngine->raiseEvent(ScriptEvent("player_entered_zone", player->getId())
 				.set("player_name", std::string(player->getFirstName().getAnsi()))
@@ -369,13 +361,6 @@ void WorldManager::destroyObject(Object* object)
 			}
 
 			gSpatialIndexManager->RemoveObjectFromWorld(player);
-
-			// onPlayerLeft event, notify scripts
-			std::stringstream params;
-			params << getPlanetNameThis() << " " << player->getFirstName().getAnsi() 
-                    << " " << static_cast<uint32>(mPlayerAccMap.size());
-
-			mWorldScriptsListener.handleScriptEvent("onPlayerLeft",params.str().c_str());
 
 			gScriptEngine->raiseEvent(ScriptEvent("player_left_zone", player->getId())
 				.set("player_name", std::string(player->getFirstName().getAnsi()))

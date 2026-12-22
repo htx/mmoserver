@@ -89,6 +89,11 @@ void NonPersistentItemFactory::handleDatabaseJobComplete(void* ref,DatabaseResul
     case NPQuery_MainData:
     {
         Item* item = _createItem(result, asyncContainer->mId);
+        if (!item)
+        {
+            LOG(WARNING) << "NonPersistentItemFactory: no such item type, for item " << asyncContainer->mId;
+            break;
+        }
 
         // To be used when doing item factories.
         if (item->getLoadState() == LoadState_Attributes)

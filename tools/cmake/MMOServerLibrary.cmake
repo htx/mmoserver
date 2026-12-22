@@ -19,8 +19,7 @@
 #         Utils
 #         Common
 #     LIBRARIES
-#         mmo::lua
-#         mmo::tolua
+#         mmo::noise
 # )
 
 function(AddMMOServerLibrary name)

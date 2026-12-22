@@ -1115,12 +1115,6 @@ void Trainer::stopConversation(PlayerObject* player)
 {
     if (player)
     {
-        if (gWorldConfig->isInstance())
-        {
-            // Inform Tutorial about stop of npc conversations.
-            player->getTutorial()->npcConversationHasEnded(this->getId());
-        }
-
         if (player->getId() == getLastConversationTarget())
         {
             gWorldManager->addNpcConversation(15000, this);	// Trainer will restore it's facing 15 seconds after finished conversation.

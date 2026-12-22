@@ -49,3 +49,6 @@ mmoserverdb/local.cfg
 .vs/
 CMakeUserPresets.json
 __pycache__/
+
+# C# (an editor may build next to the sources)
+obj/

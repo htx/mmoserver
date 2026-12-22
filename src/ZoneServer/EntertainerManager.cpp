@@ -26,7 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "EntertainerManager.h"
-#include "CrowdPleaser.h"
+#include "ScriptEngine/ScriptEngine.h"
 
 #include "Utils/logger.h"
 
@@ -43,6 +43,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Weapon.h"
 
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
@@ -50,6 +51,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 namespace
 {
+    // a dance or song begun, or changed to
+    void tellScripts(PlayerObject *performer, bool music, const std::string &name)
+    {
+        gScriptEngine->raiseEvent(ScriptEvent("performance_started", performer->getId())
+            .set("music", music ? 1.0 : 0.0)
+            .set("performance", name));
+    }
+
     // how far an audience stays entertained (m)
     const float kAudienceRange = 60.0f;
 
@@ -721,8 +730,7 @@ void EntertainerManager::changeDance(PlayerObject *pEntertainer, BString perform
             // performancecounter
             gMessageLib->UpdateEntertainerPerfomanceCounter(pEntertainer);
             gMessageLib->sendAnimationString(pEntertainer);
-            if (gCrowdPleaser)
-                gCrowdPleaser->performing(pEntertainer, false, mPerformance->performanceName);
+            tellScripts(pEntertainer, false, mPerformance->performanceName);
         }
     }
 }
@@ -746,8 +754,7 @@ void EntertainerManager::changeMusic(PlayerObject *entertainer, BString songStri
 
             entertainer->setPerformanceId(performance->instrumentAudioId);
             gMessageLib->sendPerformanceId(entertainer);
-            if (gCrowdPleaser)
-                gCrowdPleaser->performing(entertainer, true, performance->performanceName);
+            tellScripts(entertainer, true, performance->performanceName);
         }
     }
 }
@@ -843,8 +850,7 @@ void EntertainerManager::startMusicPerformance(PlayerObject *entertainer, BStrin
         // If we have a mission in the current spot start the timer
         if (gMissionManager)
             gMissionManager->checkMusicianMission(entertainer);
-        if (gCrowdPleaser)
-            gCrowdPleaser->performing(entertainer, true, performanceStruct->performanceName);
+        tellScripts(entertainer, true, performanceStruct->performanceName);
     }
     else
     {
@@ -899,8 +905,7 @@ void EntertainerManager::startDancePerformance(PlayerObject *entertainer, BStrin
         // If we have a mission in the current spot start the timer
         if (gMissionManager)
             gMissionManager->checkDancerMission(entertainer);
-        if (gCrowdPleaser)
-            gCrowdPleaser->performing(entertainer, false, performanceStruct->performanceName);
+        tellScripts(entertainer, false, performanceStruct->performanceName);
     }
     else
     {
@@ -1546,8 +1551,7 @@ void EntertainerManager::startListening(PlayerObject *audience, Object *target)
     gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "music_listen_self", 0, musician->getId(), 0), audience);
     updateEntertainedMood(audience);
     startAudienceBuff(musician, audience, true);
-    if (gCrowdPleaser)
-        gCrowdPleaser->entertained(musician, audience, true);
+    gScriptEngine->raiseEvent(ScriptEvent("performance_attended", musician->getId(), audience->getId()).set("music", 1.0));
 }
 
 // /watch <target>
@@ -1581,8 +1585,7 @@ void EntertainerManager::startWatching(PlayerObject *audience, Object *target)
     gMessageLib->SendSystemMessage(::common::OutOfBand("performance", "dance_watch_self", 0, dancer->getId(), 0), audience);
     updateEntertainedMood(audience);
     startAudienceBuff(dancer, audience, false);
-    if (gCrowdPleaser)
-        gCrowdPleaser->entertained(dancer, audience, false);
+    gScriptEngine->raiseEvent(ScriptEvent("performance_attended", dancer->getId(), audience->getId()).set("music", 0.0));
 }
 
 //=======================================================================================================================
@@ -2028,8 +2031,7 @@ void EntertainerManager::flourish(PlayerObject *entertainer, uint32 mFlourishId)
     {
         gMessageLib->sendperformFlourish(entertainer, mFlourishId);
     }
-    if (gCrowdPleaser)
-        gCrowdPleaser->flourished(entertainer, mFlourishId);
+    gScriptEngine->raiseEvent(ScriptEvent("flourish", entertainer->getId()).set("number", static_cast<double>(mFlourishId)));
 }
 
 //=======================================================================================================================

@@ -166,20 +166,15 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
         commandProperties->mCommandStr.toLower();
         commandProperties->mCmdCrc	= commandProperties->mCommandStr.getCrc();
 
-        // setup a script hook
-        mCmdScriptListener.registerFunction(commandProperties->mCommandStr.getAnsi());
-
         if(commandProperties->mAbilityStr.getLength())
         {
             commandProperties->mAbilityCrc = commandProperties->mAbilityStr.getCrc();
         }
 
-        // if set, load up the script
-        if(commandProperties->mScriptHook.getLength())
+        // a script that listens to it (event command_used)
+        if(commandProperties->mScriptHook.getLength() && !gScriptEngine->dotNet().run(commandProperties->mScriptHook.getAnsi()))
         {
-            commandProperties->mScript = gScriptEngine->createScript();
-            commandProperties->mScript->setFileName(commandProperties->mScriptHook.getAnsi());
-            commandProperties->mScript->run();
+            LOG(ERR) << "There is no script " << commandProperties->mScriptHook.getAnsi() << " (command_table.scripthook)";
         }
 
         mCmdPropertyMap.insert(std::make_pair(commandProperties->mCmdCrc,commandProperties));
@@ -551,13 +546,6 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
 
 
     command_map_.insert(std::make_pair(opOCPlaceStructure, std::bind(&StructureManager::HandlePlaceStructure, gStructureManager, std::placeholders::_1, std::placeholders::_2,std::placeholders::_3, std::placeholders::_4)));
-}
-
-//======================================================================================================================
-
-void ObjectControllerCommandMap::ScriptRegisterEvent(void* script,std::string eventFunction)
-{
-    mCmdScriptListener.registerScript(reinterpret_cast<Script*>(script),(int8*)eventFunction.c_str());
 }
 
 //======================================================================================================================

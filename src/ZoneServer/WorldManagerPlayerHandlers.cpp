@@ -41,7 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "ScriptEngine/ScriptEngine.h"
-#include "ScriptEngine/ScriptSupport.h"
+#include "ScriptFunctions.h"
 
 #include "AdminManager.h"
 #include "Buff.h"
@@ -297,25 +297,8 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
         }
     }
 
-    // Delete private owned spawned objects, like npc's in the Tutorial.
-    uint64 privateOwnedObjectId = ScriptSupport::Instance()->getObjectOwnedBy(playerObject->getId());
-    while (privateOwnedObjectId != 0)
-    {
-        // Delete the object ref from script support.
-        ScriptSupport::Instance()->eraseObject(privateOwnedObjectId);
-
-        // We did have a private npc. Let us delete him/her/that.
-        if (Object* object = getObjectById(privateOwnedObjectId))
-        {
-            // But first, remove npc from our defender list.
-            playerObject->removeDefenderAndUpdateList(object->getId());
-
-            destroyObject(object);
-            // gLogger->log(LogManager::DEBUG,"WorldManager::addDisconnectedPlayer Deleted object with id  %" PRIu64 "",privateOwnedObjectId);
-        }
-
-        privateOwnedObjectId = ScriptSupport::Instance()->getObjectOwnedBy(playerObject->getId());
-    }
+    // their own NPCs (the tutorial's)
+    ScriptFunctions::Instance().removeOwnedBy(playerObject);
 
     removeObjControllerToProcess(playerObject->getController()->getTaskId());
     removeCreatureHamToProcess(playerObject->getHam()->getTaskId());

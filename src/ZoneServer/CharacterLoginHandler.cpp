@@ -50,7 +50,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/BuffManager.h"
-#include "ZoneServer/CrowdPleaser.h"
 #include "ZoneServer/Inventory.h"
 #include "ZoneServer/MissionManager.h"
 #include "ZoneServer/ObjectFactory.h"
@@ -65,7 +64,37 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ZoneOpcodes.h"
 #include "ScriptEngine/ScriptEngine.h"
 
+#include "DatabaseManager/DatabaseResult.h"
+
+#include <cppconn/resultset.h>
+
 using namespace std;
+
+namespace {
+
+// What a character has learned beside its skills, for good (a script's
+// Player.Learn): a dance from a scroll.
+void loadLearnedCommands(Database* database, uint64 id)
+{
+    std::stringstream sql;
+    sql << "SELECT command FROM " << database->galaxy() << ".character_learned_commands WHERE character_id = " << id;
+    database->executeAsyncSql(sql, [id] (DatabaseResult* result) {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(id));
+        bool any = false;
+        while(player && result && result->getResultSet() && result->getResultSet()->next())
+        {
+            any = player->mLearnedCommands.insert(result->getResultSet()->getString(1).c_str()).second || any;
+        }
+        if(any)
+        {
+            player->prepareSkillCommands();
+            gMessageLib->sendSkillCmdDeltasPLAY_9(player);
+        }
+    });
+}
+
+}
+
 //======================================================================================================================
 
 CharacterLoginHandler::CharacterLoginHandler(Database* database, MessageDispatch* dispatch)
@@ -148,10 +177,7 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
         {
             gMissionManager->loadMissions(player);
         }
-        if(gCrowdPleaser)
-        {
-            gCrowdPleaser->loadPlayer(player);
-        }
+        loadLearnedCommands(gWorldManager->getDatabase(), player->getId());
 
         //Initialise the buffs
         gBuffManager->InitBuffs(player);
@@ -313,12 +339,6 @@ void	CharacterLoginHandler::_processNewbieTutorialResponse(Message* message, Dis
         DLOG(INFO) << "Client report from " << player->getId() << ": " << tutorialEventString.getAnsi();
         gScriptEngine->raiseEvent(ScriptEvent("client_report", player->getId())
             .set("action", std::string(tutorialEventString.getAnsi())));
-
-        if (gWorldConfig->isTutorial())
-        {
-            // Notify tutorial
-            player->getTutorial()->tutorialResponse(tutorialEventString);
-        }
     }
 }
 

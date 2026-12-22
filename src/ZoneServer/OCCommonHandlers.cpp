@@ -173,11 +173,6 @@ void ObjectController::_handleOpenContainer(uint64 targetId,Message* message,Obj
 
 		gScriptEngine->raiseEvent(ScriptEvent("container_opened", targetId, playerObject->getId()));
 
-		if (gWorldConfig->isTutorial())
-		{
-			playerObject->getTutorial()->containerOpen(targetId);
-		}
-
 		if (itemObject->getType() == ObjType_Tangible)
 		{
 			TangibleObject* tangObj = dynamic_cast<TangibleObject*>(itemObject);
@@ -224,11 +219,6 @@ void ObjectController::_handleCloseContainer(uint64 targetId,Message* message,Ob
     PlayerObject*	playerObject	= dynamic_cast<PlayerObject*>(mObject);
 
     gScriptEngine->raiseEvent(ScriptEvent("container_closed", targetId, playerObject->getId()));
-
-    if (gWorldConfig->isTutorial())
-    {
-        playerObject->getTutorial()->containerClose(targetId);
-    }
 }
 
 
@@ -607,8 +597,6 @@ bool ObjectController::removeFromContainer(uint64 targetContainerId, uint64 targ
 		//gContainerManager->destroyObjectToRegisteredPlayers(container, tangible->getId());
 		if (gWorldConfig->isTutorial())
 		{
-			playerObject->getTutorial()->transferedItemFromContainer(targetId, tangible->getParentId());
-
 			// If object is owned by player (private owned for instancing), we remove the owner from the object.
 			// what is this used for ???
 			if (itemObject->getPrivateOwner() == playerObject->getId())
@@ -657,12 +645,6 @@ bool ObjectController::removeFromContainer(uint64 targetContainerId, uint64 targ
 		gScriptEngine->raiseEvent(ScriptEvent("item_transferred", targetId, playerObject->getId())
 			.set("from_container", static_cast<double>(creatureInventory->getId()))
 			.set("corpse", static_cast<double>(creatureInventory->getParentId())));
-
-		if (gWorldConfig->isTutorial())
-		{
-			// TODO: Update tutorial about the loot.
-			playerObject->getTutorial()->transferedItemFromContainer(targetId, creatureInventory->getId());
-		}
 
 		//bail out here and request the item over the db - as the item in the NPC has a temporary id and we dont want that in the db
 		// This ensure that we do not use/store any of the temp id's in the database.
@@ -1218,7 +1200,6 @@ void ObjectController::_handleGetAttributesBatch(uint64 targetId,Message* messag
                         {
                             gScriptEngine->raiseEvent(ScriptEvent("inventory_item_examined", item->getId(), playerObject->getId())
                                 .set("food", 1.0));
-                            playerObject->getTutorial()->tutorialResponse("foodSelected");
                         }
                     }
                 }

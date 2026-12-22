@@ -68,7 +68,7 @@ Reference data: migrations take their values from here and cite the page.
 Used by: migrations 007 (`tools/reference/weapons_sql.py`, from
 `weapons.csv`) and 010 (`tools/reference/specials_sql.py`, from
 `specials.csv`), 011 (`tools/reference/creatures_sql.py`, with
-`../prima_2004/creatures.csv`) and the combat rules (`data/script/combat/rules.lua`).
+`../prima_2004/creatures.csv`) and the combat rules (`data/script/combat/rules.cs`).
 
 Not transcribed yet: the crafting ranges (pp. 391, 393; the range of each
 stat a crafted weapon can have) and the armour's per-piece HAM costs
