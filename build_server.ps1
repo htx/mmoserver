@@ -8,7 +8,7 @@ The Windows counterpart of build_server.sh. Finds Visual Studio 2022 or later
 developer environment, builds the dependencies with vcpkg and the servers
 with the windows-debug or windows-release preset. Each build stages config\,
 script\, logs\ and heightmaps\ next to the binaries in build\<preset>\bin. Zones
-other than tutorial need their heightmap, baked from your own client:
+other than tutorial need their heightmap: -Heightmaps, or
 tools\heightmaps\README.md.
 
 vcpkg: uses $env:VCPKG_ROOT, else the copy that ships with Visual Studio,
@@ -23,6 +23,9 @@ Delete the preset's build directory first.
 .PARAMETER Test
 Run the unit tests after building.
 
+.PARAMETER Heightmaps
+Download heightmaps first: planet names, or 'all'. Example: -Heightmaps tatooine,lok
+
 .PARAMETER KeepGoing
 Keep compiling after errors, to see all of them at once.
 
@@ -33,7 +36,7 @@ building with Ninja, then build its Debug (or -Release) configuration. Open
 the solution in Visual Studio to build, run and debug from there.
 
 .EXAMPLE
-.\build_server.ps1 -Test
+.\build_server.ps1 -Test -Heightmaps tatooine
 .\build_server.ps1 -Solution
 #>
 [CmdletBinding()]
@@ -41,6 +44,7 @@ param(
     [switch]$Release,
     [switch]$Clean,
     [switch]$Test,
+    [string[]]$Heightmaps,
     [switch]$KeepGoing,
     [switch]$Solution
 )
@@ -112,6 +116,13 @@ if (-not (Test-Path (Join-Path $env:VCPKG_ROOT 'vcpkg.exe'))) {
     Invoke-Checked (Join-Path $env:VCPKG_ROOT 'bootstrap-vcpkg.bat') @('-disableMetrics')
 }
 Write-Host "Using vcpkg at $env:VCPKG_ROOT"
+
+# --- Heightmaps -------------------------------------------------------------------
+if ($Heightmaps) {
+    $planets = @($Heightmaps | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+    if ($planets -contains 'all') { $planets = @() }
+    & (Join-Path $basedir 'tools\heightmaps\download.ps1') @planets
+}
 
 # --- Build ------------------------------------------------------------------------
 if ($Clean -and (Test-Path $buildDir)) {

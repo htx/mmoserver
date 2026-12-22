@@ -12,7 +12,7 @@ grep -l "startup complete" build/linux-debug/bin/logs/*.out
 ```
 
 A zone that is not running usually lacks its terrain
-(`tools/heightmaps/README.md`): its log says so.
+(`tools/heightmaps/download.sh tatooine`): its log says so.
 
 ## The client gets no answer
 

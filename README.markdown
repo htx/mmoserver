@@ -50,6 +50,7 @@ and stages `config/`, `script/` and `logs/` next to the servers in
 | `-c` | Delete the build directory first |
 | `-t` | Run the unit tests |
 | `--vcpkg` | Build the dependencies with vcpkg instead of using system packages |
+| `--heightmaps LIST` | Download heightmaps: `tatooine,naboo` or `all` |
 
 Existing files in `bin/config` are kept on rebuilds, so local settings such as
 database credentials survive.
@@ -82,11 +83,14 @@ rest, which takes a while.
 ### Heightmaps ###
 
 The zone servers read the ground and the water from
-`heightmaps/<planet>.swhf`. Bake these files from the planets' terrain in your
-own client install with the mmoclient's terrain baker, about 10 seconds and
-50 to 90 MB per planet. The steps are in
-[tools/heightmaps/README.md](tools/heightmaps/README.md). The baked files go
-into `data/heightmaps`.
+`heightmaps/<planet>.swhf`, 50 to 90 MB per planet. They are not downloaded by
+default:
+
+    ./build_server.sh --heightmaps tatooine
+    tools/heightmaps/download.sh tatooine naboo   # or on its own; no arguments = all
+
+They come from the [0.7.0 release][3] and are checked against
+`tools/heightmaps/SHA256SUMS`. More: [tools/heightmaps/README.md](tools/heightmaps/README.md).
 
 ### Navigation data (optional) ###
 
@@ -148,7 +152,7 @@ Create an account to log in with:
 `start` launches the Connection, Chat, Login and Ping servers, then the
 zones, each detached from the terminal and logging to
 `build/linux-debug/bin/logs/<name>.out`. Zones other than tutorial need their
-heightmap ([tools/heightmaps/README.md](tools/heightmaps/README.md)) and take a minute or
+heightmap (`tools/heightmaps/download.sh tatooine`) and take a minute or
 two to load. Add `-r` to run the release build.
 
 For debugging, `debug` starts the same servers in a tmux session
@@ -211,7 +215,7 @@ Windows is supported for development: build, run and debug the servers with
 Visual Studio 2022 or later against the database on a Linux machine. The
 same vcpkg manifest builds the dependencies:
 
-    .\build_server.ps1 -Test
+    .\build_server.ps1 -Test -Heightmaps tatooine
     .\server.ps1 start tutorial tatooine
 
 Setting it up, connecting to the database and debugging:
@@ -219,3 +223,4 @@ Setting it up, connecting to the database and debugging:
 
   [1]: https://en.wikipedia.org/wiki/Star_Wars_Galaxies
   [2]: https://vcpkg.io
+  [3]: https://github.com/htx/mmoserver/releases/tag/0.7.0

@@ -14,7 +14,7 @@ In short:
 
 1. Install Visual Studio 2022 or later with "Desktop development with C++",
    and Git for Windows.
-2. `.\build_server.ps1 -Test` builds everything (the
+2. `.\build_server.ps1 -Test -Heightmaps tatooine` builds everything (the
    first build compiles the libraries with vcpkg and takes about an hour).
 3. On the Linux machine, let the PC use the database:
    `sudo ./mmoserverdb/setup.sh allow-host <PC address>` (see [[Database]]),

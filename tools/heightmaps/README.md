@@ -6,37 +6,26 @@ water from it (NPC and creature placement, line of sight, lairs kept out of
 water, structure placement). It is linked next to the servers as
 `heightmaps/`, so `server.sh` skips a zone whose file is missing.
 
-The files are baked from the planet's `terrain/<planet>.trn` in your own
-client install, by the same terrain generator the mmoclient uses. That
-generator is a port of the original engine's, so the server's ground matches
-the client's.
-
-## Baking
-
-You need the [mmoclient](https://github.com/htx/mmoclient) repository,
-the .NET 8 SDK or newer, and an original SWG install. Use an untouched SOE
-install: community repacks may use their own archive formats.
-
-From the mmoclient directory:
+## Download
 
 ```sh
-dotnet run --project Tools/TerrainBaker -c Release -- \
-    --install /path/to/StarWarsGalaxies \
-    --searchlist Assets/StreamingAssets/searchlists/precu.cfg \
-    --out /path/to/mmoserver/data/heightmaps
+tools/heightmaps/download.sh tatooine naboo     # no arguments: all ten planets
 ```
 
-This bakes the ten planets the server knows: corellia, dantooine, dathomir,
-endor, lok, naboo, rori, talus, tatooine and yavin4. To bake only some, name
-them at the end of the command. Each planet takes about 10 seconds on a
-16-thread machine and gives a 50–90 MB file.
+On Windows: `tools\heightmaps\download.ps1 tatooine naboo`. Or with the build:
+`./build_server.sh --heightmaps tatooine`. Restart the zones afterwards.
 
-`--searchlist precu.cfg` reads the install the way the PreCU client did. Use
-it even with a later install (CU or NGE), whose terrain differs. Leave it out
-only if the install is the PreCU client itself.
+The files are assets of the
+[0.7.0 release](https://github.com/htx/mmoserver/releases/tag/0.7.0),
+50-90 MB each, 680 MB in all, and are checked against `SHA256SUMS`. There is
+nothing to unpack: they can also be put in `data/heightmaps` by hand. A file
+that is there already is kept, also one of your own bake; `-f` (`-Force`)
+replaces it if it isn't the release's. A new server build doesn't need new
+ones.
 
-The terrain changes only when the client data changes, so a bake lasts until
-then. A new server build doesn't need one.
+For a new version: a release with the ten files, its tag in
+`download.sh` and `download.ps1`, and new `SHA256SUMS`
+(`cd data/heightmaps && sha256sum *.swhf`).
 
 ## The format
 

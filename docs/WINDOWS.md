@@ -34,14 +34,14 @@ firewall rule name them.
 From PowerShell, in the repository:
 
 ```powershell
-.\build_server.ps1 -Test
+.\build_server.ps1 -Test -Heightmaps tatooine
 ```
 
 This finds Visual Studio, builds the dependencies with vcpkg, builds the
 servers (`windows-debug` preset) and runs the unit tests. Options:
 `-Release` (the `windows-release` preset) and `-Clean`. Zones other than the
-tutorial need their heightmaps, baked from your client install:
-`tools\heightmaps\README.md`. From `cmd.exe`,
+tutorial need their heightmaps: `-Heightmaps tatooine,lok` or `-Heightmaps all`
+(`tools\heightmaps\README.md`). From `cmd.exe`,
 `build_server.bat` takes the same options. If PowerShell refuses to run the
 script, run it as `powershell -ExecutionPolicy Bypass -File .\build_server.ps1`.
 

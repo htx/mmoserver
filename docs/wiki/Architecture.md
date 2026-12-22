@@ -38,7 +38,7 @@ See [[Database]] for installing and managing it.
 data/config/        server settings (one .cfg per server, general.cfg for all)
 data/script/        C# scripts, by system: world/, tutorial/, commands/, ai/, quests/...
                     (data/script/README.md)
-data/heightmaps/    planet terrain, baked from the client's
+data/heightmaps/    planet terrain, downloaded on demand
 mmoserverdb/        database schema, data, procedures, migrations and setup.sh
 src/                the C++ source, one folder per server or library
 tools/              build helpers, heightmap tools, vcpkg ports

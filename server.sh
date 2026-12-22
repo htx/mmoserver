@@ -31,7 +31,7 @@ Options:
 
 Each server runs detached from the terminal and logs to bin/logs/<name>.out;
 the previous run's log is kept as <name>.out.1.
-Zones other than tutorial need their heightmap: tools/heightmaps/README.md
+Zones other than tutorial need their heightmap: tools/heightmaps/download.sh <zone>
 EOF
 }
 
@@ -82,7 +82,7 @@ start_one() {
         return
     fi
     if [[ $exe == ZoneServer && $name != tutorial && ! -f $bin_dir/heightmaps/$name.swhf ]]; then
-        echo "$name: skipped, no heightmap (bake it: tools/heightmaps/README.md)" >&2
+        echo "$name: skipped, no heightmap (tools/heightmaps/download.sh $name)" >&2
         return
     fi
 
@@ -180,7 +180,7 @@ debug() {
         args=
         [[ $exe == ZoneServer ]] && args="--ZoneName $name"
         if [[ $exe == ZoneServer && $name != tutorial && ! -f $bin_dir/heightmaps/$name.swhf ]]; then
-            echo "$name: skipped, no heightmap (bake it: tools/heightmaps/README.md)" >&2
+            echo "$name: skipped, no heightmap (tools/heightmaps/download.sh $name)" >&2
             continue
         fi
         if [[ -s $log_dir/$name.out ]]; then
