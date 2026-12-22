@@ -146,14 +146,35 @@ void ObjectController::_handleResourceContainerSplit(uint64 targetId,Message* me
         return;
     }
 
-    uint32	splitOffAmount	= boost::lexical_cast<uint32>(dataElements[0].getAnsi());
-    uint64	parentId		= boost::lexical_cast<uint64>(dataElements[1].getAnsi());
+    if(elementCount < 2)
+    {
+        return;
+    }
 
+    uint32	splitOffAmount	= 0;
+    uint64	parentId		= 0;
+    try
+    {
+        splitOffAmount	= boost::lexical_cast<uint32>(dataElements[0].getAnsi());
+        parentId		= boost::lexical_cast<uint64>(dataElements[1].getAnsi());
+    }
+    catch(const boost::bad_lexical_cast&)
+    {
+        LOG(INFO) << "Resource split: unreadable request " << dataStr.getAnsi();
+        return;
+    }
+
+    // Something has to stay and something has to go: taking more than there
+    // is would leave the rest of the stack below zero, a huge amount.
+    if(splitOffAmount == 0 || splitOffAmount >= selectedContainer->getAmount())
+    {
+        return;
+    }
 
     TangibleObject* parentContainer = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(parentId));
     if(!parentContainer)
     {
-        assert(false && "ObjectController::_handleResourceContainerSplitresourcecontainers parent does not exist");
+        LOG(INFO) << "Resource split: no container " << parentId;
         return;
     }
 
