@@ -128,11 +128,25 @@ TEST_F(TutorialTest, APlayerFollowingThePromptsFinishes) {
     EXPECT_EQ(1, number("done")) << "stuck at step " << number("step") << ", room " << number("room");
     EXPECT_EQ(27, number("step"));
     EXPECT_TRUE(heard("tut_60"));
+    EXPECT_TRUE(heard("open_status_prompt"));
+}
+
+// The page each talk begins with and the step it leaves the player at.
+TEST_F(TutorialTest, TheStationsPeopleKnowHowFarThePlayerIs) {
+    play("tutorial_talks");
+    EXPECT_EQ("1:0>1 16:1>17 17:0>17 18:0>18 19:0>19 18:1>18", told.strings["soldier"]);
+    EXPECT_EQ(1, number("pistols"));
+    EXPECT_EQ("21:1>21 22:1>23 23:0>23 27:0>27", told.strings["officer"]);
+    EXPECT_EQ("22:3>22 23:1>23 25:1>26 26:2>26 27:2>27", told.strings["quartermaster"]);
+    for (const char* line : {"trooper_move_along", "receive_weapon", "convo_4_repeat", "good_job", "mission_1_waypoint"}) {
+        EXPECT_TRUE(heard(line)) << line;
+    }
 }
 
 TEST_F(TutorialTest, RemembersWhatThePlayerDidBeforeTheScriptAsked) {
     ASSERT_TRUE(scripts().run("script/test/probe_remember"));
-    EXPECT_EQ("ask:zoomCamera ask:closeHolocron ask:openInventory ask:closeInventory", state().strings["log"]);
+    EXPECT_EQ("ask:zoomCamera ask:closeHolocron ask:openInventory ask:closeInventory "
+              "ask:openCharacterSheet ask:closeCharacterSheet ask:openStatMigration", state().strings["log"]);
     // The player chats and opens the drum while the script is busy.
     raised.push_back(ScriptEvent("player_chat", kPlayer).set("text", std::string("hi")));
     raised.push_back(ScriptEvent("container_opened", kDrum, kPlayer));

@@ -222,7 +222,17 @@ void Food::handleFoodUse(Object* srcObject)
 }
 void Food::_handleInstant(PlayerObject* playerObject)
 {
-    gMessageLib->SendSystemMessage(L"Sorry but instant use food has not been setup yet. Go kick a dev. Food::_handleInstant", playerObject);
+    // Without a duration: what it gives goes to the pools at once.
+    const std::pair<const char*, uint8> pools[] = {
+        {"attr_health", HamBar_Health}, {"attr_action", HamBar_Action}, {"attr_mind", HamBar_Mind}
+    };
+    for(const auto& pool : pools)
+    {
+        if(hasAttribute(pool.first))
+        {
+            playerObject->getHam()->updatePropertyValue(pool.second, HamProperty_CurrentHitpoints, static_cast<int32>(getAttribute<float>(pool.first)));
+        }
+    }
 }
 void Food::_handleBuff(PlayerObject* playerObject)
 {

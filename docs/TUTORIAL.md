@@ -57,33 +57,41 @@ terminal works from 27, after the oath. A step the player has gone past
 stops waiting and skips its prompts, and the sub-state never goes back.
 Sub-states are saved at every step, so a reconnect resumes there.
 
-`src/ScriptEngine/tutorial_playthrough_unittest.cc` plays the whole script
-on a fake station (`testdata/`) with a player who races ahead (no
+`src/ScriptEngine/tutorial_unittest.cc` plays the whole script
+on a fake station (`testdata/csharp/tutorial_tests.cs`) with a player who races ahead (no
 reminders, no waiting, no NPC refusing; under 1.5 simulated minutes), one
 who skips cloning, insurance and training, and one who waits for every
 prompt.
 
+## Placed by us
+
+Lines the client's files have, where the place isn't known from anywhere
+else. To be checked against recordings:
+
+- The status screen prompts (`open_status_prompt`, `close_status_prompt`)
+  come after the food; whoever doesn't open it goes on after 40 s. The client
+  reports `openCharacterSheet` and `closeCharacterSheet`.
+- The health bars (`hambar`) are shown from the food on; before, only "all" at
+  the very end showed them, and players fought without.
+- `stat_open` with `tut_00_stat_open` when the client reports
+  `openStatMigration`. `stat_migration` is the Planet Selection Room's
+  version, played only when the tutorial is skipped.
+- `pirate_taunt1` at 15 m from the pirate, `pirate_taunt2` when the fight
+  begins.
+- `shout_panic4` for who goes back to the refugees with the pistol before the
+  pirate is dead, `nervous_guy5` for who stays with the nervous one.
+- `trapped_guy1-5` by the commoner next to the mission officer.
+- `mission_repeat` when the mission terminal is looked at after the officer
+  gave the documents.
+- The `newbie_mail` prompt ("You've received a message...") 15 s after an
+  arrival on a planet, within the first hour, while the welcome mail is unread
+  (`data/script/world/common/welcome_mail.cs`).
+
 ## Missing beats (from the client's files)
 
-- The `newbie_mail` prompt ("You've received a message...") after
-  arrival. The welcome and profession mails themselves are sent again
-  (KNOWN_ISSUES #22).
-
-- The CTRL-C status screen prompts (`open_status_prompt`,
-  `close_status_prompt`, ...). Whether the client reports the status screen
-  is not known yet.
-- Stat migration: `stat_open` ("...in this Tutorial, you may migrate your
-  stats and the changes will take effect immediately", sound
-  `tut_00_stat_open`) is never played. `stat_migration` is the Planet
-  Selection Room's version, played only when the tutorial is skipped. The
-  server handles the client's Stat Migration window (CTRL-C). Where the
-  original played `stat_open` is to be checked against recordings; likely
-  with the status screen prompts.
-- Barks never used: the trapped refugees (`trapped_guy1-5`),
-  `shout_panic4`, `mission_repeat`, `pirate_taunt1/2`, `nervous_guy5`.
 - Sounds never played: `tut_00_dispenser1/2`, `tut_30_dispenser`,
   `tut_31_bank`, `tut_34_proceed`, `tut_35_elevator`, `tut_39_gosee`,
-  `tut_46_combattoolbar`, `tut_48_targetattribs`, `tut_00_stat_open`,
+  `tut_46_combattoolbar`, `tut_48_targetattribs`,
   `tut_00_keymaps`, `tut_00_keymap_2`, `tut_00_follow_arrow`,
   `tut_24_toolbarslots`, `tut_59_pledge`.
 

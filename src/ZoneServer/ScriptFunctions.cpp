@@ -423,6 +423,10 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player && player->getInventory() && player->getInventory()->checkSlots(static_cast<uint8>(in.integer(1)));
     }},
+    {"player_has", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->getInventory() && player->getInventory()->itemExist(static_cast<uint32>(in.integer(1)), static_cast<uint32>(in.integer(2)));
+    }},
     {"player_give", [] (const Values& in, Answer&) {
         PlayerObject* player = in.as<PlayerObject>(0);
         if(player && player->getInventory())
@@ -519,6 +523,13 @@ const Named kFunctions[] = {
     {"tutorial_room", [] (const Values& in, Answer& out) {
         Tutorial* tutorial = tutorialOf(in);
         out = tutorial ? static_cast<int32>(tutorial->getRoom()) : 0;
+    }},
+    // The client's planet selection, from which the player leaves.
+    {"tutorial_destinations", [] (const Values& in, Answer&) {
+        if(Tutorial* tutorial = tutorialOf(in))
+        {
+            tutorial->sendStartingLocationList();
+        }
     }},
     {"tutorial_profession", [] (const Values& in, Answer& out) {
         Tutorial* tutorial = tutorialOf(in);

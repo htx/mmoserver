@@ -76,7 +76,8 @@ enum class ScriptQuestion : int32_t
     Answered = 3,       // npc, player, conversation, event, page: the page after an answer with an event
     TalkTo = 4,         // npc, player: a script's NPC is spoken to
     UsesItem = 5,       // item type: whether a script handles the use of it
-    UseItem = 6         // item, player, item type
+    UseItem = 6,        // item, player, item type
+    UseThing = 7        // object, player: the radial menu's use of one object
 };
 
 // The combat rules' half (src/Scripting/CombatExports.cs): figures in, figures

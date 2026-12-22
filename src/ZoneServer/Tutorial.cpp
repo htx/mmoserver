@@ -99,25 +99,12 @@ const uint64 StartingRoom = 2203318222960;
 const uint64 StartingRoom = 2203318222960LLU;
 #endif
 
-// The weapon the Covard officer hands over: the noob CDEF pistol (An Empire
-// Divided p. 392: 50-80, 4 s), the one new characters start with
-// (migration 007), not the plain CDEF at the bottom of its crafting ranges.
-const uint32 DefaultQuestWeaponFamily = 10;
-const uint32 DefaultQuestWeaponType = 2755;
-
-
-// const uint64 ItemOfficerRoom = (StartingRoom + 1);
-// const uint64 BankAndBazzzarOfficerRoom = (ItemOfficerRoom + 1);
-// const uint64 CloningAndInsuranceRoom = (BankAndBazzzarOfficerRoom + 1);
-
 //=============================================================================
 Tutorial::Tutorial(PlayerObject* player) :
     mPlayerObject(player),
     mState(0),
     mSubState(1),
-    mCellId(0),
-    mQuestWeaponFamily(DefaultQuestWeaponFamily),
-    mQuestWeaponType(DefaultQuestWeaponType)
+    mCellId(0)
 {
     // State shall be stored/fetched to/from DB.
 
@@ -311,36 +298,6 @@ uint32 Tutorial::getRoom()
     }
     return static_cast<uint32>(mCellId + 1 - StartingRoom); // First room is 1.
 }
-
-void Tutorial::addQuestWeapon(uint32 familyId, uint32 typeId)
-{
-    // gLogger->log(LogManager::DEBUG,"Tutorial::addItem Invoked",MSG_NORMAL);
-    if (mPlayerObject && mPlayerObject->isConnected())
-    {
-        Inventory* inventory = dynamic_cast<Inventory*>(mPlayerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-        if (inventory)
-        {
-            if ((familyId != 0) && (typeId != 0))
-            {
-                // Set new default weapon
-                mQuestWeaponFamily = familyId;
-                mQuestWeaponType = typeId;
-            }
-            gObjectFactory->requestNewDefaultItem(inventory,mQuestWeaponFamily,mQuestWeaponType,inventory->getId(),99, glm::vec3(), "");
-        }
-    }
-}
-
-uint32 Tutorial::getQuestWeaponFamily(void)
-{
-    return mQuestWeaponFamily;
-}
-
-uint32 Tutorial::getQuestWeaponType(void)
-{
-    return mQuestWeaponType;
-}
-
 
 void Tutorial::sendStartingLocationList(void)
 {

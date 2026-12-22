@@ -155,6 +155,12 @@ bool SpatialIndexManager::sendCreateObject(Object* object,PlayerObject* player, 
             break;
         }
 
+        // somebody else's (the first things of a new player, in the tutorial's drum)
+        if(object->getPrivateOwner() && !object->isOwnedBy(player))
+        {
+            return false;
+        }
+
         TangibleObject* tangibleObject = dynamic_cast<TangibleObject*>(object);
         sendCreateTangible(tangibleObject, player, false);
     }

@@ -87,6 +87,12 @@ public:
     // wchar_t is 32 bits on Linux, so the raw buffer cannot be used as one.
     std::wstring getUnicode16() const;
 
+    // As UTF-8, for the database, whatever the string is; characters outside
+    // the first 65536 become '?' (its tables are utf8mb3).
+    std::string getUtf8() const;
+    // The database's UTF-8 as a Unicode16 string, for the clients.
+    static BString fromUtf8(const std::string& text);
+
     void convert(BStringType type);
     void substring(BString& dest, uint16_t start, uint16_t end);
 

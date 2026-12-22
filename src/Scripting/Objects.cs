@@ -74,8 +74,8 @@ public class Creature(ulong id) : WorldObject(id)
     /// <summary>An animation by the client's name for it ("applause_polite").</summary>
     public void Animate(string animation, Player? to = null) => Zone.Call("creature_animate", Id, to?.Id ?? 0, animation);
 
-    /// <summary>One of the conversation animations, looking at somebody.</summary>
-    public void Gesture(int animation, WorldObject at, Player to) => Zone.Call("creature_gesture", Id, to.Id, animation, at.Id);
+    /// <summary>One of the conversation animations, for one player; and somebody to look at.</summary>
+    public void Gesture(int animation, Player to, WorldObject? at = null) => Zone.Call("creature_gesture", Id, to.Id, animation, at?.Id ?? 0);
 
     /// <summary>One of the client's effects at it, for one player ("clienteffect/...").</summary>
     public void Effect(string effect, Player to) => Zone.Call("creature_effect", Id, to.Id, effect);
@@ -121,6 +121,9 @@ public sealed class Player(ulong id) : Creature(id)
     public bool Pay(int credits) => Zone.Call("player_pay", Id, credits).Yes;
 
     public bool HasRoomFor(int items) => Zone.Call("player_room", Id, items).Yes;
+
+    /// <summary>Whether an item of this family and type is in the inventory.</summary>
+    public bool Has(int family, int type) => Zone.Call("player_has", Id, family, type).Yes;
 
     /// <summary>A new item into the inventory, by the item tables' family and type.</summary>
     public void Give(int family, int type) => Zone.Call("player_give", Id, family, type);

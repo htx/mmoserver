@@ -1371,6 +1371,7 @@ void ObjectController::handleObjectMenuRequest(Message* message)
     */
     //delete the radials after every use or provide every object with set rules when to delete it ?
 
+    gScriptEngine->raiseEvent(ScriptEvent("object_menu", requestedObject->getId(), playerObject->getId()));
     if(!requestedObject->getRadialMenu())
         requestedObject->prepareCustomRadialMenu(playerObject,static_cast<uint8>(itemCount));
 

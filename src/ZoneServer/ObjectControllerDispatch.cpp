@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
+#include "RadialEnums.h"
 #include "ScriptEngine/ScriptEngine.h"
 #include "WorldManager.h"
 #include "CraftingManager.h"
@@ -266,7 +267,12 @@ void ObjectControllerDispatch::_dispatchObjectMenuSelect(Message* message,Dispat
         gScriptEngine->raiseEvent(ScriptEvent("object_used", objectId, player ? player->getId() : 0)
             .set("menu_id", static_cast<double>(menuId)));
 
-        object->handleObjectMenuSelect(menuId,player);
+        // a script may do it in the object's place (Script.OnUse)
+        int64_t done = 0;
+        if(!(player && menuId == radId_itemUse && gScriptEngine->dotNet().ask(ScriptQuestion::UseThing, {objectId, player->getId()}, done)))
+        {
+            object->handleObjectMenuSelect(menuId,player);
+        }
     }
     else
         DLOG(INFO) << "ObjectControllerDispatch: Couldn't find Object " << objectId;

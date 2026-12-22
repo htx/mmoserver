@@ -50,6 +50,22 @@ TEST(BStringTests, NonLatin1CharactersBecomeQuestionMarks) {
     EXPECT_STREQ("a?b", text.getAnsi());
 }
 
+TEST(BStringTests, TextSurvivesTheDatabase) {
+    const std::u16string text = u"Gr\u00F6\u00DFe \u20AC \u4E2D";
+    BString mail = FromClientUnicode16(text);
+    EXPECT_EQ("Gr\xC3\xB6\xC3\x9F" "e \xE2\x82\xAC \xE4\xB8\xAD", mail.getUtf8());
+
+    BString back = BString::fromUtf8(mail.getUtf8());
+    ASSERT_EQ(BSTRType_Unicode16, back.getType());
+    ASSERT_EQ(text.size(), back.getLength());
+    EXPECT_EQ(0, std::memcmp(text.data(), back.getRawData(), text.size() * 2));
+
+    // outside what the tables hold: one '?', and never a broken string
+    EXPECT_EQ("a?b", FromClientUnicode16(u"a\U0001F600b").getUtf8());
+    EXPECT_EQ("plain", BString("plain").getUtf8());
+    EXPECT_EQ(0, BString::fromUtf8("").getLength());
+}
+
 TEST(BStringTests, GetUnicode16ReturnsWideText) {
     BString name = FromClientUnicode16(u"Han Solo");
     EXPECT_EQ(std::wstring(L"Han Solo"), name.getUnicode16());

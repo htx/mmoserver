@@ -103,6 +103,7 @@ false (`IsDead` true), telling it does nothing.
 | speaking to an NPC | `OnTalk` for one of its own |
 | conversations | `Converse(number, IConversation)`, see below |
 | using an item | `OnUse(item type, ...)` |
+| using one thing in the world | `OnUse(thing, ...)`: instead of what it does otherwise (the tutorial's travel terminals) |
 | the database | `Db.Query($"... {value}")`, `Db.Execute`: values are quoted, everything happens in order |
 | a player's own script | a `PlayerScript`, begun with `Start(new ...)`; stops when the player leaves the zone, or with `End` |
 
@@ -162,6 +163,7 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `conversation_ended` | NPC | player | |
 | `region_entered` | region | player | `region_name`, `region_type` |
 | `region_left` | region | player | `region_name`, `region_type` |
+| `object_menu` | object | player | its radial menu is asked for |
 | `object_used` | object | player | `menu_id` (the radial menu item) |
 | `cell_entered` | the cell (room) entered | player | `building`, `previous_cell` (0 when coming in from outside) |
 | `building_left` | the building | player | `previous_cell` |
@@ -238,7 +240,6 @@ place).
 
 | Content | In C++ today | Moves to |
 |---|---|---|
-| The tutorial's conversations and gates | `QuestGiver.cpp`, `TravelTerminal.cpp`, `MissionTerminal.cpp`: NPC and terminal ids, sub-states; the `isTutorial()` checks | `tutorial/`, with `Converse` |
 | Quest givers | `QuestGiver.cpp` checks NPC ids per conversation outcome | `quests/`, with `Converse` |
 | NPC spawns and patrols | `NpcManager`, spawn regions | `spawns/`, `ai/` |
 | Creature behaviour, lairs | `AttackableCreature`, `LairObject` (largely stripped) | `ai/`, with C++ keeping the primitives (move, attack, aggro events) |

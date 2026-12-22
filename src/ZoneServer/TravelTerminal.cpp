@@ -62,56 +62,12 @@ void TravelTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 			return;
 		}
 
-		if (gWorldConfig->isTutorial())
-		{
-			#if defined(_MSC_VER)
-			if (this->getId() == 4294968329)
-			#else
-			if (this->getId() == 4294968329LLU)
-			#endif
-			{
-				// This is the Travel Terminal in the tutorial.
-				Tutorial* tutorial = playerObject->getTutorial();
+		// set the players current position, needed for handling the travelpointlistrequest
+		playerObject->setTravelPoint(this);
 
-				// 26: the release documents are delivered; 27: the oath is
-				// sworn too (tutorial/tutorial.cs).
-				if (tutorial->getSubState() < 26)
-				{
-					// The quatermaster speaks...
-					if (CreatureObject* quartermaster = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(47513085685ULL)))
-					{
-						gMessageLib->SendSpatialChat(quartermaster, L"@newbie_tutorial/newbie_convo:quarter_wait", playerObject);
-					}
-				}
-				else if (tutorial->getSubState() < 27)
-				{
-					// "You cannot become a citizen of Star Wars Galaxies until you promise..."
-					gMessageLib->SendSystemMessage(L"@newbie_tutorial/system_messages:swear_reminder", playerObject);
-				}
-				else
-				{
-					tutorial->sendStartingLocationList();
-				}
-			}
-			#if defined(_MSC_VER)
-			else if (this->getId() == 4294968331)
-			#else
-			else if (this->getId() == 4294968331LLU)
-			#endif
-			{
-				Tutorial* tutorial = playerObject->getTutorial();
-				tutorial->sendStartingLocationList();
-			}
-		}
-		else
-		{
-			// set the players current position, needed for handling the travelpointlistrequest
-			playerObject->setTravelPoint(this);
-
-			// bring up the terminal window
-			//gMessageLib->sendHeartBeat(playerObject->getClient());
-			gMessageLib->sendEnterTicketPurchaseModeMessage(this,playerObject);
-		}
+		// bring up the terminal window
+		//gMessageLib->sendHeartBeat(playerObject->getClient());
+		gMessageLib->sendEnterTicketPurchaseModeMessage(this,playerObject);
 	}
 	else
 	{

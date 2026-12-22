@@ -72,6 +72,9 @@ public abstract class Script
     /// <summary>Called when a player speaks to this NPC, instead of what NPCs do then.</summary>
     protected void OnTalk(Npc npc, Action<Player> spokenTo) => ScriptHost.InCharge(this, (Question.TalkTo, npc.Id), spokenTo);
 
+    /// <summary>Called when a player uses this thing (a terminal), instead of what it does.</summary>
+    protected void OnUse(WorldObject thing, Action<Player> used) => ScriptHost.InCharge(this, (Question.UseThing, thing.Id), used);
+
     /// <summary>Called when a player uses an item of this type. Items made before this keep their own use.</summary>
     protected void OnUse(int itemType, Action<Player, Item> used) => ScriptHost.InCharge(this, (Question.UseItem, (ulong)itemType), used);
 

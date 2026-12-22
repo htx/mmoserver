@@ -31,10 +31,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 
 #include "Container.h"
+#include <algorithm>
 #include "ContainerManager.h"
 #include "CreatureObject.h"
 #include "ObjectFactoryCallback.h"
 #include "PlayerObject.h"
+#include "SpatialIndexManager.h"
 #include "TangibleFactory.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -296,6 +298,22 @@ void ContainerObjectFactory::handleObjectReady(Object* object,DispatchClient* cl
 		//update watchers
 		gContainerManager->createObjectToRegisteredPlayers(container, object);
 
+    }
+    // There already (loaded with the zone, or by who opened it before): whoever
+    // opens it now may not have it yet.
+    else if (PlayerObject* player = ilc->mClient ? gWorldManager->getPlayerByAccId(ilc->mClient->getAccountId()) : NULL)
+    {
+        Object* there = gWorldManager->getObjectById(object->getId());
+        ObjectIDList* contents = container->getObjects();
+        if (std::find(contents->begin(), contents->end(), there->getId()) == contents->end() && there->getParentId() == container->getId())
+        {
+            container->addObject(there);
+        }
+        if (!there->checkRegisteredWatchers(player))
+        {
+            gSpatialIndexManager->sendCreateObject(there, player, false);
+            gContainerManager->registerPlayerToContainer(there, player);
+        }
     }
 
     // if (container->getObjectLoadCounter() == (container->getObjects())->size())

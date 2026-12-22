@@ -474,6 +474,64 @@ std::wstring BString::getUnicode16() const
 
 //======================================================================================================================
 
+std::string BString::getUtf8() const
+{
+    std::string result;
+    for (uint16_t i = 0; i < mLength; ++i)
+    {
+        uint32_t code = mType == BSTRType_Unicode16 ? reinterpret_cast<const uint16_t*>(mString)[i]
+                                                    : static_cast<unsigned char>(mString[i]);
+        if (code == 0)
+        {
+            break;
+        }
+        if (code >= 0xD800 && code < 0xE000)
+        {
+            // one '?' for the two halves
+            if (code < 0xDC00) result += '?';
+        }
+        else if (code < 0x80 || mType == BSTRType_UTF8)
+        {
+            result += static_cast<char>(code);
+        }
+        else if (code < 0x800)
+        {
+            result += static_cast<char>(0xC0 | (code >> 6));
+            result += static_cast<char>(0x80 | (code & 0x3F));
+        }
+        else
+        {
+            result += static_cast<char>(0xE0 | (code >> 12));
+            result += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+            result += static_cast<char>(0x80 | (code & 0x3F));
+        }
+    }
+    return result;
+}
+
+//======================================================================================================================
+
+BString BString::fromUtf8(const std::string& text)
+{
+    std::vector<uint16_t> wide;
+    wide.reserve(text.size() + 1);
+    for (size_t i = 0; i < text.size();)
+    {
+        const unsigned char first = static_cast<unsigned char>(text[i++]);
+        int more = first < 0xC0 ? 0 : first < 0xE0 ? 1 : first < 0xF0 ? 2 : 3;
+        uint32_t code = more == 0 ? first : first & (0x3F >> more);
+        for (; more > 0 && i < text.size(); --more)
+        {
+            code = (code << 6) | (static_cast<unsigned char>(text[i++]) & 0x3F);
+        }
+        wide.push_back(code < 0x10000 ? static_cast<uint16_t>(code) : static_cast<uint16_t>('?'));
+    }
+    wide.push_back(0);
+    return BString(wide.data());
+}
+
+//======================================================================================================================
+
 void BString::convert(BStringType type)
 {
     // Try not to use this often as it is slow.

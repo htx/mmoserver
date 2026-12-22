@@ -359,7 +359,7 @@ void ChatManager::_createMail(ChatAsyncContainer* container, const BString& send
     mDatabase->executePreparedAsync(this, container,
         std::string("SELECT ") + mDatabase->galaxy() + ".sf_MailCreate(?, " + std::to_string(receiverId) + ", ?, ?, ?, "
             + std::to_string(attachmentBytes) + ", " + std::to_string(mail->mTime) + ")",
-        {senderName.getAnsi() ? senderName.getAnsi() : "", mail->mSubject.getAnsi(), mail->mText.getAnsi(),
+        {senderName.getUtf8(), mail->mSubject.getUtf8(), mail->mText.getUtf8(),
          std::string(mail->mAttachments.getRawData(), attachmentBytes)});
 }
 
@@ -599,8 +599,8 @@ void ChatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
         memcpy(mail.mAttachments.getRawData(), mail.mAttachmentRaw, mail.mAttachmentSize);
 
         mail.mAttachments.setLength(static_cast<uint16>(mail.mAttachmentSize >> 1));
-        mail.mSubject.convert(BSTRType_Unicode16);
-        mail.mText.convert(BSTRType_Unicode16);
+        mail.mSubject = BString::fromUtf8(mail.mSubject.getAnsi());
+        mail.mText = BString::fromUtf8(mail.mText.getAnsi());
 
         gChatMessageLib->sendChatPersistantMessagetoClient(asyncContainer->mClient,&mail);
 
@@ -620,7 +620,7 @@ void ChatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
         for(uint64 i = 0; i < count; i++)
         {
             result->getNextRow(mMailHeaderBinding,&mail);
-            mail.mSubject.convert(BSTRType_Unicode16);
+            mail.mSubject = BString::fromUtf8(mail.mSubject.getAnsi());
 
             if(!mail.mStatus)
             {
@@ -2384,9 +2384,7 @@ void ChatManager::_processPersistentMessageToServer(Message* message,DispatchCli
     Mail* mail = new Mail();
     mail->mSender = sender->getName().getAnsi();
     mail->setSubject(msgSubject);
-    mail->mSubject.convert(BSTRType_ANSI);
     mail->setText(msgText);
-    mail->mText.convert(BSTRType_ANSI);
     mail->mStatus = MailStatus_New;
     mail->mTime = static_cast<uint32>(time(NULL));
     mail->setAttachments(attachmentData);
@@ -2427,7 +2425,6 @@ void ChatManager::_processRequestPersistentMessage(Message* message,DispatchClie
 
     message->getUint32();            // unknown
     dbMailId = message->getUint32();
-    message->getUint8();             // unknown, attachments ?
 
     ChatAsyncContainer* asyncContainer = new ChatAsyncContainer(ChatQuery_MailById);
     asyncContainer->mClient = client;
@@ -2448,8 +2445,6 @@ void ChatManager::_processDeletePersistentMessage(Message* message,DispatchClien
 {
     uint32 dbMailId = message->getUint32();
     Message* newMessage;
-
-    message->getUint8();             // unknown, attachments ?
 
     mDatabase->executeProcedureAsync(NULL, NULL, "CALL %s.sp_DeleteMail(%u);", mDatabase->galaxy(),  dbMailId);
 

@@ -45,7 +45,7 @@ enum TutorialQueryType
 //=============================================================================
 
 // How far a player is in the new-player tutorial, and what the zone itself
-// does for it: the quest weapon, and the way out of the station. What happens
+// does for it: the way out of the station. What happens
 // in it is the script's (data/script/tutorial), which reads and sets the
 // sub-state (ScriptFunctions); some NPCs and terminals look at it too.
 class Tutorial : public DatabaseCallback
@@ -66,10 +66,6 @@ public:
     void				setCellId(uint64 cellId);
     uint32				getRoom();		// from 1
 
-    void				addQuestWeapon(uint32 familyId, uint32 typeId);
-    uint32				getQuestWeaponFamily(void);
-    uint32				getQuestWeaponType(void);
-
     void				sendStartingLocationList(void);
     void				warpToStartingLocation(BString startingLocation);
     void				sendStartingMails(void);
@@ -83,9 +79,6 @@ private:
     BString				mStartingProfession;
 
     uint64				mCellId;
-
-    uint32				mQuestWeaponFamily;
-    uint32				mQuestWeaponType;
 };
 
 //=============================================================================

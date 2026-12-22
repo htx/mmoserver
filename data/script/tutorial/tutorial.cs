@@ -1,8 +1,12 @@
 using System.Numerics;
+using static Scripts.Tutorial.Station;
 
 namespace Scripts.Tutorial;
 
-/// <summary>The new-player tutorial: one <see cref="TutorialRun"/> for each player in it.</summary>
+/// <summary>
+/// The new-player tutorial: one <see cref="TutorialRun"/> for each player in it,
+/// and what the station's people and terminals do for all of them.
+/// </summary>
 [Script]
 public sealed class Tutorial : Script
 {
@@ -18,12 +22,61 @@ public sealed class Tutorial : Script
                 End(run);
             }
         });
+        Converse(SoldierTalk.Conversation, new SoldierTalk());
+        Converse(MissionOfficerTalk.Conversation, new MissionOfficerTalk());
+        Converse(QuartermasterTalk.Conversation, new QuartermasterTalk());
+        OnUse(Travel, UseTravelTerminal);
+        OnUse(TravelForSkippers, player => new TutorialState(player).ShowDestinations());
+        On("object_menu", e => LookAtMissions(new Player(e.Source)), Missions.Id);
         // a new version of the scripts: where they are goes on
         foreach (Player player in World.Players.Where(p => new TutorialState(p).Exists))
         {
             Begin(player);
         }
         return Task.CompletedTask;
+    }
+
+    private static void UseTravelTerminal(Player player)
+    {
+        if (player.IsDead || player.InCombat)
+        {
+            return;
+        }
+        TutorialState tutorial = new(player);
+        switch (tutorial.Step)
+        {
+            case < Steps.Delivered:
+                // "Wait a minute there!..."
+                Quartermaster.Says("quarter_wait", player);
+                break;
+            case < Steps.Sworn:
+                // "You cannot become a citizen of Star Wars Galaxies until you promise..."
+                player.Tell("@newbie_tutorial/system_messages:swear_reminder");
+                break;
+            default:
+                tutorial.ShowDestinations();
+                break;
+        }
+    }
+
+    // The mission terminal has no missions here. While the officer waits, the
+    // player's own script explains it (TutorialRun.ReleaseDocuments).
+    private static void LookAtMissions(Player player)
+    {
+        switch (new TutorialState(player).Step)
+        {
+            case Steps.DocumentsOffered - 1 or Steps.DocumentsOffered:
+                break;
+            case >= Steps.HasDocuments and < Steps.Delivered:
+                // "Stop messing around with that terminal and deliver your papers..."
+                MissionOfficer.Says("mission_repeat", player);
+                break;
+            default:
+                // "You cannot take a mission from this terminal..."
+                player.Tell("@newbie_tutorial/system_messages:mission_terminal");
+                player.Play(3397);                      // sound/tut_00_mission_terminal.snd
+                break;
+        }
     }
 
     private void Begin(Player player)
@@ -44,16 +97,6 @@ public sealed class Tutorial : Script
 /// </summary>
 internal sealed class TutorialRun(Player player) : ProgressScript(player)
 {
-    // The station's things, by the database's ids.
-    private static readonly Npc itemOfficer = new(47513079097), bankOfficer = new(47513079099), droid = new(47513085659),
-        panicked = new(47513085661), nervous = new(47513085663), soldier = new(47513085665), trainingOfficer = new(47513085681),
-        missionOfficer = new(47513085683), missionCommoner = new(47513079101), quartermaster = new(47513085685);
-    private static readonly Npc[] insured = [new(47513085649), new(47513085651), new(47513085653)];
-    private static readonly Npc[] celebrities = [new(47513085677), new(47513085675)];
-    private static readonly Npc[] refugees = [new(47513085679), new(47513085671), new(47513085673)];
-    private static readonly WorldObject drum = new(2533274790395904), bank = new(4294968324), bazaar = new(4294968325),
-        cloning = new(4294968326), insurance = new(4294968327), missions = new(4294968328);
-
     // NPC templates, and where the player's own ones stand.
     private const ulong Debris = 4, Bandit = 5;
     private const ulong DebrisCell = 2203318222973, BanditCell = 2203318222967, TrainerCell = 2203318222968;
@@ -139,8 +182,8 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     private int Room => mState.Room;
     private bool Near(WorldObject thing, float metres) => !thing.Exists || Player.DistanceTo(thing) <= metres;
     private bool LooksAt(WorldObject thing) => Player.Target == thing.Id;
-    private void Says(Npc npc, string key) => npc.Say($"@newbie_tutorial/newbie_convo:{key}", Player);
-    private void Shouts(Npc npc, string key) => npc.Shout($"@newbie_tutorial/newbie_convo:{key}", Player);
+    private void Says(Npc npc, string key) => npc.Says(key, Player);
+    private void Shouts(Npc npc, string key) => npc.Shouts(key, Player);
     private void Flies(WorldObject over, string key, int display = 0) => over.FlyText(Player, "newbie_tutorial/system_messages", key, 0, 255, 0, display);
 
     private void Hud(params ReadOnlySpan<string> elements)
@@ -217,12 +260,12 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
             // The officer calls the player over, unless already there.
             foreach ((float metres, string bark) in ((float, string)[])[(20, "greeter1_bark1"), (16, "greeter1_bark2"), (12, "greeter1_bark3")])
             {
-                if (Talking(itemOfficer) || Near(itemOfficer, 12))
+                if (Talking(ItemOfficer) || Near(ItemOfficer, 12))
                 {
                     break;
                 }
-                Says(itemOfficer, bark);
-                await Until(() => Talking(itemOfficer) || Near(itemOfficer, metres));
+                Says(ItemOfficer, bark);
+                await Until(() => Talking(ItemOfficer) || Near(ItemOfficer, metres));
             }
         }
 
@@ -231,30 +274,30 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
             Hud("chatbox");
             // "PART TWO OF NINE (conversing with npcs and inventory)"
             await Say("part_2", 0, 1);
-            if (!Talking(itemOfficer))
+            if (!Talking(ItemOfficer))
             {
                 // "Move forward and click-and-hold your mouse on the Imperial Officer..."
                 await Say("tut_08", 1550, 8);           // sound/tut_08_imperialofficer.snd
-                if (!Near(itemOfficer, 10))
+                if (!Near(ItemOfficer, 10))
                 {
-                    Says(itemOfficer, "greeting");
+                    Says(ItemOfficer, "greeting");
                 }
-                await Until(() => Talking(itemOfficer) || LooksAt(itemOfficer), () => Does(() => Says(itemOfficer, "explain_lookat")), 15, 15);
+                await Until(() => Talking(ItemOfficer) || LooksAt(ItemOfficer), () => Does(() => Says(ItemOfficer, "explain_lookat")), 15, 15);
             }
-            if (!Talking(itemOfficer))
+            if (!Talking(ItemOfficer))
             {
                 // look-at target, radial menu, converse
                 await Say("tut_09", 1330, 5);           // sound/tut_09_lookat.snd
                 await Say("tut_10", 2726, 5);           // sound/tut_10_radialmenu.snd
                 await Say("tut_11", 3436, 10);          // sound/tut_11_converse.snd
-                await Until(() => Talking(itemOfficer));
+                await Until(() => Talking(ItemOfficer));
             }
-            if (!Talked(itemOfficer))
+            if (!Talked(ItemOfficer))
             {
                 // "Now you're in a conversation..." / "...select the STOP CONVERSING option."
                 await Say("tut_12", 716, 12);           // sound/tut_12_conversation.snd
                 await Say("tut_13", 3009, 14);          // sound/tut_13_justtype.snd
-                await Until(() => Talked(itemOfficer));
+                await Until(() => Talked(ItemOfficer));
             }
         }
 
@@ -299,16 +342,16 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     {
         // The zone knows what is in it once the player has opened it: nothing
         // left means nothing before something was taken.
-        bool Emptied() => Closed(drum.Id) || TakenFrom(drum.Id) > 0 && drum.CountOf(Player) == 0;
-        bool IsOpen() => Opened(drum.Id) || TakenFrom(drum.Id) > 0 || Emptied();
+        bool Emptied() => Closed(Drum.Id) || TakenFrom(Drum.Id) > 0 && Drum.CountOf(Player) == 0;
+        bool IsOpen() => Opened(Drum.Id) || TakenFrom(Drum.Id) > 0 || Emptied();
         if (!IsOpen())
         {
-            Flies(drum, "open_me");
+            Flies(Drum, "open_me");
             // "To open the box just click and hold until you see the radial menu appear."
             await Say("prompt_open_box", 2008, 5);      // sound/tut_14_openbox.snd
-            await Until(() => IsOpen() || LooksAt(drum), () =>
+            await Until(() => IsOpen() || LooksAt(Drum), () =>
             {
-                Flies(drum, "open_me", 1);
+                Flies(Drum, "open_me", 1);
                 // "You might find something in the box you need..."
                 return Say("repeat_open_box", 1799, 10);        // sound/tut_16_intheboxyouneed.snd
             }, 30, 30);
@@ -323,15 +366,15 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         {
             return;
         }
-        if (TakenFrom(drum.Id) == 0)
+        if (TakenFrom(Drum.Id) == 0)
         {
             // "You can take these items..." / "Now choose the Pick Up option..."
             await Say("prompt_take_items", 778, 15);    // sound/tut_16_a_youcantake.snd
-            if (!Emptied() && TakenFrom(drum.Id) == 0)
+            if (!Emptied() && TakenFrom(Drum.Id) == 0)
             {
                 await Say("prompt_select_pickup", 3041, 4);     // sound/tut_17_pickup.snd
             }
-            await Until(() => Emptied() || TakenFrom(drum.Id) > 0);
+            await Until(() => Emptied() || TakenFrom(Drum.Id) > 0);
         }
         // "You've put the item in your inventory."
         await Say("pickup_complete", 58, 2);            // sound/tut_18_inventory.snd
@@ -357,8 +400,10 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
                 // "Select the Use option to use this item."
                 : Say("prompt_use_item", 934, 5),       // sound/tut_21_usefood.snd
             AtOnce, 20);
+        Hud("hambar");                                  // where they are to be seen
         // "You used the item on yourself.  Food will help increase your attributes..."
         await Say("explain_item_used", 2571, 10);       // sound/tut_22_attributes.snd
+        await CharacterSheet();
 
         Hud("toolbar");
         if (Room < 3)
@@ -375,15 +420,36 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         }
     }
 
+    // Where the original asks for it isn't known; after the food its "Good job"
+    // and the attributes fit. Who doesn't care for it may go on.
+    private async Task CharacterSheet()
+    {
+        if (Reported("openCharacterSheet") || Room >= 3)
+        {
+            return;
+        }
+        // "Good job.  Now I want you to look at your character status screen.  Press CTRL-C."
+        await Say("open_status_prompt", 0, 6);
+        TimeSpan until = World.Time + TimeSpan.FromSeconds(40);
+        await Until(() => Reported("openCharacterSheet") || Room >= 3 || World.Time >= until);
+        if (Reported("openCharacterSheet") && !Reported("closeCharacterSheet") && Room < 3)
+        {
+            // "Press CTRL-C again to toggle your character status screen off."
+            await Say("close_status_prompt", 0, 4);
+            until = World.Time + TimeSpan.FromSeconds(40);
+            await Until(() => Reported("closeCharacterSheet") || Room >= 3 || World.Time >= until);
+        }
+    }
+
     //=========================
     // parts three to nine: steps 10 to 27
     //=========================
 
-    // The steps the zone checks are set as soon as the player reaches the place
+    // The steps the station's people look at (Steps) are set as soon as the player reaches the place
     // they matter in, never held back by prompts:
-    //   16: the soldier hands over the weapon (QuestGiver sets 17),
-    //   22: the mission officer gives the release documents (sets 23),
-    //   25: the Quartermaster takes them (sets 26),
+    //   16: the soldier hands over the weapon (17),
+    //   22: the mission officer gives the release documents (23),
+    //   25: the Quartermaster takes them (26),
     //   27: the oath is sworn; the travel terminal works from here.
 
     // How far the player has walked: the rooms in their order. The debris
@@ -391,11 +457,28 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     private static readonly int[] way = [1, 2, 3, 4, 5, 6, 7, 14, 8, 9, 10, 11];
     private int Stage => Array.IndexOf(way, Room) + 1;
 
-    private static readonly (int Stage, int Step, int Needs)[] gates = [(7, 16, 0), (11, 22, 0), (12, 25, 23)];
+    private static readonly (int Stage, int Step, int Needs)[] gates =
+        [(7, Steps.WeaponOffered, 0), (11, Steps.DocumentsOffered, 0), (12, Steps.AtQuartermaster, Steps.HasDocuments)];
+
+    private bool mScolded, mStats;
 
     protected override void Tick()
     {
         (int step, int stage) = (mState.Step, Stage);
+        // Back among the refugees with a pistol: "Shouldn't you be taking care
+        // of that crazy pirate or SOMETHING?!"
+        if (!mScolded && stage is 5 or 6 && step is Steps.Armed or Steps.Armed + 1)
+        {
+            mScolded = true;
+            Shouts(Panicked, "shout_panic4");
+        }
+        // "...in this Tutorial, you may migrate your stats..."
+        if (!mStats && Reported("openStatMigration"))
+        {
+            mStats = true;
+            Player.Tell("@newbie_tutorial/system_messages:stat_open");
+            Player.Play(3880);                          // sound/tut_00_stat_open.snd
+        }
         foreach (var gate in gates)
         {
             if (stage == gate.Stage && step < gate.Step && step >= gate.Needs)
@@ -418,7 +501,7 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         if (At(13)) await Radar();
         if (At(14)) await Panic();
         if (At(15)) await NervousRefugee();
-        if (At(16)) await Soldier();
+        if (At(16)) await TheSoldier();
         if (At(17)) await BlockedHallway();
         if (At(18)) await Fight();
         if (At(19) && !await Training())
@@ -430,7 +513,7 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         if (At(22)) await ReleaseDocuments();
         if (At(23)) await ToTheQuartermaster();
         At(24);
-        if (At(25)) await Quartermaster();
+        if (At(25)) await TheQuartermaster();
         if (At(26)) await Oath();
         if (At(27)) Hud("all");                         // the travel terminal shows the destinations
     }
@@ -438,32 +521,32 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     // Part 3: banking and shopping (room 3).
     private async Task Shopping()
     {
-        Hud("chatbox", "toolbar");
+        Hud("chatbox", "hambar", "toolbar");
         // "PART THREE OF NINE (banking and shopping)"
         await Say("part_3", 0, 1);
 
         bool Left() => Stage > 3 || (Room == 3 && Position.Z < -19);
-        if (!Talking(bankOfficer) && !Left())
+        if (!Talking(BankOfficer) && !Left())
         {
-            Says(bankOfficer, "banker_greeting");
+            Says(BankOfficer, "banker_greeting");
             // "Converse with the Imperial Officer"
             await Say("tut_28", 3149, 5);               // sound/tut_28_converse.snd
-            await Until(() => Talking(bankOfficer) || Left() || LooksAt(bankOfficer), () => Say("tut_28", 3149, 5), 30, 30);
-            if (!Talking(bankOfficer) && !Left())
+            await Until(() => Talking(BankOfficer) || Left() || LooksAt(BankOfficer), () => Say("tut_28", 3149, 5), 30, 30);
+            if (!Talking(BankOfficer) && !Left())
             {
                 // "Do you see the option to converse?..."
                 await Say("tut_11", 3436, 10);          // sound/tut_11_converse.snd
-                await Until(() => Talking(bankOfficer) || Left(), () => Say("tut_28", 3149, 5), 30, 30);
+                await Until(() => Talking(BankOfficer) || Left(), () => Say("tut_28", 3149, 5), 30, 30);
             }
         }
-        await Until(() => Talked(bankOfficer) || Left());
+        await Until(() => Talked(BankOfficer) || Left());
 
         // The bank and the bazaar: each explained when the player looks at or uses it.
         bool banked = false, shopped = false;
         double sinceFlyText = 0;
         while (!(banked && shopped) && !Left())
         {
-            if (!banked && (LooksAt(bank) || Used(bank)))
+            if (!banked && (LooksAt(Bank) || Used(Bank)))
             {
                 banked = true;
                 // "Banks let you deposit and withdraw cash on hand..." and the rest.
@@ -472,7 +555,7 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
                 await Say("bank_info_3", 0, 7);
                 await Say("bank_info_4", 0, 5);
             }
-            else if (!shopped && (LooksAt(bazaar) || Used(bazaar)))
+            else if (!shopped && (LooksAt(Bazaar) || Used(Bazaar)))
             {
                 shopped = true;
                 // "This is an item dispenser..." / galactic bazaar / everything...
@@ -482,8 +565,8 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
             }
             if (sinceFlyText <= 0)
             {
-                if (!banked) Flies(bank, "bank_flytext");               // "*Access the bank here!*"
-                if (!shopped) Flies(bazaar, "bazaar_flytext");          // "*Shop!*"
+                if (!banked) Flies(Bank, "bank_flytext");               // "*Access the bank here!*"
+                if (!shopped) Flies(Bazaar, "bazaar_flytext");          // "*Shop!*"
                 sinceFlyText = 5;
             }
             await Sleep(0.25);
@@ -494,8 +577,8 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     // Part 4: down the ramp past the insured commoners (room 4).
     private async Task DownTheRamp()
     {
-        Hud("chatbox", "toolbar");
-        // "PART FOUR OF NINE (cloning and insurance)"
+        Hud("chatbox", "hambar", "toolbar");
+        // "PART FOUR OF NINE (cloning and Insurance)"
         await Say("part_4", 0, 1);
         if (Stage < 5)
         {
@@ -503,7 +586,7 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
             await Say("tut_36", 2297, 3);               // sound/tut_36_movedownhall.snd
             Func<bool>[] reached = [() => Position.Y <= -6.9, () => Position.Z <= -47, () => Position.Z <= -54 || Position.X <= 45];
             await Until(() => Stage >= 4);
-            for (int i = 0; i < insured.Length; i++)
+            for (int i = 0; i < Insured.Length; i++)
             {
                 Func<bool> there = reached[i];
                 await Until(() => Stage >= 5 || (Stage == 4 && there()));
@@ -511,7 +594,7 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
                 {
                     break;
                 }
-                Says(insured[i], $"ins_user_bark_{i + 1}");
+                Says(Insured[i], $"ins_user_bark_{i + 1}");
             }
         }
         await Until(() => Stage >= 5, () => Say("tut_36", 2297, 3), 30, 30);
@@ -520,22 +603,22 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     // Part 4: cloning and insurance (room 5).
     private async Task CloningAndInsurance()
     {
-        Hud("chatbox", "toolbar");
+        Hud("chatbox", "hambar", "toolbar");
         bool MovedOn() => Stage > 5;
 
-        if (!(Cloned || Talking(droid) || MovedOn()))
+        if (!(Cloned || Talking(Droid) || MovedOn()))
         {
-            Says(droid, "clone_greeting");
-            await Until(() => Talking(droid) || Cloned || MovedOn(), () => Does(() => Says(droid, "clone_prompt_convo")), 10, 30);
+            Says(Droid, "clone_greeting");
+            await Until(() => Talking(Droid) || Cloned || MovedOn(), () => Does(() => Says(Droid, "clone_prompt_convo")), 10, 30);
         }
-        await Until(() => Talked(droid) || Cloned || MovedOn());
+        await Until(() => Talked(Droid) || Cloned || MovedOn());
 
         if (!(Cloned || MovedOn()))
         {
-            Flies(cloning, "clone_here");               // "*Clone!*"
+            Flies(Cloning, "clone_here");               // "*Clone!*"
             // "Use the cloning terminal..."
             await Say("tut_37", 3245, 5);               // sound/tut_37_cloning.snd
-            await Until(() => Cloned || MovedOn(), () => Does(() => Flies(cloning, "clone_here")), 5, 5);
+            await Until(() => Cloned || MovedOn(), () => Does(() => Flies(Cloning, "clone_here")), 5, 5);
         }
         if (Cloned)
         {
@@ -543,17 +626,17 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
             await Say("declare_cloned", 0, 1);
         }
 
-        if (!(Insured || MovedOn()))
+        if (!(HasInsured || MovedOn()))
         {
-            Says(droid, "convo_3_explain_terminal_1");
+            Says(Droid, "convo_3_explain_terminal_1");
             await Sleep(5);
-            Says(droid, "convo_3_explain_terminal_2");
-            Flies(insurance, "insure_here");            // "*Insurance!*"
+            Says(Droid, "convo_3_explain_terminal_2");
+            Flies(Insurance, "insure_here");            // "*Insurance!*"
             // "Use the insurance terminal."
             await Say("tut_38", 2678, 3);               // sound/tut_38_insurance.snd
-            await Until(() => Insured || MovedOn(), () => Does(() => Flies(insurance, "insure_here")), 5, 5);
+            await Until(() => HasInsured || MovedOn(), () => Does(() => Flies(Insurance, "insure_here")), 5, 5);
         }
-        if (Insured)
+        if (HasInsured)
         {
             // "All of your items have been insured!"
             await Say("declare_insured", 0, 3);
@@ -567,14 +650,14 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         await Until(() => Position.Z <= -64 || Stage >= 6);
         if (Stage <= 6)
         {
-            Shouts(panicked, "shout_panic1");
+            Shouts(Panicked, "shout_panic1");
         }
     }
 
     // Part 4: the radar.
     private async Task Radar()
     {
-        Hud("chatbox", "toolbar");
+        Hud("chatbox", "hambar", "toolbar");
         await Until(() => Position.Z <= -73 || Stage >= 6);
         // "If you're going down that hallway, you might want advanced warning... This is your radar."
         await Say("radar", 2975, 2);                    // sound/tut_41_advancewarning.snd
@@ -584,19 +667,19 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     // Part 4: the panic in the corridor (room 6).
     private async Task Panic()
     {
-        Hud("chatbox", "toolbar", "radar");
+        Hud("chatbox", "hambar", "toolbar", "radar");
         await Until(() => Stage >= 6);
         if (Stage == 6)
         {
-            Shouts(panicked, "shout_panic2");
-            Shouts(panicked, "shout_panic3");
+            Shouts(Panicked, "shout_panic2");
+            Shouts(Panicked, "shout_panic3");
         }
     }
 
     // Part 5: combat moves and radar; the nervous refugee.
     private async Task NervousRefugee()
     {
-        Hud("chatbox", "toolbar", "radar");
+        Hud("chatbox", "hambar", "toolbar", "radar");
         // "PART FIVE OF NINE (combat moves and radar)"
         await Say("part_5", 0, 1);
         Func<bool>[] reached = [() => Position.X >= 12, () => Position.Z >= -86 && Position.X >= 12, () => Position.Z >= -82 && Position.X >= 12];
@@ -608,15 +691,22 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
             {
                 break;
             }
-            Says(nervous, $"nervous_guy{i + 1}");
+            Says(Nervous, $"nervous_guy{i + 1}");
+        }
+        // "I wish I could go home...", to who stays with him
+        TimeSpan until = World.Time + TimeSpan.FromSeconds(12);
+        await Until(() => Stage >= 7 || World.Time >= until);
+        if (Stage == 6)
+        {
+            Says(Nervous, "nervous_guy5");
         }
     }
 
     // Part 5: the soldier who hands over a weapon (room 7).
-    private async Task Soldier()
+    private async Task TheSoldier()
     {
-        Hud("chatbox", "toolbar", "radar");
-        bool Armed() => mState.Step >= 17;
+        Hud("chatbox", "hambar", "toolbar", "radar");
+        bool Armed() => mState.Step >= Steps.Armed;
         if (Stage < 7)
         {
             // "The red dots show potentially aggressive entities..." / zoom the map
@@ -626,7 +716,7 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         }
         if (!Armed())
         {
-            // "Converse with the soldier."
+            // "Converse with the Soldier."
             await Say("tut_40", 957, 3);                // sound/tut_40_converse.snd
             await Until(Armed, () => Say("tut_40", 957, 3), 30, 30);
         }
@@ -637,14 +727,14 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     {
         mDebris ??= await Spawn(Debris, DebrisPlace);
         mDebris?.MakeAttackable(Player);
-        Hud("chatbox", "toolbar", "radar", "hambar");
+        Hud("chatbox", "hambar", "toolbar", "radar", "hambar");
 
         if (Stage <= 7 && !IsDead(mDebris))
         {
             await Until(() => Position.X >= 45 || Stage > 7 || IsDead(mDebris));
             if (Stage <= 7)
             {
-                Shouts(nervous, "nervous_guy4");
+                Shouts(Nervous, "nervous_guy4");
             }
         }
         if (!IsDead(mDebris))
@@ -679,8 +769,19 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         // up, the bandit throws his grenade, which is defective.
         const double longest = 300;
         double left = longest;
+        bool warned = false, fighting = false;
         while (!IsDead(bandit))
         {
+            if (!warned && Near(bandit!, 15))
+            {
+                warned = true;
+                Says(bandit!, "pirate_taunt1");         // "Come any closer and I'll shoot!"
+            }
+            if (!fighting && bandit!.InCombat)
+            {
+                fighting = true;
+                Says(bandit, "pirate_taunt2");          // "You'll never take me alive!"
+            }
             if (IsLow(bandit!) || IsLow(Player))
             {
                 left = 0;
@@ -729,8 +830,9 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
             LogError($"no skill trainer for {mState.Profession}");
             return false;
         }
-        _ = Chatter(celebrities, "celeb_guy", 90);
-        _ = Chatter(refugees, "refugee", 120);
+        _ = Chatter(Celebrities, "celeb_guy", 90);
+        _ = Chatter(Refugees, "refugee", 120);
+        _ = Chatter([MissionCommoner], "trapped_guy", 60);
         return true;
     }
 
@@ -762,14 +864,14 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         bool MovedOn() => Stage > 10;
         // "PART SEVEN OF NINE (skill training)"
         await Say("part_7", 0, 2);
-        if (!(Talking(trainingOfficer) || Trained() || MovedOn()))
+        if (!(Talking(TrainingOfficer) || Trained() || MovedOn()))
         {
-            Says(trainingOfficer, "off_1_greeting");
-            // "Converse with the soldier."
+            Says(TrainingOfficer, "off_1_greeting");
+            // "Converse with the Soldier."
             await Say("tut_40", 957, 3);                // sound/tut_40_converse.snd
-            await Until(() => Talking(trainingOfficer) || Trained() || MovedOn(), () => Say("tut_40", 957, 3), 30, 30);
+            await Until(() => Talking(TrainingOfficer) || Trained() || MovedOn(), () => Say("tut_40", 957, 3), 30, 30);
         }
-        await Until(() => Talked(trainingOfficer) || Trained() || MovedOn());
+        await Until(() => Talked(TrainingOfficer) || Trained() || MovedOn());
 
         if (!Trained())
         {
@@ -802,35 +904,35 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     private async Task ReleaseDocuments()
     {
         Hud("all");
-        bool Documents() => mState.Step >= 23;
+        bool Documents() => mState.Step >= Steps.HasDocuments;
         // "PART EIGHT OF NINE (missions and waypoints)"
         await Say("part_8", 0, 3);
-        if (!(Talking(missionOfficer) || Documents()))
+        if (!(Talking(MissionOfficer) || Documents()))
         {
             // mission terminals, waypoints, NPCs with tasks
             await Say("tut_53", 3591, 10);              // sound/tut_53_missions.snd
             await Say("tut_55_waypoints", 2887, 10);    // sound/tut_55_waypoints.snd
             await Say("tut_54", 131, 2);                // sound/tut_54_npcmission.snd
-            missionCommoner.Gesture(7, missionOfficer, Player);
+            MissionCommoner.Gesture(7, Player, MissionOfficer);
         }
 
         Func<Task> hail = () => Does(() =>
         {
-            if (!Talking(missionOfficer) || Talked(missionOfficer))
+            if (!Talking(MissionOfficer) || Talked(MissionOfficer))
             {
-                Says(missionOfficer, "mission_hail");
+                Says(MissionOfficer, "mission_hail");
             }
         });
         double first = AtOnce;
         while (!Documents())
         {
-            await Until(() => Documents() || LooksAt(missions), hail, first, 30);
+            await Until(() => Documents() || LooksAt(Missions), hail, first, 30);
             first = 30;
-            if (!Documents() && LooksAt(missions))
+            if (!Documents() && LooksAt(Missions))
             {
                 // "You cannot take a mission from this terminal..."
                 await Say("mission_terminal", 3397, 5); // sound/tut_00_mission_terminal.snd
-                await Until(() => Documents() || !LooksAt(missions), hail, 30, 30);
+                await Until(() => Documents() || !LooksAt(Missions), hail, 30, 30);
             }
         }
     }
@@ -848,15 +950,15 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
     }
 
     // Part 9: the Quartermaster (room 11).
-    private async Task Quartermaster()
+    private async Task TheQuartermaster()
     {
         Hud("all");
-        bool Delivered() => mState.Step >= 26;
+        bool Delivered() => mState.Step >= Steps.Delivered;
         // "PART NINE OF NINE (bye!)"
         await Say("part_9", 0, 1);
-        if (!(Talking(quartermaster) || Delivered()))
+        if (!(Talking(Quartermaster) || Delivered()))
         {
-            Says(quartermaster, "quarter_greeting");
+            Says(Quartermaster, "quarter_greeting");
             // "Converse with the Quartermaster."
             await Say("tut_57", 1893, 3);               // sound/tut_57_quartermaster.snd
         }
@@ -878,6 +980,6 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
         await Until(() => HasSaid("i promise"), () => Say("swear_reminder", 3175, 6), 30, 30);  // sound/tut_00_swear_reminder.snd
         // "Thank you.  You are now a citizen of Star Wars Galaxies."
         await Say("tut_60", 686, 4);                    // sound/tut_60_thankyou.snd
-        mState.Step = 27;
+        mState.Step = Steps.Sworn;
     }
 }

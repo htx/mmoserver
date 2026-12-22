@@ -4,7 +4,7 @@ namespace Scripts.Tests;
 
 /// <summary>
 /// A tutorial station that isn't there (tutorial_unittest.cc): stands in for
-/// the zone's functions, with what QuestGiver does at the end of some talks.
+/// the zone's functions, and holds its people's talks (station.cs) in one go.
 /// </summary>
 internal sealed class Station
 {
@@ -19,6 +19,7 @@ internal sealed class Station
     public int Step = 1, Room = 1, DrumItems = 2;
     public ulong Target;
     public bool HolocronOpen, Trained;
+    public int Pistols;
     public readonly Dictionary<ulong, ulong> Spawned = [];      // by the template
     public readonly HashSet<ulong> Dead = [];
     public readonly List<string> Heard = [];                    // the texts' keys
@@ -73,6 +74,11 @@ internal sealed class Station
                 Spawned[values[0].Integer] = ++mNext;
                 mRaise(new ScriptEvent("npc_ready", mNext));
                 return mNext;
+            case "player_give":
+                Pistols++;
+                return default;
+            case "player_has":
+                return Pistols > 0;
             case "tutorial_step":
                 return Step;
             case "tutorial_set_step":
@@ -87,13 +93,25 @@ internal sealed class Station
         }
     }
 
-    public void AfterTalk(ulong npc) => Step = (npc, Step) switch
+    /// <summary>Talks to the end; the page it began with.</summary>
+    public int Talk(ulong npc)
     {
-        (Coward, 16) => 17,
-        (MissionOfficer, 22) => 23,
-        (Quartermaster, 25) => 26,
-        _ => Step
-    };
+        IConversation? talk = npc switch
+        {
+            Coward => new SoldierTalk(),
+            MissionOfficer => new MissionOfficerTalk(),
+            Quartermaster => new QuartermasterTalk(),
+            _ => null
+        };
+        (Player player, Npc with) = (new(Player), new(npc));
+        int page = talk?.Greeting(player, with) ?? 0;
+        // the answer with the event is on the first page of each
+        if (page == 1)
+        {
+            talk!.Answered(player, with, 4, 5);
+        }
+        return page;
+    }
 }
 
 /// <summary>
@@ -145,7 +163,7 @@ internal sealed class Visitor(Station station, bool slow, bool skipping) : Scrip
     {
         await Does("conversation_started", npc);
         await Wait(0.75);
-        station.AfterTalk(npc);
+        station.Talk(npc);
         await Does("conversation_ended", npc);
     }
 
@@ -269,6 +287,30 @@ public sealed class SkippingTest() : PlayTest(false, true);
 
 [Script("test/tutorial_slow")]
 public sealed class SlowTest() : PlayTest(true, false);
+
+/// <summary>What the three with a part in it say at each step: the pages, and the pistols handed out.</summary>
+[Script("test/tutorial_talks")]
+public sealed class TalksTest : Script
+{
+    protected override Task Run()
+    {
+        Station station = new(Raise);
+        string Pages(ulong npc, params int[] steps) => string.Join(' ', steps.Select(step =>
+        {
+            station.Step = step;
+            return $"{step}:{station.Talk(npc)}>{station.Step}";
+        }));
+        string soldier = Pages(Station.Coward, 1, 16, 17, 18, 19);
+        int pistols = station.Pistols;
+        station.Pistols = 0;                    // lost it
+        soldier += " " + Pages(Station.Coward, 18);
+        Raise(new ScriptEvent("played", 1).With("soldier", soldier).With("pistols", pistols)
+            .With("officer", Pages(Station.MissionOfficer, 21, 22, 23, 27)).With("quartermaster", Pages(Station.Quartermaster, 22, 23, 25, 26, 27))
+            .With("heard", $" {string.Join(' ', station.Heard)} "));
+        Zone.Stand = null;
+        return Task.CompletedTask;
+    }
+}
 
 //=========================
 // what a step can rely on

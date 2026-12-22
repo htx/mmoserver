@@ -19,6 +19,9 @@ public sealed class TutorialState(Player player)
     /// <summary>The station's room the player is in, from 1.</summary>
     public int Room => Zone.Call("tutorial_room", player.Id).Int;
 
+    /// <summary>Shows the planets and cities to leave for; choosing one ends the tutorial.</summary>
+    public void ShowDestinations() => Zone.Call("tutorial_destinations", player.Id);
+
     /// <summary>The profession chosen at the creation: "combat_brawler".</summary>
     public string Profession => Zone.Call("tutorial_profession", player.Id).Text;
 }

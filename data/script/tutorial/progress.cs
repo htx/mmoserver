@@ -10,7 +10,8 @@ internal abstract class ProgressScript(Player player) : PlayerScript(player)
 {
     // What the client reports when asked. Each request gets one report, so a
     // report is asked for again once it arrives.
-    private static readonly string[] clientReports = ["zoomCamera", "closeHolocron", "openInventory", "closeInventory"];
+    private static readonly string[] clientReports =
+        ["zoomCamera", "closeHolocron", "openInventory", "closeInventory", "openCharacterSheet", "closeCharacterSheet", "openStatMigration"];
 
     private static readonly TimeSpan tick = TimeSpan.FromMilliseconds(250);
 
@@ -25,7 +26,7 @@ internal abstract class ProgressScript(Player player) : PlayerScript(player)
     protected bool FoodExamined { get; private set; }
     protected bool Ate { get; private set; }
     protected bool Cloned { get; private set; }
-    protected bool Insured { get; private set; }
+    protected bool HasInsured { get; private set; }
 
     protected bool Reported(string action) => mReports.Contains(action);
     /// <summary>To see the next one.</summary>
@@ -82,7 +83,7 @@ internal abstract class ProgressScript(Player player) : PlayerScript(player)
         By("inventory_item_examined", e => FoodExamined |= e.Number("food") == 1);
         By("food_eaten", _ => Ate = true);
         By("clone_saved", _ => Cloned = true);
-        By("items_insured", _ => Insured = true);
+        By("items_insured", _ => HasInsured = true);
         foreach (string report in clientReports)
         {
             Player.AskFor(report);

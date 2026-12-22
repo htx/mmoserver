@@ -22,13 +22,26 @@ can overtake an earlier one. Scripts' queries now run one after the other
 that saves the same row twice in a moment (`executeAsyncSql`,
 `executeSqlAsync`) can still be hit.
 
-### 68. The tutorial's drum looks empty after the zone was restarted — open, low
+### 68. The tutorial's drum looked empty after the zone was restarted — fixed
 
-Seen Dec 2026: a character created before the tutorial zone started opens the
-drum with their first items and sees nothing in it, though the items are in the
-database. What the zone loads with its containers at the start is not shown to
-the player it belongs to; items made after the start are. Closing the drum goes
-on with the tutorial, but the food for the next step is in it.
+Seen Dec 2026: a character created before the tutorial zone started opened the
+drum with their first items and saw nothing in it, though the items were in the
+database. What a zone loads with its containers at the start was never shown to
+the player it belongs to: opening a container now shows what is already loaded
+too. The drum also showed everybody's first items to everybody, who could take
+each other's: things with a private owner are now only sent to their owner.
+Checked live with two characters created before the start: each sees their own
+three items.
+
+### 70. Mail with umlauts was refused, and nobody heard of undeliverable mail — fixed
+
+Seen Dec 2026: a mail's subject and text were cut down to single bytes and
+handed to the database as such, which refuses anything but UTF-8: one "ö" and
+the mail was gone. They are stored as UTF-8 now and read back the same way
+(`BString::getUtf8`, `fromUtf8`). The notice for a mail that couldn't be
+delivered (`ChatOnSendPersistentMessage`) was addressed to the ChatServer
+itself instead of the sender's client. Characters outside Unicode's first
+65536 (emoji) become "?", the tables are utf8mb3.
 
 ### 66. NPCs attack through walls (no line of sight) — terrain and buildings' outer walls done, to test; indoors open
 
