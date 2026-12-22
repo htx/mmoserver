@@ -32,6 +32,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/logger.h"
 
+#include <algorithm>
+
 
 //=============================================================================
 
@@ -50,38 +52,34 @@ CurrentResource::~CurrentResource()
 
 //=============================================================================
 
-float CurrentResource::getDistribution(int x,int z)
+float CurrentResource::getDistribution(float x,float z) const
 {
-    // translates to 1:32
-    return mResourceDistributionMap.GetValue((x >> 6),(z >> 6));
+    return mSpread.concentration(_noiseAt(mSpread.noiseX(x),mSpread.noiseY(z)));
+}
+
+//=============================================================================
+
+double CurrentResource::_noiseAt(double x,double y) const
+{
+    // Any height that isn't whole: on whole ones the noise is 0 at each point
+    // of its grid.
+    return mNoiseModule.GetValue(x,0.5,y);
 }
 
 //=============================================================================
 
 void CurrentResource::buildDistributionMap()
 {
-    noise::utils::NoiseMapBuilderPlane	mapBuilder;
-    noise::module::ScaleBias			flattenModule;
+    mNoiseModule.SetPersistence(std::clamp(mNoiseMapPersistence,0.0,1.0));
+    mNoiseModule.SetOctaveCount(std::clamp<int>(mNoiseMapOctaves,1,6));
+    mNoiseModule.SetFrequency(mNoiseMapFrequency > 0.0 ? mNoiseMapFrequency : 1.0);
 
-    flattenModule.SetSourceModule(0,mNoiseModule);
-    flattenModule.SetScale(mNoiseMapScale);
-    flattenModule.SetBias(mNoiseMapBias);
+    if(mNoiseMapBoundsX1 >= mNoiseMapBoundsX2 || mNoiseMapBoundsY1 >= mNoiseMapBoundsY2)
+        LOG(WARNING) << "Resource " << mName.getAnsi() << " has no window of noise, it is nowhere to be found";
 
-    _verifyNoiseSettings();
-
-    mNoiseModule.SetPersistence(mNoiseMapPersistence);
-    mNoiseModule.SetOctaveCount(mNoiseMapOctaves);
-    mNoiseModule.SetFrequency(mNoiseMapFrequency);
-
-    mapBuilder.SetSourceModule(flattenModule);
-    mapBuilder.SetDestNoiseMap(mResourceDistributionMap);
-
-    // translates to 1:32
-    mapBuilder.SetDestSize(512,512);
-    mapBuilder.SetBounds(mNoiseMapBoundsX1,mNoiseMapBoundsX2,mNoiseMapBoundsY1,mNoiseMapBoundsY2);
-
-    LOG(INFO) << "Building DistributionMap for " << mName.getAnsi() << " " << mType->getName().getAnsi();
-    mapBuilder.Build();
+    mSpread = common::ResourceSpread(mNoiseMapBoundsX1,mNoiseMapBoundsX2,mNoiseMapBoundsY1,mNoiseMapBoundsY2,mNoiseMapScale,mNoiseMapBias);
+    // a look every 128 m; the fields are kilometres across
+    mSpread.measure([this] (double x,double y) { return _noiseAt(x,y); },128);
 
     if(mWriteResourceMaps)
     {
@@ -90,20 +88,22 @@ void CurrentResource::buildDistributionMap()
 
         LOG(INFO) << "Writing File " << fileName.getAnsi();
 
+        const int size = 512;
+        const float metres = common::ResourceSpread::kPlanetSize / size;
+        noise::utils::NoiseMap map(size,size);
+        for(int row = 0; row < size; ++row)
+            for(int column = 0; column < size; ++column)
+                map.SetValue(column,row,getDistribution((column - size / 2) * metres,(row - size / 2) * metres));
+
         noise::utils::RendererImage renderer;
         noise::utils::Image image;
-        renderer.SetSourceNoiseMap(mResourceDistributionMap);
+        renderer.SetSourceNoiseMap(map);
         renderer.SetDestImage(image);
 
         renderer.ClearGradient();
-        renderer.AddGradientPoint(-1.0000,noise::utils::Color(0,0,0,255));
-        renderer.AddGradientPoint(-0.9999,noise::utils::Color(0,0,0,255));
-        renderer.AddGradientPoint(0.0000,noise::utils::Color(255,255,0,255));
-        renderer.AddGradientPoint(1.0000,noise::utils::Color(255,0,0,255));
-
-        renderer.EnableLight();
-        renderer.SetLightContrast(1.5);
-        renderer.SetLightBrightness(2.0);
+        renderer.AddGradientPoint(0.0,noise::utils::Color(0,0,0,255));
+        renderer.AddGradientPoint(0.5,noise::utils::Color(255,255,0,255));
+        renderer.AddGradientPoint(1.0,noise::utils::Color(255,0,0,255));
         renderer.Render();
 
         noise::utils::WriterBMP writer;
@@ -114,39 +114,3 @@ void CurrentResource::buildDistributionMap()
 }
 
 //=============================================================================
-
-void CurrentResource::_verifyNoiseSettings()
-{
-    if(mNoiseMapBoundsX1 < 0.0 || mNoiseMapBoundsX1 > 24.9)
-        mNoiseMapBoundsX1 = 1.0;
-
-    if(mNoiseMapBoundsX2 < 0.1 || mNoiseMapBoundsX2 > 25.0)
-        mNoiseMapBoundsX2 = 3.0;
-
-    if(mNoiseMapBoundsY1 < 0.0 || mNoiseMapBoundsY1 > 24.9)
-        mNoiseMapBoundsY1 = 1.0;
-
-    if(mNoiseMapBoundsX1 < 0.0 || mNoiseMapBoundsX1 > 25.0)
-        mNoiseMapBoundsX1 = 3.0;
-
-    if(mNoiseMapBoundsX1 >= mNoiseMapBoundsX2 || mNoiseMapBoundsY1 >= mNoiseMapBoundsY2)
-        LOG(WARNING) << "NoiseMap: Invalid NoisemapBounds set!";
-
-    if(mNoiseMapOctaves < 1 || mNoiseMapOctaves > 6)
-        mNoiseMapOctaves = 4;
-
-    if(mNoiseMapFrequency < 1.0 || mNoiseMapFrequency > 32.0)
-        mNoiseMapFrequency = 6.0;
-
-    if(mNoiseMapPersistence < 0.0 || mNoiseMapPersistence > 1.0)
-        mNoiseMapPersistence = 0.2;
-
-    if(mNoiseMapScale < 0 || mNoiseMapScale > 1)
-        mNoiseMapScale = 1;
-
-    if(mNoiseMapBias < - 1 || mNoiseMapBias > 1)
-        mNoiseMapBias = 0;
-}
-
-//=============================================================================
-

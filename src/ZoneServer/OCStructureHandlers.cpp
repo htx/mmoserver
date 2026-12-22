@@ -452,7 +452,7 @@ void	ObjectController::_handleHarvesterSelectResource(uint64 targetId,Message* m
 
     if(cR)
     {
-        ratio	= cR->getDistribution((int)posX + 8192,(int)posZ + 8192);
+        ratio	= cR->getDistribution(posX,posZ);
         if(ratio > 1.0)
         {
             ratio = 1.0;

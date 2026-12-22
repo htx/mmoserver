@@ -605,6 +605,26 @@ skill. The formula is the old SWGANH team's, with no source noted; players
 remember low concentrations failing often. Left as it is until a guide's
 sampling pages give the rule.
 
+### 5f. Resources lay nearly evenly over a planet — fixed
+
+A resource's map was a patch of noise smaller than one of its waves, so a
+320 m survey differed by about 1 point; a scale and a bias drawn at random
+put a third of the planets' best places below 50% and others above 100%
+everywhere (one copper was at 129% all over Mos Eisley: shown as 100%,
+sampled by the higher number). All maps were also cuts of the same noise.
+
+Now a resource lies in fields, a few on each planet with the most in their
+middle and nothing between them, never above 100%
+(`src/Common/ResourceSpread.h`, `docs/SPAWNS.md` "Resources"). Migration 134
+gives the spawned ones new maps. Tested on Tatooine.
+
+### 5g. Splitting a resource stack could make resources — fixed
+
+`resourceContainerSplit` took any amount: more than the stack held left the
+rest below zero, which is about 4 billion units, and gave the asked amount
+on top. Now a split has to leave something and take something. Tested: 50
+of 2 is refused, 1 of 3 leaves 2 and 1.
+
 ### 5a. No harvestable resources on a fresh install — fix needs testing
 
 The Windows installer spawns resources only with the optional
@@ -634,8 +654,14 @@ resources`, and Tatooine loaded the new Lok resource).
 
 Existing databases need the new procedure: `setup.sh update-procedures`.
 
-Not implemented: depletion. Sampling lowers `unitsLeft`, but a resource is
-never retired when it runs out.
+Replaced resources were always of the same type, so what had not spawned at
+install never came. Now what follows depends on the resource's place
+(`docs/SPAWNS.md`, "Resources"), and places that are empty are filled at the
+next check (`sp_ResourceFill`). Tested with a running zone.
+
+Resources don't run out: players found that harvesting much did not end one
+sooner. The count of units left that sampling lowered had no effect and is
+gone from the zone; its columns stay, unused.
 
 ### 5e. Tutorial prompts lag behind the player — open
 

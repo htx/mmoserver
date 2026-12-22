@@ -55,7 +55,6 @@ enum RMQueryType
     RMQuery_OldResources		= 2,
     RMQuery_CurrentResources	= 3,
     RMQuery_Categories			= 4,
-    RMQuery_DepleteResources	= 5,
     RMQuery_Rotate				= 6
 };
 
@@ -78,7 +77,6 @@ public:
     ~RMAsyncContainer() {}
 
     RMQueryType	mQueryType;
-    Resource*	mCurrentResource;
 };
 
 //======================================================================================================================
@@ -100,7 +98,6 @@ public:
     ResourceType*				getResourceTypeById(uint32 id);
     ResourceCategory*			getResourceCategoryById(uint32 id);
 
-    bool						setResourceDepletion(Resource* resource, int32 amt);
 
     // Replaces expired resources in the database, then loads the changes.
     void						rotateResources();

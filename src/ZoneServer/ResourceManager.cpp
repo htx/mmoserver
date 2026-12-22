@@ -161,7 +161,7 @@ void ResourceManager::_setupDatabindings()
     mResourceBinding->addField(DFT_uint16,offsetof(Resource,mAttributes[ResAttr_UT]),2,12);
     mResourceBinding->addField(DFT_uint16,offsetof(Resource,mAttributes[ResAttr_PE]),2,13);
 
-    mCurrentResourceBinding = mDatabase->createDataBinding(25);
+    mCurrentResourceBinding = mDatabase->createDataBinding(23);
     mCurrentResourceBinding->addField(DFT_uint64,offsetof(CurrentResource,mId),8,0);
     mCurrentResourceBinding->addField(DFT_bstring,offsetof(CurrentResource,mName),255,1);
     mCurrentResourceBinding->addField(DFT_uint32,offsetof(CurrentResource,mTypeId),4,2);
@@ -185,8 +185,6 @@ void ResourceManager::_setupDatabindings()
     mCurrentResourceBinding->addField(DFT_double,offsetof(CurrentResource,mNoiseMapPersistence),8,20);
     mCurrentResourceBinding->addField(DFT_double,offsetof(CurrentResource,mNoiseMapScale),8,21);
     mCurrentResourceBinding->addField(DFT_double,offsetof(CurrentResource,mNoiseMapBias),8,22);
-    mCurrentResourceBinding->addField(DFT_uint64,offsetof(CurrentResource,mUnitsTotal),8,23);
-    mCurrentResourceBinding->addField(DFT_uint64,offsetof(CurrentResource,mUnitsLeft),8,24);
 
 }
 
@@ -299,26 +297,6 @@ void ResourceManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result
         _loadCurrentResources(result);
         break;
 
-    case RMQuery_DepleteResources:
-    {
-        // do we have a return?
-        // if the return is 0 we need to do nothing else
-        // if it is 1, we need to execute sql async to set the active resource to 0
-        // this means the resource is depleted. (can we do this via a stored proc?)
-        uint32 returnId = 0;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-        result->getNextRow(binding,&returnId);
-        mDatabase->destroyDataBinding(binding);
-        if (returnId == 1)
-        {
-            // remove from map
-            Resource* resource = asyncContainer->mCurrentResource;
-            mResourceCRCNameMap.erase(resource->mName.getCrc());
-            mResourceIdMap.erase(resource->getId());
-            (getResourceCategoryById(resource->mType->mCatId))->removeResource(resource);
-        }
-    }
     default:
         break;
     }
@@ -353,8 +331,7 @@ void ResourceManager::_requestCurrentResources()
                                    "resources_spawn_config.noiseMapBoundsY1,resources_spawn_config.noiseMapBoundsY2,"
                                    "resources_spawn_config.noiseMapOctaves,resources_spawn_config.noiseMapFrequency,"
                                    "resources_spawn_config.noiseMapPersistence,resources_spawn_config.noiseMapScale,"
-                                   "resources_spawn_config.noiseMapBias,"
-                                   "resources_spawn_config.unitsTotal,resources_spawn_config.unitsLeft"
+                                   "resources_spawn_config.noiseMapBias"
                                    " FROM %s.resources"
                                    " INNER JOIN %s.resources_spawn_config ON (resources.id = resources_spawn_config.resource_id)"
                                    " WHERE"
@@ -507,26 +484,6 @@ ResourceCategory* ResourceManager::getResourceCategoryById(uint32 id)
     return(NULL);
 }
 
-bool ResourceManager::setResourceDepletion(Resource* resource, int32 amt)
-{
-    // check resource against current map and make sure it's active
-    ResourceIdMap::iterator it = mResourceIdMap.find(resource->getId());
-    if (it != mResourceIdMap.end() && resource->getCurrent() != 0)
-    {
-        // From the pool: handleDatabaseJobComplete returns every container to it.
-        RMAsyncContainer* asyncContainer = new(mDBAsyncPool.ordered_malloc()) RMAsyncContainer(RMQuery_DepleteResources);
-        asyncContainer->mCurrentResource = resource;
-        mDatabase->executeSqlAsync(this,asyncContainer,"update resources_spawn_config set unitsLeft = unitsLeft - %u where resource_id = %" PRIu64 "",amt ,resource->getId());
-        
-    }
-    else
-    {
-        LOG(WARNING) << "Resource " << resource->getName().getAnsi() << " was not found or is inactive";
-        return false;
-    }
-
-    return true;
-}
 //======================================================================================================================
 
 

@@ -655,7 +655,7 @@ void MessageLib::sendHarvesterResourceData(PlayerStructure* structure,PlayerObje
         }
         else
         {
-            ratio	= (cR->getDistribution((int)posX + 8192,(int)posZ + 8192)*100);
+            ratio	= (cR->getDistribution(posX,posZ)*100);
         }
         //remove less than 1% resources from the list
         if(ratio < 1)
@@ -677,7 +677,7 @@ void MessageLib::sendHarvesterResourceData(PlayerStructure* structure,PlayerObje
     {
         Resource* tmpResource = (*resourceIt);
         CurrentResource* cR = reinterpret_cast<CurrentResource*>(tmpResource);
-        ratio	= (cR->getDistribution((int)posX + 8192,(int)posZ + 8192)*100);
+        ratio	= (cR->getDistribution(posX,posZ)*100);
         if(ratio>100)
         {
             ratio=100;

@@ -56,6 +56,15 @@ Introduction 5-16, Combat 65-86, Professions 105-320 (Brawler 123,
 Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
 388, Armor table 394, Creature tables 396-483.
 
+## Players' guides
+
+- Lunariel's "Guide to Resource Shifts" (written for SWGCraft over the
+  pre-CU publishes; read as kept on the SWG Legends wiki,
+  `swglegends.com/wiki/index.php?title=Guide_to_Resource_Shifts`): the
+  resource pools, lifetimes, planets and highest concentrations
+  (`docs/SPAWNS.md`, "Resources"). It gives numbers for several publishes;
+  the ones used are Patch 13.1's.
+
 ## The swganh wiki
 
 wiki.swganh.org, the SWGANH developers' wiki, compiled from the live game,

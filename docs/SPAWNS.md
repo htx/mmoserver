@@ -609,3 +609,38 @@ stands his post and is replaced 5 minutes after dying. `docs/FACTIONS.md`
    levels) in camps placed in the same bands. Faction NPCs (patrols,
    bases) come with factions (roadmap step 4); named NPCs and quests with
    content (step 8).
+
+## Resources
+
+What there is to survey for, from Lunariel's "Guide to Resource Shifts"
+(`docs/SOURCES.md`). Tables a server can tune, both from migration 134:
+
+- `resource_spawn_rules`: per type its pool, family, on how many planets it
+  is, and between what its highest concentration is.
+- `resource_pools`: how many iron, minimum and random resources there are.
+
+| Pool | Places | What comes when one ends | Planets |
+|---|---|---|---|
+| native | 42 a planet: fiberplast, water, wind, sun and 38 organic types | the same type | its own |
+| jtl | 8, one of each Jump to Lightspeed type | the same type | 1 |
+| iron | 14 | any iron | 1-3 |
+| minimum | 15: one steel, copper, aluminum, extrusive, intrusive and carbonate ore, both gemstones, radioactive, solid and liquid petrochemical; two polymers, two lubricating oils | another of the family; one of the random pool moves here if there is one | 8; ore of the first two kinds and petrochemical fuels 1-3 |
+| random | 27 | any type but iron, Jump to Lightspeed and planets' own; more water | as above; unknown types 1-3 |
+
+A resource lasts 6 to 11 days, organic ones 6 to 22, Jump to Lightspeed ones
+13 to 22 (`resource_template`), however much is taken. `sp_ResourceRotate`
+retires what has ended and `sp_ResourceFill` fills every empty place; zones
+ask every 10 minutes.
+
+The highest concentration on a planet is 90-99% for Jump to Lightspeed
+resources, chemicals and inert gas, 50-75% for ore, water, wind and sun, and
+75-95% for the rest (the guide's ranges; within them it is drawn).
+
+How it lies on the planet is **reconstructed**; the sources only say that
+there are several places, different on each planet, and that a better one may
+be a kilometre on. The planet is 4 to 8 waves of noise across (2 to 4 km each),
+and the lower 35-60% of it counts as none. That leaves, measured over 120
+maps: more than 10% on about 40% of the ground, more than 50% on 7%, 4 to 15
+places above 50%, and 12 points of difference within a 320 m survey.
+`writeResourceMaps = true` in the zone's configuration writes each map as a
+picture.

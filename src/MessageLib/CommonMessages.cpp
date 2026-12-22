@@ -830,7 +830,7 @@ ResourceLocation MessageLib::sendSurveyMessage(uint16 range,uint16 points,Curren
         {
             posX	= targetObject->mPosition.x + (float)i;
             posZ	= targetObject->mPosition.z + (float)j;
-            ratio	= resource->getDistribution((int)posX + 8192,(int)posZ + 8192);
+            ratio	= resource->getDistribution(posX,posZ);
 
             if(ratio > highestDist.ratio)
             {

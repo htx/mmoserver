@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/typedefs.h"
 #include "Resource.h"
+#include "Common/ResourceSpread.h"
 #include "ZoneServer/noiseutils.h"
 #include <noise/noise.h>
 #include <string>
@@ -48,12 +49,16 @@ public:
 
     void	buildDistributionMap();
 
-    float	getDistribution(int x,int z);
+    // The part of the ground at a place in the world that is this resource, 0 to 1.
+    float	getDistribution(float x,float z) const;
 
 private:
 
-    void	_verifyNoiseSettings();
+    double	_noiseAt(double x,double y) const;
 
+    // How it lies on the planet (common::ResourceSpread): the window of the
+    // noise, its layers, the highest concentration (mNoiseMapScale) and the
+    // part of the noise that counts as none (mNoiseMapBias).
     double	mNoiseMapBoundsX1,mNoiseMapBoundsX2;
     double	mNoiseMapBoundsY1,mNoiseMapBoundsY2;
     uint8	mNoiseMapOctaves;
@@ -61,11 +66,9 @@ private:
     double	mNoiseMapPersistence;
     double	mNoiseMapScale;
     double	mNoiseMapBias;
-    uint64	mUnitsTotal;
-    uint64	mUnitsLeft;
 
     noise::module::Perlin	mNoiseModule;
-    noise::utils::NoiseMap	mResourceDistributionMap;
+    common::ResourceSpread	mSpread;
 	bool					mWriteResourceMaps;
 	std::string				mZoneName;
 };

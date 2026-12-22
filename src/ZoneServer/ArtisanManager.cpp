@@ -361,7 +361,7 @@ void ArtisanManager::sampleEvent(PlayerObject* player, CurrentResource* resource
         return;
 
     std::string				effect			= gWorldManager->getClientEffect(tool->getInternalAttribute<uint32>("sample_effect"));
-    float					ratio			= (resource->getDistribution((int)player->mPosition.x + 8192,(int)player->mPosition.z + 8192));
+    float					ratio			= (resource->getDistribution(player->mPosition.x,player->mPosition.z));
     int32					surveyMod		= player->getSkillModValue(SMod_surveying);
     uint32					sampleAmount	= 0;
     BString					resName			= resource->getName().getAnsi();
@@ -714,9 +714,6 @@ void	ArtisanManager::finishSampling(PlayerObject* player, CurrentResource* resou
         gObjectFactory->requestNewResourceContainer(inventory,resource->getId(),inventory->getId(),99,sampleAmount);
     }
 
-    // deplete resource
-    gResourceManager->setResourceDepletion(resource, sampleAmount);
-    return;
 }
 bool	ArtisanManager::stopSampling(PlayerObject* player, CurrentResource* resource, SurveyTool* tool)
 {
