@@ -336,6 +336,13 @@ void ConversationManager::updateConversation(uint32 selectId,PlayerObject* playe
         return;
     }
 
+    // an answer the page doesn't have: a click that crossed with the next page
+    if(selectId >= av->getFilteredOptions()->size())
+    {
+        LOG(INFO) << "Player [" << player->getId() << "] chose answer " << selectId << " of " << av->getFilteredOptions()->size();
+        return;
+    }
+
     ScriptEvent selected("conversation_option_selected", av->getNpc()->getId(), player->getId());
     selected.set("option", static_cast<double>(selectId));
     if(av->getCurrentPage())

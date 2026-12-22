@@ -420,7 +420,7 @@ void ObjectController::lootAll(uint64 targetId, PlayerObject* playerObject)
 
                     // The loot is a non-persistent item; the player gets a
                     // new one of the same kind.
-                    gObjectFactory->requestNewDefaultItem(playerInventory, item->getItemFamily(), item->getItemType(), playerInventory->getId(), 99, glm::vec3(), "");
+                    gObjectFactory->requestNewLootedItem(playerInventory, item->getItemFamily(), item->getItemType(), playerInventory->getId());
 
                     // Remove it from the corpse: for the watching players, from
                     // the inventory, and from the world.

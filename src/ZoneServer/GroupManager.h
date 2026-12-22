@@ -50,7 +50,6 @@ class MessageDispatch;
 class MissionObject;
 class PlayerObject;
 
-typedef std::vector<std::pair<MissionObject*,uint32> >	MissionGroupRangeList;
 typedef std::vector<GroupObject*>						GroupList;
 //======================================================================================================================
 
@@ -78,7 +77,11 @@ public:
     void				Shutdown();
 
     void				sendGroupMissionUpdate(GroupObject* group);
-    MissionObject*		getZoneGroupMission(std::list<uint64>* members);
+    // The group's members on this planet (the zone knows no others).
+    std::vector<PlayerObject*>	getZoneMembers(uint64 groupId);
+    // The mission nearest to the most of them; NULL: they have none with a
+    // place to go to.
+    MissionObject*		getZoneGroupMission(const std::vector<PlayerObject*>& members);
 
     GroupObject*		getGroupObject(uint64 id);
 
@@ -97,6 +100,10 @@ private:
     void				_processIsmGroupLootModeResponse(Message* message, DispatchClient* client);
     void				_processIsmGroupLootMasterResponse(Message* message, DispatchClient* client);
     void				_processIsmGroupInviteInRangeRequest(Message* message, DispatchClient* client);
+
+    // The waypoint "Nearest mission for group" in a member's datapad: made,
+    // moved, or taken away (mission NULL).
+    void				_updateGroupWaypoint(PlayerObject* player, MissionObject* mission);
 
     static GroupManager*	mSingleton;
     static bool				mInsFlag;

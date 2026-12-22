@@ -186,7 +186,8 @@ unsigned int
     SUI_Window_Faction_Covert_InputBox,
     SUI_Window_Faction_Training_ListBox,
     SUI_Window_Faction_TrainingAmount_InputBox,
-    SUI_Window_Faction_Requisition_ListBox
+    SUI_Window_Faction_Requisition_ListBox,
+    SUI_Window_JunkSale_ListBox
 
 };
 
@@ -209,7 +210,8 @@ enum ui_lb_types
     SUI_LB_CANCEL_SCHEMATIC_REMOVEUSE	= 4,
     SUI_LB_CANCEL_SCHEMATIC_USE			= 5,
     SUI_LB_YESNO						= 6,
-    SUI_LB_OKBACK						= 7
+    SUI_LB_OKBACK						= 7,
+    SUI_LB_SELL							= 8		// a junk dealer's: Sell, Sell All, Cancel
 };
 
 //================================================================================

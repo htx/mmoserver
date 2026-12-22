@@ -29,6 +29,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/logger.h"
 
+#include <algorithm>
+#include <sstream>
+
 #include "Utils/utils.h"
 
 #include "DatabaseManager/Database.h"
@@ -167,6 +170,11 @@ void GroupManager::_processIsmGroupCREO6deltaGroupId(Message* message, DispatchC
 
     player->setGroupId(id);
 
+    if(id == 0)
+    {
+        _updateGroupWaypoint(player, NULL);
+    }
+
     if(id != 0)
     {
         //check if a group with that Id already exists
@@ -264,158 +272,131 @@ void GroupManager::_processIsmGroupLootMasterResponse(Message* message, Dispatch
 
 void GroupManager::sendGroupMissionUpdate(GroupObject* group)
 {
-    // this procedure ensures, that in case of a change in the mission pool of the group
-    // all players get updated Mission waypoints
-    // it concerns all players of the group on the zone, but not on other zones
-
-
-    //get us the mission nearest to the most players on the Zone
-    MissionObject* mission = getZoneGroupMission(group->getPlayerList());
-
-    if(!mission)
-        return;
-
-    //now set the GroupWaypoint for all onZone groupmembers
-    Uint64List::iterator playerListIt = group->getPlayerList()->begin();
-    while(playerListIt != group->getPlayerList()->end())
+    // called every few seconds, and when a member accepts a destroy mission
+    if(!group)
     {
-        PlayerObject*	player		= dynamic_cast<PlayerObject*> (gWorldManager->getObjectById((*playerListIt)));
-        //Datapad*		datapad		= dynamic_cast<Datapad*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Datapad));
-        Datapad* datapad			= player->getDataPad();
-        WaypointObject*	waypoint	= datapad->getWaypointByName("@group:groupwaypoint");
+        return;
+    }
+    const std::vector<PlayerObject*> members = getZoneMembers(group->getId());
 
-        // remove the old one
-        if(waypoint)
-        {
-
-            // now update the DB
-            datapad->updateWaypoint(waypoint->getId(), waypoint->getName(), mission->getDestination().Coordinates,
-                                    static_cast<uint16>(gWorldManager->getZoneId()), player->getId(), WAYPOINT_ACTIVE);
-            gMessageLib->sendUpdateWaypoint(waypoint,ObjectUpdateChange,player);
-            gMessageLib->SendSystemMessage(::common::OutOfBand("group","groupwaypoint"), player);
-        }
-        else
-        {
-            // create a new one
-            if(datapad->getCapacity())
-            {
-                datapad->requestNewWaypoint("@group:groupwaypoint",mission->getDestination().Coordinates,static_cast<uint16>(gWorldManager->getZoneId()),Waypoint_blue);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("group","groupwaypoint"), player);
-            }
-        }
-
-
-        playerListIt++;
+    // A member alone on the planet has their own missions' waypoints.
+    MissionObject* mission = members.size() > 1 ? getZoneGroupMission(members) : NULL;
+    for(PlayerObject* player : members)
+    {
+        _updateGroupWaypoint(player, mission);
     }
 }
 
 //=======================================================================================================================
-// we want to find the mission we set the waypoint to
-// this function gets called everytime we accept/finish/delete a mission
-// and should be called every few seconds while were moving
 
-MissionObject* GroupManager::getZoneGroupMission(std::list<uint64>* members)
+std::vector<PlayerObject*> GroupManager::getZoneMembers(uint64 groupId)
 {
-
-    // we will iterate through all onZone groupmembers and compile a list of missions
-    // we will find the mission nearest to the most players
-    // and set the waypoints accordingly
-
-    MissionObject*	chosenMission		= NULL;
-    uint32			chosenRubberPoints	= 0;
-
-    if(!members->size())
-        return NULL;
-
-    MissionGroupRangeList missionRangeList;
-
-    //compile the missionlist
-    Uint64List::iterator playerListIt = members->begin();
-    while(playerListIt != members->end())
+    std::vector<PlayerObject*> members;
+    GroupObject* group = groupId ? getGroupObject(groupId) : NULL;
+    if(!group)
     {
-        PlayerObject*	groupMember = dynamic_cast<PlayerObject*> (gWorldManager->getObjectById((*playerListIt)));
-
-        if(!groupMember)
-        {
-            playerListIt++;
-            continue;
-        }
-
-        //Datapad* datapad = dynamic_cast<Datapad*>(groupMember->getEquipManager()->getEquippedObject(CreatureEquipSlot_Datapad));
-        Datapad* datapad			= groupMember->getDataPad();
-
-        MissionList* missionList = datapad->getMissions();
-        MissionList::iterator missionListIt = missionList->begin();
-
-        //add all Missions of the player to our List
-        while(missionListIt != missionList->end())
-        {
-            //the rubber point counter will be set to 0 initially
-            missionRangeList.push_back(std::make_pair((*missionListIt),0));
-            missionListIt++;
-        }
-
-        playerListIt++;
+        return members;
     }
-
-    //do we have missions in the first place ?
-    if(!missionRangeList.size())
-        return NULL;
-
-    //now iterate through all players and determine their nearest mission
-    playerListIt = members->begin();
-
-    while(playerListIt != members->end())
+    for(uint64 id : *group->getPlayerList())
     {
-        PlayerObject*	groupMember = dynamic_cast<PlayerObject*> (gWorldManager->getObjectById((*playerListIt)));
-        //now check for the nearest mission - increase its counter
-
-        MissionGroupRangeList::iterator missionRangeListIt = missionRangeList.begin();
-        MissionGroupRangeList::iterator missionRangeListStorage = missionRangeList.begin();
-
-        while(missionRangeListIt != missionRangeList.end())
+        // the list can hold a player twice, or one who has left
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(id));
+        if(player && player->getGroupId() == groupId && std::find(members.begin(), members.end(), player) == members.end())
         {
-            float	nearestDistance = 88000.0;
-
-            MissionObject* currentMission = (*missionRangeListIt).first;
-            float currentDistance = glm::distance(groupMember->mPosition, currentMission->getDestination().Coordinates);
-
-            //store the nearest Mission
-            if(currentDistance < nearestDistance)
-            {
-                nearestDistance = currentDistance;
-
-                //store the lists iterator for future reference
-                missionRangeListStorage = missionRangeListIt;
-            }
-
-
-            missionRangeListIt++;
+            members.push_back(player);
         }
-
-        //now take the nearest Mission and give it a rubberpoint
-        (*missionRangeListStorage).second++;
-
-        //does our mission have enough rubberpoints?
-        if((*missionRangeListStorage).second > (uint32)(members->size() /2))
-        {
-            //jupp :)
-            return (*missionRangeListStorage).first;
-        }
-
-        //remember the mission with the most rubberpoints anyway in case we dont have a clear winner
-        if((*missionRangeListStorage).second > chosenRubberPoints)
-        {
-            chosenRubberPoints	= (*missionRangeListStorage).second;
-            chosenMission		= (*missionRangeListStorage).first;
-        }
-
-        playerListIt++;
     }
-
-    return chosenMission;
+    return members;
 }
 
+//=======================================================================================================================
+
+void GroupManager::_updateGroupWaypoint(PlayerObject* player, MissionObject* mission)
+{
+    Datapad* datapad = player->getDataPad();
+    if(!datapad)
+    {
+        return;
+    }
+    WaypointObject* waypoint = datapad->getWaypointByName("@group:groupwaypoint");
+    const uint16 planet = static_cast<uint16>(gWorldManager->getZoneId());
+
+    // none any more, or left over from another planet
+    if(waypoint && (!mission || waypoint->getPlanetCRC() != mission->getWaypoint()->getPlanetCRC()))
+    {
+        player->getController()->destroyObject(waypoint->getId());
+        waypoint = NULL;
+    }
+    if(!mission)
+    {
+        return;
+    }
+
+    const glm::vec3 position = mission->getWaypoint()->getCoords();
+    if(waypoint)
+    {
+        if(glm::distance(waypoint->getCoords(), position) < 1.0f)
+        {
+            return;		// there already: nothing to tell
+        }
+        waypoint->setCoords(position);
+        std::stringstream sql;
+        sql << "UPDATE " << mDatabase->galaxy() << ".waypoints SET x = " << position.x << ", y = " << position.y << ", z = " << position.z
+            << " WHERE waypoint_id = " << waypoint->getId();
+        mDatabase->executeAsyncSql(sql);
+        gMessageLib->sendUpdateWaypoint(waypoint, ObjectUpdateChange, player);
+    }
+    else if(datapad->getCapacity())
+    {
+        datapad->requestNewWaypoint("@group:groupwaypoint", position, planet, Waypoint_blue);
+    }
+    else
+    {
+        return;
+    }
+    gMessageLib->SendSystemMessage(::common::OutOfBand("group","groupwaypoint"), player);
+}
+
+//=======================================================================================================================
+
+MissionObject* GroupManager::getZoneGroupMission(const std::vector<PlayerObject*>& members)
+{
+    // Everybody's missions with a place on this planet: where their own
+    // waypoint is now (a survey mission has none).
+    std::vector<std::pair<MissionObject*, uint32> > missions;
+    for(PlayerObject* member : members)
+    {
+        if(Datapad* datapad = member->getDataPad())
+        {
+            for(MissionObject* mission : *datapad->getMissions())
+            {
+                if(mission->isHere() && mission->getWaypoint()->getPlanetCRC())
+                {
+                    missions.push_back(std::make_pair(mission, 0));
+                }
+            }
+        }
+    }
+    if(missions.empty())
+    {
+        return NULL;
+    }
+
+    // Each member is for the one nearest to them.
+    for(PlayerObject* member : members)
+    {
+        const glm::vec3 position = member->getWorldPosition();
+        std::min_element(missions.begin(), missions.end(),
+            [&position] (const std::pair<MissionObject*, uint32>& a, const std::pair<MissionObject*, uint32>& b)
+            {
+                return glm::distance(position, a.first->getWaypoint()->getCoords()) < glm::distance(position, b.first->getWaypoint()->getCoords());
+            })->second++;
+    }
+    return std::max_element(missions.begin(), missions.end(),
+        [] (const std::pair<MissionObject*, uint32>& a, const std::pair<MissionObject*, uint32>& b) { return a.second < b.second; })->first;
+}
+
+//=======================================================================================================================
 
 GroupObject* GroupManager::getGroupObject(uint64 id)
 {

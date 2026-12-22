@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Datapad.h"
 #include "IntangibleObject.h"
 #include "Inventory.h"
+#include "JunkManager.h"
 #include "Item.h"
 #include "ManufacturingSchematic.h"
 #include "MissionObject.h"
@@ -665,7 +666,7 @@ bool ObjectController::removeFromContainer(uint64 targetContainerId, uint64 targ
 
 		//bail out here and request the item over the db - as the item in the NPC has a temporary id and we dont want that in the db
 		// This ensure that we do not use/store any of the temp id's in the database.
-        gObjectFactory->requestNewDefaultItem(inventory, item->getItemFamily(), item->getItemType(), inventory->getId(), 99, glm::vec3(), "");
+        gObjectFactory->requestNewLootedItem(inventory, item->getItemFamily(), item->getItemType(), inventory->getId());
 
 		// The temporary item is out of the corpse's inventory; free it.
 		gWorldManager->destroyObject(itemObject);
@@ -827,6 +828,16 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 					gMessageLib->SendSystemMessage(::common::OutOfBand("system_msg", "wrong_state"), playerObject);
 				return;
 			}
+		}
+	}
+
+	// A part put on a loot kit: the kit takes it, or says why not.
+	if (item && inventory && tangible->getParentId() == inventory->getId())
+	{
+		Item* kit = dynamic_cast<Item*>(newContainer);
+		if (kit && gJunkManager->addToKit(playerObject, kit, item))
+		{
+			return;
 		}
 	}
 

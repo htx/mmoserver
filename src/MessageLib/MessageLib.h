@@ -533,6 +533,8 @@ public:
 	bool				sendBaselinesMISO_8(MissionObject* missionObject,PlayerObject* targetObject);
 	bool				sendBaselinesMISO_9(MissionObject* missionObject,PlayerObject* targetObject);
 	bool				sendMISO_Delta(MissionObject* missionObject,PlayerObject* targetObject);
+	// a mission with all its baselines, in the mission bag or the datapad
+	void				sendCreateMission(MissionObject* missionObject,uint64 containerId,PlayerObject* targetObject);
 	bool				sendMissionGenericResponse(MissionObject* missionObject,PlayerObject* targetObject);
 	bool				sendMissionAbort(MissionObject* missionObject,PlayerObject* targetObject);
 	bool				sendMissionComplete(PlayerObject* targetObject);

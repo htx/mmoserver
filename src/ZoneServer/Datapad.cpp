@@ -309,6 +309,14 @@ void Datapad::handleObjectReady(Object* object,DispatchClient* client)
 {
     if(WaypointObject* waypoint = dynamic_cast<WaypointObject*>(object))
     {
+        // An updated waypoint is loaded again: it takes the place of the
+        // object it was. Kept beside it, each update used up one of the
+        // datapad's waypoints.
+        if(WaypointObject* before = getWaypointById(waypoint->getId()))
+        {
+            removeWaypoint(before);
+            delete before;
+        }
         if(addWaypoint(waypoint))
             gMessageLib->sendWaypointsUpdate(mOwner);
         else

@@ -194,6 +194,14 @@ void NpcManager::handleObjectReady(Object* object)
     CreatureObject* creature = dynamic_cast<CreatureObject*>(object);
     if (creature)
     {
+        // Its lair went while it was being loaded: nobody would ever count
+        // or remove it.
+        AttackableCreature* called = dynamic_cast<AttackableCreature*>(object);
+        if (called && called->getLairId() && !gWorldManager->getObjectById(called->getLairId()))
+        {
+            gWorldManager->destroyObject(called);
+            return;
+        }
         creature->respawn();
     }
 }
@@ -227,7 +235,7 @@ void NpcManager::loadLairs(void)
             }
         }
         LOG(INFO) << "Lairs: " << mCities.size() << " cities to keep their distance from";
-        _loadLairRows();
+        mWildLairs.load(mDatabase, [this] () { _loadLairRows(); });
     });
 }
 
@@ -300,6 +308,10 @@ void NpcManager::handleDatabaseJobComplete(void* ref, DatabaseResult* result)
         for (uint64 i = 0; i < count; i++)
         {
             result->getNextRow(lairSpawnBinding,&lair);
+            if (mWildLairs.handles(lair.mLairsId))
+            {
+                continue;		// near players, when there are any
+            }
 
             for (uint64 lairs = 0; lairs < lair.mNumberOfLairs; lairs++)
             {

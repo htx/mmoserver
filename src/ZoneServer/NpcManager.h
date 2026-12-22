@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseCallback.h"
 #include "Utils/typedefs.h"
 #include "ObjectFactoryCallback.h"
+#include "WildLairs.h"
 
 #include <string>
 #include <vector>
@@ -100,6 +101,9 @@ public:
     uint64	handleNpc(NPCObject* npc, uint64 timeOverdue);
 
     void	loadLairs(void);
+    WildLairs&	wildLairs(void) {
+        return mWildLairs;
+    }
 
     // Distance from a point to the nearest city's edge on this planet (the
     // cities' circles), or a very large number if the planet has none.
@@ -135,6 +139,7 @@ private:
     };
     std::vector<CityCircle>	mCities;
     void	_loadLairRows(void);
+    WildLairs	mWildLairs;
 
     static NpcManager* mInstance;
     Database* mDatabase;

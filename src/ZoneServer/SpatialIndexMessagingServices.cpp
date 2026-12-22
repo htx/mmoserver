@@ -314,13 +314,7 @@ bool SpatialIndexManager::sendCreatePlayer(PlayerObject* playerObject,PlayerObje
             while(it != mbag->getMissions()->end())
             {
                 MissionObject* mission = dynamic_cast<MissionObject*>(*it);
-                gMessageLib->sendCreateObjectByCRC(mission, targetObject, false);
-                gMessageLib->sendContainmentMessage(mission->getId(), mbag->getId(), 0xffffffff, targetObject);
-                gMessageLib->sendBaselinesMISO_3(mission, targetObject);
-                gMessageLib->sendBaselinesMISO_6(mission, targetObject);
-                gMessageLib->sendBaselinesMISO_8(mission, targetObject);
-                gMessageLib->sendBaselinesMISO_9(mission, targetObject);
-                gMessageLib->sendEndBaselines(mission->getId(), targetObject);
+                gMessageLib->sendCreateMission(mission, mbag->getId(), targetObject);
                 ++it;
             }
 
@@ -379,7 +373,13 @@ bool SpatialIndexManager::sendCreatePlayer(PlayerObject* playerObject,PlayerObje
                 ++ite;
             }
 
-            //Should send accepted missions here
+            // Accepted missions, for a player coming back to a character
+            // that is still in the zone. At a login they are not here yet:
+            // MissionManager::loadMissions sends them.
+            for(MissionObject* mission : *dpad->getMissions())
+            {
+                gMessageLib->sendCreateMission(mission, dpad->getId(), playerObject);
+            }
 
         }
     }

@@ -473,6 +473,8 @@ private:
 
     bool	_handleGeneralObjectTimers(uint64 callTime, void* ref);
     bool	_handleGroupObjectTimers(uint64 callTime, void* ref);
+    bool	_handleWildLairs(uint64 callTime, void* ref);
+    bool	_handleCrowdPleaser(uint64 callTime, void* ref);
 
     bool	_handleDormantNpcs(uint64 callTime, void* ref);
     bool	_handleReadyNpcs(uint64 callTime, void* ref);

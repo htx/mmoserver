@@ -58,6 +58,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Food.h"
 #include "NonPersistentItemFactory.h"
 #include "LootManager.h"
+#include "JunkManager.h"
+#include "CrowdPleaser.h"
 #include "BuildingCollision.h"
 #include "NonPersistentNpcFactory.h"
 #include "nonPersistantObjectFactory.h"
@@ -260,6 +262,8 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     factionSettings.warPriceRise = configuration_variables_map_["factionWarPriceRise"].as<float>();
     FactionManager::Init(mDatabase, factionSettings);
     LootManager::Init(mDatabase);
+    JunkManager::Init(mDatabase);
+    CrowdPleaser::Init(mDatabase);
     // Buildings' outer walls, for line of sight (KNOWN_ISSUES #66).
     gBuildingCollision->init("navigation/", mZoneName);
     (void)ForageManager::Instance();

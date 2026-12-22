@@ -165,6 +165,61 @@ The base data's `persistent_npcs` had 15 wild animals placed by hand
 a fynock youth on Rori, a gubbur on Corellia) as conversing NPCs that could
 not be attacked; 050 removes them, as the lairs now place those creatures.
 
+## Near the players
+
+Spread over a whole planet at the zone's start, the lairs were thin: about
+one to a square kilometre on Tatooine, so a 6% chance of seeing one from
+any spot. Since Dec 2026 the creature lairs come to the players instead
+(`WildLairs`; reconstructed, no source gives the original's numbers):
+
+- around a player who is outdoors, up to `Lair_Wild_Per_Area` lairs
+  (`config_server`, migration 124; default 3) within 350 m, counted for the
+  area, not for each player: a group gets no more than one player;
+- a new one appears 150 to 300 m away, out of everybody's sight (players see
+  to 128 m), ahead of a player on the move, where the ground is clear (below);
+- it has a plain name by its looks ("a pile of rocks", "a small cave";
+  `lair_templates.wild_name`, migration 126), as the wiki says of wild lairs;
+  a mission's lair is named after its creature;
+- its kind is one of the planet's whose band holds that distance from the
+  nearest city, by the `lairs` rows' counts, which now say how common a kind
+  is. The bands are as above;
+- with nobody within 450 m for two minutes it goes, with its creatures,
+  unless they are fighting;
+- a destroyed one's place stays empty for its respawn delay
+  (`lair_respawn_delay`, 5 minutes).
+
+Clear ground, for wild lairs, mission lairs and the camps placed at random
+(`WildLairs::isClear`):
+
+- not in water, on a slope of more than 6 m in 16, or in the map's last
+  stretch;
+- 60 m or more from every no-build area of `planet_regions`: the cities,
+  the points of interest and badge places (all of the client's
+  `clientpoi` list is in one: the sarlacc, the krayt graveyard, the Jedi
+  shrines...). The creatures appear up to 30 m from their lair and wander
+  30 m from there;
+- 60 m or more from every row of `no_spawn_areas` (migration 125): Lok's
+  lava, which is a ground texture, not water. A place that should stay
+  clear, a quest's for one, is a row there; it does not stop building;
+- 40 m or more from the client's placed objects (`static_objects`, without
+  plants and effects): some 9,000 of them, ruins, fences and huts with no
+  name, stand outside every no-build area;
+- 60 m from buildings and structures, 100 m from other lairs and camps.
+
+Camps, points of interest and lairs with a position of their own (the krayt
+graveyard) are in the world from the zone's start, as before.
+`Lair_Wild_Per_Area` 0 puts the creature lairs there too, as before.
+
+The creatures a destroyed lair leaves behind, of any kind, also go when
+nobody is near; they used to stay until the zone restarted.
+
+Destroy missions, on every planet, target the planet's own kinds of creature
+lair or NPC camp (its banner, `lair_building` left out), with a level that
+suits the mission's text: easy to 11, medium 12 to 20, hard above. The
+mission's difficulty is the level, its pay about 100 credits a level, its
+place 500 m to 1.5 km from the terminal by the same tests as above
+(reconstructed). These lairs come with the mission only and are not replaced.
+
 ## NPC camps
 
 Hostile, non-faction NPC groups (gangs, thugs, cults, Jawas...) in camps,

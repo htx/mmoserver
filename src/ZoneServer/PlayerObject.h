@@ -28,6 +28,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_PLAYER_OBJECT_H
 #define ANH_ZONESERVER_PLAYER_OBJECT_H
 
+#include <set>
+#include <string>
+
 #include "CreatureObject.h"
 #include "EntertainerManager.h"
 #include "Inventory.h"
@@ -135,6 +138,9 @@ class PlayerObject : public CreatureObject
         TravelTerminal*		getTravelPoint(){ return mTravelPoint; }
         
         Inventory*          getInventory() { return mInventory; }
+
+        // Commands learned beside the skills' (character_learned_commands).
+        std::set<std::string>	mLearnedCommands;
         void                setInventory(Inventory* pad) {mInventory = pad; }
 
         /*! Returns the current player's Datapad

@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MissionBag.h"
 #include "MissionObject.h"
 #include "NPCObject.h"
+#include "NpcManager.h"
 #include "PlayerObject.h"
 #include "ResourceManager.h"
 #include "ResourceType.h"
@@ -114,6 +115,19 @@ void townsfolkInRange(const Object* from, float range, ObjectSet* result)
             result->insert(npc);
         }
     }
+}
+
+// Whether npc is the one a mission sends its owner to: the NPC picked when it
+// was offered, or for a mission brought back at a login the townsfolk standing
+// at that place.
+bool isMissionNpc(NPCObject* npc, NPCObject* picked, const Location& place)
+{
+    if(picked)
+    {
+        return picked == npc;
+    }
+    return npc->getParentId() == 0 && npc->getNpcFamily() == NpcFamily_Filler
+           && glm::distance(npc->mPosition, place.Coordinates) < 5.0f;
 }
 
 }
@@ -585,6 +599,14 @@ void MissionManager::missionRequest(PlayerObject* player, uint64 mission_id)
         return;
     }
 
+    // Their saved missions are on their way: which numbers are free is not
+    // known yet.
+    if(datapad->getMissionsState() != Datapad::Missions_Loaded)
+    {
+        LOG(INFO) << "Mission accept: the saved missions of player " << player->getId() << " are still loading";
+        return;
+    }
+
     //automatically checks the datapads capacity
     if(!datapad->addMission(mission))
     {
@@ -602,49 +624,55 @@ void MissionManager::missionRequest(PlayerObject* player, uint64 mission_id)
     gMessageLib->sendMissionGenericResponse(mission,player);
 
     //Update the name and mission waypoint
-    MissionObject* updater = new MissionObject();
-    updater->clear();
-    updater->setId(mission->getId());
-    updater->setNameFile(mission->getTitleFile().getRawData());
-    updater->setName(mission->getTitle().getRawData());
-    if(mission->getMissionType() != survey)
+    mission->setNameFile(mission->getTitleFile().getRawData());
+    mission->setName(mission->getTitle().getRawData());
+    if(mission->getMissionType() == survey)
     {
-        updater->getWaypoint()->setId(mission->getId()+1);
-        if(mission->getMissionType() == deliver || mission->getMissionType() == crafting)
-        {
-            updater->getWaypoint()->setCoords(mission->getStart().Coordinates);
-            updater->getWaypoint()->setPlanetCRC(mission->getStart().PlanetCRC);
-        }
-        else if(mission->getMissionType() == destroy && mission->getLairsTypeId() != 0)
-        {
-            // Near the target, not on it: the exact location comes as the
-            // player gets close (checkDestroyMission).
-            updater->getWaypoint()->setCoords(mission->getDestination().Coordinates + randomGroundOffset(20.0f, 60.0f));
-            updater->getWaypoint()->setPlanetCRC(mission->getDestination().PlanetCRC);
-        }
-        else
-        {
-            updater->getWaypoint()->setCoords(mission->getDestination().Coordinates);
-            updater->getWaypoint()->setPlanetCRC(mission->getDestination().PlanetCRC);
-
-        }
-        char name[150];
-        sprintf(name, "@%s:%s",mission->getTitleFile().getRawData(),mission->getTitle().getRawData());
-        updater->getWaypoint()->setName(name);
-        updater->getWaypoint()->setActive(true);
+        MissionObject updater;
+        updater.clear();
+        updater.setId(mission->getId());
+        updater.setNameFile(mission->getNameFile().getRawData());
+        updater.setName(mission->getName().getRawData());
+        gMessageLib->sendMISO_Delta(&updater,player);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "survey_start"), player);
+    }
+    else if(mission->getMissionType() == deliver || mission->getMissionType() == crafting)
+    {
+        _moveWaypoint(player, mission, mission->getStart().Coordinates, mission->getStart().PlanetCRC);
+    }
+    else if(mission->getMissionType() == destroy && mission->getLairsTypeId() != 0)
+    {
+        // Near the target, not on it: the exact location comes as the
+        // player gets close (checkDestroyMission).
+        _moveWaypoint(player, mission, mission->getDestination().Coordinates + randomGroundOffset(20.0f, 60.0f), mission->getDestination().PlanetCRC);
     }
     else
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "survey_start"), player);
+        _moveWaypoint(player, mission, mission->getDestination().Coordinates, mission->getDestination().PlanetCRC);
     }
+
+    // Its saved number: the lowest the others don't have.
+    uint8 number = 1;
+    for(bool taken = true; taken;)
+    {
+        taken = false;
+        for(MissionObject* other : *datapad->getMissions())
+        {
+            if(other != mission && other->getSaveNumber() == number)
+            {
+                taken = true;
+                ++number;
+                break;
+            }
+        }
+    }
+    mission->setSaveNumber(number);
+    mission->setGroupSize(static_cast<uint32>(gGroupManager->getZoneMembers(player->getGroupId()).size()));
+    _saveMission(player, mission);
 
     //Accept the mission let the player know
     gMessageLib->sendPlayMusicMessage(WMSound_Mission_Accepted,player); //3887, 'sound/music_mission_accepted.snd'
-    gMessageLib->sendMISO_Delta(updater,player);
-
     mission->sendAttributes(mission->getOwner());
-
-    delete updater;
 
     // Crafting missions: the giver hands over the part's schematic.
     if(mission->getMissionType() == crafting && mission->getCraftingPart() >= 0)
@@ -680,33 +708,101 @@ void MissionManager::missionRequest(PlayerObject* player, uint64 mission_id)
 
 void MissionManager::missionComplete(PlayerObject* player, MissionObject* mission)
 {
-    gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "success_w_amount", 0, 0, 0, mission->getReward()), player);
-
     //remove mission
+    _forgetMission(player, mission);
     gMessageLib->sendSetWaypointActiveStatus(mission->getWaypoint(),false,player);
     gMessageLib->sendDestroyObject(mission->getId(),player);
-
-    //Give the player the credit reward
-    gMessageLib->sendPlayMusicMessage(2501,player); //sound/music_mission_complete.snd
     gMessageLib->sendMissionComplete(player);
-    Bank* bank = dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-    if(bank)
+
+    _payReward(player, mission);
+}
+//======================================================================================================================
+// A mission's reward goes to the owner's group, whatever its kind: the client
+// has "Group Mission Success! Reward credits have been transmitted to the bank
+// account of all group members in the immediate area", "They have been
+// recalculated to reflect the newly added members" and "Some group members are
+// too far away from the group to receive their reward" (mission/
+// mission_generic). It is divided by the group's size when the mission was
+// accepted, or by its present size if it has grown; the shares of members who
+// are too far away are not paid. The immediate area (reconstructed): 128 m
+// from the owner, as near as a destroy mission's lair appears.
+
+void MissionManager::_payReward(PlayerObject* owner, MissionObject* mission)
+{
+    const float kRewardRange = 128.0f;
+
+    std::vector<PlayerObject*> rewarded(1, owner);
+    bool tooFar = false;
+    const std::vector<PlayerObject*> members = gGroupManager->getZoneMembers(owner->getGroupId());
+    for(PlayerObject* member : members)
     {
-        bank->updateCredits(mission->getReward());
+        if(member == owner)
+        {
+            continue;
+        }
+        if(member->isConnected() && glm::distance(member->getWorldPosition(), owner->getWorldPosition()) <= kRewardRange)
+        {
+            rewarded.push_back(member);
+        }
+        else
+        {
+            tooFar = true;
+        }
     }
-    // A faction terminal's mission pays standing too ("faction mission
-    // terminals give credits and faction points", An Empire Divided p. 380).
+
+    const uint32 size = std::max<uint32>(1, static_cast<uint32>(members.size()));
+    const int32 shares = static_cast<int32>(std::max(size, mission->getGroupSize()));
+    const bool grouped = size > 1;
+
+    for(PlayerObject* player : rewarded)
+    {
+        // what doesn't divide is the owner's
+        const int32 credits = mission->getReward() / shares + (player == owner ? mission->getReward() % shares : 0);
+        if(grouped)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", size > mission->getGroupSize() ? "group_expanded" : "group_success"), player);
+            gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split", 0, 0, 0, credits), player);
+            if(tooFar)
+            {
+                gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "group_too_far"), player);
+            }
+        }
+        else
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "success_w_amount", 0, 0, 0, credits), player);
+        }
+        gMessageLib->sendPlayMusicMessage(2501,player); //sound/music_mission_complete.snd
+
+        Bank* bank = dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+        if(bank)
+        {
+            bank->updateCredits(credits);
+        }
+        else
+        {
+            LOG(WARNING) << "Mission complete: player " << player->getId() << " has no bank for the reward";
+        }
+
+        // A faction terminal's mission pays standing too ("faction mission
+        // terminals give credits and faction points", An Empire Divided
+        // p. 380), but not to the other side's members.
+        if (!mission->getFaction().empty() && gFactionManager)
+        {
+            const char* ansi = player->getFaction().getAnsi();
+            const std::string side = ansi ? ansi : "";
+            if ((side != "imperial" && side != "rebel") || side == mission->getFaction())
+            {
+                gFactionManager->adjustStanding(player, mission->getFaction(), std::max<int32>(1, mission->getFactionPoints() / shares));
+            }
+        }
+    }
     if (!mission->getFaction().empty() && gFactionManager)
     {
-        gFactionManager->adjustStanding(player, mission->getFaction(), mission->getFactionPoints());
         gFactionManager->addWarScore(mission->getFaction(), mission->getFactionPoints());
     }
-    else
-    {
-        LOG(WARNING) << "Mission complete: player " << player->getId() << " has no bank for the reward";
-    }
 
-    return;
+    LOG(INFO) << "Mission reward of " << mission->getReward() << ": " << rewarded.size() << " paid, " << shares << " share(s)"
+              << (tooFar ? ", some too far away" : "");
 }
 //======================================================================================================================
 // A mission link's kind, difficulty, side, target and giver, from its
@@ -838,10 +934,13 @@ Terminal_Type* MissionManager::_terminalMissions(uint64 terminalId)
         if (kind == "terminal_mission")
         {
             wanted.push_back(std::string("mission_deliver_neutral_") + level);
-            // Destroy missions only where their lairs exist (Tatooine).
-            if (gWorldManager->getZoneId() == 8)
+            // Destroy missions only where there are lairs, or camps, for them.
+            if (NpcManager::Instance()->wildLairs().missionKind(false, 0, 1000))
             {
                 wanted.push_back(std::string("mission_destroy_neutral_") + level + "_creature");
+            }
+            if (NpcManager::Instance()->wildLairs().missionKind(true, 0, 1000))
+            {
                 wanted.push_back(std::string("mission_destroy_neutral_") + level + "_npc");
             }
         }
@@ -996,6 +1095,11 @@ void MissionManager::missionAbort(PlayerObject* player, uint64 mission_id)
         }
 
         _returnCraftingSchematic(player, mission);
+        _forgetMission(player, mission);
+        if(mission->getMissionType() == destroy && mission->getLairId())
+        {
+            NpcManager::Instance()->wildLairs().abandon(mission->getLairId(), mission->getDestination().Coordinates);
+        }
 
         datapad->removeMission(mission);
         gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "incomplete"), player);
@@ -1040,6 +1144,7 @@ void MissionManager::missionFailed(PlayerObject* player, MissionObject* mission)
     }
 
     _returnCraftingSchematic(player, mission);
+    _forgetMission(player, mission);
 
     //remove mission
     gMessageLib->sendSetWaypointActiveStatus(mission->getWaypoint(),false,player);
@@ -1090,31 +1195,22 @@ bool MissionManager::checkDeliverMission(PlayerObject* player,NPCObject* npc)
         while(it != datapad->getMissions()->end())
         {
             MissionObject* mission = dynamic_cast<MissionObject*>(*it);
-            if(mission->getMissionType() == deliver)
+            if(mission->getMissionType() == deliver && mission->isHere())
             {
-                if(mission->getStartNPC() == npc)
+                if(!mission->getPickedUp() && isMissionNpc(npc, mission->getStartNPC(), mission->getStart()))
                 {
                     //This is the start npc for the deliver mission
                     char mp[10];
                     sprintf(mp,"m%dp",mission->getNum());
                     gMessageLib->SendSpatialChat(npc, OutOfBand(mission->getTitleFile().getAnsi(), mp), NULL, player->getId());
                     mission->setStartNPC(NULL);
+                    mission->setPickedUp(true);
                     gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "deliver_received_data"), player);
-                    MissionObject* updater = new MissionObject();
-                    updater->clear();
-                    updater->setId(mission->getId());
-                    updater->getWaypoint()->setId(mission->getId()+1);
-                    updater->getWaypoint()->setCoords(mission->getDestination().Coordinates);
-                    updater->getWaypoint()->setPlanetCRC(mission->getDestination().PlanetCRC);
-                    char name[150];
-                    sprintf(name, "@%s:%s",mission->getTitleFile().getRawData(),mission->getTitle().getRawData());
-                    updater->getWaypoint()->setName(name);
-                    updater->getWaypoint()->setActive(true);
-                    gMessageLib->sendMISO_Delta(updater,player);
-                    delete updater;
+                    _moveWaypoint(player, mission, mission->getDestination().Coordinates, mission->getDestination().PlanetCRC);
+                    _saveMission(player, mission);
                     return true;
                 }
-                else if(mission->getDestinationNPC() == npc && mission->getStartNPC() == NULL)
+                else if(mission->getPickedUp() && isMissionNpc(npc, mission->getDestinationNPC(), mission->getDestination()))
                 {
                     //This is the end npc for the deliver mission.
                     char mr[10];
@@ -1154,7 +1250,7 @@ void MissionManager::checkMusicianMission(PlayerObject* player)
                     continue;
                 }
 
-                if(glm::distance(player->mPosition, mission->getDestination().Coordinates) < 20)
+                if(mission->isHere() && glm::distance(player->mPosition, mission->getDestination().Coordinates) < 20)
                 {
                     BuffAttribute* performance_timer = new BuffAttribute(time_remaining, 0,0,0);
                     // 10 minutes, as the missions say (it was 1 for music).
@@ -1195,7 +1291,7 @@ void MissionManager::checkDancerMission(PlayerObject* player)
                     ++it;
                     continue;
                 }
-                if(glm::distance(player->mPosition, mission->getDestination().Coordinates) < 20)
+                if(mission->isHere() && glm::distance(player->mPosition, mission->getDestination().Coordinates) < 20)
                 {
                     BuffAttribute* performance_timer = new BuffAttribute(time_remaining, 0,0,0);
                     Buff* timer = Buff::SimpleBuff(player, player, 600000, 0, gWorldManager->GetCurrentGlobalTick());
@@ -1231,13 +1327,13 @@ void MissionManager::checkSurveyMission(PlayerObject* player,CurrentResource* re
         while(it != datapad->getMissions()->end())
         {
             MissionObject* mission = dynamic_cast<MissionObject*>(*it);
-            if(mission->getMissionType() == survey)
+            if(mission->getMissionType() == survey && mission->isHere())
             {
                 if(mission->getTargetResource() == resource->getType())
                 {
                     if(mission->getDifficulty() <= (highestDist.ratio*100))
                     {
-                        if(glm::distance(mission->getIssuingTerminal()->mPosition, highestDist.position) > 1024)
+                        if(glm::distance(mission->getStart().Coordinates, highestDist.position) > 1024)
                         {
                             missionComplete(player,mission);
                             it = datapad->removeMission(it);
@@ -1250,8 +1346,8 @@ void MissionManager::checkSurveyMission(PlayerObject* player,CurrentResource* re
 
                             int8 sm[500];
                             sprintf(sm,"That resource pocket is too close (%" PRIu32" meters) to the mission giver to be useful to them. Go find one at least %" PRIu32" meters away to complete your survey mission. ",
-                                    static_cast<uint32>(glm::distance(mission->getIssuingTerminal()->mPosition, highestDist.position)),
-                                    (1024 - (int)glm::distance(mission->getIssuingTerminal()->mPosition, highestDist.position)));
+                                    static_cast<uint32>(glm::distance(mission->getStart().Coordinates, highestDist.position)),
+                                    (1024 - (int)glm::distance(mission->getStart().Coordinates, highestDist.position)));
 
                             BString s = BString(sm);
                             s.convert(BSTRType_Unicode16);
@@ -1279,9 +1375,9 @@ bool MissionManager::checkCraftingMission(PlayerObject* player,NPCObject* npc)
         while(it != datapad->getMissions()->end())
         {
             MissionObject* mission = dynamic_cast<MissionObject*>(*it);
-            if(mission->getMissionType() == crafting)
+            if(mission->getMissionType() == crafting && mission->isHere())
             {
-                if(mission->getStartNPC() == npc)
+                if(!mission->getPickedUp() && isMissionNpc(npc, mission->getStartNPC(), mission->getStart()))
                 {
                     //This is the supplier: the part's three components.
                     const int part = mission->getCraftingPart();
@@ -1305,25 +1401,16 @@ bool MissionManager::checkCraftingMission(PlayerObject* player,NPCObject* npc)
                     sprintf(mp,"m%dp",mission->getNum());
                     gMessageLib->SendSpatialChat(npc, OutOfBand(mission->getTitleFile().getAnsi(), mp), NULL, player->getId());
                     mission->setStartNPC(NULL);
+                    mission->setPickedUp(true);
                     if(part >= 0)
                         gMessageLib->SendSystemMessage(L"You have received the components. Assemble the part with a crafting tool, then take it to the waypoint.", player);
                     else
                         gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "deliver_received_data"), player);
-                    MissionObject* updater = new MissionObject();
-                    updater->clear();
-                    updater->setId(mission->getId());
-                    updater->getWaypoint()->setId(mission->getId()+1);
-                    updater->getWaypoint()->setCoords(mission->getDestination().Coordinates);
-                    updater->getWaypoint()->setPlanetCRC(mission->getDestination().PlanetCRC);
-                    char name[150];
-                    sprintf(name, "@%s:%s",mission->getTitleFile().getRawData(),mission->getTitle().getRawData());
-                    updater->getWaypoint()->setName(name);
-                    updater->getWaypoint()->setActive(true);
-                    gMessageLib->sendMISO_Delta(updater,player);
-                    delete updater;
+                    _moveWaypoint(player, mission, mission->getDestination().Coordinates, mission->getDestination().PlanetCRC);
+                    _saveMission(player, mission);
                     return true;
                 }
-                else if(mission->getDestinationNPC() == npc && mission->getStartNPC() == NULL)
+                else if(mission->getPickedUp() && isMissionNpc(npc, mission->getDestinationNPC(), mission->getDestination()))
                 {
                     //This is the customer: they take the finished part.
                     const int part = mission->getCraftingPart();
@@ -1414,24 +1501,15 @@ bool MissionManager::checkDestroyMission(MissionObject* mission)
     PendingLair pending;
     pending.missionId = mission->getId();
     pending.ownerId = owner->getId();
+    pending.number = mission->getSaveNumber();
     pending.position = mission->getDestination().Coordinates;
     mPendingLairs[lairId] = pending;
     mission->setLairId(lairId);
     gNonPersistentNpcFactory->requestLairObject(this, mission->getLairsTypeId(), lairId);
 
     // The exact location.
-    MissionObject* updater = new MissionObject();
-    updater->clear();
-    updater->setId(mission->getId());
-    updater->getWaypoint()->setId(mission->getId()+1);
-    updater->getWaypoint()->setCoords(mission->getDestination().Coordinates);
-    updater->getWaypoint()->setPlanetCRC(mission->getDestination().PlanetCRC);
-    char name[150];
-    sprintf(name, "@%s:%s",mission->getTitleFile().getRawData(),mission->getTitle().getRawData());
-    updater->getWaypoint()->setName(name);
-    updater->getWaypoint()->setActive(true);
-    gMessageLib->sendMISO_Delta(updater, owner);
-    delete updater;
+    _moveWaypoint(owner, mission, mission->getDestination().Coordinates, mission->getDestination().PlanetCRC);
+    _saveMission(owner, mission);
 
     LOG(INFO) << "Destroy mission " << mission->getId() << ": lair " << lairId << " (lairs " << mission->getLairsTypeId()
               << ") requested at " << pending.position.x << ", " << pending.position.z;
@@ -1460,6 +1538,21 @@ void MissionManager::handleObjectReady(Object* object)
     PendingLair pending = it->second;
     mPendingLairs.erase(it);
 
+    // The owner may have left and come back meanwhile, their mission with
+    // another id.
+    PlayerObject* owner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(pending.ownerId));
+    if(Datapad* datapad = owner ? owner->getDataPad() : NULL)
+    {
+        for(MissionObject* mission : *datapad->getMissions())
+        {
+            if(mission->getSaveNumber() == pending.number && mission->getMissionType() == destroy)
+            {
+                pending.missionId = mission->getId();
+                mission->setLairId(lair->getId());
+            }
+        }
+    }
+    mMissionLairs[std::make_pair(pending.ownerId, pending.number)] = lair->getId();
     lair->setMission(pending.missionId, pending.ownerId);
     lair->mPosition.x = pending.position.x;
     lair->mPosition.z = pending.position.z;
@@ -1469,12 +1562,17 @@ void MissionManager::handleObjectReady(Object* object)
 
 //======================================================================================================================
 
-void MissionManager::missionLairDestroyed(uint64 missionId, uint64 ownerId)
+void MissionManager::missionLairDestroyed(uint64 missionId, uint64 ownerId, uint64 lairId)
 {
+    for(auto it = mMissionLairs.begin(); it != mMissionLairs.end();)
+    {
+        it = it->second == lairId ? mMissionLairs.erase(it) : std::next(it);
+    }
+
     PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(ownerId));
     if(!player)
     {
-        return;	// logged off: the mission went with the datapad
+        return;	// logged off: at the next login the mission gets a new lair
     }
     Datapad* datapad = player->getDataPad();
     MissionObject* mission = datapad ? datapad->getMissionById(missionId) : NULL;
@@ -1491,6 +1589,227 @@ void MissionManager::missionLairDestroyed(uint64 missionId, uint64 ownerId)
 
 //======================================================================================================================
 
+// Saved missions (character_missions, migration 122): a row for each mission
+// in the datapad, written when it is accepted and when its goods are picked
+// up, deleted when it ends. They come back when the player's client has the
+// scene, after a login or a trip to another planet.
+
+void MissionManager::_moveWaypoint(PlayerObject* player, MissionObject* mission, const glm::vec3& position, uint32 planet)
+{
+    char name[300];
+    snprintf(name, sizeof(name), "@%s:%s", mission->getTitleFile().getRawData(), mission->getTitle().getRawData());
+
+    MissionObject updater;
+    updater.clear();
+    updater.setId(mission->getId());
+    updater.setNameFile(mission->getNameFile().getRawData());
+    updater.setName(mission->getName().getRawData());
+    updater.getWaypoint()->setId(mission->getId() + 1);
+    for(WaypointObject* waypoint : {mission->getWaypoint(), updater.getWaypoint()})
+    {
+        waypoint->setCoords(position);
+        waypoint->setPlanetCRC(planet);
+        waypoint->setName(name);
+        waypoint->setActive(true);
+    }
+    gMessageLib->sendMISO_Delta(&updater, player);
+}
+
+//======================================================================================================================
+
+void MissionManager::_saveMission(PlayerObject* player, MissionObject* mission)
+{
+    if(!mission->getSaveNumber())
+    {
+        return;
+    }
+    const Location start = mission->getStart();
+    const Location destination = mission->getDestination();
+    const glm::vec3 waypoint = mission->getWaypoint()->getCoords();
+    ResourceType* resource = mission->getTargetResource();
+    BString creator = mission->getCreator();
+    creator.convert(BSTRType_ANSI);
+
+    // Only survey missions set their resource; clear() leaves an old one.
+    const uint32 resourceId = mission->getMissionType() == survey && resource ? resource->getId() : 0;
+
+    mDatabase->executePreparedAsync(0, 0,
+        std::string("REPLACE INTO ") + mDatabase->galaxy() + ".character_missions"
+        " (character_id, number, type, text_number, title_file, title, detail_file, detail, creator, target, target_model,"
+        " difficulty, reward, faction, faction_points, start_x, start_y, start_z, start_planet,"
+        " destination_x, destination_y, destination_z, destination_planet, waypoint_x, waypoint_y, waypoint_z, waypoint_planet,"
+        " picked_up, resource_type, crafting_part, lairs_id, group_size)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        {std::to_string(player->getId()), std::to_string(mission->getSaveNumber()), std::to_string(mission->getMissionType()),
+         std::to_string(mission->getNum()), mission->getTitleFile().getAnsi(), mission->getTitle().getAnsi(),
+         mission->getDetailFile().getAnsi(), mission->getDetail().getAnsi(), creator.getAnsi(), mission->getTarget().getAnsi(),
+         std::to_string(mission->getTargetModel()), std::to_string(mission->getDifficulty()), std::to_string(mission->getReward()),
+         mission->getFaction(), std::to_string(mission->getFactionPoints()),
+         std::to_string(start.Coordinates.x), std::to_string(start.Coordinates.y), std::to_string(start.Coordinates.z), std::to_string(start.PlanetCRC),
+         std::to_string(destination.Coordinates.x), std::to_string(destination.Coordinates.y), std::to_string(destination.Coordinates.z),
+         std::to_string(destination.PlanetCRC), std::to_string(waypoint.x), std::to_string(waypoint.y), std::to_string(waypoint.z),
+         std::to_string(mission->getWaypoint()->getPlanetCRC()), std::to_string(mission->getPickedUp() ? 1 : 0),
+         std::to_string(resourceId), std::to_string(mission->getCraftingPart()), std::to_string(mission->getLairsTypeId()),
+         std::to_string(mission->getGroupSize())});
+}
+
+//======================================================================================================================
+
+void MissionManager::_forgetMission(PlayerObject* player, MissionObject* mission)
+{
+    if(!mission->getSaveNumber())
+    {
+        return;
+    }
+    mDatabase->executeAsyncSql(std::string("DELETE FROM ") + mDatabase->galaxy() + ".character_missions WHERE character_id = "
+                               + std::to_string(player->getId()) + " AND number = " + std::to_string(mission->getSaveNumber()));
+
+    // An aborted mission's lair stays, but is no other mission's: ids and
+    // numbers are used again.
+    auto it = mMissionLairs.find(std::make_pair(player->getId(), mission->getSaveNumber()));
+    if(it != mMissionLairs.end())
+    {
+        if(LairObject* lair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(it->second)))
+        {
+            lair->setMission(mission->getId(), 0);
+        }
+        mMissionLairs.erase(it);
+    }
+    mission->setSaveNumber(0);
+}
+
+//======================================================================================================================
+
+void MissionManager::loadMissions(PlayerObject* player)
+{
+    Datapad* datapad = player->getDataPad();
+    if(!datapad || datapad->getMissionsState() != Datapad::Missions_NotLoaded)
+    {
+        return;
+    }
+    datapad->setMissionsState(Datapad::Missions_Loading);
+
+    const uint64 playerId = player->getId();
+    mDatabase->executeAsyncSql(std::string("SELECT number, type, text_number, title_file, title, detail_file, detail, creator, target,"
+        " target_model, difficulty, reward, faction, faction_points, start_x, start_y, start_z, start_planet,"
+        " destination_x, destination_y, destination_z, destination_planet, waypoint_x, waypoint_y, waypoint_z, waypoint_planet,"
+        " picked_up, resource_type, crafting_part, lairs_id, group_size FROM ") + mDatabase->galaxy()
+        + ".character_missions WHERE character_id = " + std::to_string(playerId) + " ORDER BY number",
+        [this, playerId] (DatabaseResult* result) { _restoreMissions(playerId, result); });
+}
+
+//======================================================================================================================
+
+void MissionManager::_restoreMissions(uint64 playerId, DatabaseResult* result)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+    Datapad* datapad = player ? player->getDataPad() : NULL;
+    if(!datapad || datapad->getMissionsState() != Datapad::Missions_Loading)
+    {
+        return;		// gone again
+    }
+    datapad->setMissionsState(Datapad::Missions_Loaded);
+    if(!result || !result->getResultSet())
+    {
+        LOG(WARNING) << "Missions of player " << playerId << " could not be loaded (have migrations 122 and 123 run?)";
+        return;
+    }
+
+    uint32 count = 0;
+    std::unique_ptr<sql::ResultSet>& rows = result->getResultSet();
+    while(rows->next())
+    {
+        MissionObject* mission = new MissionObject(player, datapad->getId());
+        if(!datapad->addMission(mission))
+        {
+            LOG(WARNING) << "Mission " << rows->getUInt("number") << " of player " << playerId << " does not fit the datapad";
+            delete mission;
+            break;
+        }
+        auto place = [&rows] (const std::string& name)
+        {
+            Location location;
+            location.Coordinates = glm::vec3(static_cast<float>(rows->getDouble(name + "_x")), static_cast<float>(rows->getDouble(name + "_y")),
+                                             static_cast<float>(rows->getDouble(name + "_z")));
+            location.CellID = 0;
+            location.PlanetCRC = rows->getUInt(name + "_planet");
+            return location;
+        };
+        auto text = [&rows] (const char* name) { return std::string(rows->getString(name).c_str()); };
+
+        mission->setSaveNumber(static_cast<uint8>(rows->getUInt("number")));
+        mission->setMissionType(rows->getUInt("type"));
+        mission->setNum(rows->getInt("text_number"));
+        mission->setTitleFile(text("title_file").c_str());
+        mission->setTitle(text("title").c_str());
+        mission->setNameFile(text("title_file").c_str());
+        mission->setName(text("title").c_str());
+        mission->setDetailFile(text("detail_file").c_str());
+        mission->setDetail(text("detail").c_str());
+        mission->setCreator(text("creator").c_str());
+        mission->setTarget(text("target").c_str());
+        mission->setTargetModel(rows->getUInt("target_model"));
+        mission->setDifficulty(rows->getInt("difficulty"));
+        mission->setReward(rows->getInt("reward"));
+        mission->setFaction(text("faction"), rows->getInt("faction_points"));
+        mission->setStart(place("start"));
+        mission->setDestination(place("destination"));
+        mission->setPickedUp(rows->getUInt("picked_up") != 0);
+        mission->setTargetResource(gResourceManager->getResourceTypeById(rows->getUInt("resource_type")));
+        mission->setCraftingPart(rows->getInt("crafting_part"));
+        mission->setLairsTypeId(rows->getUInt64("lairs_id"));
+        mission->setGroupSize(rows->getUInt("group_size"));
+
+        const Location waypoint = place("waypoint");
+        if(waypoint.PlanetCRC)
+        {
+            const std::string name = "@" + text("title_file") + ":" + text("title");
+            mission->getWaypoint()->setCoords(waypoint.Coordinates);
+            mission->getWaypoint()->setPlanetCRC(waypoint.PlanetCRC);
+            mission->getWaypoint()->setName(name.c_str());
+            mission->getWaypoint()->setActive(true);
+        }
+
+        gMessageLib->sendCreateMission(mission, datapad->getId(), player);
+        mission->sendAttributes(player);
+
+        // What the zone did for it: the schematic lent for a crafting
+        // mission, watching for the player at a recon's or destroy's place.
+        if(mission->getMissionType() == crafting)
+        {
+            if(uint64 schematicId = _craftingSchematicId(mission->getCraftingPart()))
+            {
+                player->addMissionSchematic(schematicId);
+            }
+        }
+        if(mission->isHere() && mission->getMissionType() == recon)
+        {
+            mission->setTaskId(gWorldManager->addMissionToProcess(mission));
+        }
+        if(mission->isHere() && mission->getMissionType() == destroy && mission->getLairsTypeId() != 0)
+        {
+            auto standing = mMissionLairs.find(std::make_pair(playerId, mission->getSaveNumber()));
+            LairObject* lair = standing == mMissionLairs.end() ? NULL : dynamic_cast<LairObject*>(gWorldManager->getObjectById(standing->second));
+            if(lair)
+            {
+                lair->setMission(mission->getId(), playerId);
+                mission->setLairId(lair->getId());
+            }
+            else
+            {
+                mission->setTaskId(gWorldManager->addMissionToProcess(mission));
+            }
+        }
+        ++count;
+    }
+    if(count)
+    {
+        LOG(INFO) << "Brought back " << count << " mission(s) of player " << playerId;
+    }
+}
+
+//======================================================================================================================
+
 MissionObject* MissionManager::generateDestroyMission(MissionObject* mission, uint64 terminal_id)
 {
 
@@ -1500,49 +1819,22 @@ MissionObject* MissionManager::generateDestroyMission(MissionObject* mission, ui
     //find the missiondata for the respective terminal
     Terminal_Mission_Link* link = NULL;
 
+    // One of the terminal's destroy missions (easy, medium or hard; against a
+    // creature's lair or an NPC camp).
     if(Terminal_Type* terminal = _terminalMissions(terminal_id))
     {
-
-        //now get the amount of stfs and get one per chance
-        uint32 amount = terminal->list.size();
-        if(amount == 0)
+        std::vector<Terminal_Mission_Link*> links;
+        for(Terminal_Mission_Link* offered : terminal->list)
         {
-            return NULL;
+            if(offered->type == MissionTypeDestroy)
+            {
+                links.push_back(offered);
+            }
         }
-        uint32 chosen = gRandom->getRand() % amount;
-
-        DLOG(INFO) << "MissionManager : random : " <<  chosen;
-
-        bool found = false;
-        uint32 counter = 0;
-        while(!found)
+        if(!links.empty())
         {
-            MissionLinkList::iterator it = 	terminal->list.begin();
-            while(it != terminal->list.end())
-            {
-                if(counter >= chosen)
-                {
-                    if((*it)->type == MissionTypeDestroy)
-                    {
-                        found = true;
-                        link = (*it);
-                        break;
-                    }
-                }
-                counter++;
-                it++;
-
-            }
-            it = terminal->list.begin();
-
-            // this terminal offers no destroy missions
-            if(!found && counter > 2 * amount + 2)
-            {
-                break;
-            }
-
+            link = links[gRandom->getRand() % links.size()];
         }
-
     }
 
     int mission_num;
@@ -1580,49 +1872,49 @@ MissionObject* MissionManager::generateDestroyMission(MissionObject* mission, ui
     }
 
 
-    missionTargets missionTarget[4] =
+    // Its target: one of the planet's own kinds of lair or camp, of a level
+    // that suits the text (reconstructed: easy to 11, as far as the 2004
+    // guide's creatures go; medium to 20; hard above).
+    const std::string text = link->missiontype->stf.getAnsi();
+    int32 minLevel = 1;
+    int32 maxLevel = 11;
+    if(text.find("_medium") != std::string::npos)
     {
-        {0xB9BA5440, "@lair_n:naboo_otolla_gungan_camp_neutral_large_theater"},
-        {0x6D4C33E5, "@lair_n:naboo_capper_spineflap_nest_neutral_large"},
-        {0xA0057DAE, "@lair_n:naboo_kaadu_lair_neutral_medium_boss_01"},
-        {0xFA6FD53A, "@lair_n:lair_base"},
-    };
-
-
-    //Randomly choose a target
-    int target = gRandom->getRand() % 4;
-
-    // Lairs that destroy missions can spawn: rows of `lairs` with a fixed
-    // position and no natural spawns (count 0), on Tatooine only for now.
-    // More come with the lairs of every planet (roadmap step 3).
-    struct MissionLair { uint64 lairsId; const char* name; const char* model; };
-    static const MissionLair kMissionLairs[2] =
+        minLevel = 12;
+        maxLevel = 20;
+    }
+    else if(text.find("_hard") != std::string::npos)
     {
-        {1, "@lair_n:rocks", "object/tangible/lair/base/shared_poi_all_lair_rocks_small.iff"},	// womp rats
-        {2, "@lair_n:nest",  "object/tangible/lair/base/shared_poi_all_lair_nest_small.iff"},	// rills
-    };
-    const MissionLair* missionLair = NULL;
-    mission->setLairsTypeId(0);
-    if(gWorldManager->getZoneId() == 8)	// Tatooine
+        minLevel = 21;
+        maxLevel = 1000;
+    }
+    WildLairs& lairs = NpcManager::Instance()->wildLairs();
+    const WildLairs::Kind* target = lairs.missionKind(text.find("_npc") != std::string::npos, minLevel, maxLevel);
+    if(!target)
     {
-        missionLair = &kMissionLairs[gRandom->getRand() % 2];
-        mission->setLairsTypeId(missionLair->lairsId);
+        return NULL;
     }
 
-    //END TEMP
-
-    //Position
-    //int radius = 500; //500m radius
+    // Where: 500 m to 1.5 km away (reconstructed), out of town and on land.
+    const glm::vec3 from = mission->getOwner()->getWorldPosition();
     Location destination;
-
-    glm::vec3 new_vector = randomGroundOffset(50.0f, 500.0f);
-
-    destination.Coordinates = mission->getOwner()->mPosition + new_vector;
     destination.CellID = 0;
     destination.PlanetCRC = BString(gWorldManager->getPlanetNameThis()).getCrc();
-
+    bool found = false;
+    for(int attempt = 0; attempt < 60 && !found; ++attempt)
+    {
+        destination.Coordinates = from + randomGroundOffset(500.0f, 1500.0f);
+        destination.Coordinates.y = 0.0f;
+        found = lairs.isClear(destination.Coordinates);
+    }
+    if(!found)
+    {
+        return NULL;
+    }
     mission->setDestination(destination);
-
+    mission->setLairsTypeId(target->lairsId);
+    mission->setTargetModel(BString(target->model.c_str()).getCrc());
+    mission->setTarget(target->name.c_str());
 
     //Creator
 
@@ -1648,23 +1940,10 @@ MissionObject* MissionManager::generateDestroyMission(MissionObject* mission, ui
         mission->setCreator(creators[gRandom->getRand() % 9]);
     }
 
-    //Difficulty
-    mission->setDifficulty((gRandom->getRand() % 90)+5);
-
-    //Payment
-    mission->setReward((gRandom->getRand() % 10000)+1000);
-
-    //Target
-    if(missionLair)
-    {
-        mission->setTargetModel(BString(missionLair->model).getCrc());
-        mission->setTarget(missionLair->name);
-    }
-    else
-    {
-        mission->setTargetModel(missionTarget[target].crc);
-        mission->setTarget(missionTarget[target].name);
-    }
+    // Difficulty and pay by the target's level: about 100 credits a level
+    // (reconstructed, no source gives the pay).
+    mission->setDifficulty(target->level);
+    mission->setReward(100 + target->level * (80 + gRandom->getRand() % 41));
 
     return mission;
 }

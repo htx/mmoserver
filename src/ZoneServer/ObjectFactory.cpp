@@ -233,6 +233,32 @@ void ObjectFactory::requestNewDefaultItem(ObjectFactoryCallback* ofCallback,uint
 
 //=============================================================================
 //
+// create a new item with default attributes, as loot
+//
+void ObjectFactory::requestNewLootedItem(ObjectFactoryCallback* ofCallback,uint32 familyId,uint32 typeId,uint64 parentId)
+{
+    stringstream query_stream;
+    query_stream << "SELECT "<<mDatabase->galaxy() << ".sf_DefaultItemCreate("
+                 << familyId << "," << typeId << "," << parentId << ",0,99,0,0,0,'')";
+
+    mDatabase->executeAsyncSql(query_stream, [=] (DatabaseResult* result) {
+        if (!result || !result->getResultSet() || !result->getResultSet()->next()) {
+            LOG(WARNING) << "Create looted item failed";
+            return;
+        }
+        const uint64 id = result->getResultSet()->getUInt64(1);
+
+        stringstream mark;
+        mark << "INSERT INTO " << mDatabase->galaxy() << ".item_attributes (item_id, attribute_id, value, `order`) SELECT "
+             << id << ", id, '1', 99 FROM " << mDatabase->galaxy() << ".attributes WHERE name = 'looted'";
+        mDatabase->executeAsyncSql(mark, [=] (DatabaseResult*) {
+            mTangibleFactory->requestObject(ofCallback,id,TanGroup_Item,0, 0);
+        });
+    });
+}
+
+//=============================================================================
+//
 // create a new item with default attributes
 //
 void ObjectFactory::requestNewDefaultItemWithUses(ObjectFactoryCallback* ofCallback,uint32 familyId,uint32 typeId,uint64 parentId,uint16 planetId, const glm::vec3& position, const BString& customName, int useCount)

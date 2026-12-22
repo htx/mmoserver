@@ -313,6 +313,14 @@ void UIListBox::_initChildren()
     }
     break;
 
+    case SUI_LB_SELL:
+    {
+        mChildElements.push_back(new UIButton(1,"btnCancel",true,"@cancel",true));
+        mChildElements.push_back(new UIButton(2,"btnOk",true,"@loot_dealer:btn_sell",true));
+        mChildElements.push_back(new UIButton(3,"btnOther",true,"@loot_dealer:btn_sell_all",true));
+    }
+    break;
+
     case SUI_LB_YESNO:
     {
         mChildElements.push_back(new UIButton(0,"btnCancel",true,"@no"));

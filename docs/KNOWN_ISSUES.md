@@ -1214,11 +1214,10 @@ Destroy missions spawned nothing at their waypoint, so they could not be
 completed. They now work as remembered from pre-CU: the waypoint is 20-60 m
 from the target; within 128 m of it, the mission's lair spawns and the
 waypoint moves to the exact location; destroying the lair completes the
-mission and pays its owner. The lair does not respawn. The lairs are the
-two fixed-position templates in `lairs` (1, womp rat rocks; 2, rill nest),
-so this works on Tatooine only until step 3 adds lairs for every planet;
-elsewhere destroy missions still have no target. Not done: credit for the
-owner's group, and a mission lair matched to the mission's difficulty.
+mission and pays its owner. The lair does not respawn. The lairs were two
+fixed-position templates in `lairs` (1, womp rat rocks; 2, rill nest), on
+Tatooine only; since Dec 2026 every planet's missions use its own lairs and
+camps, by level (docs/SPAWNS.md, "Near the players").
 Missions also clear their scheduled check when deleted: an aborted recon
 mission left the scheduler calling a deleted mission.
 
@@ -2064,7 +2063,8 @@ odds and ends) and loot-kit parts (Publish 11.3); krayt dragons their
 bones and skulls; voritors, thunes and bols their skulls; Gungans their
 lances and signets; Jawas their beads. The sources name what dropped, not
 how often: the pools and chances are RECONSTRUCTED (`loot_pool_items`,
-`loot_rules`). Credits stay 10-34. To test: kill humanoid NPCs (the
+`loot_rules`). Weapons, clothes, armour and the
+dealers' kit parts since migration 127 (docs/JUNK_DEALERS.md). Credits stay 10-34. To test: kill humanoid NPCs (the
 Bestine troopers, bandits) and look in their corpses; loot an item.
 
 Confirmed on the VM (Dec 2026, Bestine troopers): items in the corpse with
@@ -2082,7 +2082,8 @@ mark box ("DEFAULT APPEARANCE"): the Publish 14 client has the template
 vesps' lairs now use the generic nest (migration 072). Also fixed there:
 the mountain vesp's name key was a wrong match (`mission_mountain_villager`);
 it takes the vesp's. Other lair templates with no model would show the same
-box: report any.
+box: report any. (Dec 2026: 26 more
+did; migration 126 gives them generic models.)
 
 ### 60. 23 high-level creatures had another creature's to-hit, XP and flags — fixed
 

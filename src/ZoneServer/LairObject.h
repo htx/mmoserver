@@ -73,6 +73,12 @@ public:
         return mMissionId != 0;
     }
 
+    // One of the wild lairs that come and go with the players (WildLairs):
+    // spawns where it was put, at once, and is not replaced here.
+    void	setWild(void) {
+        mWild = true;
+    }
+
     // A camp (docs/SPAWNS.md, NPC camps): an invisible lair is not shown
     // to players (lair_invisible; pre-CU "invisible lairs", spawn points
     // with nothing to destroy) but calls its creatures as any lair; a lair
@@ -124,7 +130,7 @@ public:
         return mMaxSpawnDistance;
     }
 
-    uint64	mCreatureId[MaxWaveSize];
+    uint64	mCreatureId[MaxWaveSize] = {};
     int32	mPassiveCreature[MaxWaveSize];
 
 private:
@@ -173,6 +179,7 @@ private:
     bool	mInitialized;
     uint64	mMissionId;
     uint64	mMissionOwnerId;
+    bool	mWild = false;
     uint64	mCampBuildingId;	// the camp building it put up, 0 for none
     bool	mSpawned;
     bool	mSpawnPositionFixed;

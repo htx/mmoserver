@@ -120,12 +120,15 @@ bool MessageLib::sendBaselinesMISO_3(MissionObject* missionObject,PlayerObject* 
     //8 -- Reward
     mMessageFactory->addUint32(missionObject->getReward());//60
 
-    //9 -- Start Location
-    mMessageFactory->addFloat(missionObject->getStart().Coordinates.x); //X
-    mMessageFactory->addFloat(missionObject->getStart().Coordinates.y); //Y
-    mMessageFactory->addFloat(missionObject->getStart().Coordinates.z); //Z
+    //9 -- Start Location: the client's list and details show it as where the
+    // mission is; one with no start of its own (destroy, recon, entertainer)
+    // is at its destination.
+    const Location start = missionObject->getStart().PlanetCRC ? missionObject->getStart() : missionObject->getDestination();
+    mMessageFactory->addFloat(start.Coordinates.x); //X
+    mMessageFactory->addFloat(start.Coordinates.y); //Y
+    mMessageFactory->addFloat(start.Coordinates.z); //Z
     mMessageFactory->addUint64(0); //Possibly a cell id
-    mMessageFactory->addUint32(missionObject->getStart().PlanetCRC); //Planet CRC +24 =84
+    mMessageFactory->addUint32(start.PlanetCRC); //Planet CRC +24 =84
 
     //10 -- Target Model
     mMessageFactory->addUint32(missionObject->getTargetModel());//88
@@ -286,6 +289,26 @@ bool MessageLib::sendBaselinesMISO_9(MissionObject* missionObject,PlayerObject* 
 }
 
 //======================================================================================================================
+//
+// Creates a mission in its container, with all its baselines.
+//
+
+void MessageLib::sendCreateMission(MissionObject* missionObject,uint64 containerId,PlayerObject* targetObject)
+{
+    if(!missionObject || !targetObject || !targetObject->isConnected())
+    {
+        return;
+    }
+    sendCreateObjectByCRC(missionObject, targetObject, false);
+    sendContainmentMessage(missionObject->getId(), containerId, 0xffffffff, targetObject);
+    sendBaselinesMISO_3(missionObject, targetObject);
+    sendBaselinesMISO_6(missionObject, targetObject);
+    sendBaselinesMISO_8(missionObject, targetObject);
+    sendBaselinesMISO_9(missionObject, targetObject);
+    sendEndBaselines(missionObject->getId(), targetObject);
+}
+
+//======================================================================================================================
 
 bool MessageLib::sendMISO_Delta(MissionObject* missionObject,PlayerObject* targetObject)
 {
@@ -329,16 +352,17 @@ bool MessageLib::sendMISO_Delta(MissionObject* missionObject,PlayerObject* targe
         body.write<uint32_t>(missionObject->getDifficulty());
     }
 
-    //vID 6 - mission start
-    if(missionObject->getStart().PlanetCRC > 0)
+    //vID 6 - destination (as in the baseline: this was the start, so a
+    // delivery's pickup and drop-off showed the wrong way round)
+    if(missionObject->getDestination().PlanetCRC > 0)
     {
         update_count++;
         body.write<uint16_t>(0x06);
-        body.write<float>(missionObject->getStart().Coordinates.x);
-        body.write<float>(missionObject->getStart().Coordinates.y);
-        body.write<float>(missionObject->getStart().Coordinates.z);
-        body.write<uint64_t>(missionObject->getStart().CellID);
-        body.write<uint32_t>(missionObject->getStart().PlanetCRC);
+        body.write<float>(missionObject->getDestination().Coordinates.x);
+        body.write<float>(missionObject->getDestination().Coordinates.y);
+        body.write<float>(missionObject->getDestination().Coordinates.z);
+        body.write<uint64_t>(missionObject->getDestination().CellID);
+        body.write<uint32_t>(missionObject->getDestination().PlanetCRC);
     }
 
     //vID 7 - Creator
@@ -367,16 +391,17 @@ bool MessageLib::sendMISO_Delta(MissionObject* missionObject,PlayerObject* targe
         body.write<uint32_t>(missionObject->getReward());
     }
 
-    //vID 9 - mission location
-    if(missionObject->getDestination().PlanetCRC > 0)
+    //vID 9 - mission location: its start, else its destination
+    const Location start = missionObject->getStart().PlanetCRC ? missionObject->getStart() : missionObject->getDestination();
+    if(start.PlanetCRC > 0)
     {
         update_count++;
         body.write<uint16_t>(0x09);
-        body.write<float>(missionObject->getDestination().Coordinates.x);
-        body.write<float>(missionObject->getDestination().Coordinates.y);
-        body.write<float>(missionObject->getDestination().Coordinates.z);
-        body.write<uint64_t>(missionObject->getDestination().CellID);
-        body.write<uint32_t>(missionObject->getDestination().PlanetCRC);
+        body.write<float>(start.Coordinates.x);
+        body.write<float>(start.Coordinates.y);
+        body.write<float>(start.Coordinates.z);
+        body.write<uint64_t>(start.CellID);
+        body.write<uint32_t>(start.PlanetCRC);
     }
 
     //vID 10 - Target Model

@@ -589,6 +589,26 @@ bool StructureManager::checkNoBuildRegion(const glm::vec3& vec3)
     }
     return false;
 }
+
+bool StructureManager::nearNoBuildRegion(const glm::vec3& position, float margin)
+{
+    const glm::vec2 point(position.x, position.z);
+    for (const auto& region : *getNoBuildRegionList())
+    {
+        if (gWorldManager->getZoneId() != region->planet_id)
+        {
+            continue;
+        }
+        const glm::vec2 centre(region->mPosition.x, region->mPosition.z);
+        if (region->isCircle
+            ? glm::distance(point, centre) <= std::sqrt(static_cast<float>(region->mRadiusSq)) + margin
+            : IsPointInRectangle(point, centre, region->width + 2.0f * margin, region->height + 2.0f * margin))
+        {
+            return true;
+        }
+    }
+    return false;
+}
 //=========================================================================================0
 // gets the code to confirm structure destruction
 //

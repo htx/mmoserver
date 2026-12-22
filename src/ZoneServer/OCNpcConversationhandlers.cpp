@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CraftingTool.h"
 #include "CurrentResource.h"
 #include "FillerNPC.h"
+#include "CrowdPleaser.h"
 #include "Item.h"
 #include "MissionManager.h"
 #include "NPCObject.h"
@@ -139,6 +140,10 @@ void ObjectController::_handleNPCConversationStart(uint64 targetId,Message* mess
 
     // we don't want him to talk
     if(npc->hasInternalAttribute("no_chat"))
+        return;
+
+    // the audience of a show says what it hopes for
+    if(gCrowdPleaser && gCrowdPleaser->talkTo(player, npc))
         return;
 
     // initiate a conversation dialog

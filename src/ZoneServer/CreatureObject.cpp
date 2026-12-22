@@ -209,10 +209,21 @@ void CreatureObject::prepareSkillCommands()
         ++skillIt;
     }
 
-    // A CSR account's characters have the admin command, which the client
-    // needs to send the admin commands (/kill).
     if (PlayerObject* player = dynamic_cast<PlayerObject*>(this))
     {
+        // What the player has learned beside the skills (a dance from a scroll).
+        for (const std::string& name : player->mLearnedCommands)
+        {
+            const int32 learned = gSkillManager->getSkillCmdIdByName(name.c_str());
+            if (learned > 0 && std::find(mSkillCommands.begin(), mSkillCommands.end(), static_cast<uint32>(learned)) == mSkillCommands.end())
+            {
+                mSkillCommands.push_back(static_cast<uint32>(learned));
+                mSkillCommandMap.insert(std::make_pair(BString(name.c_str()).getCrc(), (void*)0));
+            }
+        }
+
+        // A CSR account's characters have the admin command, which the client
+        // needs to send the admin commands (/kill).
         if (player->getCsrTag())
         {
             int32 adminId = gSkillManager->getSkillCmdIdByName("admin");

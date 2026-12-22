@@ -182,8 +182,17 @@ void MissionObject::clear()
     mFaction.clear();
     mFactionPoints	=	0;
     mLairId			=	0;
+    mSaveNumber		=	0;
+    mPickedUp		=	false;
+    mGroupSize		=	1;
 
     return;
+}
+//=============================================================================
+
+bool MissionObject::isHere()
+{
+    return mDestination.PlanetCRC == BString(gWorldManager->getPlanetNameThis()).getCrc();
 }
 //=============================================================================
 

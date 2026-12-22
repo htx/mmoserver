@@ -237,8 +237,8 @@ missions; they go by the name now. A terminal with no links of its own
 terminal) offers its kind's missions, from the client's `mission/` files
 in `mission_types`:
 
-- a general terminal: neutral deliveries, and on Tatooine (where destroy
-  missions' lairs exist) neutral destroy missions;
+- a general terminal: neutral deliveries, and neutral destroy missions
+  against the planet's own lairs and camps (docs/SPAWNS.md);
 - an Imperial or Rebel terminal: its side's deliveries
   (`mission_deliver_imperial_easy` ...), with the side's own giver; a
   member of the other side gets nothing from it. On completion it pays

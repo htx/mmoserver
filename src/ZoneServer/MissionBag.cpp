@@ -88,13 +88,7 @@ void MissionBag::spawnNAdd()
     mCapacity--;
 
     //Spawn the mission client side
-    gMessageLib->sendCreateObjectByCRC(mission, mParent, false);
-    gMessageLib->sendContainmentMessage(mission->getId(), mId, 0xffffffff, mParent);
-    gMessageLib->sendBaselinesMISO_3(mission, mParent);
-    gMessageLib->sendBaselinesMISO_6(mission, mParent);
-    gMessageLib->sendBaselinesMISO_8(mission, mParent);
-    gMessageLib->sendBaselinesMISO_9(mission, mParent);
-    gMessageLib->sendEndBaselines(mission->getId(), mParent);
+    gMessageLib->sendCreateMission(mission, mId, mParent);
 
     return;
 }

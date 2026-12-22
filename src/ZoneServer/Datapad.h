@@ -89,6 +89,11 @@ public:
         return &mMissions;
     }
     MissionObject* getMissionById(uint64 id);
+    // Whether the saved missions (character_missions) have been asked for,
+    // and whether they are here.
+    enum MissionsState { Missions_NotLoaded, Missions_Loading, Missions_Loaded };
+    MissionsState	getMissionsState() const { return mMissionsState; }
+    void			setMissionsState(MissionsState state) { mMissionsState = state; }
     bool		   addMission(MissionObject* mission);
     bool		   removeMission(uint64 id);
     bool		   removeMission(MissionObject* mission);
@@ -138,6 +143,7 @@ private:
     uint8						mCapacity;
     uint8						mWayPointCapacity;
     uint8						mMissionCapacity;
+    MissionsState				mMissionsState = Missions_NotLoaded;
     WaypointList				mWaypoints;
     ManufacturingSchematicList	mManufacturingSchematics;
     MissionList					mMissions;

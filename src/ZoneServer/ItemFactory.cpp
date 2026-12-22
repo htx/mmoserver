@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ItemFactory.h"
+#include "CrowdPleaser.h"
+#include "PerformanceScroll.h"
 
 
 #include "Utils/logger.h"
@@ -297,7 +299,7 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
         item	= new Instrument();
         break;
     case ItemFamily_Generic:
-        item	= new Item();
+        item	= gCrowdPleaser && gCrowdPleaser->isScroll(itemIdentifier.mTypeId) ? new PerformanceScroll() : new Item();
         break;
     case ItemFamily_Dice:
     {

@@ -249,11 +249,15 @@ public:     // methods
     bool	checkDestroyMission(MissionObject* mission);
     // A mission's lair was destroyed: complete the mission if its owner
     // still has it.
-    void	missionLairDestroyed(uint64 missionId, uint64 ownerId);
+    void	missionLairDestroyed(uint64 missionId, uint64 ownerId, uint64 lairId);
     // A mission's lair has been created by the npc factory.
     virtual void handleObjectReady(Object* object);
 
 
+
+    // Saved missions (character_missions): brings back the ones a player
+    // had accepted, into the datapad, once their client has the scene.
+    void	loadMissions(PlayerObject* player);
 
     //Mission Generation Functions
     MissionObject* generateDestroyMission(MissionObject* mission, uint64 terminal);
@@ -280,9 +284,23 @@ private:
     {
         uint64		missionId;
         uint64		ownerId;
+        uint8		number;		// the mission's saved number: its id changes at a login
         glm::vec3	position;
     };
     std::map<uint64, PendingLair>	mPendingLairs;	// by the lair's new object id
+
+    // The lairs standing for destroy missions, by owner and saved number: a
+    // mission brought back at a login takes its lair over.
+    std::map<std::pair<uint64, uint8>, uint64>	mMissionLairs;
+
+    void	_restoreMissions(uint64 playerId, DatabaseResult* result);
+    void	_saveMission(PlayerObject* player, MissionObject* mission);
+    // Done, failed or given up: its row, and its claim on its lair, go.
+    void	_forgetMission(PlayerObject* player, MissionObject* mission);
+    // Credits and standing for a mission done, shared by the owner's group.
+    void	_payReward(PlayerObject* owner, MissionObject* mission);
+    // The mission's own waypoint, for the server and the client.
+    void	_moveWaypoint(PlayerObject* player, MissionObject* mission, const glm::vec3& position, uint32 planet);
 
     // Crafting missions (KNOWN_ISSUES #28): item type ids of the parts and
     // their slot parts, by template, loaded at start (migration 021).

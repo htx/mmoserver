@@ -379,7 +379,8 @@ void LairObject::makePeaceWithDefendersOutOfRange(void)
 
 bool LairObject::isInvisible(void)
 {
-    return hasInternalAttribute("lair_invisible") && getInternalAttribute<std::string>("lair_invisible") != "0";
+    // A camp that is a mission's target shows its banner, to be destroyed.
+    return !isMissionLair() && hasInternalAttribute("lair_invisible") && getInternalAttribute<std::string>("lair_invisible") != "0";
 }
 
 void LairObject::spawn(void)
@@ -390,7 +391,7 @@ void LairObject::spawn(void)
     // A camp's building (lair_building): the client's camp, put up once at
     // the lair's first spot, where it stays. Not destroyable and not
     // stored: it comes back with the zone.
-    if (!mCampBuildingId && hasInternalAttribute("lair_building"))
+    if (!mCampBuildingId && !isMissionLair() && hasInternalAttribute("lair_building"))
     {
         BuildingObject* camp = new BuildingObject();
         camp->setId(gWorldManager->getRandomNpId());
@@ -573,17 +574,21 @@ void LairObject::killEvent(void)
     // One lair less in the system.
     gLairDeathCounter++;
 
+    // Its place stays empty for a while, and what is left of its creatures
+    // goes when nobody is near.
+    NpcManager::Instance()->wildLairs().destroyed(this, mWild ? this->getRespawnDelay() : 0);
+
     if (this->isMissionLair())
     {
         // A destroy mission's target: tell the mission, never respawn.
         if (gMissionManager)
         {
-            gMissionManager->missionLairDestroyed(mMissionId, mMissionOwnerId);
+            gMissionManager->missionLairDestroyed(mMissionId, mMissionOwnerId, this->getId());
         }
         return;
     }
 
-    if (this->getRespawnDelay() != 0)
+    if (!mWild && this->getRespawnDelay() != 0)
     {
         uint64 npcNewId = gWorldManager->getRandomNpNpcIdSequence();
         if (npcNewId != 0)
@@ -616,9 +621,9 @@ void LairObject::respawn(void)
         {
             this->mSpawnPositionFixed = this->getInternalAttribute<bool>("lair_fix_position");
         }
-        if (this->isMissionLair())
+        if (this->isMissionLair() || mWild)
         {
-            // placed at the mission's destination
+            // placed at the mission's destination, or near a player
             this->mSpawnPositionFixed = true;
         }
         // Outdoors, or in a cave or bunker's cell (lair_cell; fixed position
@@ -668,7 +673,7 @@ void LairObject::respawn(void)
             // Not in water (KNOWN_ISSUES #59: a vynock lair in a Corellia lake),
             // as the heightmap's water bit has it; a point of interest's spawn
             // keeps no other test, so it has fewer tries.
-            const int attempts = atPoi ? 20 : 100;
+            const int attempts = atPoi ? 20 : 2000;
             for (int attempt = 0; attempt < attempts; ++attempt)
             {
                 this->mPosition.x = position.x + (gRandom->getRand() % (int32)(xWidth+1));
@@ -681,7 +686,7 @@ void LairObject::respawn(void)
                 {
                     break;
                 }
-                bool allowed = !gStructureManager || !gStructureManager->checkNoBuildRegion(this->mPosition);
+                bool allowed = NpcManager::Instance()->wildLairs().isClear(this->mPosition);
                 if (allowed && (minCityDistance > 0.0f || maxCityDistance < 1.0e9f))
                 {
                     float cityDistance = NpcManager::Instance()->distanceToNearestCity(this->mPosition);
@@ -704,6 +709,10 @@ void LairObject::respawn(void)
 
             // Random direction.
             this->setRandomDirection();
+        }
+        if (!this->isMissionLair() && !mWild && this->getParentId() == 0)
+        {
+            NpcManager::Instance()->wildLairs().addFixed(this->mPosition);
         }
 
         if (this->hasInternalAttribute("lair_wave_size"))
@@ -909,7 +918,7 @@ void LairObject::respawn(void)
             initialBase = this->getRespawnDelay();
         }
         this->mInitialSpawnDelay = (int64)initialBase + (int64)(((uint64)gRandom->getRand() * 1000) % (initialBase + 1));
-        if (this->isMissionLair())
+        if (this->isMissionLair() || mWild)
         {
             // the player is on the way: spawn on the next dormant tick
             this->mInitialSpawnDelay = 0;

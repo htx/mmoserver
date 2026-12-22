@@ -1,0 +1,550 @@
+template,buyer,price,only,name,name_file,name_key,detail_file,detail_key
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_adhesive.iff,misc,40,,Blue Rug Adhesive,collectible_loot_items_n,blue_rug_adhesive,collectible_loot_items_d,blue_rug_adhesive
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_dye.iff,misc,40,,Blue Rug Dye,collectible_loot_items_n,blue_rug_dye,collectible_loot_items_d,blue_rug_dye
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_patches.iff,misc,40,,Blue Rug Cloth Patches,collectible_loot_items_n,blue_rug_patches,collectible_loot_items_d,blue_rug_patches
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_thread_01.iff,misc,40,,Blue Rug Thread - First Section,collectible_loot_items_n,blue_rug_thread_01,collectible_loot_items_d,blue_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_thread_02.iff,misc,40,,Blue Rug Thread - Second Section,collectible_loot_items_n,blue_rug_thread_02,collectible_loot_items_d,blue_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_thread_03.iff,misc,40,,Blue Rug Thread - Third Section,collectible_loot_items_n,blue_rug_thread_03,collectible_loot_items_d,blue_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_thread_04.iff,misc,40,,Blue Rug Thread - Fourth Section,collectible_loot_items_n,blue_rug_thread_04,collectible_loot_items_d,blue_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_thread_05.iff,misc,40,,Blue Rug Thread - Fifth Section,collectible_loot_items_n,blue_rug_thread_05,collectible_loot_items_d,blue_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_thread_06.iff,misc,40,,Blue Rug Thread - Sixth Section,collectible_loot_items_n,blue_rug_thread_06,collectible_loot_items_d,blue_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_blue_rug_thread_07.iff,misc,40,,Blue Rug Thread - Seventh Section,collectible_loot_items_n,blue_rug_thread_07,collectible_loot_items_d,blue_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_gong_adhesive.iff,misc,40,,Gong Adhesive,collectible_loot_items_n,gong_adhesive,collectible_loot_items_d,gong_adhesive
+object/tangible/loot/collectible/collectible_parts/shared_gong_skin_back.iff,misc,40,,Gong Skin - Back Section,collectible_loot_items_n,gong_skin_back,collectible_loot_items_d,gong_skin_back
+object/tangible/loot/collectible/collectible_parts/shared_gong_skin_front.iff,misc,40,,Gong Skin - Front Section,collectible_loot_items_n,gong_skin_front,collectible_loot_items_d,gong_skin_front
+object/tangible/loot/collectible/collectible_parts/shared_gong_structure_01.iff,misc,40,,Gong Structure - First Section,collectible_loot_items_n,gong_structure_01,collectible_loot_items_d,gong_structure
+object/tangible/loot/collectible/collectible_parts/shared_gong_structure_02.iff,misc,40,,Gong Structure - Second Section,collectible_loot_items_n,gong_structure_02,collectible_loot_items_d,gong_structure
+object/tangible/loot/collectible/collectible_parts/shared_gong_structure_03.iff,misc,40,,Gong Structure - Third Section,collectible_loot_items_n,gong_structure_03,collectible_loot_items_d,gong_structure
+object/tangible/loot/collectible/collectible_parts/shared_gong_structure_04.iff,misc,40,,Gong Structure - Fourth Section,collectible_loot_items_n,gong_structure_04,collectible_loot_items_d,gong_structure
+object/tangible/loot/collectible/collectible_parts/shared_gong_structure_05.iff,misc,40,,Gong Structure - Fifth Section,collectible_loot_items_n,gong_structure_05,collectible_loot_items_d,gong_structure
+object/tangible/loot/collectible/collectible_parts/shared_gong_structure_06.iff,misc,40,,Gong Structure - Sixth Section,collectible_loot_items_n,gong_structure_06,collectible_loot_items_d,gong_structure
+object/tangible/loot/collectible/collectible_parts/shared_gong_structure_07.iff,misc,40,,Gong Structure - Seventh Section,collectible_loot_items_n,gong_structure_07,collectible_loot_items_d,gong_structure
+object/tangible/loot/collectible/collectible_parts/shared_light_table_adhesive.iff,misc,40,,Glass Top Table Adhesive,collectible_loot_items_n,light_table_adhesive,collectible_loot_items_d,light_table_adhesive
+object/tangible/loot/collectible/collectible_parts/shared_light_table_glasstop_01.iff,misc,40,,Glass Top Table - Large Glass Top,collectible_loot_items_n,light_table_glasstop_01,collectible_loot_items_d,light_table_glasstop_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_glasstop_02.iff,misc,40,,Glass Top Table - Small Glass Top,collectible_loot_items_n,light_table_glasstop_02,collectible_loot_items_d,light_table_glasstop_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_structure_01.iff,misc,40,,Glass Top Table Base - First Section,collectible_loot_items_n,light_table_structure_01,collectible_loot_items_d,light_table_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_structure_02.iff,misc,40,,Glass Top Table Base - Second Section,collectible_loot_items_n,light_table_structure_02,collectible_loot_items_d,light_table_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_structure_03.iff,misc,40,,Glass Top Table Base - Third Section,collectible_loot_items_n,light_table_structure_03,collectible_loot_items_d,light_table_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_structure_04.iff,misc,40,,Glass Top Table Base - Fourth Section,collectible_loot_items_n,light_table_structure_04,collectible_loot_items_d,light_table_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_structure_05.iff,misc,40,,Glass Top Table Base - Fifth Section,collectible_loot_items_n,light_table_structure_05,collectible_loot_items_d,light_table_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_structure_06.iff,misc,40,,Glass Top Table Base - Sixth Section,collectible_loot_items_n,light_table_structure_06,collectible_loot_items_d,light_table_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_light_table_structure_07.iff,misc,40,,Glass Top Table Base - Seventh Section,collectible_loot_items_n,light_table_structure_07,collectible_loot_items_d,light_table_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_adhesive.iff,misc,40,,Orange Rug Adhesive,collectible_loot_items_n,orange_rug_adhesive,collectible_loot_items_d,orange_rug_adhesive
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_dye.iff,misc,40,,Orange Rug Dye,collectible_loot_items_n,orange_rug_dye,collectible_loot_items_d,orange_rug_dye
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_patches.iff,misc,40,,Orange Rug Cloth Patches,collectible_loot_items_n,orange_rug_patches,collectible_loot_items_d,orange_rug_patches
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_thread_01.iff,misc,40,,Orange Rug Thread - First Section,collectible_loot_items_n,orange_rug_thread_01,collectible_loot_items_d,orange_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_thread_02.iff,misc,40,,Orange Rug Thread - Second Section,collectible_loot_items_n,orange_rug_thread_02,collectible_loot_items_d,orange_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_thread_03.iff,misc,40,,Orange Rug Thread - Third Section,collectible_loot_items_n,orange_rug_thread_03,collectible_loot_items_d,orange_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_thread_04.iff,misc,40,,Orange Rug Thread - Fourth Section,collectible_loot_items_n,orange_rug_thread_04,collectible_loot_items_d,orange_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_thread_05.iff,misc,40,,Orange Rug Thread - Fifth Section,collectible_loot_items_n,orange_rug_thread_05,collectible_loot_items_d,orange_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_thread_06.iff,misc,40,,Orange Rug Thread - Sixth Section,collectible_loot_items_n,orange_rug_thread_06,collectible_loot_items_d,orange_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_orange_rug_thread_07.iff,misc,40,,Orange Rug Thread - Seventh Section,collectible_loot_items_n,orange_rug_thread_07,collectible_loot_items_d,orange_rug_thread
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_adhesive.iff,misc,40,,Nabooian Sculpture Adhesive,collectible_loot_items_n,sculpture_adhesive,collectible_loot_items_d,sculpture_adhesive
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_goldinlay_01.iff,misc,40,,Nabooian Sculpture Gold Plating - First Coating,collectible_loot_items_n,sculpture_goldinlay_01,collectible_loot_items_d,sculpture_goldinlay_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_goldinlay_02.iff,misc,40,,Nabooian Sculpture Gold Plating - Second Coating,collectible_loot_items_n,sculpture_goldinlay_02,collectible_loot_items_d,sculpture_goldinlay_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_structure_01.iff,misc,40,,Nabooian Sculpture Base - First Section,collectible_loot_items_n,sculpture_structure_01,collectible_loot_items_d,sculpture_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_structure_02.iff,misc,40,,Nabooian Sculpture Base - Second Section,collectible_loot_items_n,sculpture_structure_02,collectible_loot_items_d,sculpture_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_structure_03.iff,misc,40,,Nabooian Sculpture Base - Third Section,collectible_loot_items_n,sculpture_structure_03,collectible_loot_items_d,sculpture_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_structure_04.iff,misc,40,,Nabooian Sculpture Base - Fourth Section,collectible_loot_items_n,sculpture_structure_04,collectible_loot_items_d,sculpture_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_structure_05.iff,misc,40,,Nabooian Sculpture Base - Fifth Section,collectible_loot_items_n,sculpture_structure_05,collectible_loot_items_d,sculpture_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_structure_06.iff,misc,40,,Nabooian Sculpture Base - Sixth Section,collectible_loot_items_n,sculpture_structure_06,collectible_loot_items_d,sculpture_structure_01
+object/tangible/loot/collectible/collectible_parts/shared_sculpture_structure_07.iff,misc,40,,Nabooian Sculpture Base - Seventh Section,collectible_loot_items_n,sculpture_structure_07,collectible_loot_items_d,sculpture_structure_01
+object/tangible/loot/collectible/collectible_rewards/shared_blue_rug.iff,misc,500,,Auto-Loomed Blue Rug,collectible_loot_items_n,blue_rug,collectible_loot_items_d,blue_rug
+object/tangible/loot/collectible/collectible_rewards/shared_collectible_sculpture_s01.iff,misc,500,,Nabooian Style Sculpture,collectible_loot_items_n,collectible_sculpture_s01,collectible_loot_items_d,collectible_sculpture_s01
+object/tangible/loot/collectible/collectible_rewards/shared_collectible_table.iff,misc,500,,Glass Top Table,collectible_loot_items_n,collectible_table,collectible_loot_items_d,collectible_table
+object/tangible/loot/collectible/collectible_rewards/shared_gong.iff,misc,500,,Giant Model Gong,collectible_loot_items_n,gong,collectible_loot_items_d,gong
+object/tangible/loot/collectible/collectible_rewards/shared_orange_rug.iff,misc,500,,Auto-Loomed Orange Rug,collectible_loot_items_n,orange_rug,collectible_loot_items_d,orange_rug
+object/tangible/loot/collectible/kits/shared_blue_rug_kit.iff,kit,0,,Blue Rug Auto-Loom,collectible_loot_items_n,blue_rug_kit,collectible_loot_items_d,blue_rug_kit
+object/tangible/loot/collectible/kits/shared_gong_kit.iff,kit,0,,Giant Model Gong Kit,collectible_loot_items_n,gong_kit,collectible_loot_items_d,gong_kit
+object/tangible/loot/collectible/kits/shared_light_table_kit.iff,kit,0,,Glass Top Table Auto-Crafter,collectible_loot_items_n,light_table_kit,collectible_loot_items_d,light_table_kit
+object/tangible/loot/collectible/kits/shared_orange_rug_kit.iff,kit,0,,Orange Rug Auto-Loom,collectible_loot_items_n,orange_rug_kit,collectible_loot_items_d,orange_rug_kit
+object/tangible/loot/collectible/kits/shared_sculpture_kit.iff,kit,0,,Nabooian Sculpture Auto-Crafting Kit,collectible_loot_items_n,sculpture_kit,collectible_loot_items_d,sculpture_kit
+object/tangible/loot/misc/shared_artifact_rare_s01.iff,jedi,200,,A Rare Artifact,item_n,artifact_rare_s01,item_d,artifact_rare_s01
+object/tangible/loot/misc/shared_bowl_s01.iff,misc,30,,A Decorative Bowl,item_n,bowl_s01,item_d,bowl_s01
+object/tangible/loot/misc/shared_briefcase_s01.iff,misc,45,,A Locked Briefcase,item_n,briefcase_s01,item_d,briefcase_s01
+object/tangible/loot/misc/shared_cage_s01.iff,misc,30,,An Empty Cage,item_n,cage_s01,item_d,cage_s01
+object/tangible/loot/misc/shared_camera_s01.iff,misc,30,,A Camera,item_n,camera_s01,item_d,camera_s01
+object/tangible/loot/misc/shared_corsec_id_badge.iff,corsec,75,,Corsec ID Badge,item_n,corsec_id_badge,item_d,corsec_id_badge
+object/tangible/loot/misc/shared_damaged_datapad.iff,misc,30,,Damaged Datapad,item_n,damaged_datapad,item_d,damaged_datapad
+object/tangible/loot/misc/shared_datadisk_corrupt.iff,misc,30,,Corrupt Datadisk,item_n,datadisk_corrupt,item_d,datadisk_corrupt
+object/tangible/loot/misc/shared_decryptor_broken_s01.iff,misc,30,,A Broken Decryptor,item_n,decryptor_broken_s01,item_d,decryptor_broken_s01
+object/tangible/loot/misc/shared_dermal_analyxer.iff,misc,30,,Dermal Analyzer,item_n,dermal_analyzer,item_d,dermal_analyzer
+object/tangible/loot/misc/shared_firework_dud_s1.iff,misc,30,,Dud Firework,item_n,firework_dud,item_d,firework_dud
+object/tangible/loot/misc/shared_firework_dud_s2.iff,misc,30,,Dud Firework,item_n,firework_dud,item_d,firework_dud
+object/tangible/loot/misc/shared_glass_heirloom_s01.iff,misc,45,,An Heirloom Drinking Glass,item_n,glass_heirloom_s01,item_d,glass_heirloom_s01
+object/tangible/loot/misc/shared_gungan_lance.iff,gungan,75,,Broken Gungan Lance,item_n,gungan_lance,item_d,gungan_lance
+object/tangible/loot/misc/shared_gungan_signet.iff,gungan,60,,Gungan Signet Earring,item_n,gungan_signet,item_d,gungan_signet
+object/tangible/loot/misc/shared_holocron_splinters_sith_s01.iff,jedi,250,,Holocron Splinters,item_n,holocron_splinters_sith_s01,item_d,holocron_splinters_sith_s01
+object/tangible/loot/misc/shared_hyperdrive_part_s01.iff,misc,30,,Hyperdrive Part,item_n,hyperdrive_part_s01,item_d,hyperdrive_part_s01
+object/tangible/loot/misc/shared_inkpen_engraved_s01.iff,misc,45,,Engraved Ink Pens,item_n,inkpen_engraved_s01,item_d,inkpen_engraved_s01
+object/tangible/loot/misc/shared_insects_rare_s01.iff,misc,45,,Preserved Rare Insects,item_n,insects_rare_s01,item_d,insects_rare_s01
+object/tangible/loot/misc/shared_jawa_beads.iff,jawa,50,,Jawa Beads,item_n,jawa_beads,item_d,jawa_beads
+object/tangible/loot/misc/shared_keepsakes.iff,misc,20,,Precious Keep-sakes,item_n,keepsakes,item_d,keepsakes
+object/tangible/loot/misc/shared_key_electronic_s01.iff,misc,30,,An Electronic Key,item_n,key_electronic_s01,item_d,key_electronic_s01
+object/tangible/loot/misc/shared_ledger_s01.iff,misc,30,,A Ledger,item_n,ledger_s01,item_d,ledger_s01
+object/tangible/loot/misc/shared_loot_krayt_arm1.iff,misc,150,,Large Animal Bones,item_n,large_bones,item_d,large_bones
+object/tangible/loot/misc/shared_loot_krayt_arm2.iff,misc,150,,Large Animal Bones,item_n,large_bones,item_d,large_bones
+object/tangible/loot/misc/shared_loot_krayt_foot.iff,misc,150,,Claw Bones,item_n,claw_bones,item_d,claw_bones
+object/tangible/loot/misc/shared_loot_krayt_leg1.iff,misc,150,,Large Animal Bones,item_n,large_bones,item_d,large_bones
+object/tangible/loot/misc/shared_loot_krayt_leg2.iff,misc,150,,Large Animal Bones,item_n,large_bones,item_d,large_bones
+object/tangible/loot/misc/shared_loot_krayt_spine1.iff,misc,150,,Large Animal Bones,item_n,large_bones,item_d,large_bones
+object/tangible/loot/misc/shared_loot_krayt_spine2.iff,misc,150,,Large Animal Bones,item_n,large_bones,item_d,large_bones
+object/tangible/loot/misc/shared_loot_krayt_spine3.iff,misc,150,,Large Animal Bones,item_n,large_bones,item_d,large_bones
+object/tangible/loot/misc/shared_loot_skull_bith.iff,misc,120,,A Bith Skull,item_n,bith_skull,item_d,bith_skull
+object/tangible/loot/misc/shared_loot_skull_bol.iff,misc,120,,A Bol Skull,item_n,bol_skull,item_d,bol_skull
+object/tangible/loot/misc/shared_loot_skull_human.iff,misc,120,,A Human Skull,item_n,human_skull,item_d,human_skull
+object/tangible/loot/misc/shared_loot_skull_ithorian.iff,misc,120,,An Ithorian Skull,item_n,ithorian_skull,item_d,ithorian_skull
+object/tangible/loot/misc/shared_loot_skull_krayt1.iff,misc,400,,A Krayt Dragon Skull,item_n,krayt_skull,item_d,krayt_skull
+object/tangible/loot/misc/shared_loot_skull_krayt2.iff,misc,400,,A Krayt Dragon Skull,item_n,krayt_skull,item_d,krayt_skull
+object/tangible/loot/misc/shared_loot_skull_thune.iff,misc,120,,A Thune Skull,item_n,thune_skull,item_d,thune_skull
+object/tangible/loot/misc/shared_loot_skull_voritor.iff,misc,120,,A Voritor Lizard Skull,item_n,voritor_skull,item_d,voritor_skull
+object/tangible/loot/misc/shared_medallion_black_sun_s01.iff,misc,90,,A Black Sun Medallion,item_n,medallion_black_sun_s01,item_d,medallion_black_sun_s01
+object/tangible/loot/misc/shared_medallion_dark_jedi_s01.iff,jedi,225,,A Dark Jedi Medallion,item_n,medallion_dark_jedi_s01,item_d,medallion_dark_jedi_s01
+object/tangible/loot/misc/shared_ornamental_sconce.iff,misc,45,,An Ornamental Sconce,item_n,ornamental_sconce,item_d,ornamental_sconce
+object/tangible/loot/misc/shared_personal_effects.iff,misc,20,,Personal Effects,item_n,personal_effects,item_d,personal_effects
+object/tangible/loot/misc/shared_picture_handheld_s01.iff,misc,30,,A Recorded Image,item_n,picture_handheld_s01,item_d,picture_handheld_s01
+object/tangible/loot/misc/shared_picture_handheld_s02.iff,misc,30,,A Photographic Image,item_n,picture_handheld_s02,item_d,picture_handheld_s02
+object/tangible/loot/misc/shared_proclamation_s01.iff,misc,30,,An Official Proclamation,item_n,proclamation_s01,item_d,proclamation_s01
+object/tangible/loot/misc/shared_recording_rod_s01.iff,misc,30,,A Recording Rod,item_n,recording_rod_s01,item_d,recording_rod_s01
+object/tangible/loot/misc/shared_shisa_decorative_s01.iff,misc,30,,A Decorative Shisha,item_n,shisa_decorative_s01,item_d,shisa_decorative_s01
+object/tangible/loot/misc/shared_slave_collar.iff,misc,30,,Slave Collar,item_n,slave_collar,item_d,slave_collar
+object/tangible/loot/misc/shared_speaker_s01.iff,misc,30,,A Loudspeaker,item_n,speaker_s01,item_d,speaker_s01
+object/tangible/loot/misc/shared_spectrum_recorder.iff,misc,30,,Spectrum Recorder,item_n,spectrum_recorder,item_d,spectrum_recorder
+object/tangible/loot/misc/shared_sports_award_s01.iff,misc,45,,An Award for Sporting Excellence,item_n,sports_award_s01,item_d,sports_award_s01
+object/tangible/loot/misc/shared_ticket_collectors_item_s01.iff,misc,30,,A used ticket,item_n,ticket_collectors_item_s01,item_d,ticket_collectors_item_s01
+object/tangible/loot/misc/shared_ticket_expired.iff,misc,20,,Expired Travel Ticket,item_n,ticket_expired,item_d,ticket_expired
+object/tangible/loot/misc/shared_toxic_rations.iff,misc,20,,Toxic Rations,item_n,toxic_rations,item_d,toxic_rations
+object/tangible/loot/misc/shared_worklight.iff,misc,30,,Work light,item_n,work_light,item_d,work_light
+object/tangible/loot/simple_kit/shared_battery_cheap_copper.iff,misc,20,,Cheap Copper Battery,loot_n,battery_cheap_copper,loot_d,battery_cheap_copper
+object/tangible/loot/simple_kit/shared_datadisk.iff,misc,35,,Datadisk,loot_n,datadisk,loot_d,datadisk
+object/tangible/loot/simple_kit/shared_datadisk_repair_kit.iff,misc,35,,Datadisk Repair Kit,loot_n,datadisk_repair_kit,loot_d,datadisk_repair_kit
+object/tangible/loot/simple_kit/shared_datapad_backlight.iff,misc,20,,Datapad Backlight,loot_n,datapad_backlight,loot_d,datapad_backlight
+object/tangible/loot/simple_kit/shared_datapad_battery.iff,misc,20,,Datapad Battery,loot_n,datapad_battery,loot_d,datapad_battery
+object/tangible/loot/simple_kit/shared_datapad_casing.iff,misc,35,,Datapad Housing,loot_n,datapad_casing,loot_d,datapad_casing
+object/tangible/loot/simple_kit/shared_datapad_connectors.iff,misc,20,,Datapad Connectors,loot_n,datapad_connectors,loot_d,datapad_connectors
+object/tangible/loot/simple_kit/shared_empty_datapad.iff,misc,35,,Datapad (Empty),loot_n,empty_datapad,loot_d,empty_datapad
+object/tangible/loot/simple_kit/shared_feed_tubes.iff,misc,20,,Feed Tube,loot_n,feed_tubes,loot_d,feed_tubes
+object/tangible/loot/simple_kit/shared_firework_casing.iff,misc,20,,Firework Casing,loot_n,firework_casing,loot_d,firework_casing
+object/tangible/loot/simple_kit/shared_firework_fixer.iff,misc,35,,Fireworks Packager,loot_n,firework_packager,loot_d,firework_packager
+object/tangible/loot/simple_kit/shared_flat_canvas.iff,misc,20,,Blank Canvas,loot_n,blank_canvas,loot_d,blank_canvas
+object/tangible/loot/simple_kit/shared_heating_element.iff,misc,20,,Heating Element,loot_n,heating_element,loot_d,heating_element
+object/tangible/loot/simple_kit/shared_magnetic_burner.iff,misc,20,,Magnetic Burner,loot_n,magnetic_burner,loot_d,magnetic_burner
+object/tangible/loot/simple_kit/shared_magnetic_reader.iff,misc,20,,Magnetic Reader,loot_n,magnetic_reader,loot_d,magnetic_reader
+object/tangible/loot/simple_kit/shared_motor_small_blue.iff,misc,20,,Small Power Motor,loot_n,motor_small_blue,loot_d,motor_small_blue
+object/tangible/loot/simple_kit/shared_motor_small_red.iff,misc,20,,Agitator Motor,loot_n,motor_small_red,loot_d,motor_small_red
+object/tangible/loot/simple_kit/shared_paint_cartridge.iff,misc,20,,Paint Cartridge,loot_n,paint_cartridge,loot_d,paint_cartridge
+object/tangible/loot/simple_kit/shared_paint_disperser.iff,misc,20,,Paint Dispersal Unit,loot_n,paint_disperser,loot_d,paint_disperser
+object/tangible/loot/simple_kit/shared_picture_printer.iff,misc,35,,Picture Printer,loot_n,picture_printer,loot_d,picture_printer
+object/tangible/loot/simple_kit/shared_powder_pack.iff,misc,20,,Packaged Flash Powder,loot_n,powder_pack,loot_d,powder_pack
+object/tangible/loot/simple_kit/shared_processor_attachments.iff,misc,20,,Processor Attachments,loot_n,processor_attachments,loot_d,processor_attachments
+object/tangible/loot/simple_kit/shared_pulverizer.iff,misc,20,,Pulverizer,loot_n,pulverizer,loot_d,pulverizer
+object/tangible/loot/simple_kit/shared_recovery_software.iff,misc,20,,Recovery Software,loot_n,recovery_software,loot_d,recovery_software
+object/tangible/loot/simple_kit/shared_spinning_blade.iff,misc,20,,Spinner Blade,loot_n,spinning_blade,loot_d,spinning_blade
+object/tangible/loot/simple_kit/shared_tumble_blender.iff,misc,20,,Tumble Blender,loot_n,tumble_blender,loot_d,tumble_blender
+object/tangible/loot/simple_kit/shared_viewscreen_printer.iff,misc,35,,Viewscreen Printer,loot_n,viewscreen_printer,loot_d,viewscreen_printer
+object/tangible/loot/simple_kit/shared_viewscreen_reader.iff,misc,20,,Viewscreen Techincal Reader,loot_n,viewscreen_reader,loot_d,viewscreen_reader
+object/tangible/loot/simple_kit/shared_wiring.iff,misc,20,,Wiring,loot_n,wiring,loot_d,wiring
+object/tangible/loot/simple_kit/shared_wiring_blue.iff,misc,20,,Blue Wiring,loot_n,wiring_blue,loot_d,wiring_blue
+object/tangible/loot/simple_kit/shared_wiring_red.iff,misc,20,,Red Wiring,loot_n,wiring_red,loot_d,wiring_red
+object/tangible/loot/tool/shared_binoculars_broken_s1.iff,misc,25,,Broken Electrobinoculars,item_n,binoculars_broken,item_n,binoculars_broken
+object/tangible/loot/tool/shared_binoculars_broken_s2.iff,misc,25,,Broken Electrobinoculars,item_n,binoculars_broken,item_n,binoculars_broken
+object/tangible/loot/tool/shared_calibrator_broken.iff,misc,25,,Broken Instrument Calibrator,item_n,calibrator_broken,item_n,calibrator_broken
+object/tangible/loot/tool/shared_comlink_naboo_broken.iff,misc,25,,Broken Civilian Comlink,item_n,comlink_naboo_broken,item_n,comlink_naboo_broken
+object/tangible/loot/tool/shared_datapad_broken.iff,misc,25,,Broken Datapad,item_n,datapad_broken,item_n,datapad_broken
+object/tangible/loot/tool/shared_impulse_detector_broken_s1.iff,misc,25,,Broken Impulse Detector,item_n,impulse_detector_broken,item_n,impulse_detector_broken
+object/tangible/loot/tool/shared_impulse_detector_broken_s2.iff,misc,25,,Broken Impulse Detector,item_n,impulse_detector_broken,item_n,impulse_detector_broken
+object/tangible/loot/tool/shared_impulse_detector_broken_s3.iff,misc,25,,Broken Impulse Detector,item_n,impulse_detector_broken,item_n,impulse_detector_broken
+object/tangible/loot/tool/shared_recording_rod_broken.iff,misc,25,,Broken Recording Rod,item_n,recording_rod_broken,item_n,recording_rod_broken
+object/tangible/loot/tool/shared_sandstat_broken.iff,misc,25,,Broken Sandstat,item_n,sandstat_broken,item_n,sandstat_broken
+object/tangible/loot/tool/shared_taloscope_broken.iff,misc,25,,Broken Meson Taloscope,item_n,taloscope_broken,item_n,taloscope_broken
+object/tangible/loot/tool/shared_usable_datapad.iff,misc,60,,Datapad Device,item_n,readable_datapad,item_n,readable_datapad
+object/tangible/loot/tool/shared_viewscreen_broken_s1.iff,misc,25,,Broken Hand-Held Viewscreen,item_n,viewscreen_broken,item_n,viewscreen_broken
+object/tangible/loot/tool/shared_viewscreen_broken_s2.iff,misc,25,,Broken Hand-Held Viewscreen,item_n,viewscreen_broken,item_n,viewscreen_broken
+object/weapon/melee/knife/shared_knife_survival.iff,arms,50,looted,Survival Knife,weapon_name,knife_survival,weapon_detail,knife_survival
+object/weapon/melee/knife/shared_knife_dagger.iff,arms,50,looted,Dagger,weapon_name,knife_dagger,weapon_detail,knife_dagger
+object/weapon/melee/knife/shared_knife_stone.iff,arms,45,looted,Stone Knife,weapon_name,knife_stone,weapon_detail,knife_stone
+object/weapon/melee/knife/shared_knife_vibroblade.iff,arms,100,looted,Vibroblade,weapon_name,knife_vibroblade,weapon_detail,knife_vibroblade
+object/weapon/melee/sword/shared_sword_01.iff,arms,90,looted,Sword,weapon_name,sword_01,weapon_detail,sword_01
+object/weapon/melee/sword/shared_sword_02.iff,arms,90,looted,Curved Sword,weapon_name,sword_02,weapon_detail,sword_02
+object/weapon/melee/sword/shared_sword_blade_ryyk.iff,arms,130,looted,Ryyk Blade,weapon_name,sword_blade_ryyk,weapon_detail,sword_blade_ryyk
+object/weapon/melee/axe/shared_axe_heavy_duty.iff,arms,90,looted,Heavy Axe,weapon_name,axe_heavy_duty,weapon_detail,axe_heavy_duty
+object/weapon/melee/axe/shared_axe_vibroaxe.iff,arms,130,looted,Vibro Axe,weapon_name,axe_vibro,weapon_detail,axe_vibro
+object/weapon/melee/baton/shared_baton_gaderiffi.iff,arms,90,looted,Gaderiffi Baton,weapon_name,baton_gaderiffi,weapon_detail,baton_gaderiffi
+object/weapon/melee/baton/shared_baton_stun.iff,arms,110,looted,Stun Baton,weapon_name,baton_stun,weapon_detail,baton_stun
+object/weapon/melee/2h_sword/shared_2h_sword_cleaver.iff,arms,120,looted,Two-handed Cleaver,weapon_name,sword_2h_cleaver,weapon_detail,sword_2h_cleaver
+object/weapon/melee/2h_sword/shared_2h_sword_battleaxe.iff,arms,120,looted,Two-handed Axe,weapon_name,sword_2h_axe,weapon_detail,sword_2h_axe
+object/weapon/melee/2h_sword/shared_2h_sword_maul.iff,arms,130,looted,Power Hammer,weapon_name,sword_2h_maul,weapon_detail,sword_2h_maul
+object/weapon/melee/2h_sword/shared_2h_sword_katana.iff,arms,150,looted,Two-handed Curved Sword,weapon_name,sword_2h_katana,weapon_detail,sword_2h_katana
+object/weapon/melee/polearm/shared_lance_staff_wood_s1.iff,arms,50,looted,Wood Staff,weapon_name,lance_staff_wood_s1,weapon_detail,lance_staff_wood_s1
+object/weapon/melee/polearm/shared_lance_staff_wood_s2.iff,arms,50,looted,Reinforced Combat Staff,weapon_name,lance_staff_wood_s2,weapon_detail,lance_staff_wood_s2
+object/weapon/melee/polearm/shared_lance_staff_metal.iff,arms,80,looted,Metal Staff,weapon_name,lance_staff_metal,weapon_detail,lance_staff_metal
+object/weapon/melee/polearm/shared_lance_vibrolance.iff,arms,150,looted,Vibro Lance,weapon_name,lance_vibrolance,weapon_detail,lance_vibrolance
+object/weapon/melee/polearm/shared_polearm_vibro_axe.iff,arms,150,looted,Long Vibro Axe,weapon_name,lance_vibro_axe,weapon_detail,lance_vibro_axe
+object/weapon/melee/special/shared_vibroknuckler.iff,arms,100,looted,Vibro Knuckler,weapon_name,vibroknuckler,weapon_detail,vibroknuckler
+object/weapon/ranged/pistol/shared_pistol_cdef.iff,arms,45,looted,CDEF Pistol,weapon_name,pistol_cdef,weapon_detail,pistol_cdef
+object/weapon/ranged/pistol/shared_pistol_cdef_corsec.iff,corsec,45,looted,Corsec CDEF Pistol,weapon_name,pistol_cdef_corsec,weapon_detail,pistol_cdef_corsec
+object/weapon/ranged/pistol/shared_pistol_d18.iff,arms,70,looted,D18 Pistol,weapon_name,pistol_d18,weapon_detail,pistol_d18
+object/weapon/ranged/pistol/shared_pistol_dl44.iff,arms,100,looted,DL44 Pistol,weapon_name,pistol_dl44,weapon_detail,pistol_dl44
+object/weapon/ranged/pistol/shared_pistol_dh17.iff,arms,90,looted,DH17 Pistol,weapon_name,pistol_dh17,weapon_detail,pistol_dh17
+object/weapon/ranged/pistol/shared_pistol_scout_blaster.iff,arms,110,looted,Scout Blaster,weapon_name,pistol_scout_blaster,weapon_detail,pistol_scout_blaster
+object/weapon/ranged/pistol/shared_pistol_scout_blaster_corsec.iff,corsec,110,looted,Corsec Scout Blaster,weapon_name,pistol_scout_blaster_corsec,weapon_detail,pistol_scout_blaster_corsec
+object/weapon/ranged/pistol/shared_pistol_dx2.iff,arms,120,looted,DX2 Pistol,weapon_name,pistol_dx2,weapon_detail,pistol_dx2
+object/weapon/ranged/pistol/shared_pistol_fwg5.iff,arms,130,looted,FWG5 Pistol,weapon_name,pistol_fwg5,weapon_detail,pistol_fwg5
+object/weapon/ranged/pistol/shared_pistol_power5.iff,arms,140,looted,Power5 Pistol,weapon_name,pistol_power5,weapon_detail,pistol_power5
+object/weapon/ranged/pistol/shared_pistol_scatter.iff,arms,140,looted,Scatter Pistol,weapon_name,pistol_scatter,weapon_detail,pistol_scatter
+object/weapon/ranged/pistol/shared_pistol_srcombat.iff,arms,140,looted,SR Combat Pistol,weapon_name,pistol_srcombat,weapon_detail,pistol_srcombat
+object/weapon/ranged/pistol/shared_pistol_striker.iff,arms,90,looted,Striker Pistol,weapon_name,pistol_striker,weapon_detail,pistol_striker
+object/weapon/ranged/pistol/shared_pistol_tangle.iff,arms,100,looted,Tangle Pistol,weapon_name,pistol_tangle,weapon_detail,pistol_tangle
+object/weapon/ranged/carbine/shared_carbine_cdef.iff,arms,45,looted,CDEF Carbine,weapon_name,carbine_cdef,weapon_detail,carbine_cdef
+object/weapon/ranged/carbine/shared_carbine_cdef_corsec.iff,corsec,45,looted,Corsec CDEF Carbine,weapon_name,carbine_cdef_corsec,weapon_detail,carbine_cdef_corsec
+object/weapon/ranged/carbine/shared_carbine_dh17.iff,arms,90,looted,DH17 Carbine,weapon_name,carbine_dh17,weapon_detail,carbine_dh17
+object/weapon/ranged/carbine/shared_carbine_dh17_snubnose.iff,arms,95,looted,DH17 Short Carbine,weapon_name,carbine_dh17_snubnose,weapon_detail,carbine_dh17_snubnose
+object/weapon/ranged/carbine/shared_carbine_e11.iff,arms,120,looted,E11 Carbine,weapon_name,carbine_e11,weapon_detail,carbine_e11
+object/weapon/ranged/carbine/shared_carbine_ee3.iff,arms,150,looted,EE3 Carbine,weapon_name,carbine_ee3,weapon_detail,carbine_ee3
+object/weapon/ranged/carbine/shared_carbine_laser.iff,arms,140,looted,Laser Carbine,weapon_name,carbine_laser,weapon_detail,carbine_laser
+object/weapon/ranged/carbine/shared_carbine_dxr6.iff,arms,150,looted,DXR6 Carbine,weapon_name,carbine_dxr6,weapon_detail,carbine_dxr6
+object/weapon/ranged/carbine/shared_carbine_elite.iff,arms,175,looted,Elite Carbine,weapon_name,carbine_elite,weapon_detail,carbine_elite
+object/weapon/ranged/rifle/shared_rifle_cdef.iff,arms,50,looted,CDEF Rifle,weapon_name,rifle_cdef,weapon_detail,rifle_cdef
+object/weapon/ranged/rifle/shared_rifle_dlt20.iff,arms,90,looted,DLT20 Rifle,weapon_name,rifle_dlt20,weapon_detail,rifle_dlt20
+object/weapon/ranged/rifle/shared_rifle_dlt20a.iff,arms,100,looted,DLT20a Rifle,weapon_name,rifle_dlt20a,weapon_detail,rifle_dlt20a
+object/weapon/ranged/rifle/shared_rifle_e11.iff,arms,130,looted,E11 Rifle,weapon_name,rifle_e11,weapon_detail,rifle_e11
+object/weapon/ranged/rifle/shared_rifle_laser.iff,arms,140,looted,Laser Rifle,weapon_name,rifle_laser,weapon_detail,rifle_laser
+object/weapon/ranged/rifle/shared_rifle_t21.iff,arms,175,looted,T21 Rifle,weapon_name,rifle_t21,weapon_detail,rifle_t21
+object/weapon/ranged/rifle/shared_rifle_sg82.iff,arms,120,looted,SG82 Rifle,weapon_name,rifle_sg82,weapon_detail,rifle_sg82
+object/weapon/ranged/rifle/shared_rifle_tusken.iff,arms,90,looted,Tusken Rifle,weapon_name,rifle_tusken,weapon_detail,rifle_tusken
+object/weapon/ranged/rifle/shared_rifle_spraystick.iff,arms,110,looted,Spraystick,weapon_name,rifle_spraystick,weapon_detail,rifle_spraystick
+object/weapon/ranged/rifle/shared_rifle_bowcaster.iff,arms,140,looted,Bowcaster,weapon_name,rifle_bowcaster,weapon_detail,rifle_bowcaster
+object/weapon/ranged/rifle/shared_rifle_jawa_ion.iff,jawa,80,looted,Jawa Ion Rifle,weapon_name,rifle_jawa_ion,weapon_detail,rifle_jawa_ion
+object/weapon/ranged/rifle/shared_rifle_ewok_crossbow.iff,arms,60,looted,An Ewok Crossbow,weapon_name,rifle_ewok_crossbow,weapon_detail,rifle_ewok_crossbow
+object/tangible/wearables/apron/shared_apron_chef_s01.iff,finery,35,looted,Chef's Apron,wearables_name,apron_chef_s01,wearables_detail,jacket_s15
+object/tangible/wearables/apron/shared_apron_porcellus.iff,finery,35,looted,Apron,wearables_name,apron_porcellus,wearables_detail,apron_porcellus
+object/tangible/wearables/apron/shared_apron_s01.iff,finery,35,looted,Apron,wearables_name,apron_s01,wearables_detail,apron_s01
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_bicep_l.iff,finery,90,looted,Bone Armor Left Bicep,wearables_name,armor_bone_s01_bicep_l,wearables_detail,armor_bone_s01_bicep_l
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_bicep_r.iff,finery,90,looted,Bone Armor Right Bicep,wearables_name,armor_bone_s01_bicep_r,wearables_detail,armor_bone_s01_bicep_r
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_boots.iff,finery,90,looted,Bone Armor Boots,wearables_name,armor_bone_s01_boots,wearables_detail,armor_bone_s01_boots
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_bracer_l.iff,finery,90,looted,Bone Armor Left Bracer,wearables_name,armor_bone_s01_bracer_l,wearables_detail,armor_bone_s01_bracer_l
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_bracer_r.iff,finery,90,looted,Bone Armor Right Bracer,wearables_name,armor_bone_s01_bracer_r,wearables_detail,armor_bone_s01_bracer_r
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_chest_plate.iff,finery,90,looted,Bone Armor Chest Plate,wearables_name,armor_bone_s01_chest_plate,wearables_detail,armor_bone_s01_chest_plate
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_gloves.iff,finery,90,looted,Bone Armor Gloves,wearables_name,armor_bone_s01_gloves,wearables_detail,armor_bone_s01_gloves
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_helmet.iff,finery,90,looted,Bone Armor Helmet,wearables_name,armor_bone_s01_helmet,wearables_detail,armor_bone_s01_helmet
+object/tangible/wearables/armor/bone/shared_armor_bone_s01_leggings.iff,finery,90,looted,Bone Armor Leggings,wearables_name,armor_bone_s01_leggings,wearables_detail,armor_bone_s01_leggings
+object/tangible/wearables/armor/bone/shared_armor_smc_s01_bicep_l.iff,finery,90,looted,Singing Mountain Clan Right Bicep Armor,wearables_name,armor_singing_mountain_clan_s01_bicep_l,wearables_detail,armor_singing_mountain_clan_s01_bicep_l
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_bicep_l.iff,finery,120,looted,Chitin Armor Left Bicep,wearables_name,armor_chitin_s01_bicep_l,wearables_detail,armor_chitin_s01_bicep_l
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_bicep_r.iff,finery,120,looted,Chitin Armor Right Bicep,wearables_name,armor_chitin_s01_bicep_r,wearables_detail,armor_chitin_s01_bicep_r
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_boots.iff,finery,120,looted,Chitin Armor Boots,wearables_name,armor_chitin_s01_boots,wearables_detail,armor_chitin_s01_boots
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_bracer_l.iff,finery,120,looted,Chitin Armor Left Bracer,wearables_name,armor_chitin_s01_bracer_l,wearables_detail,armor_chitin_s01_bracer_l
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_bracer_r.iff,finery,120,looted,Chitin Armor Right Bracer,wearables_name,armor_chitin_s01_bracer_r,wearables_detail,armor_chitin_s01_bracer_r
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_chest_plate.iff,finery,120,looted,Chitin Armor Chest Plate,wearables_name,armor_chitin_s01_chest_plate,wearables_detail,armor_chitin_s01_chest_plate
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_gloves.iff,finery,120,looted,Chitin Armor Gloves,wearables_name,armor_chitin_s01_gloves,wearables_detail,armor_chitin_s01_gloves
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_helmet.iff,finery,120,looted,Chitin Armor Helmet,wearables_name,armor_chitin_s01_helmet,wearables_detail,armor_chitin_s01_helmet
+object/tangible/wearables/armor/chitin/shared_armor_chitin_s01_leggings.iff,finery,120,looted,Chitin Armor Leggings,wearables_name,armor_chitin_s01_leggings,wearables_detail,armor_chitin_s01_leggings
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_belt.iff,finery,110,looted,Padded Armor Belt,wearables_name,armor_padded_s01_belt,wearables_detail,armor_padded_s01_belt
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_bicep_l.iff,finery,110,looted,Padded Armor Left Bicep,wearables_name,armor_padded_s01_bicep_l,wearables_detail,armor_padded_s01_bicep_l
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_bicep_r.iff,finery,110,looted,Padded Armor Right Bicep,wearables_name,armor_padded_s01_bicep_r,wearables_detail,armor_padded_s01_bicep_r
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_boots.iff,finery,110,looted,Padded Armor Boots,wearables_name,armor_padded_s01_boots,wearables_detail,armor_padded_s01_boots
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_bracer_l.iff,finery,110,looted,Padded Armor Left Bracer,wearables_name,armor_padded_s01_bracer_l,wearables_detail,armor_padded_s01_bracer_l
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_bracer_r.iff,finery,110,looted,Padded Armor Right Bracer,wearables_name,armor_padded_s01_bracer_r,wearables_detail,armor_padded_s01_bracer_r
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_chest_plate.iff,finery,110,looted,Padded Armor Chest Plate,wearables_name,armor_padded_s01_chest_plate,wearables_detail,armor_padded_s01_chest_plate
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_gloves.iff,finery,110,looted,Padded Armor Gloves,wearables_name,armor_padded_s01_gloves,wearables_detail,armor_padded_s01_gloves
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_helmet.iff,finery,110,looted,Padded Armor Helmet,wearables_name,armor_padded_s01_helmet,wearables_detail,armor_padded_s01_helmet
+object/tangible/wearables/armor/padded/shared_armor_padded_s01_leggings.iff,finery,110,looted,Padded Armor Leggings,wearables_name,armor_padded_s01_leggings,wearables_detail,armor_padded_s01_leggings
+object/tangible/wearables/armor/tantel/shared_armor_tantel_skreej_boots.iff,finery,100,looted,Tantel Armor Boots,wearables_name,armor_tantel_skreej_boots,wearables_detail,armor_tantel_skreej_boots
+object/tangible/wearables/armor/tantel/shared_armor_tantel_skreej_chest_plate.iff,finery,100,looted,Tantel Armor Chest Plate,wearables_name,armor_tantel_skreej_chest_plate,wearables_detail,armor_tantel_skreej_chest_plate
+object/tangible/wearables/armor/tantel/shared_armor_tantel_skreej_helmet.iff,finery,100,looted,Tantel Armor Helmet,wearables_name,armor_tantel_skreej_helmet,wearables_detail,armor_tantel_skreej_helmet
+object/tangible/wearables/armor/ubese/shared_armor_ubese_bandolier.iff,finery,110,looted,Ubese Armor Bandolier,wearables_name,armor_ubese_bandolier,wearables_detail,armor_ubese_bandolier
+object/tangible/wearables/armor/ubese/shared_armor_ubese_boots.iff,finery,110,looted,Ubese Armor Boots,wearables_name,armor_ubese_boots,wearables_detail,armor_ubese_boots
+object/tangible/wearables/armor/ubese/shared_armor_ubese_bracer_l.iff,finery,110,looted,Ubese Armor Left Bracer,wearables_name,armor_ubese_bracer_l,wearables_detail,armor_ubese_bracer_l
+object/tangible/wearables/armor/ubese/shared_armor_ubese_bracer_r.iff,finery,110,looted,Ubese Armor Right Bracer,wearables_name,armor_ubese_bracer_r,wearables_detail,armor_ubese_bracer_r
+object/tangible/wearables/armor/ubese/shared_armor_ubese_gloves.iff,finery,110,looted,Ubese Armor Gloves,wearables_name,armor_ubese_gloves,wearables_detail,armor_ubese_gloves
+object/tangible/wearables/armor/ubese/shared_armor_ubese_helmet.iff,finery,110,looted,Ubese Armor Helmet,wearables_name,armor_ubese_helmet,wearables_detail,armor_ubese_helmet
+object/tangible/wearables/armor/ubese/shared_armor_ubese_jacket.iff,finery,110,looted,Ubese Armor Jacket,wearables_name,armor_ubese_jacket,wearables_detail,armor_ubese_jacket
+object/tangible/wearables/armor/ubese/shared_armor_ubese_pants.iff,finery,110,looted,Ubese Armor Pants,wearables_name,armor_ubese_pants,wearables_detail,armor_ubese_pants
+object/tangible/wearables/armor/ubese/shared_armor_ubese_shirt.iff,finery,110,looted,Ubese Armor Shirt,wearables_name,armor_ubese_shirt,wearables_detail,armor_ubese_shirt
+object/tangible/wearables/bandolier/shared_bandolier_s01.iff,finery,35,looted,Bandolier,wearables_name,bandolier_s01,wearables_detail,bandolier_s01
+object/tangible/wearables/bandolier/shared_bandolier_s02.iff,finery,35,looted,Mercenary Bandolier,wearables_name,bandolier_s02,wearables_detail,bandolier_s02
+object/tangible/wearables/bandolier/shared_bandolier_s03.iff,finery,35,looted,Two-Strap Bandolier,wearables_name,bandolier_s03,wearables_detail,bandolier_s03
+object/tangible/wearables/bandolier/shared_bandolier_s04.iff,finery,35,looted,Multipocket Bandolier,wearables_name,bandolier_s04,wearables_detail,bandolier_s04
+object/tangible/wearables/bandolier/shared_bandolier_s05.iff,finery,35,looted,Ammo Bandolier,wearables_name,bandolier_s05,wearables_detail,bandolier_s05
+object/tangible/wearables/bandolier/shared_bandolier_s06.iff,finery,35,looted,Rank Sash,wearables_name,bandolier_s06,wearables_detail,bandolier_s06
+object/tangible/wearables/bandolier/shared_bandolier_s07.iff,finery,35,looted,Shoulder Strap,wearables_name,bandolier_s07,wearables_detail,bandolier_s07
+object/tangible/wearables/bandolier/shared_bandolier_s08.iff,finery,35,looted,Dark Sash,wearables_name,bandolier_s08,wearables_detail,bandolier_s08
+object/tangible/wearables/bandolier/shared_bandolier_s09.iff,finery,35,looted,Rugged Strap,wearables_name,bandolier_s09,wearables_detail,bandolier_s09
+object/tangible/wearables/bandolier/shared_double_bandolier.iff,finery,35,looted,Two-strap Bandolier,item_n,double_bandolier,item_d,double_bandolier
+object/tangible/wearables/bandolier/shared_mercenary_bandolier.iff,finery,35,looted,Mercenary Bandolier,item_n,mercenary_bandolier,item_d,mercenary_bandolier
+object/tangible/wearables/bandolier/shared_multipocket_bandolier.iff,finery,35,looted,Multi-pocket Bandoloer,item_n,multipocket_bandolier,item_d,multipocket_bandolier
+object/tangible/wearables/belt/shared_belt_s01.iff,finery,35,looted,Small Pocket Belt,wearables_name,belt_s01,wearables_detail,belt_s01
+object/tangible/wearables/belt/shared_belt_s02.iff,finery,35,looted,Decorated Belt,wearables_name,belt_s02,wearables_detail,belt_s02
+object/tangible/wearables/belt/shared_belt_s03.iff,finery,35,looted,Cartridge Belt,wearables_name,belt_s03,wearables_detail,belt_s03
+object/tangible/wearables/belt/shared_belt_s04.iff,finery,35,looted,Workman's Belt,wearables_name,belt_s04,wearables_detail,belt_s04
+object/tangible/wearables/belt/shared_belt_s05.iff,finery,35,looted,Grenadier's Belt,wearables_name,belt_s05,wearables_detail,belt_s05
+object/tangible/wearables/belt/shared_belt_s07.iff,finery,35,looted,Multipocket Belt,wearables_name,belt_s07,wearables_detail,belt_s07
+object/tangible/wearables/belt/shared_belt_s09.iff,finery,35,looted,Utility Belt,wearables_name,belt_s09,wearables_detail,belt_s09
+object/tangible/wearables/belt/shared_belt_s11.iff,finery,35,looted,Two Pocket Belt,wearables_name,belt_s11,wearables_detail,belt_s11
+object/tangible/wearables/belt/shared_belt_s12.iff,finery,35,looted,Suit Belt,wearables_name,belt_s12,wearables_detail,belt_s12
+object/tangible/wearables/belt/shared_belt_s13.iff,finery,35,looted,Dignified Belt,wearables_name,belt_s13,wearables_detail,belt_s13
+object/tangible/wearables/belt/shared_belt_s14.iff,finery,35,looted,Black Leather Belt,wearables_name,belt_s14,wearables_detail,belt_s14
+object/tangible/wearables/belt/shared_belt_s15.iff,finery,35,looted,Strap Belt,wearables_name,belt_s15,wearables_detail,belt_s15
+object/tangible/wearables/belt/shared_belt_s16.iff,finery,35,looted,Leather Belt,wearables_name,belt_s16,wearables_detail,belt_s16
+object/tangible/wearables/belt/shared_belt_s17.iff,finery,35,looted,Fancy Belt,wearables_name,belt_s17,wearables_detail,belt_s17
+object/tangible/wearables/belt/shared_belt_s18.iff,finery,35,looted,Bristle Hide Belt,wearables_name,belt_s18,wearables_detail,belt_s18
+object/tangible/wearables/belt/shared_belt_s19.iff,finery,35,looted,Widebuckle Belt,wearables_name,belt_s19,wearables_detail,belt_s19
+object/tangible/wearables/belt/shared_belt_s20.iff,finery,35,looted,Simplified Belt,wearables_name,belt_s20,wearables_detail,belt_s20
+object/tangible/wearables/bodysuit/shared_bodysuit_atat.iff,finery,35,looted,AT-AT Pilot Bodysuit,wearables_name,bodysuit_atat,wearables_detail,bodysuit_atat
+object/tangible/wearables/bodysuit/shared_bodysuit_bwing.iff,finery,35,looted,B-Wing Pilot Bodysuit,wearables_name,bodysuit_bwing,wearables_detail,bodysuit_bwing
+object/tangible/wearables/bodysuit/shared_bodysuit_s01.iff,finery,35,looted,Heavy Flightsuit,wearables_name,bodysuit_s01,wearables_detail,bodysuit_s01
+object/tangible/wearables/bodysuit/shared_bodysuit_s06.iff,finery,35,looted,Revealing Fleshwrap,wearables_name,bodysuit_s06,wearables_detail,bodysuit_s06
+object/tangible/wearables/bodysuit/shared_bodysuit_s07.iff,finery,35,looted,Bodysuit,wearables_name,bodysuit_s07,wearables_detail,bodysuit_s07
+object/tangible/wearables/bodysuit/shared_bodysuit_s08.iff,finery,35,looted,Transport Flightsuit,wearables_name,bodysuit_s08,wearables_detail,bodysuit_s08
+object/tangible/wearables/bodysuit/shared_bodysuit_s12.iff,finery,35,looted,Trader's Flightsuit,wearables_name,bodysuit_s12,wearables_detail,bodysuit_s12
+object/tangible/wearables/bodysuit/shared_bodysuit_s13.iff,finery,35,looted,Reinforced Jumpsuit,wearables_name,bodysuit_s13,wearables_detail,bodysuit_s13
+object/tangible/wearables/bodysuit/shared_bodysuit_s14.iff,finery,35,looted,Fighter Flightsuit,wearables_name,bodysuit_s14,wearables_detail,bodysuit_s14
+object/tangible/wearables/bodysuit/shared_bodysuit_s15.iff,finery,35,looted,Tactical Skinsuit,wearables_name,bodysuit_s15,wearables_detail,bodysuit_s15
+object/tangible/wearables/bodysuit/shared_bodysuit_s16.iff,finery,35,looted,Infiltration Suit,wearables_name,bodysuit_s16,wearables_detail,bodysuit_s16
+object/tangible/wearables/bodysuit/shared_bodysuit_sarlacc_coverall.iff,finery,35,looted,Treated Protective Coverall,wearables_name,bodysuit_sarlacc_coverall,wearables_detail,bodysuit_sarlacc_coverall
+object/tangible/wearables/boots/shared_boots_corsec.iff,corsec,50,looted,Corsec Boots,wearables_name,boots_corsec,wearables_detail,boots_corsec
+object/tangible/wearables/boots/shared_boots_s03.iff,finery,35,looted,Wrapped Boots,wearables_name,boots_s03,wearables_detail,boots_s03
+object/tangible/wearables/boots/shared_boots_s04.iff,finery,35,looted,Hide Boots,wearables_name,boots_s04,wearables_detail,boots_s04
+object/tangible/wearables/boots/shared_boots_s05.iff,finery,35,looted,Sturdy Boots,wearables_name,boots_s05,wearables_detail,boots_s05
+object/tangible/wearables/boots/shared_boots_s12.iff,finery,35,looted,High Quality Boots,wearables_name,boots_s12,wearables_detail,boots_s12
+object/tangible/wearables/boots/shared_boots_s14.iff,finery,35,looted,Uniform Boots,wearables_name,boots_s14,wearables_detail,boots_s14
+object/tangible/wearables/boots/shared_boots_s15.iff,finery,35,looted,Standard Boots,wearables_name,boots_s15,wearables_detail,boots_s15
+object/tangible/wearables/boots/shared_boots_s19.iff,finery,35,looted,Thermal Boots,wearables_name,boots_s19,wearables_detail,boots_s19
+object/tangible/wearables/boots/shared_boots_s21.iff,finery,35,looted,Paneled Boots,wearables_name,boots_s21,wearables_detail,boots_s21
+object/tangible/wearables/boots/shared_boots_s22.iff,finery,35,looted,Boots,wearables_name,boots_s22,wearables_detail,boots_s22
+object/tangible/wearables/boots/shared_boots_s34.iff,finery,35,looted,Snow Boots,wearables_name,boots_s34,wearables_detail,boots_s34
+object/tangible/wearables/bracelet/shared_bracelet_l.iff,finery,60,looted,Metal Band,wearables_name,bracelet_s02,wearables_detail,bracelet_s02
+object/tangible/wearables/bracelet/shared_bracelet_r.iff,finery,60,looted,Metal Band,wearables_name,bracelet_s02,wearables_detail,bracelet_s02
+object/tangible/wearables/bracelet/shared_bracelet_s02_l.iff,finery,60,looted,Metal Band,wearables_name,bracelet_s02,wearables_detail,bracelet_s02
+object/tangible/wearables/bracelet/shared_bracelet_s02_r.iff,finery,60,looted,Metal Band,wearables_name,bracelet_s02,wearables_detail,bracelet_s02
+object/tangible/wearables/bracelet/shared_bracelet_s03_l.iff,finery,60,looted,Golden Bracelet,wearables_name,bracelet_s03,wearables_detail,bracelet_s03
+object/tangible/wearables/bracelet/shared_bracelet_s03_r.iff,finery,60,looted,Golden Bracelet,wearables_name,bracelet_s03,wearables_detail,bracelet_s03
+object/tangible/wearables/bracelet/shared_bracelet_s04_l.iff,finery,60,looted,Golden Symbol,wearables_name,bracelet_s04,wearables_detail,bracelet_s04
+object/tangible/wearables/bracelet/shared_bracelet_s04_r.iff,finery,60,looted,Golden Symbol,wearables_name,bracelet_s04,wearables_detail,bracelet_s04
+object/tangible/wearables/bracelet/shared_bracelet_s05_l.iff,finery,60,looted,Bangles,wearables_name,bracelet_s05,wearables_detail,bracelet_s05
+object/tangible/wearables/bracelet/shared_bracelet_s05_r.iff,finery,60,looted,Bangles,wearables_name,bracelet_s05,wearables_detail,bracelet_s05
+object/tangible/wearables/bracelet/shared_bracelet_s06_l.iff,finery,60,looted,Metal Bracelet,wearables_name,bracelet_s06,wearables_detail,bracelet_s06
+object/tangible/wearables/bracelet/shared_bracelet_s06_r.iff,finery,60,looted,Metal Bracelet,wearables_name,bracelet_s06,wearables_detail,bracelet_s06
+object/tangible/wearables/dress/shared_dress_s05.iff,finery,50,looted,Decorative Dress,wearables_name,dress_s05,wearables_detail,dress_s05
+object/tangible/wearables/dress/shared_dress_s06.iff,finery,50,looted,Maiden's Dress,wearables_name,dress_s06,wearables_detail,dress_s06
+object/tangible/wearables/dress/shared_dress_s07.iff,finery,50,looted,Pleated Dress,wearables_name,dress_s07,wearables_detail,dress_s07
+object/tangible/wearables/dress/shared_dress_s08.iff,finery,50,looted,Exotic Leotard,wearables_name,dress_s08,wearables_detail,dress_s08
+object/tangible/wearables/dress/shared_dress_s09.iff,finery,50,looted,Loose Dress,wearables_name,dress_s09,wearables_detail,dress_s09
+object/tangible/wearables/dress/shared_dress_s10.iff,finery,50,looted,Plain Robe,wearables_name,dress_s10,wearables_detail,dress_s10
+object/tangible/wearables/dress/shared_dress_s11.iff,finery,50,looted,Robe,wearables_name,dress_s11,wearables_detail,dress_s11
+object/tangible/wearables/dress/shared_dress_s12.iff,finery,50,looted,Plain Short Robe,wearables_name,dress_s12,wearables_detail,dress_s12
+object/tangible/wearables/dress/shared_dress_s13.iff,finery,50,looted,Smock,wearables_name,dress_s13,wearables_detail,dress_s13
+object/tangible/wearables/dress/shared_dress_s14.iff,finery,50,looted,Exquisite Gown,wearables_name,dress_s14,wearables_detail,dress_s14
+object/tangible/wearables/dress/shared_dress_s15.iff,finery,50,looted,Grand Healer's Robe,wearables_name,dress_s15,wearables_detail,dress_s15
+object/tangible/wearables/dress/shared_dress_s16.iff,finery,50,looted,Cloaked Dress,wearables_name,dress_s16,wearables_detail,dress_s16
+object/tangible/wearables/dress/shared_dress_s18.iff,finery,50,looted,Administrator's Robe,wearables_name,dress_s18,wearables_detail,dress_s18
+object/tangible/wearables/dress/shared_dress_s19.iff,finery,50,looted,Doctor's Dress,wearables_name,dress_s19,wearables_detail,dress_s19
+object/tangible/wearables/dress/shared_dress_s23.iff,finery,50,looted,Councilman's Robe,wearables_name,dress_s23,wearables_detail,dress_s23
+object/tangible/wearables/dress/shared_dress_s26.iff,finery,50,looted,Frock,wearables_name,dress_s26,wearables_detail,dress_s26
+object/tangible/wearables/dress/shared_dress_s27.iff,finery,50,looted,Formal Gown,wearables_name,dress_s27,wearables_detail,dress_s27
+object/tangible/wearables/dress/shared_dress_s29.iff,finery,50,looted,Sleeveless Dress,wearables_name,dress_s29,wearables_detail,dress_s29
+object/tangible/wearables/dress/shared_dress_s30.iff,finery,50,looted,Elegant Gown,wearables_name,dress_s30,wearables_detail,dress_s30
+object/tangible/wearables/dress/shared_dress_s31.iff,finery,50,looted,Longsleeve Gown,wearables_name,dress_s31,wearables_detail,dress_s31
+object/tangible/wearables/dress/shared_dress_s32.iff,finery,50,looted,Intricate Dress,wearables_name,dress_s32,wearables_detail,dress_s32
+object/tangible/wearables/dress/shared_dress_s33.iff,finery,50,looted,Patterned Slip Dress,wearables_name,dress_s33,wearables_detail,dress_s33
+object/tangible/wearables/dress/shared_dress_s34.iff,finery,50,looted,Luxurious Gown,wearables_name,dress_s34,wearables_detail,dress_s34
+object/tangible/wearables/dress/shared_dress_s35.iff,finery,50,looted,Grand Ball Gown,wearables_name,dress_s35,wearables_detail,dress_s35
+object/tangible/wearables/earring/shared_earring_s01.iff,finery,50,looted,Earrings,wearables_name,earring_s01,wearables_detail,earring_s01
+object/tangible/wearables/earring/shared_earring_s02.iff,finery,50,looted,Earrings,wearables_name,earring_s02,wearables_detail,earring_s02
+object/tangible/wearables/earring/shared_earring_s03.iff,finery,50,looted,Earrings,wearables_name,earring_s03,wearables_detail,earring_s03
+object/tangible/wearables/earring/shared_earring_s04.iff,finery,50,looted,Earrings,wearables_name,earring_s04,wearables_detail,earring_s04
+object/tangible/wearables/gloves/shared_gloves_corsec.iff,corsec,50,looted,Corsec Gloves,wearables_name,gloves_corsec,wearables_detail,gloves_corsec
+object/tangible/wearables/gloves/shared_gloves_s02.iff,finery,35,looted,Leather Work Gloves,wearables_name,gloves_s02,wearables_detail,gloves_s02
+object/tangible/wearables/gloves/shared_gloves_s03.iff,finery,35,looted,Cold Weather Gloves,wearables_name,gloves_s03,wearables_detail,gloves_s03
+object/tangible/wearables/gloves/shared_gloves_s06.iff,finery,35,looted,Tipless Gloves,wearables_name,gloves_s06,wearables_detail,gloves_s06
+object/tangible/wearables/gloves/shared_gloves_s07.iff,finery,35,looted,Long Leather Gloves,wearables_name,gloves_s07,wearables_detail,gloves_s07
+object/tangible/wearables/gloves/shared_gloves_s10.iff,finery,35,looted,Heavy Gloves,wearables_name,gloves_s10,wearables_detail,gloves_s10
+object/tangible/wearables/gloves/shared_gloves_s11.iff,finery,35,looted,Workman's Gloves,wearables_name,gloves_s11,wearables_detail,gloves_s11
+object/tangible/wearables/gloves/shared_gloves_s12.iff,finery,35,looted,Leather Gloves,wearables_name,gloves_s12,wearables_detail,gloves_s12
+object/tangible/wearables/gloves/shared_gloves_s13.iff,finery,35,looted,Long Uniform Gloves,wearables_name,gloves_s13,wearables_detail,gloves_s13
+object/tangible/wearables/gloves/shared_gloves_s14.iff,finery,35,looted,Link-Steel Reinforced Gloves,wearables_name,gloves_s14,wearables_detail,gloves_s14
+object/tangible/wearables/goggles/shared_goggles_s01.iff,finery,35,looted,Special Edition Goggles,wearables_name,goggles_s01,wearables_detail,goggles_s01
+object/tangible/wearables/goggles/shared_goggles_s02.iff,finery,35,looted,Special Edition Goggles,wearables_name,goggles_s02,wearables_detail,goggles_s02
+object/tangible/wearables/goggles/shared_goggles_s03.iff,finery,35,looted,Special Edition Goggles,wearables_name,goggles_s03,wearables_detail,goggles_s03
+object/tangible/wearables/goggles/shared_goggles_s04.iff,finery,35,looted,Special Edition Goggles,wearables_name,goggles_s01,wearables_detail,goggles_s04
+object/tangible/wearables/goggles/shared_goggles_s05.iff,finery,35,looted,Special Edition Goggles,wearables_name,goggles_s01,wearables_detail,goggles_s05
+object/tangible/wearables/goggles/shared_goggles_s06.iff,finery,35,looted,Special Edition Goggles,wearables_name,goggles_s01,wearables_detail,goggles_s06
+object/tangible/wearables/goggles/shared_rebreather.iff,finery,35,looted,Rebreather,wearables_name,rebreather,wearables_detail,rebreather
+object/tangible/wearables/hat/shared_hat_chef_s01.iff,finery,35,looted,Kitchen Master's Hat,wearables_name,hat_chef_s01,wearables_detail,hat_s02
+object/tangible/wearables/hat/shared_hat_chef_s02.iff,finery,35,looted,Bake Master's Cap,wearables_name,hat_chef_s02,wearables_detail,hat_s02
+object/tangible/wearables/hat/shared_hat_imp_s01.iff,finery,35,looted,Imperial Command Hat,wearables_name,hat_imp_s01,wearables_detail,hat_imp_s01
+object/tangible/wearables/hat/shared_hat_s02.iff,finery,35,looted,Warm Hat,wearables_name,hat_s02,wearables_detail,hat_s02
+object/tangible/wearables/hat/shared_hat_s04.iff,finery,35,looted,Swoop Helm,wearables_name,hat_s04,wearables_detail,hat_s04
+object/tangible/wearables/hat/shared_hat_s10.iff,finery,35,looted,Sunguard,wearables_name,hat_s10,wearables_detail,hat_s10
+object/tangible/wearables/hat/shared_hat_s12.iff,finery,35,looted,Large Headwrap,wearables_name,hat_s12,wearables_detail,hat_s12
+object/tangible/wearables/hat/shared_hat_s13.iff,finery,35,looted,Decorative Headdress,wearables_name,hat_s13,wearables_detail,hat_s13
+object/tangible/wearables/hat/shared_hat_s14.iff,finery,35,looted,Headwrap,wearables_name,hat_s14,wearables_detail,hat_s14
+object/tangible/wearables/hat/shared_hat_twilek_s01.iff,finery,35,looted,Twi'lek Bone Crest,wearables_name,hat_twilek_s01,wearables_detail,hat_twilek_s01
+object/tangible/wearables/hat/shared_hat_twilek_s02.iff,finery,35,looted,Twi'lek Lekku Wrap,wearables_name,hat_twilek_s02,wearables_detail,hat_twilek_s02
+object/tangible/wearables/hat/shared_hat_twilek_s03.iff,finery,35,looted,Twi'lek Noble's Crest,wearables_name,hat_twilek_s03,wearables_detail,hat_twilek_s03
+object/tangible/wearables/hat/shared_hat_twilek_s04.iff,finery,35,looted,Lekku Ys'rak,wearables_name,hat_twilek_s04,wearables_detail,hat_twilek_s04
+object/tangible/wearables/hat/shared_hat_twilek_s05.iff,finery,35,looted,Grand Twi'lek Headpiece,wearables_name,hat_twilek_s05,wearables_detail,hat_twilek_s05
+object/tangible/wearables/jacket/shared_jacket_ace_imperial.iff,finery,35,looted,Imperial Ace Jacket,wearables_name,jacket_ace_imperial,wearables_detail,jacket_ace_imperial
+object/tangible/wearables/jacket/shared_jacket_ace_privateer.iff,finery,35,looted,Privateer Ace Jacket,wearables_name,jacket_ace_privateer,wearables_detail,jacket_ace_privateer
+object/tangible/wearables/jacket/shared_jacket_ace_rebel.iff,finery,35,looted,Rebel Ace Jacket,wearables_name,jacket_ace_rebel,wearables_detail,jacket_ace_rebel
+object/tangible/wearables/jacket/shared_jacket_s02.iff,finery,35,looted,Shortsleeve Jacket,wearables_name,jacket_s02,wearables_detail,jacket_s02
+object/tangible/wearables/jacket/shared_jacket_s03.iff,finery,35,looted,Long Formal Jacket,wearables_name,jacket_s03,wearables_detail,jacket_s03
+object/tangible/wearables/jacket/shared_jacket_s05.iff,finery,35,looted,Padded Jacket,wearables_name,jacket_s05,wearables_detail,jacket_s05
+object/tangible/wearables/jacket/shared_jacket_s06.iff,finery,35,looted,Vested Jacket,wearables_name,jacket_s06,wearables_detail,jacket_s06
+object/tangible/wearables/jacket/shared_jacket_s07.iff,finery,35,looted,Scout Jacket,wearables_name,jacket_s07,wearables_detail,jacket_s07
+object/tangible/wearables/jacket/shared_jacket_s08.iff,finery,35,looted,Rugged Jacket,wearables_name,jacket_s08,wearables_detail,jacket_s08
+object/tangible/wearables/jacket/shared_jacket_s10.iff,finery,35,looted,Heavy Reinforced Jacket,wearables_name,jacket_s10,wearables_detail,jacket_s10
+object/tangible/wearables/jacket/shared_jacket_s11.iff,finery,35,looted,Suit Jacket,wearables_name,jacket_s11,wearables_detail,jacket_s11
+object/tangible/wearables/jacket/shared_jacket_s12.iff,finery,35,looted,Casual Jacket,wearables_name,jacket_s12,wearables_detail,jacket_s12
+object/tangible/wearables/jacket/shared_jacket_s13.iff,finery,35,looted,Reinforced Jacket,wearables_name,jacket_s13,wearables_detail,jacket_s13
+object/tangible/wearables/jacket/shared_jacket_s14.iff,finery,35,looted,Wooly Jacket,wearables_name,jacket_s14,wearables_detail,jacket_s14
+object/tangible/wearables/jacket/shared_jacket_s15.iff,finery,35,looted,Labour Jacket,wearables_name,jacket_s15,wearables_detail,jacket_s15
+object/tangible/wearables/jacket/shared_jacket_s16.iff,finery,35,looted,Cold Weather Jacket,wearables_name,jacket_s16,wearables_detail,jacket_s16
+object/tangible/wearables/jacket/shared_jacket_s17.iff,finery,35,looted,Belted Jacket,wearables_name,jacket_s17,wearables_detail,jacket_s17
+object/tangible/wearables/jacket/shared_jacket_s18.iff,finery,35,looted,Reinforced Pullover,wearables_name,jacket_s18,wearables_detail,jacket_s18
+object/tangible/wearables/jacket/shared_jacket_s19.iff,finery,35,looted,Tight Jacket,wearables_name,jacket_s19,wearables_detail,jacket_s19
+object/tangible/wearables/jacket/shared_jacket_s21.iff,finery,35,looted,Spec-Ops Duster,wearables_name,jacket_s21,wearables_detail,jacket_s21
+object/tangible/wearables/jacket/shared_jacket_s22.iff,finery,35,looted,Dress Robe,wearables_name,jacket_s22,wearables_detail,jacket_s22
+object/tangible/wearables/jacket/shared_jacket_s24.iff,finery,35,looted,Sleeveless Jacket,wearables_name,jacket_s24,wearables_detail,jacket_s24
+object/tangible/wearables/jacket/shared_jacket_s25.iff,finery,35,looted,Dress Uniform Jacket,wearables_name,jacket_s25,wearables_detail,jacket_s25
+object/tangible/wearables/jacket/shared_jacket_s26.iff,finery,35,looted,Flared Jacket,wearables_name,jacket_s26,wearables_detail,jacket_s26
+object/tangible/wearables/jacket/shared_jacket_s35.iff,finery,35,looted,Desert Command Jacket,wearables_name,jacket_s35,wearables_detail,jacket_s35
+object/tangible/wearables/jacket/shared_jacket_s36.iff,finery,35,looted,Pilot's Jacket,wearables_name,jacket_s36,wearables_detail,jacket_s36
+object/tangible/wearables/necklace/shared_necklace_adorned_beads.iff,finery,70,looted,Adorned Beads,wearables_name,necklace_adorned_beads,wearables_detail,necklace_adorned_beads
+object/tangible/wearables/necklace/shared_necklace_blue_gadget.iff,finery,70,looted,Blue Gadget,wearables_name,necklace_blue_gadget,wearables_detail,necklace_blue_gadget
+object/tangible/wearables/necklace/shared_necklace_brass_charm.iff,finery,70,looted,Brass Charm,wearables_name,necklace_brass_charm,wearables_detail,necklace_brass_charm
+object/tangible/wearables/necklace/shared_necklace_bright_bauble.iff,finery,70,looted,Bright Bauble,wearables_name,necklace_bright_bauble,wearables_detail,necklace_bright_bauble
+object/tangible/wearables/necklace/shared_necklace_complex_pattern.iff,finery,70,looted,Complex Pattern,wearables_name,necklace_complex_pattern,wearables_detail,necklace_complex_pattern
+object/tangible/wearables/necklace/shared_necklace_convoluted_adornment.iff,finery,70,looted,Convoluted Adornment,wearables_name,necklace_convoluted_adornment,wearables_detail,necklace_convoluted_adornment
+object/tangible/wearables/necklace/shared_necklace_crushed_brooch.iff,finery,70,looted,Crushed Brooch,wearables_name,necklace_crushed_brooch,wearables_detail,necklace_crushed_brooch
+object/tangible/wearables/necklace/shared_necklace_elaborate_necklet.iff,finery,70,looted,Elaborate Necklet,wearables_name,necklace_elaborate_necklet,wearables_detail,necklace_elaborate_necklet
+object/tangible/wearables/necklace/shared_necklace_flashy_choker.iff,finery,70,looted,Flashy Choker,wearables_name,necklace_flashy_choker,wearables_detail,necklace_flashy_choker
+object/tangible/wearables/necklace/shared_necklace_hologram_locket.iff,finery,70,looted,Hologram Locket,wearables_name,necklace_hologram_locket,wearables_detail,necklace_hologram_locket
+object/tangible/wearables/necklace/shared_necklace_ice_pendant.iff,finery,70,looted,Ice Pendant,wearables_name,necklace_ice_pendant,wearables_detail,necklace_ice_pendant
+object/tangible/wearables/necklace/shared_necklace_iron_brooch.iff,finery,70,looted,Iron Brooch,wearables_name,necklace_iron_brooch,wearables_detail,necklace_iron_brooch
+object/tangible/wearables/necklace/shared_necklace_iron_choker.iff,finery,70,looted,Iron Choker,wearables_name,necklace_iron_choker,wearables_detail,necklace_iron_choker
+object/tangible/wearables/necklace/shared_necklace_jeweled_pendant.iff,finery,70,looted,Jeweled Pendant,wearables_name,necklace_jeweled_pendant,wearables_detail,necklace_jeweled_pendant
+object/tangible/wearables/necklace/shared_necklace_knickknack.iff,finery,70,looted,Knickknack,wearables_name,necklace_knickknack,wearables_detail,necklace_knickknack
+object/tangible/wearables/necklace/shared_necklace_living_chains.iff,finery,70,looted,Living Chains,wearables_name,necklace_living_chains,wearables_detail,necklace_living_chains
+object/tangible/wearables/necklace/shared_necklace_magnificent_lavaliere.iff,finery,70,looted,Magnificent Lavaliere,wearables_name,necklace_magnificent_lavaliere,wearables_detail,necklace_magnificent_lavaliere
+object/tangible/wearables/necklace/shared_necklace_nyax.iff,finery,70,looted,Nyax Necklace,wearables_name,necklace_nyax,wearables_detail,necklace_nyax
+object/tangible/wearables/necklace/shared_necklace_opulent_cameo.iff,finery,70,looted,Opulent Cameo,wearables_name,necklace_opulent_cameo,wearables_detail,necklace_opulent_cameo
+object/tangible/wearables/necklace/shared_necklace_ornamental_ratchet.iff,finery,70,looted,Ornamental Ratchet,wearables_name,necklace_ornamental_ratchet,wearables_detail,necklace_ornamental_ratchet
+object/tangible/wearables/necklace/shared_necklace_pawl_chain.iff,finery,70,looted,Pawl Chain,wearables_name,necklace_pawl_chain,wearables_detail,necklace_pawl_chain
+object/tangible/wearables/necklace/shared_necklace_platinum_pin.iff,finery,70,looted,Platinum Pin,wearables_name,necklace_platinum_pin,wearables_detail,necklace_platinum_pin
+object/tangible/wearables/necklace/shared_necklace_reebo_charm.iff,finery,70,looted,Reebo Charm,wearables_name,necklace_reebo_charm,wearables_detail,necklace_reebo_charm
+object/tangible/wearables/necklace/shared_necklace_rosy_pearl.iff,finery,70,looted,Rosy Pearl,wearables_name,necklace_rosy_pearl,wearables_detail,necklace_rosy_pearl
+object/tangible/wearables/necklace/shared_necklace_rusty_beads.iff,finery,70,looted,Rusty Beads,wearables_name,necklace_rusty_beads,wearables_detail,necklace_rusty_beads
+object/tangible/wearables/necklace/shared_necklace_s01.iff,finery,70,looted,Plated Necklace,wearables_name,necklace_s01,wearables_detail,necklace_s01
+object/tangible/wearables/necklace/shared_necklace_s02.iff,finery,70,looted,Stately Necklace,wearables_name,necklace_s02,wearables_detail,necklace_s02
+object/tangible/wearables/necklace/shared_necklace_s03.iff,finery,70,looted,Crested Neckpiece,wearables_name,necklace_s03,wearables_detail,necklace_s03
+object/tangible/wearables/necklace/shared_necklace_s04.iff,finery,70,looted,Gemstone Crest,wearables_name,necklace_s04,wearables_detail,necklace_s04
+object/tangible/wearables/necklace/shared_necklace_s05.iff,finery,70,looted,Immense Gemstone Necklace,wearables_name,necklace_s05,wearables_detail,necklace_s05
+object/tangible/wearables/necklace/shared_necklace_s06.iff,finery,70,looted,Metal Necklace,wearables_name,necklace_s06,wearables_detail,necklace_s06
+object/tangible/wearables/necklace/shared_necklace_s07.iff,finery,70,looted,Emerald Pendant,wearables_name,necklace_s07,wearables_detail,necklace_s07
+object/tangible/wearables/necklace/shared_necklace_s08.iff,finery,70,looted,Large Pendant,wearables_name,necklace_s08,wearables_detail,necklace_s08
+object/tangible/wearables/necklace/shared_necklace_s09.iff,finery,70,looted,Silver Pendant,wearables_name,necklace_s09,wearables_detail,necklace_s09
+object/tangible/wearables/necklace/shared_necklace_s10.iff,finery,70,looted,Heavy Crystal Symbol,wearables_name,necklace_s10,wearables_detail,necklace_s10
+object/tangible/wearables/necklace/shared_necklace_s11.iff,finery,70,looted,Striped Pendant,wearables_name,necklace_s11,wearables_detail,necklace_s11
+object/tangible/wearables/necklace/shared_necklace_s12.iff,finery,70,looted,Elegant Gemstone Necklace,wearables_name,necklace_s12,wearables_detail,necklace_s12
+object/tangible/wearables/necklace/shared_necklace_sparkling_bijou.iff,finery,70,looted,Sparkling Bijou,wearables_name,necklace_sparkling_bijou,wearables_detail,necklace_sparkling_bijou
+object/tangible/wearables/necklace/shared_necklace_wampum.iff,finery,70,looted,Wampum,wearables_name,necklace_wampum,wearables_detail,necklace_wampum
+object/tangible/wearables/pants/shared_pants_s01.iff,finery,35,looted,Striped Pants,wearables_name,pants_s01,wearables_detail,pants_s01
+object/tangible/wearables/pants/shared_pants_s02.iff,finery,35,looted,Winged Hawtpants,wearables_name,pants_s02,wearables_detail,pants_s02
+object/tangible/wearables/pants/shared_pants_s04.iff,finery,35,looted,Pocketed Work Pants,wearables_name,pants_s04,wearables_detail,pants_s04
+object/tangible/wearables/pants/shared_pants_s05.iff,finery,35,looted,Thin Striped Pants,wearables_name,pants_s05,wearables_detail,pants_s05
+object/tangible/wearables/pants/shared_pants_s06.iff,finery,35,looted,Ribbed Pants,wearables_name,pants_s06,wearables_detail,pants_s06
+object/tangible/wearables/pants/shared_pants_s07.iff,finery,35,looted,Basic Camos,wearables_name,pants_s07,wearables_detail,pants_s07
+object/tangible/wearables/pants/shared_pants_s08.iff,finery,35,looted,Striped Slacks,wearables_name,pants_s08,wearables_detail,pants_s08
+object/tangible/wearables/pants/shared_pants_s09.iff,finery,35,looted,Quilted Pants,wearables_name,pants_s09,wearables_detail,pants_s09
+object/tangible/wearables/pants/shared_pants_s10.iff,finery,35,looted,Wrinkled Pants,wearables_name,pants_s10,wearables_detail,pants_s10
+object/tangible/wearables/pants/shared_pants_s11.iff,finery,35,looted,Desert Crawlers,wearables_name,pants_s11,wearables_detail,pants_s11
+object/tangible/wearables/pants/shared_pants_s12.iff,finery,35,looted,Work Slacks,wearables_name,pants_s12,wearables_detail,pants_s12
+object/tangible/wearables/pants/shared_pants_s13.iff,finery,35,looted,Comfortable Slacks,wearables_name,pants_s13,wearables_detail,pants_s13
+object/tangible/wearables/pants/shared_pants_s14.iff,finery,35,looted,Large Pocket Pants,wearables_name,pants_s14,wearables_detail,pants_s14
+object/tangible/wearables/pants/shared_pants_s15.iff,finery,35,looted,Dress Slacks,wearables_name,pants_s15,wearables_detail,pants_s15
+object/tangible/wearables/pants/shared_pants_s17.iff,finery,35,looted,Shorts,wearables_name,pants_s17,wearables_detail,pants_s17
+object/tangible/wearables/pants/shared_pants_s18.iff,finery,35,looted,Short Skirt,wearables_name,pants_s18,wearables_detail,pants_s18
+object/tangible/wearables/pants/shared_pants_s21.iff,finery,35,looted,Paramilitary Camos,wearables_name,pants_s21,wearables_detail,pants_s21
+object/tangible/wearables/pants/shared_pants_s22.iff,finery,35,looted,Infiltrator Leggings,wearables_name,pants_s22,wearables_detail,pants_s22
+object/tangible/wearables/pants/shared_pants_s24.iff,finery,35,looted,Pantaloons,wearables_name,pants_s24,wearables_detail,pants_s24
+object/tangible/wearables/pants/shared_pants_s25.iff,finery,35,looted,Casual Pants,wearables_name,pants_s25,wearables_detail,pants_s25
+object/tangible/wearables/pants/shared_pants_s26.iff,finery,35,looted,Hot Pants,wearables_name,pants_s26,wearables_detail,pants_s26
+object/tangible/wearables/pants/shared_pants_s27.iff,finery,35,looted,Pocketed Shorts,wearables_name,pants_s27,wearables_detail,pants_s27
+object/tangible/wearables/pants/shared_pants_s28.iff,finery,35,looted,Reinforced Pants,wearables_name,pants_s28,wearables_detail,pants_s28
+object/tangible/wearables/pants/shared_pants_s29.iff,finery,35,looted,Crafter's Pants,wearables_name,pants_s29,wearables_detail,pants_s29
+object/tangible/wearables/pants/shared_pants_s30.iff,finery,35,looted,Padded Workpants,wearables_name,pants_s30,wearables_detail,pants_s30
+object/tangible/wearables/pants/shared_pants_s31.iff,finery,35,looted,Slacks,wearables_name,pants_s31,wearables_detail,pants_s31
+object/tangible/wearables/pants/shared_pants_s32.iff,finery,35,looted,Short Wrap,wearables_name,pants_s32,wearables_detail,pants_s32
+object/tangible/wearables/pants/shared_pants_s33.iff,finery,35,looted,Lined Shorts,wearables_name,pants_s33,wearables_detail,pants_s33
+object/tangible/wearables/ring/shared_ring_s01.iff,finery,60,looted,Band,wearables_name,ring_s01,wearables_detail,ring_s01
+object/tangible/wearables/ring/shared_ring_s02.iff,finery,60,looted,Signet,wearables_name,ring_s02,wearables_detail,ring_s02
+object/tangible/wearables/ring/shared_ring_s03.iff,finery,60,looted,Ring,wearables_name,ring_s03,wearables_detail,ring_s03
+object/tangible/wearables/ring/shared_ring_s04.iff,finery,60,looted,Fingerband,wearables_name,ring_s04,wearables_detail,ring_s04
+object/tangible/wearables/robe/shared_robe_inquisitor.iff,finery,55,looted,Inquisitor Robe,wearables_name,robe_inquisitor,wearables_detail,robe_inquisitor
+object/tangible/wearables/robe/shared_robe_prefect_talmont.iff,finery,55,looted,Prefect Talmont's Robe,wearables_name,robe_prefect_talmont,wearables_detail,robe_prefect_talmont
+object/tangible/wearables/robe/shared_robe_s01.iff,finery,55,looted,Robe of Honor,wearables_name,robe_s01,wearables_detail,robe_s01
+object/tangible/wearables/robe/shared_robe_s04.iff,finery,55,looted,Double Robe,wearables_name,robe_s04,wearables_detail,robe_s04
+object/tangible/wearables/robe/shared_robe_s05.iff,finery,55,looted,Cloak,wearables_name,robe_s05,wearables_detail,robe_s05
+object/tangible/wearables/robe/shared_robe_s05_h1.iff,finery,55,looted,Cloak (Hood Up),wearables_name,robe_s05b,wearables_detail,robe_s05
+object/tangible/wearables/robe/shared_robe_s12.iff,finery,55,looted,Grand Mayoral Robe,wearables_name,robe_s12,wearables_detail,robe_s12
+object/tangible/wearables/robe/shared_robe_s18.iff,finery,55,looted,Wookiee Smock,wearables_name,robe_s18,wearables_detail,robe_s18
+object/tangible/wearables/robe/shared_robe_s27.iff,finery,55,looted,Gunman's Duster,wearables_name,robe_s27,wearables_detail,robe_s27
+object/tangible/wearables/shirt/shared_shirt_dera.iff,finery,35,looted,Muscle Shirt,wearables_name,shirt_s42,wearables_detail,shirt_dera_darklighter
+object/tangible/wearables/shirt/shared_shirt_s03.iff,finery,35,looted,Plain Shirt,wearables_name,shirt_s03,wearables_detail,shirt_s03
+object/tangible/wearables/shirt/shared_shirt_s03_rebel.iff,finery,35,looted,Rebel Alliance Shirt,wearables_name,shirt_s03_rebel,wearables_detail,shirt_s03_rebel
+object/tangible/wearables/shirt/shared_shirt_s04.iff,finery,35,looted,Simple Shirt,wearables_name,shirt_s04,wearables_detail,shirt_s04
+object/tangible/wearables/shirt/shared_shirt_s05.iff,finery,35,looted,Dress Shirt,wearables_name,shirt_s05,wearables_detail,shirt_s05
+object/tangible/wearables/shirt/shared_shirt_s07.iff,finery,35,looted,Casual Shirt,wearables_name,shirt_s07,wearables_detail,shirt_s07
+object/tangible/wearables/shirt/shared_shirt_s08.iff,finery,35,looted,Sidebuttoned Shirt,wearables_name,shirt_s08,wearables_detail,shirt_s08
+object/tangible/wearables/shirt/shared_shirt_s09.iff,finery,35,looted,Ribbed Shirt,wearables_name,shirt_s09,wearables_detail,shirt_s09
+object/tangible/wearables/shirt/shared_shirt_s10.iff,finery,35,looted,Reinforced Work Shirt,wearables_name,shirt_s10,wearables_detail,shirt_s10
+object/tangible/wearables/shirt/shared_shirt_s11.iff,finery,35,looted,Wooly Shirt,wearables_name,shirt_s11,wearables_detail,shirt_s11
+object/tangible/wearables/shirt/shared_shirt_s12.iff,finery,35,looted,Flared Cuff Shirt,wearables_name,shirt_s12,wearables_detail,shirt_s12
+object/tangible/wearables/shirt/shared_shirt_s13.iff,finery,35,looted,Formal Shirt,wearables_name,shirt_s13,wearables_detail,shirt_s13
+object/tangible/wearables/shirt/shared_shirt_s14.iff,finery,35,looted,Formfitting Undershirt,wearables_name,shirt_s14,wearables_detail,shirt_s14
+object/tangible/wearables/shirt/shared_shirt_s15.iff,finery,35,looted,Trim Lined Shirt,wearables_name,shirt_s15,wearables_detail,shirt_s15
+object/tangible/wearables/shirt/shared_shirt_s16.iff,finery,35,looted,Longsleeve Shirt,wearables_name,shirt_s16,wearables_detail,shirt_s16
+object/tangible/wearables/shirt/shared_shirt_s24.iff,finery,35,looted,Sports Wrap,wearables_name,shirt_s24,wearables_detail,shirt_s24
+object/tangible/wearables/shirt/shared_shirt_s26.iff,finery,35,looted,Lined Workshirt,wearables_name,shirt_s26,wearables_detail,shirt_s26
+object/tangible/wearables/shirt/shared_shirt_s27.iff,finery,35,looted,Shortsleeve Shirt,wearables_name,shirt_s27,wearables_detail,shirt_s27
+object/tangible/wearables/shirt/shared_shirt_s28.iff,finery,35,looted,Dress Blouse,wearables_name,shirt_s28,wearables_detail,shirt_s28
+object/tangible/wearables/shirt/shared_shirt_s30.iff,finery,35,looted,Leather Trim Shirt,wearables_name,shirt_s30,wearables_detail,shirt_s30
+object/tangible/wearables/shirt/shared_shirt_s32.iff,finery,35,looted,Suit Shirt,wearables_name,shirt_s32,wearables_detail,shirt_s32
+object/tangible/wearables/shirt/shared_shirt_s34.iff,finery,35,looted,Soft Undershirt,wearables_name,shirt_s34,wearables_detail,shirt_s34
+object/tangible/wearables/shirt/shared_shirt_s38.iff,finery,35,looted,Flex-form Shirt,wearables_name,shirt_s38,wearables_detail,shirt_s38
+object/tangible/wearables/shirt/shared_shirt_s42.iff,finery,35,looted,Muscle Shirt,wearables_name,shirt_s42,wearables_detail,shirt_s42
+object/tangible/wearables/shoes/shared_shoes_s01.iff,finery,35,looted,Dress Shoes,wearables_name,shoes_s01,wearables_detail,shoes_s01
+object/tangible/wearables/shoes/shared_shoes_s02.iff,finery,35,looted,Casual Shoes,wearables_name,shoes_s02,wearables_detail,shoes_s02
+object/tangible/wearables/shoes/shared_shoes_s03.iff,finery,35,looted,Sneakers,wearables_name,shoes_s03,wearables_detail,shoes_s03
+object/tangible/wearables/shoes/shared_shoes_s07.iff,finery,35,looted,Sandals,wearables_name,shoes_s07,wearables_detail,shoes_s07
+object/tangible/wearables/shoes/shared_shoes_s08.iff,finery,35,looted,Women's Shoes,wearables_name,shoes_s08,wearables_detail,shoes_s08
+object/tangible/wearables/shoes/shared_shoes_s09.iff,finery,35,looted,Dress Slippers,wearables_name,shoes_s09,wearables_detail,shoes_s09
+object/tangible/wearables/skirt/shared_skirt_s03.iff,finery,35,looted,Extremely Revealing Skirt,wearables_name,skirt_s03,wearables_detail,skirt_s03
+object/tangible/wearables/skirt/shared_skirt_s04.iff,finery,35,looted,Pleated Skirt,wearables_name,skirt_s04,wearables_detail,skirt_s04
+object/tangible/wearables/skirt/shared_skirt_s05.iff,finery,35,looted,Modest Skirt,wearables_name,skirt_s05,wearables_detail,skirt_s05
+object/tangible/wearables/skirt/shared_skirt_s06.iff,finery,35,looted,Belted Skirt,wearables_name,skirt_s06,wearables_detail,skirt_s06
+object/tangible/wearables/skirt/shared_skirt_s07.iff,finery,35,looted,Fashionably Pleated Skirt,wearables_name,skirt_s07,wearables_detail,skirt_s07
+object/tangible/wearables/skirt/shared_skirt_s08.iff,finery,35,looted,Skirt,wearables_name,skirt_s08,wearables_detail,skirt_s08
+object/tangible/wearables/skirt/shared_skirt_s09.iff,finery,35,looted,Decorative Skirt,wearables_name,skirt_s09,wearables_detail,skirt_s09
+object/tangible/wearables/skirt/shared_skirt_s10.iff,finery,35,looted,Wrapped Skirt,wearables_name,skirt_s10,wearables_detail,skirt_s10
+object/tangible/wearables/skirt/shared_skirt_s11.iff,finery,35,looted,Noble Skirt,wearables_name,skirt_s11,wearables_detail,skirt_s11
+object/tangible/wearables/skirt/shared_skirt_s12.iff,finery,35,looted,Refined Skirt,wearables_name,skirt_s12,wearables_detail,skirt_s12
+object/tangible/wearables/skirt/shared_skirt_s13.iff,finery,35,looted,Thin Pleated Skirt,wearables_name,skirt_s13,wearables_detail,skirt_s13
+object/tangible/wearables/skirt/shared_skirt_s14.iff,finery,35,looted,Two-Tone Formal Skirt,wearables_name,skirt_s14,wearables_detail,skirt_s14
+object/tangible/wearables/vest/shared_vest_hutt_gang_s01.iff,finery,35,looted,Hutt Gang Vest,wearables_name,vest_hutt_gang_s01,wearables_detail,vest_hutt_gang_s01
+object/tangible/wearables/vest/shared_vest_hutt_gang_s02.iff,finery,35,looted,Hutt Gang Vest,wearables_name,vest_hutt_gang_s02,wearables_detail,vest_hutt_gang_s02
+object/tangible/wearables/vest/shared_vest_hutt_gang_s03.iff,finery,35,looted,Hutt Gang Vest,wearables_name,vest_hutt_gang_s03,wearables_detail,vest_hutt_gang_s03
+object/tangible/wearables/vest/shared_vest_s01.iff,finery,35,looted,Belted Vest,wearables_name,vest_s01,wearables_detail,vest_s01
+object/tangible/wearables/vest/shared_vest_s02.iff,finery,35,looted,Crested Vest,wearables_name,vest_s02,wearables_detail,vest_s02
+object/tangible/wearables/vest/shared_vest_s03.iff,finery,35,looted,Short Vest,wearables_name,vest_s03,wearables_detail,vest_s03
+object/tangible/wearables/vest/shared_vest_s04.iff,finery,35,looted,Simple Vest,wearables_name,vest_s04,wearables_detail,vest_s04
+object/tangible/wearables/vest/shared_vest_s05.iff,finery,35,looted,Pullover,wearables_name,vest_s05,wearables_detail,vest_s05
+object/tangible/wearables/vest/shared_vest_s06.iff,finery,35,looted,Padded Pullover,wearables_name,vest_s06,wearables_detail,vest_s06
+object/tangible/wearables/vest/shared_vest_s09.iff,finery,35,looted,Cargo Vest,wearables_name,vest_s09,wearables_detail,vest_s09
+object/tangible/wearables/vest/shared_vest_s10.iff,finery,35,looted,Mangy Vest,wearables_name,vest_s10,wearables_detail,vest_s10
+object/tangible/wearables/vest/shared_vest_s11.iff,finery,35,looted,Long Vest,wearables_name,vest_s11,wearables_detail,vest_s11
+object/tangible/wearables/vest/shared_vest_s15.iff,finery,35,looted,Decorative Vest,wearables_name,vest_s15,wearables_detail,vest_s15
+object/tangible/painting/shared_painting_bioengineer_orange.iff,misc,60,,Bio-Engineer Poster,frn_n,bio_orange,frn_d,bio_orange
+object/tangible/painting/shared_painting_double_helix.iff,misc,60,,Double Helix,frn_n,double_helix,frn_d,double_helix
+object/tangible/painting/shared_painting_droid_bright.iff,misc,60,,Droid in Contrast,frn_n,droid_bright,frn_d,droid_bright
+object/tangible/painting/shared_painting_skyscraper.iff,misc,60,,Coronet Skyscraper Blueprint,frn_n,skyscraper,frn_d,skyscraper

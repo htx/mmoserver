@@ -77,6 +77,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MissionManager.h"
 #include "MissionObject.h"
 #include "NpcManager.h"
+#include "CrowdPleaser.h"
 #include "NPCObject.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
@@ -715,6 +716,25 @@ bool WorldManager::_handleVariousUpdates(uint64 callTime, void* ref)
 // Handle delayed deletion of dead creature objects and revive of dead player objects.
 //
 
+bool WorldManager::_handleWildLairs(uint64 callTime, void* ref)
+{
+    NpcManager::Instance()->wildLairs().update();
+    return true;
+}
+
+//======================================================================================================================
+
+bool WorldManager::_handleCrowdPleaser(uint64 callTime, void* ref)
+{
+    if (gCrowdPleaser)
+    {
+        gCrowdPleaser->update();
+    }
+    return true;
+}
+
+//======================================================================================================================
+
 bool WorldManager::_handleGroupObjectTimers(uint64 callTime, void* ref)
 {
     //iterate through all groups and update the missionwaypoints
@@ -880,6 +900,8 @@ void WorldManager::_handleLoadComplete()
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleDormantNpcs),5,2500,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleReadyNpcs),5,1000,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleActiveNpcs),5,250,NULL);
+	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleWildLairs),5,3000,NULL);
+	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleCrowdPleaser),5,1000,NULL);
 
 	// Initialize static creature lairs.
 	mAdminScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleAdminRequests),5,5000,NULL);

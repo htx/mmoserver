@@ -332,6 +332,8 @@ public:
     bool					checkinCamp(PlayerObject* player);
     //no build region
     bool					checkNoBuildRegion(const glm::vec3& vec3);
+    // In a no-build area, or within the margin (metres) of one.
+    bool					nearNoBuildRegion(const glm::vec3& position, float margin);
     bool					checkNoBuildRegion(PlayerObject* player);
     //bool					checkInNoBuildRadius(glm::vec3 dVec, glm::vec3 rVec);
 

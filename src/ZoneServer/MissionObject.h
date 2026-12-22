@@ -270,6 +270,20 @@ public:
     void				setLairsTypeId(uint64 id) {
         mLairsTypeId = id;
     }
+    // Its row in character_missions once accepted (1 to 15; 0: an offer).
+    uint8				getSaveNumber() const { return mSaveNumber; }
+    void				setSaveNumber(uint8 number) { mSaveNumber = number; }
+    // Deliver and crafting missions: the goods have been picked up.
+    bool				getPickedUp() const { return mPickedUp; }
+    void				setPickedUp(bool pickedUp) { mPickedUp = pickedUp; }
+    // How many share the reward at least: the owner's group on the planet
+    // when it was accepted (1: alone).
+    uint32				getGroupSize() const { return mGroupSize; }
+    void				setGroupSize(uint32 size) { mGroupSize = size ? size : 1; }
+    // Its destination is on this zone's planet (a mission is kept when its
+    // owner travels, and coordinates repeat on every planet).
+    bool				isHere();
+
     uint64				getLairId() {
         return mLairId;
     }
@@ -290,7 +304,7 @@ protected:
 
     BString					mTarget;				//'@stf:name' format - ASCII
     uint32					mTargetModel;			//CRC of .iff
-    ResourceType*			mTargetResource;		/* Type of resource we must survey for. The "Diffaculty"
+    ResourceType*			mTargetResource = NULL;		/* Type of resource we must survey for. The "Diffaculty"
 														   variable is the needed efficiency.                 */
     Location				mStart;					//Start Location
     Location				mDestination;			//End Location
@@ -323,6 +337,9 @@ protected:
     int						mCraftingPart;			// crafting missions: the part to build, or -1		// entertainer missions: local time the timed performance began
     uint64					mLairsTypeId;
     uint64					mLairId;
+    uint8					mSaveNumber = 0;
+    bool					mPickedUp = false;
+    uint32					mGroupSize = 1;
 
 private:
 

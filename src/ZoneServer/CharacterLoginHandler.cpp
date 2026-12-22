@@ -50,7 +50,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/BuffManager.h"
+#include "ZoneServer/CrowdPleaser.h"
 #include "ZoneServer/Inventory.h"
+#include "ZoneServer/MissionManager.h"
 #include "ZoneServer/ObjectFactory.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
@@ -140,6 +142,16 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
         gMessageLib->sendFriendListPlay9(player);
         gMessageLib->sendIgnoreListPlay9(player);
         gMessageLib->sendSceneReadyToChat(client);	// will get any mails received when offline. The point is: Notidy about new mails AFTER the user have got the "logged in" message.
+
+        // The missions they had accepted (the tutorial has no missions).
+        if(gMissionManager)
+        {
+            gMissionManager->loadMissions(player);
+        }
+        if(gCrowdPleaser)
+        {
+            gCrowdPleaser->loadPlayer(player);
+        }
 
         //Initialise the buffs
         gBuffManager->InitBuffs(player);
