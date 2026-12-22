@@ -446,7 +446,7 @@ void WildLairs::destroyed(LairObject* lair, uint64 delay)
     it->position = lair->mPosition;
     it->gone = true;
     it->emptyUntil = now + delay;
-    it->creatures.assign(lair->mCreatureId, lair->mCreatureId + MaxWaveSize);
+    it->creatures = lair->creatures();
 }
 
 void WildLairs::abandon(uint64 lairId, const glm::vec3& position)
@@ -506,7 +506,7 @@ bool WildLairs::_remove(Lair& entry)
         {
             return false;
         }
-        entry.creatures.assign(lair->mCreatureId, lair->mCreatureId + MaxWaveSize);
+        entry.creatures = lair->creatures();
     }
     std::vector<AttackableCreature*> creatures;
     for(uint64 id : entry.creatures)

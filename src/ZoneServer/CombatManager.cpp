@@ -381,7 +381,9 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
 
     // if we are out of range, skip this attack: the client tells the player
     // (cmd_err target_range_prose) from the queue's status.
-    if (!mRules.inRange(buildWeapon(weapon), glm::distance(attacker->mPosition, defender->mPosition)))
+    // From body to body: the middle of a krayt dragon is 11 m from its jaws.
+    const float between = glm::distance(attacker->mPosition, defender->mPosition) - attacker->getBodyReach() - defender->getBodyReach();
+    if (!mRules.inRange(buildWeapon(weapon), std::max(between, 0.0f)))
     {
         return fail(4, 0);
     }
@@ -1257,9 +1259,11 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 	uint8 attackResult = outcome.hit ? 0 : 1;
 
 	// An attacked lair calls its creatures to defend it.
-	if (LairObject* lair = dynamic_cast<LairObject*>(defender))
+	LairObject* lair = dynamic_cast<LairObject*>(defender);
+	if (lair)
 	{
-		lair->defend(attacker->getId());
+		lair->attackedBy(attacker->getId());
+		outcome.damage = lair->takes(outcome.damage);
 	}
 
 	// only proceed, if so
@@ -1284,6 +1288,11 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 
 		applyDamage(defender, outcome.pool, outcome.damage);
 		applyWounds(defender, outcome);
+		// ... and more creatures come out of it.
+		if (lair)
+		{
+			lair->wasHit();
+		}
 		if (defender->isIncapacitated())
 		{
 			PlayerObject* playerAttacker = dynamic_cast<PlayerObject*>(attacker);

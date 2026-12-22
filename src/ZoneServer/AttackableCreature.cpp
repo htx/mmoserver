@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Common/LineOfSight.h"
 #include "ZoneServer/BuildingCollision.h"
 #include "Common/CellRoute.h"
+#include "Common/FightingSpot.h"
 #include <algorithm>
 #include <map>
 #include <sstream>
@@ -445,7 +446,7 @@ bool AttackableCreature::setTargetDefenderWithinMaxRange(void)
             if (!defenderCreature->isIncapacitated() && !defenderCreature->isDead())
             {
                 if (gWorldManager->objectsInRange(this->getHomePosition(), this->getCellIdForSpawn(), *defenderIt,
-                                                  this->getStalkerDistanceMax() + this->getWeaponMaxRange()))
+                                                  this->_leash() + this->getWeaponMaxRange()))
                 {
                     // Do only attack objects that have build up enough aggro.
                     if (this->attackerHaveAggro(defenderCreature->getId()))
@@ -480,7 +481,7 @@ bool AttackableCreature::isTargetWithinMaxRange(uint64 targetId)
         if (!creature->isIncapacitated() && !creature->isDead())
         {
             if (gWorldManager->objectsInRange(this->getHomePosition(), this->getCellIdForSpawn(), targetId,
-                                              this->getStalkerDistanceMax() + this->getWeaponMaxRange()))
+                                              this->_leash() + this->getWeaponMaxRange()))
             {
                 foundTarget = true;
             }
@@ -531,7 +532,7 @@ bool AttackableCreature::isTargetWithinWeaponRange(void) const
     bool inRange = false;
     if (CreatureObject* targetCreature = dynamic_cast<CreatureObject*>(this->getTarget()))
     {
-        inRange = gWorldManager->objectsInRange(this->getId(), targetCreature->getId(), this->getWeaponMaxRange())
+        inRange = gWorldManager->objectsInRange(this->getId(), targetCreature->getId(), this->_reachTo(targetCreature))
                   && _canSee(targetCreature);
     }
     /*
@@ -697,7 +698,8 @@ void AttackableCreature::_think(void)
         }
         return;
     }
-    if (mCombatState == State_Dead || isIncapacitated())
+    // One on its way to mend its lair fights nobody until that is done.
+    if (mCombatState == State_Dead || mCombatState == State_Mending || isIncapacitated())
     {
         return;
     }
@@ -937,7 +939,7 @@ void AttackableCreature::_callPack(uint64 targetId)
 
 void AttackableCreature::assistPack(uint64 targetId)
 {
-    if (isDead() || isIncapacitated() || !isSpawned() || mCombatState == State_Combat
+    if (isDead() || isIncapacitated() || !isSpawned() || mCombatState == State_Combat || mCombatState == State_Mending
             || mCombatState == State_Unspawned || mCombatState == State_Halted || mCombatState == State_Dead)
     {
         return;
@@ -983,12 +985,90 @@ void AttackableCreature::_endFight(void)
         clearDefenders();
     }
     setTarget(0);
+    mMended = false;
 
     // Walk home.
     mCombatState = State_CombatReady;
     setAiState(NpcIsReady);
     _walkTo(getHomePosition(), kHomeSpeed, readyDefaultPeriodTime);
     LOG(INFO) << "Creature " << getId() << " gives up and goes home";
+}
+
+//=============================================================================
+//
+//	Mending its lair (docs/SPAWNS.md, "Attacked lairs").
+//
+
+bool AttackableCreature::isMending(void) const
+{
+    return mCombatState == State_Mending;
+}
+
+bool AttackableCreature::mendLair(void)
+{
+    if (mMended || isDead() || isIncapacitated() || !isSpawned() || getParentId() != 0 || mFixedInPlace
+            || states.getPosture() == CreaturePosture_KnockedDown
+            || mCombatState == State_Mending || mCombatState == State_Unspawned || mCombatState == State_Halted || mCombatState == State_Dead)
+    {
+        return false;
+    }
+    LOG(INFO) << "Creature " << getId() << " goes to mend its lair " << getLairId();
+    disableHoming();
+    setRoamingSteps(0);
+    mMended = true;
+    mMendingUntil = gWorldManager->GetCurrentGlobalTick() + 15000;
+    mCombatState = State_Mending;
+    setAiState(NpcIsActive);
+    return true;
+}
+
+void AttackableCreature::_mend(void)
+{
+    const float besideIt = 4.0f;
+    LairObject* lair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(getLairId()));
+    if (!lair || lair->isDead() || gWorldManager->GetCurrentGlobalTick() >= mMendingUntil)
+    {
+        _mendingDone();
+        return;
+    }
+    if (states.getPosture() == CreaturePosture_KnockedDown)
+    {
+        return;
+    }
+    glm::vec3 way = lair->mPosition - mPosition;
+    way.y = 0;
+    const float distance = glm::length(way);
+    if (distance > besideIt)
+    {
+        const float step = std::min(kChaseSpeed * activeDefaultPeriodTime / 1000.0f, distance - besideIt + 0.1f);
+        setDirection(way.x, way.z);
+        glm::vec3 position = mPosition + way * (step / distance);
+        position.y = getHeightAt2DPosition(position.x, position.z, true);
+        updatePosition(getParentId(), position);
+        return;
+    }
+    lair->mendedBy(getId());
+    _mendingDone();
+}
+
+// Back to its fight, or for who attacks the lair, or home.
+void AttackableCreature::_mendingDone(void)
+{
+    if (uint64 attacker = _liveDefender())
+    {
+        _startFight(attacker, false);
+        return;
+    }
+    mCombatState = State_CombatReady;
+    if (LairObject* lair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(getLairId())))
+    {
+        assistPack(lair->attacker());
+        if (mCombatState == State_Combat)
+        {
+            return;
+        }
+    }
+    _endFight();
 }
 
 void AttackableCreature::_walkTo(const glm::vec3& destination, float speed, uint64 periodMs)
@@ -1101,7 +1181,7 @@ bool AttackableCreature::_stepOutside(const glm::vec3& destination)
 
 void AttackableCreature::_chaseIndoors(CreatureObject* target)
 {
-    float reach = getWeaponMaxRange();
+    float reach = _reachTo(target);
     glm::vec3 myWorld = getWorldPosition();
     glm::vec3 hisWorld = target->getWorldPosition();
     float distance = glm::length(glm::vec2(hisWorld.x - myWorld.x, hisWorld.z - myWorld.z));
@@ -1276,7 +1356,7 @@ bool AttackableCreature::_sameBuilding(const Object* other) const
 
 bool AttackableCreature::_inReach(CreatureObject* other) const
 {
-    return glm::distance(getWorldPosition(), other->getWorldPosition()) <= getWeaponMaxRange()
+    return glm::distance(getWorldPosition(), other->getWorldPosition()) <= _reachTo(other)
            && _canSee(other);
 }
 
@@ -1359,7 +1439,7 @@ bool AttackableCreature::_canSee(const CreatureObject* other) const
 CreatureObject* AttackableCreature::_nearestReachable(void)
 {
     CreatureObject* nearest = NULL;
-    float nearestDistance = getWeaponMaxRange();
+    float nearestDistance = _reachTo(NULL);
     for (uint64 id : *getDefenders())
     {
         CreatureObject* other = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(id));
@@ -1367,7 +1447,7 @@ CreatureObject* AttackableCreature::_nearestReachable(void)
         {
             continue;
         }
-        float distance = glm::distance(getWorldPosition(), other->getWorldPosition());
+        float distance = glm::distance(getWorldPosition(), other->getWorldPosition()) - other->getBodyReach();
         if (distance <= nearestDistance && _canSee(other))
         {
             nearest = other;
@@ -1445,8 +1525,10 @@ void AttackableCreature::_chase(void)
     }
     toTarget.y = 0;
     float distance = glm::length(toTarget);
+    float reach = _reachTo(target);
     if (distance < 0.01f)
     {
+        _makeRoom(target, reach);
         return;
     }
     setDirection(toTarget.x, toTarget.z);
@@ -1454,15 +1536,17 @@ void AttackableCreature::_chase(void)
     // Close enough to strike: stay, a little short of the weapon's reach.
     // Not while a hill hides the target: it comes on until it can see it
     // (KNOWN_ISSUES #66), up to close quarters.
-    float reach = getWeaponMaxRange();
     bool seen = _canSee(target);
     if (distance <= reach * 0.9f && seen)
     {
+        _makeRoom(target, reach);
         return;
     }
     float speed = getStalkerSpeed() > 0 ? getStalkerSpeed() : kChaseSpeed;
     float step = speed * activeDefaultPeriodTime / 1000.0f;
-    float stopAt = seen ? reach * 0.75f : 1.5f;
+    // Its front before the target's body, not its middle.
+    const float front = getBodyFront() + target->getBodySide() + 0.4f;
+    float stopAt = seen ? std::min(std::max(reach * 0.75f, front), reach * 0.9f) : front;
     if (step > distance - stopAt)
     {
         step = distance - stopAt;
@@ -1527,6 +1611,66 @@ void AttackableCreature::_chase(void)
         position.y = getHeightAt2DPosition(position.x, position.z, true);
     }
     updatePosition(getParentId(), position);
+}
+
+float AttackableCreature::_reachTo(const CreatureObject* other) const
+{
+    return getWeaponMaxRange() + getBodyReach() + (other ? other->getBodyReach() : 0.0f);
+}
+
+void AttackableCreature::_makeRoom(CreatureObject* target, float reach)
+{
+    const uint64 now = gWorldManager->GetCurrentGlobalTick();
+    if (mAsideSteps >= 12)
+    {
+        // No room to be had: it stands a while before it tries again.
+        if (now - mAsideAt < 4000)
+        {
+            return;
+        }
+        mAsideSteps = 0;
+    }
+    std::vector<common::Body> others;
+    for (uint64 id : *target->getDefenders())
+    {
+        AttackableCreature* other = id != getId() ? dynamic_cast<AttackableCreature*>(gWorldManager->getObjectById(id)) : NULL;
+        if (other && !other->isDead() && other->isSpawned() && other->getParentId() == 0
+                && glm::distance(other->mPosition, mPosition) < 30.0f)
+        {
+            others.push_back(common::Body{other->mPosition.x, other->mPosition.z, other->getBodyFront(), other->getBodySide()});
+        }
+    }
+    const common::Body me = {mPosition.x, mPosition.z, getBodyFront(), getBodySide()};
+    const common::Body him = {target->mPosition.x, target->mPosition.z, target->getBodyFront(), target->getBodySide()};
+    glm::vec3 position = mPosition;
+    const float kAsideSpeed = 2.0f;
+    if (!common::MakeRoom(me, him, others, reach * 0.9f, kAsideSpeed * activeDefaultPeriodTime / 1000.0f,
+                          static_cast<unsigned>(getId() * 97), &position.x, &position.z))
+    {
+        if (now - mAsideAt > 2000)
+        {
+            mAsideSteps = 0;
+        }
+        return;
+    }
+    ++mAsideSteps;
+    mAsideAt = now;
+    // That way, or where a wall or a rock is, more and more to the side.
+    const glm::vec3 straight = position - mPosition;
+    for (float degrees : {0.0f, 50.0f, -50.0f, 100.0f, -100.0f, 150.0f, -150.0f})
+    {
+        const float turn = glm::radians(degrees);
+        position = mPosition;
+        position.x += straight.x * std::cos(turn) - straight.z * std::sin(turn);
+        position.z += straight.x * std::sin(turn) + straight.z * std::cos(turn);
+        position.y = getHeightAt2DPosition(position.x, position.z, true);
+        glm::vec3 corner;
+        if (glm::distance(position, getHomePosition()) <= _leash() && !gBuildingCollision->nextStep(mPosition, position, &corner))
+        {
+            updatePosition(getParentId(), position);
+            return;
+        }
+    }
 }
 
 bool AttackableCreature::_heldAtLeash(bool seen)
@@ -1769,6 +1913,18 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
 
         // Every creature runs after its target (within its leash).
         this->_chase();
+    }
+    break;
+
+    case State_Mending:
+    {
+        waitTime = (uint64)activeDefaultPeriodTime;
+        if (this->isDead() || this->isIncapacitated())
+        {
+            mCombatState = State_Dead;
+            break;
+        }
+        this->_mend();
     }
     break;
 
@@ -2267,6 +2423,15 @@ void AttackableCreature::respawn(void)
 
     // Let us get the spawn point. It's 0 - maxSpawnDistance (2D) meters from the lair.
     float maxSpawnDistance = parent->getMaxSpawnDistance();
+    // Out of an attacked lair: now, and beside it.
+    if (LairObject* attacked = dynamic_cast<LairObject*>(parent))
+    {
+        if (attacked->cameOut(this->getId()))
+        {
+            mTimeToFirstSpawn = 0;
+            maxSpawnDistance = 5.0f;
+        }
+    }
     if (static_cast<int32>(maxSpawnDistance + maxSpawnDistance) > 0)
     {
         // A spot around the lair, on land if there is one (a lair on a shore

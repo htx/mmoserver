@@ -54,6 +54,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 static const int64 dormantDefaultPeriodTime = 10000;
 static const int64 readyDefaultPeriodTime = 1000;
+// How far a lair's creatures come from to mend it.
+static const float mendRange = 64.0f;
 
 // For test.
 static int64 gLairSpawnCounter = 0;
@@ -192,6 +194,34 @@ uint64 LairObject::handleState(uint64 timeOverdue)
 
     }
 
+    if (mHasWaves && mLairState != State_LairUnspawned && mLairState != State_LairDead)
+    {
+        const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+        uint64 soon = 0;
+        // An attacked lair's creatures on their way out.
+        if (mWaves.toCome() > 0)
+        {
+            this->sendOut(now);
+            soon = 1000;
+        }
+        // Those just out go for the attacker, also one that has stopped.
+        if (now < mRushUntil)
+        {
+            this->defend(mAttacker);
+            soon = 1000;
+        }
+        if (this->mHam.mHealth.getCurrentHitPoints() < this->mHam.mHealth.getMaxHitPoints())
+        {
+            this->callMenders();
+            soon = soon ? soon : 2500;
+        }
+        if (soon && (waitTime == 0 || waitTime > soon))
+        {
+            // Look again soon.
+            waitTime = soon;
+        }
+    }
+
     // A lair in waves with a wave due (whatever its state, once spawned).
     if (mNextWaveAt && mLairState != State_LairUnspawned && mLairState != State_LairDead)
     {
@@ -264,18 +294,169 @@ bool LairObject::requestAssistance(uint64 targetId, uint64 sourceId) const
 //
 //	Request assistance from creatures.
 //
+void LairObject::attackedBy(uint64 attackerId)
+{
+    mAttacker = attackerId;
+    mAttackedAt = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    this->defend(attackerId);
+}
+
+uint64 LairObject::attacker(void) const
+{
+    return Anh_Utils::Clock::getSingleton()->getLocalTime() < mAttackedAt + 10000 ? mAttacker : 0;
+}
+
 void LairObject::defend(uint64 attackerId) const
 {
-    for (int32 i = 0; i < this->mWaveSize; i++)
+    for (uint64 id : creatures())
     {
         // assistPack checks the creature is alive, spawned, not already
         // fighting and the attacker within its leash, and starts the fight.
         // (assistLair only set a field that nothing read.)
-        if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(gWorldManager->getObjectById(this->mCreatureId[i])))
+        if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(gWorldManager->getObjectById(id)))
         {
             creature->assistPack(attackerId);
         }
     }
+}
+
+//=============================================================================
+//
+//	An attacked lair's waves (common::LairWaves).
+//
+
+std::vector<uint64> LairObject::creatures(void) const
+{
+    std::vector<uint64> ids(mCreatureId, mCreatureId + MaxWaveSize);
+    ids.insert(ids.end(), mCameOut.begin(), mCameOut.end());
+    return ids;
+}
+
+bool LairObject::cameOut(uint64 creatureId) const
+{
+    return std::find(mCameOut.begin(), mCameOut.end(), creatureId) != mCameOut.end();
+}
+
+void LairObject::wasHit(void)
+{
+    if (this->isDead())
+    {
+        return;
+    }
+    const int32 health = this->mHam.mHealth.getCurrentHitPoints();
+    if (mWaves.hit(health, this->mHam.mHealth.getMaxHitPoints(), Anh_Utils::Clock::getSingleton()->getLocalTime(), gRandom->getRand()))
+    {
+        LOG(INFO) << "Lair " << this->getId() << " attacked, at " << health << " health: calls wave " << mWaves.called()
+                  << " of " << common::LairWaves::kWaves << ", " << mWaves.toCome() << " creatures to come";
+        // It is idle, looked at only now and then.
+        gWorldManager->forceHandlingOfDormantNpc(this->getId());
+        gWorldManager->forceHandlingOfReadyNpc(this->getId());
+    }
+    if (!mBosses.empty() && mWaves.boss(health, this->mHam.mHealth.getMaxHitPoints(), mBossChance, gRandom->getRand()))
+    {
+        this->sendBoss();
+    }
+    // An idle lair is looked at every 2.5 s: under fire each hit does too.
+    this->sendOut(Anh_Utils::Clock::getSingleton()->getLocalTime());
+    if (mHasWaves)
+    {
+        this->callMenders();
+    }
+}
+
+// A creature that nothing replaces, out of the lair to fight its attacker.
+uint64 LairObject::comeOut(uint64 creatureTemplate)
+{
+    const uint64 npcNewId = creatureTemplate ? gWorldManager->getRandomNpNpcIdSequence() : 0;
+    if (npcNewId != 0)
+    {
+        mCameOut.push_back(npcNewId);
+        mRushUntil = Anh_Utils::Clock::getSingleton()->getLocalTime() + 10000;
+        gNonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), this->mPosition, this->mDirection, 0, this->getId());
+    }
+    return npcNewId;
+}
+
+void LairObject::sendBoss(void)
+{
+    const Boss& boss = mBosses[gRandom->getRand() % mBosses.size()];
+    const uint64 id = this->comeOut(boss.boss);
+    for (int32 i = 0; i < boss.number; i++)
+    {
+        this->comeOut(boss.escort);
+    }
+    LOG(INFO) << "Lair " << this->getId() << ": its boss " << id << " (" << boss.boss << ") comes out with " << boss.number;
+    gWorldManager->forceHandlingOfDormantNpc(this->getId());
+}
+
+// A new creature of its: one in three mends it.
+void LairObject::addCreature(uint64 creatureId)
+{
+    if (mHasWaves && creatureId != 0 && gRandom->getRand() % 3 == 0)
+    {
+        mMenders.push_back(creatureId);
+    }
+}
+
+void LairObject::callMenders(void)
+{
+    std::vector<AttackableCreature*> free;
+    int32 onTheirWay = 0;
+    for (uint64 id : mMenders)
+    {
+        AttackableCreature* creature = dynamic_cast<AttackableCreature*>(gWorldManager->getObjectById(id));
+        if (!creature)
+        {
+            continue;
+        }
+        if (creature->isMending())
+        {
+            ++onTheirWay;
+        }
+        else if (glm::distance(creature->mPosition, this->mPosition) <= mendRange)
+        {
+            free.push_back(creature);
+        }
+    }
+    for (AttackableCreature* creature : free)
+    {
+        if (!common::LairWaves::wantsMending(this->mHam.mHealth.getCurrentHitPoints(), this->mHam.mHealth.getMaxHitPoints(), onTheirWay))
+        {
+            return;
+        }
+        if (creature->mendLair())
+        {
+            ++onTheirWay;
+        }
+    }
+}
+
+void LairObject::sendOut(uint64 now)
+{
+    if (!mWaves.due(now, gRandom->getRand()))
+    {
+        return;
+    }
+    const uint64 npcNewId = this->comeOut(pickCreatureTemplate(0));
+    this->addCreature(npcNewId);
+    const int32 cost = mWaves.cost(this->mHam.mHealth.getCurrentHitPoints(), this->mHam.mHealth.getMaxHitPoints());
+    LOG(INFO) << "Lair " << this->getId() << ": creature " << npcNewId << " comes out, " << mWaves.toCome() << " to come, "
+              << cost << " health less";
+    this->mHam.updateSingleHam(-cost, false);
+    this->wasHit();		// that can be the half
+}
+
+void LairObject::mendedBy(uint64 creatureId)
+{
+    const int32 health = this->mHam.mHealth.getCurrentHitPoints();
+    const int32 mended = common::LairWaves::mended(health, this->mHam.mHealth.getMaxHitPoints());
+    if (this->isDead() || mended <= 0)
+    {
+        return;
+    }
+    LOG(INFO) << "Lair " << this->getId() << ": creature " << creatureId << " mends " << mended << " of it, at " << health;
+    this->mHam.updateSingleHam(mended, false);
+    gMessageLib->sendPlayClientEffectObjectMessage("clienteffect/healing_healdamage.cef", BString(""), this);
 }
 
 //=============================================================================
@@ -545,6 +726,7 @@ void LairObject::spawnInitialWave(void)
         {
             // Save the id of the creatures in my lair.
             this->mCreatureId[i] = npcNewId;
+            this->addCreature(npcNewId);
             nonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), this->slotPosition(i), this->mDirection, 0, this->getId());
         }
     }
@@ -571,6 +753,8 @@ bool LairObject::playerInRange(float range)
 
 void LairObject::killEvent(void)
 {
+    mWaves.stop();
+
     // One lair less in the system.
     gLairDeathCounter++;
 
@@ -900,6 +1084,28 @@ void LairObject::respawn(void)
         // Done when creating the object.
         // gWorldManager->addObject(this, true);
 
+        // A creature lair sends out more when it is attacked.
+        const bool camp = this->hasInternalAttribute("lair_invisible") && this->getInternalAttribute<std::string>("lair_invisible") != "0";
+        const bool ownPlace = this->hasInternalAttribute("lair_fix_position") && this->getInternalAttribute<bool>("lair_fix_position");
+        mHasWaves = !camp && !ownPlace && !isStaged() && !keepsHeight();
+        mWaves.start(mHasWaves ? this->mWaveSize : 0);
+        mBosses.clear();
+        if (this->hasInternalAttribute("lair_boss"))
+        {
+            std::stringstream bosses(this->getInternalAttribute<std::string>("lair_boss"));
+            std::string one;
+            while (std::getline(bosses, one, ';'))
+            {
+                unsigned long long boss = 0, escort = 0;
+                int number = 0;
+                if (std::sscanf(one.c_str(), "%llu,%llu,%d", &boss, &escort, &number) >= 1 && boss)
+                {
+                    mBosses.push_back(Boss{boss, escort, escort ? std::min(std::max(number, 0), 15) : 0});
+                }
+            }
+        }
+        mBossChance = this->hasInternalAttribute("lair_boss_chance") ? this->getInternalAttribute<int32>("lair_boss_chance") : 33;
+
         // Put the lair in the Dormant queue.
         // I do not want all lair running at same respawn period to do their initial spawn at the same time.
         // The first spawn after the zone starts waits one to two times the
@@ -963,6 +1169,14 @@ void LairObject::reportedDead(uint64 deadCreatureId)
         return;
     }
 
+    // Who came out of the attacked lair is not replaced.
+    auto out = std::find(mCameOut.begin(), mCameOut.end(), deadCreatureId);
+    if (out != mCameOut.end())
+    {
+        mCameOut.erase(out);
+        return;
+    }
+
     bool found = false;
 
     // this->mCreatureId[i] = npcNewId;
@@ -976,6 +1190,12 @@ void LairObject::reportedDead(uint64 deadCreatureId)
             // An invisible lair (a camp) cannot be destroyed and so never
             // resets: it replaces its creatures without end, or it would
             // stay empty until the zone restarted.
+            // A mission's creature lair has its waves, no replacements.
+            if (isMissionLair() && mHasWaves)
+            {
+                this->mPassiveCreature[i] = 0;
+                return;
+            }
             if (!isInvisible())
             {
                 this->mPassiveCreature[i]--;
@@ -1004,6 +1224,7 @@ void LairObject::reportedDead(uint64 deadCreatureId)
             {
                 // Save the id of the creatures in my lair.
                 this->mCreatureId[i] = npcNewId;
+                this->addCreature(npcNewId);
                 // nonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getId());
                 nonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), this->slotPosition(i), this->mDirection, 0, this->getId());
             }

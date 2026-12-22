@@ -93,6 +93,16 @@ class CreatureObject : public MovingObject
 
         float				getScale(){ return mScale; }
         void				setScale(float scale){ mScale = scale; }
+        // Its body (creature_bodies, from the client's templates): from its
+        // middle to the front and to the side, in metres.
+        float				getBodyFront() const { return mBodyLength * 0.5f * mScale; }
+        float				getBodySide() const { return mBodyRadius * mScale; }
+        // How much further than a person's its body reaches: distances in a
+        // fight count from there, not from the middle of a rancor.
+        float				getBodyReach() const { return getBodyFront() > 0.75f ? getBodyFront() - 0.75f : 0.0f; }
+        // The scale its model has in the client, where nothing else is set
+        // (1): of a range always the same for the same creature.
+        void				fitScale();
         uint16				getCL(){ return mCL; }
         void				setCL(uint16 cl){ mCL = cl; }
         uint8				getRaceId() const { return mRaceId; }
@@ -349,6 +359,8 @@ class CreatureObject : public MovingObject
         uint64				mState; //char states like peace, combat etc
         float				mLastEntertainerXP;
         float				mScale;
+        float				mScaleMin = 1.0f, mScaleMax = 1.0f;
+        float				mBodyRadius = 0.5f, mBodyLength = 1.5f;	// at scale 1: a person's
         uint32				mBuffAsyncCount;
         uint32				mLanguage;
         uint32				mLastMoveTick;

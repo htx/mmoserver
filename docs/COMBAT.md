@@ -230,6 +230,29 @@ not used, so in that respect players attack faster than they should).
   attacker cannot pay for is refused. (The flat `healthcost` etc. columns
   were never charged: `ObjectController::_consumeHam` has no caller.)
 
+## Where creatures stand
+
+A creature has a body: its scale, and a radius and length, from the client's
+own object templates (`creature_bodies`, migration 133, made by
+`tools/reference/creature_bodies_sql.py`). Dec 2026; before, every creature
+was sent with scale 1 (an eopie twice its size, a worrt half) and stopped
+where its middle was near the target, so large ones stood on the player.
+
+- Scale: the model's, where the creature's own row says 1; of a range (people:
+  0.89-1.11 or so) always the same for the same creature.
+- Reach: distances in a fight count from body to body, both ways: what a body
+  reaches further than a person's is added (a rancor 2 m, a krayt dragon
+  10 m). Reconstructed.
+- It stops with its front before the target's body, and one that stands in
+  its target, or in another that fights the same target, steps aside at 2 m/s
+  (`common::MakeRoom`), round walls and rocks, and stays in reach. Where there
+  is no room it stops trying for 4 s. Outdoors only.
+
+A creature follows a target 64 m from home (128 m if it is a stalker). For
+those with no distance of their own the value was never set, so some ignored
+an attacker or gave up at once, by chance; and one called into a fight by its
+pack or its lair stood still for good after it.
+
 ## Specials
 
 The special moves table (*An Empire Divided* pp. 76-83, 134 moves for one-
@@ -389,7 +412,7 @@ Jedi's limit of 40.
 - **Creatures:** no special moves (the tables name them: stun, blind,
   dizzy, intimidation, posture down, poison, disease, ranged spit), no
   stalking (stalkers should follow and attack later, p. 73), no herding,
-  no fleeing, no healing; creature regeneration is a made-up rule;
+  no fleeing, no healing of each other; creature regeneration is a made-up rule;
   aggression ignores the player's level. Only the spawned Tatooine
   creatures have their table values so far.
 - **Combat XP** rates and weapon XP split are placeholders ("a complete

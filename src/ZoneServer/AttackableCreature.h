@@ -58,7 +58,8 @@ typedef enum _Npc_Combat_State
     State_Alerted = 3,
     State_CombatReady = 4,
     State_Combat = 5,
-    State_Halted = 6
+    State_Halted = 6,
+    State_Mending = 7	// on the way to its damaged lair, to mend it
 
 
 } Npc_Combat_State;
@@ -73,6 +74,11 @@ class AttackableCreature : public NPCObject
 
 public:
     AttackableCreature(uint64 templateId);
+
+    // Leaves what it does, its fight too, runs to its lair, mends it and
+    // goes back; once in a fight. False if it can't now.
+    bool	mendLair(void);
+    bool	isMending(void) const;
     virtual ~AttackableCreature();
     virtual void prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
     virtual void handleObjectMenuSelect(uint8 messageType,Object* srcObject);
@@ -245,6 +251,18 @@ private:
     void	_rollHam(void);
     void	_endFight(void);
     void	_chase(void);
+    // How far it strikes, from its middle to the other's: its weapon's
+    // range, and both bodies.
+    float	_reachTo(const CreatureObject* other) const;
+    // In reach, but in its target or in another that fights it: aside
+    // (common::MakeRoom), a few steps, then a rest where there is no room.
+    void	_makeRoom(CreatureObject* target, float reach);
+    int32	mAsideSteps = 0;
+    uint64	mAsideAt = 0;
+    void	_mend(void);
+    void	_mendingDone(void);
+    bool	mMended = false;		// in this fight
+    uint64	mMendingUntil = 0;	// gives up then
     void	_walkTo(const glm::vec3& destination, float speed, uint64 periodMs);
 
     bool	needAssist(void);
@@ -372,16 +390,16 @@ public:
     uint64	mLairId;
 
     // Min damage made by equipped weapon
-    int32 mMinDamage;
+    int32 mMinDamage = 0;
 
     // Man damage made by equipped weapon
-    int32 mMaxDamage;
+    int32 mMaxDamage = 0;
 
     // Damage range.
-    float mWeaponMaxRange;
+    float mWeaponMaxRange = 4.0f;
 
     // Speed of weapon fire.
-    int64 mAttackSpeed;
+    int64 mAttackSpeed = 0;
 
     // Weapon XP.
     // int32	mWeaponXp;
@@ -389,16 +407,16 @@ public:
 
 
     //If the object is a baby! Awww.
-    bool mIsBaby;
+    bool mIsBaby = false;
 
     // If object shall attack other objects (for now players) when they get inside "attackRange".
-    bool mIsAgressive;
+    bool mIsAgressive = false;
 
     // Default aggro, without any modifiers.
     // float mBaseAggro;
 
     // If creature should be "roaming" around when idle in the dormant queue.
-    bool mIsRoaming;
+    bool mIsRoaming = false;
     glm::vec3 _worldToCell(const glm::vec3& world) const;
     bool _sameBuilding(const Object* other) const;
     AttackableCreature* _nearestEnemy(float range);
@@ -432,18 +450,18 @@ public:
     bool mFixedInPlace = false;	// in a cell or at a lair's own height: no roaming or chasing
 
     // If the creature moves forward to the target and stalk him to his "max stalk range".
-    bool mIsStalker;
+    bool mIsStalker = false;
 
-    bool mIsKiller;
+    bool mIsKiller = false;
 
     // Range where "attackWarningMessage" will be sent.
-    float	mAttackWarningRange;
+    float	mAttackWarningRange = 0.0f;
 
     // Players that come within this range will (may) be attacked.
     // float mAttackRange;
 
     // Max range of enemy to hold aggro (be in combat).
-    float mMaxAggroRange;
+    float mMaxAggroRange = 64.0f;
 
     // Taunt message, to be used when enemy comes near the "attackRange" when in "aggressiveMode".
     BString mAttackWarningMessage;
@@ -461,24 +479,25 @@ public:
     // We chose a new romaing point (can use some rand) and calculates the direction and speed.
 
     // Speed in m/s when "roaming"
-    float mRoamingSpeed;
+    float mRoamingSpeed = 1.0f;
 
     // Delay until starting a new roaming.
-    uint64 mRoamingDelay;
+    uint64 mRoamingDelay = 0;
 
     // This is the max roaming distance from the spawn point or other central point, like lair
-    float mRoamingDistanceMax;
+    float mRoamingDistanceMax = 0.0f;
 
     // Speed in m/s when "stalking"
-    float mStalkerSpeed;
+    float mStalkerSpeed = 0.0f;
 
     // Number of updates before we are near the target.
-    int32 mStalkerSteps;
+    int32 mStalkerSteps = 0;
 
-    // This is the max stalking distance from the spawn point or other central point, like lair
-    float mStalkerDistanceMax;
+    // This is the max stalking distance from the spawn point or other central point, like lair.
+    // 0: none of its own (_leash). It was left unset, and a creature then followed by chance.
+    float mStalkerDistanceMax = 0.0f;
 
-    bool mIsGroupAssist;
+    bool mIsGroupAssist = false;
     std::string mSocialGroup;
     std::vector<std::string> mEnemySocialGroups;	// lair_enemies: a battle
     bool mHarvested = false;

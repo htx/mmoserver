@@ -131,6 +131,16 @@ CreatureObject::CreatureObject()
 
 //=============================================================================
 
+void CreatureObject::fitScale()
+{
+    if (std::abs(mScale - 1.0f) < 0.001f && mScaleMin > 0.0f)
+    {
+        mScale = mScaleMin + (mScaleMax - mScaleMin) * static_cast<float>(getId() * 2654435761u % 1000) / 999.0f;
+    }
+}
+
+//=============================================================================
+
 CreatureObject::~CreatureObject()
 {
     // the buffs still running go with it: left in the buff scheduler, one ending later would

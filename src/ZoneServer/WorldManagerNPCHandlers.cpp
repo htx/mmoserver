@@ -100,7 +100,7 @@ bool WorldManager::_handleDormantNpcs(uint64 callTime, void* ref)
             {
                 // uint64 waitTime = NpcManager::Instance()->handleDormantNpc(creature, callTime - (*it).second);
                 // gLogger->log(LogManager::DEBUG,"Dormant... ID = %" PRIu64 "",  (*it).first);
-                uint64 waitTime = NpcManager::Instance()->handleNpc(npc, callTime - (*it).second);
+                uint64 waitTime = NpcManager::Instance()->handleNpc(npc, callTime - (*it).second, NPCObject::NpcIsDormant);
 
                 if (waitTime)
                 {
@@ -192,7 +192,7 @@ bool WorldManager::_handleReadyNpcs(uint64 callTime, void* ref)
                 // uint64 waitTime = NpcManager::Instance()->handleReadyNpc(creature, callTime - (*it).second);
                 // gLogger->log(LogManager::DEBUG,"Ready...");
                 // gLogger->log(LogManager::DEBUG,"Ready... ID = %" PRIu64 "",  (*it).first);
-                uint64 waitTime = NpcManager::Instance()->handleNpc(npc, callTime - (*it).second);
+                uint64 waitTime = NpcManager::Instance()->handleNpc(npc, callTime - (*it).second, NPCObject::NpcIsReady);
                 if (waitTime)
                 {
                     // Set next execution time.
@@ -266,7 +266,7 @@ bool WorldManager::_handleActiveNpcs(uint64 callTime, void* ref)
                 // uint64 waitTime = NpcManager::Instance()->handleActiveNpc(creature, callTime - (*it).second);
                 // gLogger->log(LogManager::DEBUG,"Active...");
                 // gLogger->log(LogManager::DEBUG,"Active... ID = %" PRIu64 "",  (*it).first);
-                uint64 waitTime = NpcManager::Instance()->handleNpc(npc, callTime - (*it).second);
+                uint64 waitTime = NpcManager::Instance()->handleNpc(npc, callTime - (*it).second, NPCObject::NpcIsActive);
                 if (waitTime)
                 {
                     // Set next execution time.

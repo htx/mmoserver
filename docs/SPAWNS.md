@@ -121,7 +121,8 @@ page). Their client names, models and lair models are the `ed` rows of
 | 21-50 | 3,500 m and further | 3 |
 | 51+ | 4,500 m and further | 2 |
 
-A lair's hit points are 500 per level as before, at most 50,000 (a level
+A lair's hit points were 500 per level, at most 50,000 (since migration
+131 three times that, see "Attacked lairs"; a level
 300 krayt dragon's would otherwise have 150,000). By planet: Endor 75
 creatures, Lok 51, Rori 36, Dathomir 32, Naboo 31, Yavin 4 31, Talus 30,
 Tatooine 27, Corellia 26, Dantooine 23; 1,258 lairs in all. Their ids start
@@ -209,6 +210,64 @@ Clear ground, for wild lairs, mission lairs and the camps placed at random
 Camps, points of interest and lairs with a position of their own (the krayt
 graveyard) are in the world from the zone's start, as before.
 `Lair_Wild_Per_Area` 0 puts the creature lairs there too, as before.
+
+### Attacked lairs
+
+A creature lair, wild or a mission's, sends out more creatures when it is
+attacked (`common::LairWaves`, `src/Common/LairWaves.h`; Dec 2026). From the
+swganh wiki's "Lairs (Game Mechanics)", which has it from players' reports of
+the pre-CU game and calls some of it uncertain, and the players' guides of the
+time on the official forums:
+
+- a wave as large as the one around it at the first hit, however weak, and
+  another at half its health (guides; one says 66%);
+- they come out one by one, the first 5-10 s after the call, the others 5-15 s
+  apart (wiki), beside the lair, and fight whoever attacks it;
+- each takes a tenth of the lair's full health with it, from waves of 4 and
+  more a twentieth (wiki);
+- until the first of these waves is out, the lair takes a third of the damage.
+  The wiki has it the other way round: three times the damage once that wave
+  is done.
+
+Who came out is not replaced. The creatures around a wild lair are, three
+times each, when the corpse goes (3-5 minutes; the wiki: 3 minutes); a
+mission lair's are not, it has its waves (wiki). Camps, the lairs in stages
+(Fort Tusken) and those with a place of their own (the krayt graveyard) stay
+as they were.
+
+A lair's hit points are 1,500 per level, at most 100,000 (migration 131;
+500 and 50,000 before, when lairs died within seconds). The only figure there
+is, a level 1 lair of one creature with 1000-2999 (wiki), fits that.
+
+At a fifth of its health a lair may send out its family's boss, at once and
+once only, some with an escort; they go for the attacker (`lair_boss`,
+`lair_boss_chance`; migration 132). Which creature has which is the wiki's
+"Boss Mobs (Game Mechanics)", again from players' reports; "not guaranteed",
+and only for lairs of 3 creatures or more. The chance, one in three, is
+reconstructed. 24 lairs have one: arachne, durni, eopie, flewt, forest mite,
+fynock, gurk, hermit spider, horned krevol, kliknik, kreetle, mamien, merek
+battlelord, nightspider, rot mite, vrelt, diseased vrelt and wood mite. The
+wiki's others have a name in the client but no figures in the guides, so the
+server doesn't have them: bantha, bol, bolma, carrion spat, choku, cu pa, dire
+cat, dragonet, gackle bat, graul mauler, kaadu, rancor, razor cat, roba, ronto,
+savage quenker, sharnaff and torton.
+
+Some of its creatures mend a damaged lair, the others fight: below nine
+tenths of its health, one that mends breaks off, runs to the lair, mends a
+fifth of its full health beside it, with the client's healing effect at the
+lair, and goes back to the attacker. As many go as it needs, each once in a
+fight. Knocked down, it mends nothing until it is up. When the fight is over
+they mend the lair until it is above nine tenths again.
+- Players' guides on the official forums (2004): some of a lair's creatures
+  "will try to heal the lair back to full health", the others go for the
+  player; each heals once, then attacks; shooting at the lair makes them run
+  to it. So the creatures come first, and the lair between the waves.
+- The nine tenths, the fifth and the run to the lair: the wiki's "NPC Social
+  Behavior (Game Mechanics)", which has it from a test in the later game, and
+  says all creatures do it.
+- No source names kinds of creature that do or don't. It is one creature in
+  three, of any kind (reconstructed); bosses and their escorts don't, nor do
+  camps' people.
 
 The creatures a destroyed lair leaves behind, of any kind, also go when
 nobody is near; they used to stay until the zone restarted.

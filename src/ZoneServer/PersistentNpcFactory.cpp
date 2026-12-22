@@ -131,11 +131,13 @@ void PersistentNpcFactory::requestObject(ObjectFactoryCallback* ofCallback,uint6
                                "SELECT persistent_npcs.id,persistent_npcs.parentId,persistent_npcs.firstName,persistent_npcs.lastName,persistent_npcs.posture,persistent_npcs.state,persistent_npcs.cl,"
                                "persistent_npcs.oX,persistent_npcs.oY,persistent_npcs.oZ,persistent_npcs.oW,persistent_npcs.x,persistent_npcs.y,persistent_npcs.z,"
                                "persistent_npcs.type,persistent_npcs.stf_variable_id,persistent_npcs.stf_file_id,faction.name,"
-                               "persistent_npcs.moodId,persistent_npcs.family,persistent_npcs.scale "
+                               "persistent_npcs.moodId,persistent_npcs.family,persistent_npcs.scale,"
+                               "COALESCE(b.scale_min, 1),COALESCE(b.scale_max, 1),COALESCE(b.radius, 0.5),COALESCE(b.length, 1.5) "
                                "FROM %s.persistent_npcs "
                                "INNER JOIN %s.faction ON (persistent_npcs.faction = faction.id) "
+                               "LEFT JOIN %s.creature_bodies b ON (b.model = persistent_npcs.type) "
                                "WHERE (persistent_npcs.id = %" PRIu64 ")",
-                               mDatabase->galaxy(),mDatabase->galaxy(),id);
+                               mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),id);
     
 }
 
@@ -186,6 +188,7 @@ NPCObject* PersistentNpcFactory::_createPersistentNpc(DatabaseResult* result)
     npcInventory->setParent(npc);
 
     result->getNextRow(mPersistentNpcBinding,(void*)npc);
+    npc->fitScale();
 
     // The table's posture and states (cantina patrons sitting in their chairs: posture 8 with
     // CreatureState_SittingOnChair). The binding fills the old mPosture / mState members, but
@@ -223,7 +226,7 @@ NPCObject* PersistentNpcFactory::_createPersistentNpc(DatabaseResult* result)
 
 void PersistentNpcFactory::_setupDatabindings()
 {
-    mPersistentNpcBinding = mDatabase->createDataBinding(20);
+    mPersistentNpcBinding = mDatabase->createDataBinding(24);
     mPersistentNpcBinding->addField(DFT_uint64,offsetof(NPCObject,mId),8,0);
     mPersistentNpcBinding->addField(DFT_uint64,offsetof(NPCObject,mParentId),8,1);
     mPersistentNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mFirstName),64,2);
@@ -244,6 +247,10 @@ void PersistentNpcFactory::_setupDatabindings()
     mPersistentNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mFaction),64,17);
     mPersistentNpcBinding->addField(DFT_uint8,offsetof(NPCObject,mMoodId),1,18);
     mPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mScale),4,20);
+    mPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mScaleMin),4,21);
+    mPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mScaleMax),4,22);
+    mPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mBodyRadius),4,23);
+    mPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mBodyLength),4,24);
 
     mNpcIdentifierBinding = mDatabase->createDataBinding(1);
     mNpcIdentifierBinding->addField(DFT_uint32,offsetof(NpcIdentifier,mFamilyId),4,19);

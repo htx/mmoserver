@@ -143,20 +143,22 @@ void NpcManager::addCreature(uint64 creatureId, const SpawnData *spawn)
 //
 //	Main purposes are to get the npc in suitable timer queue and handling generall issues
 
-uint64 NpcManager::handleNpc(NPCObject* npc, uint64 timeOverdue)
+uint64 NpcManager::handleNpc(NPCObject* npc, uint64 timeOverdue, NPCObject::Npc_AI_State queue)
 {
     uint64 waitTime;
     uint64 newWaitTime;
 
     // Handle events.
-    NPCObject::Npc_AI_State oldState = npc->getAiState();
     npc->handleEvents();
 
     newWaitTime = npc->handleState(timeOverdue);
     waitTime = newWaitTime;
 
     NPCObject::Npc_AI_State newState = npc->getAiState();
-    if (newState != oldState)
+    // Not only a change just now: others change it too (its pack or its lair
+    // call it into a fight), and it was then dropped from every queue at the
+    // fight's end, standing still for good.
+    if (newState != queue)
     {
         waitTime = 0;
         if (newState == AttackableCreature::NpcIsDormant)

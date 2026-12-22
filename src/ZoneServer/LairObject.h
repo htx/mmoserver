@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_LAIR_OBJECT_H
 
 #include "AttackableStaticNpc.h"
+#include "Common/LairWaves.h"
 #include "MathLib/Rectangle.h"
 
 //=============================================================================
@@ -87,7 +88,22 @@ public:
 
     // Attacked: its creatures that are alive and not fighting come for the
     // attacker.
-    void	defend(uint64 attackerId) const;
+    void	attackedBy(uint64 attackerId);
+    // Who attacked it in the last 10 s, 0 for nobody.
+    uint64	attacker(void) const;
+
+    // Attacked (docs/SPAWNS.md, "Attacked lairs"): what it takes of a hit,
+    // and after the hit the waves it calls. Not the camps, not the lairs in
+    // stages and those with a place of their own (the krayt dragons').
+    int32	takes(int32 damage) const { return mWaves.takes(damage); }
+    void	wasHit(void);
+    // Whether this creature came out of the attacked lair: it is there at
+    // once, by the lair.
+    bool	cameOut(uint64 creatureId) const;
+    // One of its creatures has reached it and mends it.
+    void	mendedBy(uint64 creatureId);
+    // All its creatures' ids, 0 and dead ones among them.
+    std::vector<uint64>	creatures(void) const;
 
     virtual void prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
 
@@ -149,6 +165,27 @@ private:
     bool	isStaged(void) const { return !mStageEnd.empty(); }
     uint64	pickCreatureTemplate(int32 slot) const;
     void	spawnStageWave(void);
+    common::LairWaves	mWaves;
+    std::vector<uint64>	mCameOut;
+    bool	mHasWaves = false;
+    void	sendOut(uint64 now);
+    uint64	comeOut(uint64 creatureTemplate);
+    void	defend(uint64 attackerId) const;
+    // At a fifth of its health: its boss and the boss's escort
+    // (lair_boss: "boss,escort,number", several separated by ";": one of
+    // them; lair_boss_chance: percent).
+    void	sendBoss(void);
+    // Those of its creatures that mend it (one in three) break off, run to
+    // it and mend it once in a fight.
+    void	callMenders(void);
+    void	addCreature(uint64 creatureId);
+    std::vector<uint64>	mMenders;
+    struct Boss { uint64 boss; uint64 escort; int32 number; };
+    std::vector<Boss>	mBosses;
+    int32	mBossChance = 0;
+    uint64	mAttacker = 0;		// the last one
+    uint64	mAttackedAt = 0;
+    uint64	mRushUntil = 0;		// who came out goes for the attacker until then
     std::vector<int32>	mStageEnd;		// each stage's end, an index into the kinds
     int32	mStage = 0;
     int32	mStageAlive = 0;

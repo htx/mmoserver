@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_NPC_MANAGER_H
 
 
+#include "NPCObject.h"
 #include "DatabaseManager/DatabaseCallback.h"
 #include "Utils/typedefs.h"
 #include "ObjectFactoryCallback.h"
@@ -98,7 +99,7 @@ public:
     // void	removeNpc(uint64 npcId);
     bool	handleAttack(CreatureObject *attacker, uint64 targetId);
 
-    uint64	handleNpc(NPCObject* npc, uint64 timeOverdue);
+    uint64	handleNpc(NPCObject* npc, uint64 timeOverdue, NPCObject::Npc_AI_State queue);	// queue: the one it is in
 
     void	loadLairs(void);
     WildLairs&	wildLairs(void) {
