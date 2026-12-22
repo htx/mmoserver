@@ -1024,10 +1024,10 @@ bool MessageLib::sendCharacterMatchResults(const PlayerList* const matched_playe
 
     std::for_each(matched_players->begin(), matched_players->end(), [=] (PlayerObject* player) {
         mMessageFactory->addUint32(4);
-        mMessageFactory->addUint32(player->getPlayerFlags());
+        mMessageFactory->addUint32(player->getMatchFlags());
         mMessageFactory->addUint32(0);
         mMessageFactory->addUint32(0);
-        mMessageFactory->addUint32(0);
+        mMessageFactory->addUint32(player->getMatchFlagsLast());
 
         std::string player_name(player->getFirstName().getAnsi());
 

@@ -174,9 +174,11 @@ void ObjectController::_handleToggleDisplayFactionRank(uint64 targetId,Message* 
 
 void ObjectController::_handleAnon(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    //PlayerObject* playerObject = dynamic_cast<PlayerObject*>(mObject);
+    PlayerObject* playerObject = dynamic_cast<PlayerObject*>(mObject);
 
-    // simple toggle, TODO: delta updates, figure and bitmask to playerobject, store to db
+    playerObject->togglePlayerFlag(PlayerFlag_Anonymous);
+
+    gMessageLib->sendUpdatePlayerFlags(playerObject);
 }
 
 //======================================================================================================================
@@ -304,41 +306,35 @@ void ObjectController::_handleRequestCharacterMatch(uint64 targetId,Message* mes
         }
     }
 
-    // for now check players in viewing range
-	// and ourselves =)
-	playersMatched.push_back(player);
-	
-	//for our practical purpose were not sending to them but merely iterating through them
-	// Matches go into playersMatched: this pushed them through an
-	// uninitialised pointer, corrupting memory whenever another player in
-	// range matched ("free(): invalid pointer" later on).
-	PlayerList* matchReference = &playersMatched;
-	gContainerManager->sendToRegisteredPlayers(player,[playerFlags, raceId, factionCrc, skill, pTitle, matchReference, this] ( PlayerObject* const inRangePlayer) 
-		{
-			
-			if(((playerFlags & inRangePlayer->getPlayerFlags()) == playerFlags)
-			&&(raceId == -1 || raceId == inRangePlayer->getRaceId())
-			&&(factionCrc == 0 || factionCrc == 1 || factionCrc == inRangePlayer->getFaction().getCrc()))
-			{
-				if(skill == NULL)
-				{
-					matchReference->push_back(inRangePlayer);
-				}
-				else
-				{
-					// getTitle() returns a copy: keep it while its text is used.
-					const BString titleCopy = inRangePlayer->getTitle();
-					const char* title = titleCopy.getAnsi() ? titleCopy.getAnsi() : "";   // null if not ANSI
-					if((skill->mIsProfession && strstr(title,pTitle))
-						|| (strcmp(pTitle,title) == 0))
-					{
-						matchReference->push_back(inRangePlayer);
-					}
-				}
-			}
-		}
-
-	);
+    // Everyone on this planet who isn't anonymous, the player too. (Players on
+    // other planets are other zones' business: not found yet.)
+    for (const auto& entry : *gWorldManager->getPlayerAccMap())
+    {
+        PlayerObject* other = const_cast<PlayerObject*>(entry.second);
+        if (!other || !other->isConnected() || (other != player && other->checkPlayerFlag(PlayerFlag_Anonymous))
+                || (playerFlags & other->getPlayerFlags()) != playerFlags
+                || (raceId != -1 && raceId != static_cast<int32>(other->getRaceId()))
+                || (factionCrc > 1 && factionCrc != other->getFaction().getCrc()))
+        {
+            continue;
+        }
+        if (skill)
+        {
+            // getTitle() returns a copy: keep it while its text is used.
+            const BString titleCopy = other->getTitle();
+            const char* title = titleCopy.getAnsi() ? titleCopy.getAnsi() : "";   // null if not ANSI
+            // A profession also by its other titles ("social_dancer_novice").
+            if (strcmp(pTitle, title) != 0 && !(skill->mIsProfession && strstr(title, pTitle)))
+            {
+                continue;
+            }
+        }
+        playersMatched.push_back(other);
+        if (playersMatched.size() >= 100)
+        {
+            break;
+        }
+    }
 	gMessageLib->sendCharacterMatchResults(&playersMatched,player);
 }
 

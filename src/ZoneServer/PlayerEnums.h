@@ -84,7 +84,10 @@ enum PlayerFlag
     PlayerFlag_RolePlayer	=	0x00000004,
     PlayerFlag_Afk			=	0x00000080,
     PlayerFlag_LinkDead		=	0x00000100,
-    PlayerFlag_FactionRank	=	0x00000200
+    PlayerFlag_FactionRank	=	0x00000200,
+    // not found by searches; the client has it as the last of 128 bits
+    // (PlayerObject::getMatchFlags), stored with the others
+    PlayerFlag_Anonymous	=	0x80000000
 };
 
 enum PlayerCustomFlag

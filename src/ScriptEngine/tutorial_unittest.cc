@@ -153,7 +153,7 @@ TEST_F(TutorialTest, RemembersWhatThePlayerDidBeforeTheScriptAsked) {
     // Someone else's actions don't count.
     raised.push_back(ScriptEvent("food_eaten", 1, 12345));
     tick(1250);
-    EXPECT_EQ("probe_done", told.name.empty() ? "" : "probe_done");
+    EXPECT_EQ("probe_done", told.name);     // it did not wait for them again
     const ScriptEvent now = state();
     EXPECT_EQ(1, now.numbers.at("chatted"));
     EXPECT_EQ(1, now.numbers.at("opened"));

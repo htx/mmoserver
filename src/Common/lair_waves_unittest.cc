@@ -67,13 +67,13 @@ TEST(LairWavesTest, AThirdOfTheDamageUntilTheFirstWaveIsOut) {
 }
 
 TEST(LairWavesTest, WhoComesOutTakesHealthButNeverTheLast) {
-    LairWaves small, large;
-    small.start(3);
-    large.start(4);
-    EXPECT_EQ(1000, small.cost(10000, 10000));
-    EXPECT_EQ(500, large.cost(10000, 10000));
-    EXPECT_EQ(299, small.cost(300, 10000));
-    EXPECT_EQ(0, small.cost(1, 10000));
+    LairWaves few, many;
+    few.start(3);
+    many.start(4);
+    EXPECT_EQ(1000, few.cost(10000, 10000));
+    EXPECT_EQ(500, many.cost(10000, 10000));
+    EXPECT_EQ(299, few.cost(300, 10000));
+    EXPECT_EQ(0, few.cost(1, 10000));
 }
 
 TEST(LairWavesTest, ALairWithoutWavesAndADestroyedOne) {

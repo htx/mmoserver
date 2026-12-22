@@ -226,6 +226,9 @@ class PlayerObject : public CreatureObject
         bool				checkPlayerFlag(uint32 flag){ return((mPlayerFlags & flag) == flag); }
         bool				checkPlayerFlags(uint64 flags){ return((mPlayerFlags & flags) == flags); }
         uint32				getPlayerFlags() const { return mPlayerFlags; }
+        // As the client has them, four parts of 32 bits: the first and the last.
+        uint32				getMatchFlags() const { return mPlayerFlags & ~static_cast<uint32>(PlayerFlag_Anonymous); }
+        uint32				getMatchFlagsLast() const { return mPlayerFlags & static_cast<uint32>(PlayerFlag_Anonymous); }
         void				setPlayerFlags(uint32 flags){ mPlayerFlags = flags; }
 
         void				togglePlayerCustomFlagOn(uint32 flag){ mPlayerCustomFlags = mPlayerCustomFlags | flag; }

@@ -92,10 +92,10 @@ bool MessageLib::sendBaselinesPLAY_3(PlayerObject* playerObject,PlayerObject* ta
 
     // player flags
     mMessageFactory->addUint32(4); //flaglist size
-    mMessageFactory->addUint32(playerObject->getPlayerFlags());
+    mMessageFactory->addUint32(playerObject->getMatchFlags());
     mMessageFactory->addUint32(0);
     mMessageFactory->addUint32(0);
-    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint32(playerObject->getMatchFlagsLast());
 
     // profile - matchmaking
     mMessageFactory->addUint32(4); // flaglist size
@@ -494,10 +494,10 @@ void MessageLib::sendUpdatePlayerFlags(PlayerObject* playerObject)
     mMessageFactory->addUint16(5);
 
     mMessageFactory->addUint32(4);
-    mMessageFactory->addUint32(playerObject->getPlayerFlags());
+    mMessageFactory->addUint32(playerObject->getMatchFlags());
     mMessageFactory->addUint32(0);
     mMessageFactory->addUint32(0);
-    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint32(playerObject->getMatchFlagsLast());
 
     _sendToInRange(mMessageFactory->EndMessage(),playerObject,5);
 }
