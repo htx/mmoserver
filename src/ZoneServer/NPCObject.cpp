@@ -30,14 +30,16 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Heightmap.h"
 #include "CellObject.h"
+#include "GroupManager.h"
 #include "PlayerObject.h"
-#include "Weapon.h"
+#include "SkillManager.h"
 #include "WorldManager.h"
 
 #include "MessageLib/MessageLib.h"
 
 #include "Utils/rand.h"
 
+#include <algorithm>
 #include <cassert>
 #include <map>
 #include <cfloat>
@@ -51,7 +53,6 @@ public:
     // private:
     uint64	mPlayerId;
     uint64	mGroupId;
-    uint32	mWeaponGroupMasks;
     int32	mDamage;
     float	mAggroPoints;
 };
@@ -71,6 +72,7 @@ NPCObject::NPCObject()
     , mLootGroupId(0)
     , mNpcTemplateId(0)
     , mRespawnDelay(0)
+    , mWeaponXp(0)
 {
     mType = ObjType_NPC;
     mCreoGroup = CreoGroup_PersistentNpc;
@@ -284,7 +286,7 @@ void NPCObject::setRandomDirection(void)
 //	Track all that do damage to me.
 //
 
-void NPCObject::updateDamage(uint64 playerId, uint64 groupId, uint32 weaponGroup, int32 damage, uint8 attackerPosture, float attackerDistance)
+void NPCObject::updateDamage(uint64 playerId, uint64 groupId, int32 damage, uint8 attackerPosture, float attackerDistance)
 {
 
     // Players alone, player in group A, same player in group B, another player in group A...
@@ -294,9 +296,8 @@ void NPCObject::updateDamage(uint64 playerId, uint64 groupId, uint32 weaponGroup
     {
         if (((*it)->mPlayerId == playerId) && ((*it)->mGroupId == groupId))
         {
-            // Already have this attacker in list. Let's update damage and weapon usage.
+            // Already have this attacker in list. Let's update damage.
             (*it)->mDamage += damage;
-            (*it)->mWeaponGroupMasks |= weaponGroup;
             damageDealer = (*it);
             break;
         }
@@ -309,7 +310,6 @@ void NPCObject::updateDamage(uint64 playerId, uint64 groupId, uint32 weaponGroup
         damageDealer = new DamageDealer();
         damageDealer->mPlayerId = playerId;
         damageDealer->mGroupId = groupId;
-        damageDealer->mWeaponGroupMasks = weaponGroup;
         damageDealer->mDamage = damage;
         damageDealer->mAggroPoints = 0;
         mDamageDealers.push_back(damageDealer);
@@ -377,7 +377,6 @@ void NPCObject::updateAggro(uint64 playerId, uint64 groupId, uint8 attackerPostu
         damageDealer = new DamageDealer();
         damageDealer->mPlayerId = playerId;
         damageDealer->mGroupId = groupId;
-        damageDealer->mWeaponGroupMasks = 0;
         damageDealer->mDamage = 0;
         damageDealer->mAggroPoints = 0;
         mDamageDealers.push_back(damageDealer);
@@ -450,22 +449,12 @@ bool NPCObject::attackerHaveAggro(uint64 attackerId)
 
 //=============================================================================
 //
-//	Grant XP to the ones that deserve it.
+//	It died: faction standing and experience for those who did the damage,
+//	loot rights for the player or the group that did the most.
 //
 
 void NPCObject::updateAttackersXp(void)
 {
-
-    // First we need to figure out who has done most damage.
-
-    // It can be an individual player or a group of players.
-    // If a player has made damage before or after he was a group member, that damage will not count into the group damage.
-    // It will be added to his damage as an individual player.
-
-    // Weapons used by a player before or after he was a group member, does not give XP if a group has done the most damage.
-    // It will give him XP if he as an individual player has done the most damage.
-
-    // You will only be given XP for the weapon types you used in the group, given that the group has done the most damage.
 
     // The civil war: each player who damaged a side's NPC earns faction
     // standing in proportion to their share of the damage, if still around
@@ -492,10 +481,14 @@ void NPCObject::updateAttackersXp(void)
         }
     }
 
+    _grantExperience();
+
+    // The loot rights. If a player has made damage before or after he was a group member, that damage will not count
+    // into the group damage. It will be added to his damage as an individual player.
+
     // Start with the easy part, get the individual players that have done the most damage.
     int32 topDamageByPlayer = 0;
     uint64 topPlayerId = 0;
-    int32 topPlayerWeaponMasks = 0;
 
     DamageDealers::iterator it = mDamageDealers.begin();
     while (it != mDamageDealers.end())
@@ -506,7 +499,6 @@ void NPCObject::updateAttackersXp(void)
             {
                 topDamageByPlayer = (*it)->mDamage;
                 topPlayerId = (*it)->mPlayerId;
-                topPlayerWeaponMasks = (*it)->mWeaponGroupMasks;
             }
         }
         else
@@ -532,58 +524,8 @@ void NPCObject::updateAttackersXp(void)
         groupIt++;
     }
 
-    // The weapon xp will be dived equally between your weapons used,
-    // (and the rest is a comlete made up rule... )
-    // mapped to the average HAM value of this creature, lol.
-
-    // TODO: Use real data for the experiance gained.
-    // int32 damageDone = this->getHam()->mHealth.getMaxHitPoints();
-    // damageDone += this->getHam()->mAction.getMaxHitPoints();
-    // damageDone += this->getHam()->mMind.getMaxHitPoints();
-    // damageDone = damageDone/6;	// Use half of average HAM.
-
-    int32 weaponXp = this->getWeaponXp();
-
-    // And the winner is....
-    if (topDamageByPlayer >= topDamageByGroup)
-    {
-        // An individual player did the most damage.
-        this->updateAttackersWeaponAndCombatXp(topPlayerId, 0, weaponXp, topPlayerWeaponMasks);
-        this->mLootAllowedById = topPlayerId;
-    }
-    else
-    {
-        // The players in this group have to divide the XP, any group bonuses are not implemented yet.
-        this->mLootAllowedById = groupTopId;
-
-        // But first, we need to find out how many players we are (have been) in this group during the fight that have done any damage.
-        uint32 membersInGroup = 0;
-        it = mDamageDealers.begin();
-        while (it != mDamageDealers.end())
-        {
-            if ((*it)->mGroupId == groupTopId)
-            {
-                // We have found a player belonging to this winning group.
-                membersInGroup++;
-            }
-            it++;
-        }
-
-        // Now let's update the players beloning to this group, if still exist, and if players are in range.
-        if (membersInGroup != 0)
-        {
-            it = mDamageDealers.begin();
-            while (it != mDamageDealers.end())
-            {
-                if ((*it)->mGroupId == groupTopId)
-                {
-                    // We have found a player belonging to this winning group.
-                    this->updateAttackersWeaponAndCombatXp((*it)->mPlayerId, groupTopId, weaponXp/membersInGroup, (*it)->mWeaponGroupMasks);
-                }
-                it++;
-            }
-        }
-    }
+    // An individual player did the most damage, or a group.
+    this->mLootAllowedById = topDamageByPlayer >= topDamageByGroup ? topPlayerId : groupTopId;
 }
 
 //=============================================================================
@@ -618,102 +560,75 @@ void NPCObject::updateGroupDamage(DamageDealer* damageDealer)
 
 //=============================================================================
 //
-//	Update attacker
+//	Damage just before it is applied, for the experience: only what the pool
+//	still has to lose counts, and not what has healed since.
 //
-void NPCObject::updateAttackersWeaponAndCombatXp(uint64 playerId, uint64 groupId, int32 damageDone, int32 weaponUsedMask)
+
+void NPCObject::creditDamage(uint64 playerId, uint32 xpType, uint8 bar, int32 damage)
 {
-	// Combat XP is one tenth of the total weapon XP.
-	int32 combatXp = damageDone/10;
-	uint32 noOfWeaponsUsed = 0;
-
-	// Now we need to figure out how many weapons that was involved in this mess.
-	for (uint32 i = WeaponGroup_Unarmed; i < WeaponGroup_Flamethrower; i = i << 1)
-	{
-		if ((i & weaponUsedMask) ==  i)
-		{
-			// We got a weapon type.
-			noOfWeaponsUsed++;
-		}
-	}
-
-	// Here is the XP to grant for each type of damage done.
-	if (noOfWeaponsUsed)
-	{
-		int32 weaponXp = damageDone/(noOfWeaponsUsed);
-
-		if (PlayerObject* playerObject = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId)))
-		{
-			// Only update XP for players in range and still in group, if specified.
-			if (playerObject && this->checkRegisteredWatchers(playerObject))
-			{
-				bool valid = true;
-				if (groupId)
-				{
-					valid = (playerObject->getGroupId() == (groupId));
-				}
-				if (valid)
-				{
-					this->sendAttackersWeaponXp(playerObject, weaponUsedMask, weaponXp);
-					gSkillManager->addExperience(XpType_combat_general, combatXp, playerObject);
-				}
-			}
-		}
-	}
+    if (this->isDead())
+    {
+        return;
+    }
+    Ham* ham = this->getHam();
+    int64 missing = 0;
+    // Lairs and other objects have only the one pool that can be hit.
+    const uint8 lastBar = getCreoGroup() == CreoGroup_AttackableObject ? HamBar_Health : HamBar_Mind;
+    for (uint8 each = HamBar_Health; each <= lastBar; each += 3)
+    {
+        missing += std::max(ham->getPropertyValue(each, HamProperty_MaxHitpoints) - ham->getPropertyValue(each, HamProperty_CurrentHitpoints), 0);
+    }
+    mDamageShares.add(playerId, xpType, std::min(damage, ham->getPropertyValue(bar, HamProperty_CurrentHitpoints)), missing);
 }
-
 
 //=============================================================================
 //
-//	Update attackers XP.
+//	Everybody who did damage gets that share of the experience, for the weapons
+//	they did it with, in a group or not (docs/COMBAT.md, "Experience"). The
+//	share of those who are gone, dead or too far away is lost.
 //
 
-void NPCObject::sendAttackersWeaponXp(PlayerObject* playerObject, uint32 weaponMask, int32 xp)
+void NPCObject::_grantExperience(void)
 {
-    // Valid input?
-    if (playerObject && weaponMask && xp)
+    // "Upped combat xp grant range to 80m" (Publish 3 notes, 8 October 2003).
+    const float kGrantRange = 80.0f;
+
+    for (uint64 playerId : mDamageShares.players())
     {
-        // Then, we have to have a connected player..still alive.
-        if (playerObject->isConnected() && !playerObject->isDead())
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+        if (!player || !player->isConnected() || player->isDead()
+                || glm::distance(this->getWorldPosition(), player->getWorldPosition()) > kGrantRange)
         {
-            // Now send the XP update messages to player.
-            for (uint32 i = WeaponGroup_Unarmed; i < WeaponGroup_Flamethrower; i = i << 1)
+            continue;
+        }
+
+        const int32 percent = common::DamageShares::groupPercent(gGroupManager->getZoneMembers(player->getGroupId()).size());
+        int32 total = 0;
+        int32 combat = 0;
+        int32 saber = 0;
+        for (const auto& earned : mDamageShares.experience(playerId, mWeaponXp, percent))
+        {
+            total += earned.second;
+            if (earned.first == XpType_combat_general)
             {
-                switch (i & weaponMask)
-                {
-                case WeaponGroup_Unarmed:
-                    gSkillManager->addExperience(XpType_combat_meleespecialize_unarmed, xp, playerObject);
-                    break;
-
-                case WeaponGroup_1h:
-                    gSkillManager->addExperience(XpType_combat_meleespecialize_onehand, xp, playerObject);
-                    break;
-
-                case WeaponGroup_2h:
-                    gSkillManager->addExperience(XpType_combat_meleespecialize_twohand, xp, playerObject);
-                    break;
-
-                case WeaponGroup_Polearm:
-                    gSkillManager->addExperience(XpType_combat_meleespecialize_polearm, xp, playerObject);
-                    break;
-
-                case WeaponGroup_Rifle:
-                    gSkillManager->addExperience(XpType_combat_rangedspecialize_rifle, xp, playerObject);
-                    break;
-
-                case WeaponGroup_Pistol:
-                    gSkillManager->addExperience(XpType_combat_rangedspecialize_pistol, xp, playerObject);
-                    break;
-
-                case WeaponGroup_Carbine:
-                    gSkillManager->addExperience(XpType_combat_rangedspecialize_carbine, xp, playerObject);
-                    break;
-
-                default:
-                    break;
-                }
+                combat += earned.second;
+                continue;
+            }
+            gSkillManager->addExperience(earned.first, earned.second, player);
+            if (earned.first >= XpType_combat_meleespecialize_onehandlightsaber && earned.first <= XpType_combat_meleespecialize_polearmlightsaber)
+            {
+                saber += earned.second;
             }
         }
+        // A tenth of what the weapons' types got is combat experience, besides
+        // all of what weapons without a type did, and a tenth of what a
+        // lightsaber earned Jedi experience.
+        gSkillManager->addExperience(XpType_combat_general, combat + (total - combat) / 10, player);
+        gSkillManager->addExperience(XpType_jedi_general, saber / 10, player);
+        LOG(INFO) << "Experience for " << playerId << " from " << this->getId() << ": " << total << " of " << mWeaponXp
+                  << " at " << percent << "%";
     }
+    mDamageShares.clear();
 }
 
 //=============================================================================

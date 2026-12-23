@@ -207,6 +207,11 @@ public:
     // if it cannot be used; reason says why ("melee", "skill", "unknown").
     bool            selfBuff(const std::string& name, const CombatAttack& attack, std::string& buff,
                              float& strength, float& duration, std::string& reason);
+    // A creature attacks: whether with one of its special attacks (their names in
+    // the creature data, "Stun Attack"); then which, from 0, and the effect it
+    // tries ("stun"). futile: the effects the target has or can't take now.
+    bool            creatureSpecial(const std::vector<std::string>& names, const std::vector<std::string>& futile,
+                                    int& which, std::string& name, CombatEffect& effect);
     // A scout's harvest of a creature table quantity with the given
     // creature_harvesting skill mod: units and scout XP.
     bool            harvest(int quantity, int skill, int& amount, int& xp);

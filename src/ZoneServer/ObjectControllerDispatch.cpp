@@ -74,6 +74,17 @@ void ObjectControllerDispatch::_dispatchMessage(Message* message, DispatchClient
     uint32 subOp2 = message->getUint32();
     uint64 objId = message->getUint64();
 
+    // Everybody acts for themselves: the message names its creature, and a changed
+    // client could name another player, or an NPC. The original client does it once,
+    // with a second copy of a customer's image design accept, which isn't needed.
+    PlayerObject* sender = gWorldManager->getPlayerByAccId(client->getAccountId());
+    if(!sender || sender->getId() != objId)
+    {
+        LOG(WARNING) << "Message " << subOp2 << " of account " << client->getAccountId() << " in the name of " << objId << " dropped";
+        message->setPendingDelete(true);
+        return;
+    }
+
     if(CreatureObject* object = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(objId)))
     {
         if(!object->getReady())

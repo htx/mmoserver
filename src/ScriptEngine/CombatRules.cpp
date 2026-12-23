@@ -328,6 +328,34 @@ bool CombatRules::harvest(int quantity, int skill, int& amount, int& xp)
     return false;
 }
 
+bool CombatRules::creatureSpecial(const std::vector<std::string>& names, const std::vector<std::string>& futile,
+                                  int& which, std::string& name, CombatEffect& effect)
+{
+    if (const DotNetCombatApi* combat = api(mScripts))
+    {
+        std::vector<DotNetPair> own, useless;
+        for (const std::string& one : names)
+        {
+            own.push_back({one.c_str(), 1, 0});
+        }
+        for (const std::string& one : futile)
+        {
+            useless.push_back({one.c_str(), 1, 0});
+        }
+        int32_t special[2] = {};
+        double chance[2] = {};
+        if (combat->creatureSpecial(own.data(), static_cast<int32_t>(own.size()), useless.data(), static_cast<int32_t>(useless.size()),
+                                    special, chance) > 0)
+        {
+            which = special[0];
+            name = named(kEffects, special[1]);
+            effect = CombatEffect(static_cast<float>(chance[0]), static_cast<float>(chance[1]));
+            return true;
+        }
+    }
+    return false;
+}
+
 bool CombatRules::incapWindow(int& seconds)
 {
     if (const DotNetCombatApi* combat = api(mScripts))

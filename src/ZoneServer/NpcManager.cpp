@@ -652,6 +652,51 @@ bool NpcManager::handleAttack(CreatureObject *attacker, uint64 targetId) // , Ob
 
 //======================================================================================================================
 
+namespace {
+// A creature's moves in the client's combat/combat_manager.iff: creature_attack,
+// creature_attack_special_1 and _2, each _light. creature_attack_medium is not used:
+// the client moves for it as for special 1, and many bodies are silent in that.
+const uint32 kCreatureMoves[3] = { 0x8BF5B8B6, 0xDEB2E613, 0x0F4B5E20 };
+}
+
+int NpcManager::_chooseSpecial(AttackableCreature* attacker, CreatureObject* defender, CombatAttack& attack)
+{
+    // New players only learn to fight in the tutorial.
+    if (gWorldConfig->isTutorial())
+    {
+        return -1;
+    }
+    std::vector<std::string> names;
+    std::vector<int> numbers;
+    static const char* const kAttributes[] = { "spec_atk_1", "spec_atk_2" };
+    for (int i = 0; i < 2; ++i)
+    {
+        if (attacker->hasAttribute(kAttributes[i]))
+        {
+            names.push_back(attacker->getAttribute<std::string>(kAttributes[i]));
+            numbers.push_back(i);
+        }
+    }
+    int which = 0;
+    std::string name;
+    CombatEffect effect;
+    if (names.empty() || !gCombatManager->rules().creatureSpecial(names, gCombatManager->futileEffects(defender), which, name, effect)
+            || which < 0 || which >= static_cast<int>(names.size()))
+    {
+        return -1;
+    }
+    attack.special = true;
+    attack.effects[name] = effect;
+
+    // What it tries, over its head. The colour is reconstructed.
+    if (const AttackableCreature::SpecialAttackName* text = AttackableCreature::specialAttackName(names[which]))
+    {
+        gMessageLib->sendFlyText(attacker, "combat_effects", text->key, 255, 255, 0);
+    }
+    LOG(INFO) << "Creature " << attacker->getId() << " uses " << names[which] << " on " << defender->getId();
+    return numbers[which];
+}
+
 // uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* defender,ObjectControllerCmdProperties *cmdProperties,Weapon* weapon)
 uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defender,Weapon* weapon)
 {
@@ -665,7 +710,8 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
     }
 
     // The combat rules (data/script/combat/rules.cs) decide the outcome.
-    // A creature's damage is its own, not its weapon's.
+    // A creature's damage is its own, not its weapon's; what kind of damage it
+    // is comes from the weapon.
     CombatAttack attack;
     attack.attacker = gCombatManager->buildSide(attacker);
     attack.defender = gCombatManager->buildSide(defender);
@@ -675,10 +721,10 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         attack.weapon = gCombatManager->buildWeapon(weapon);
         attack.weapon.zeroMod = attack.weapon.midMod = attack.weapon.maxMod = 0;
     }
-    attack.weapon.damageType = "kinetic";
     attack.weapon.minDamage = static_cast<float>(attackerNpc->getMinDamage());
     attack.weapon.maxDamage = static_cast<float>(attackerNpc->getMaxDamage());
     attack.distance = CombatManager::betweenBodies(glm::distance(attacker->getWorldPosition(), defender->getWorldPosition()), attacker, defender);
+    const int special = _chooseSpecial(attackerNpc, defender, attack);
 
     CombatOutcome outcome = gCombatManager->rules().attack(attack);
     if (!outcome.ok)
@@ -698,6 +744,7 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
     if (!attackResult)
     {
         multipliedDamage = -outcome.damage;
+        gCombatManager->applyEffects(attacker, defender, outcome);
         gCombatManager->applyDamage(defender, outcome.pool, outcome.damage);
         gCombatManager->applyWounds(defender, outcome);
         /*
@@ -773,17 +820,9 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         }
         else
         {
-            // creature_attack_light
-            animCrc = 0x8BF5B8B6;
+            animCrc = kCreatureMoves[special + 1];
         }
-        // creature_attack_light 0xB6B8F58B (reversed from WIKI 0x8BF5B8B6)
-        // creature_attack_medium 0x48CBE352 ( 0x52E3CB48 )
-        // creature_attack_special_1_medium 0x24AEEF7A
-        // creature_attack_special_1_light 0x13E6B2DE
-        // creature_attack_special_2_medium 0x7ACB0D96
-        // creature_attack_special_2_light 0x205E4B0F
-        // creature_attack_ranged_light 0x8D49FC90
-        // creature_attack_ranged_medium 0x59E0483C
+        // Not used: creature_attack_ranged_light 0x90FC498D, creature_attack_ranged_medium 0x3C48E059
 
 
         switch(attackResult)

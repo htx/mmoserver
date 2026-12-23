@@ -281,7 +281,7 @@ void FactionManager::_handleTraining(PlayerObject* player, uint32 action, int32 
     }
     const int32 spent = static_cast<int32>(experience * mSettings.trainingCost + 0.5f);
     _addStanding(player, id, -std::min(spent, amount));
-    gSkillManager->addExperience(xpType, experience, player);
+    gSkillManager->addExperience(xpType, experience, player, false);
     const std::string name = gSkillManager->getXPTypeById(xpType).getAnsi();
     gMessageLib->SendSystemMessage(::common::OutOfBand("faction_recruiter", "training_experience_granted", "", "", "", "",
                                                        "exp_n", name, experience), player);

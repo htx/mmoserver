@@ -85,6 +85,17 @@ public:
 
     // Examine: the pre-CU creature fields only (KNOWN_ISSUES #49).
     virtual void sendAttributes(PlayerObject* playerObject);
+
+    // A special attack as the creature data calls it ("Stun Attack"): the client's
+    // name of it, and that text's key in its combat_effects.
+    struct SpecialAttackName
+    {
+        const char*	data;
+        const char*	name;
+        const char*	key;
+    };
+    // NULL if the client has none.
+    static const SpecialAttackName*	specialAttackName(const std::string& data);
     // void setDeathEffect(uint32 effectId) {mDeathEffectId = effectId;}
 
     virtual void	addKnownObject(Object* object);

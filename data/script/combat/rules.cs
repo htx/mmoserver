@@ -245,6 +245,31 @@ public sealed class Rules : CombatRules
     private const double MinMoveChance = 5;
     private const double MaxMoveChance = 95;
 
+    // Creatures' special attacks ---------------------------------------------------
+
+    // This share of a creature's attacks, in percent, is one of its special attacks
+    // (up to two, spec_atk_1 and spec_atk_2 in the creature data, from both
+    // guides' creature tables). It hits and hurts as its plain attack does; if it
+    // hits, the effect has to get past the defence and then takes hold with this
+    // chance. The guides name the attacks and the client has their texts ("Stunning
+    // Strike"), nobody how often they come nor their chance and time. Reconstructed.
+    private const double SpecialShare = 20;
+    private const double SpecialChance = 50;
+    private const double SpecialDuration = 30;
+
+    // The names in the creature data and what they do. The poisons and diseases
+    // there are missing on purpose, until there are any (docs/COMBAT.md, "Creatures'
+    // special attacks"): a creature doesn't use an attack that isn't in here.
+    private static readonly Dictionary<string, CombatEffect> CreatureSpecials = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Stun Attack"] = Stun,
+        ["Dizzy Attack"] = Dizzy,
+        ["Blind Attack"] = Blind,
+        ["Intimidation Attack"] = Intimidate,
+        ["Knockdown Attack"] = Knockdown,
+        ["Posture Down Attack"] = PostureDown
+    };
+
     // Self buffs: Berserk and Center of Being -------------------------------------
 
     // Berserk: to hit, speed and damage up, defence down (p. 46 of the 2004
@@ -642,6 +667,26 @@ public sealed class Rules : CombatRules
         chance = Math.Clamp(chance + attack.Attacker.SkillMod(rule.Mod), MinMoveChance, MaxMoveChance);
         double defense = StateDefense(attack.Defender, rule.Defense);
         return new MoveResult(Lands(defense, chance), chance * (1 - defense / 100), rule.Duration);
+    }
+
+    // Now and then one of the special attacks that can do something to this target;
+    // of two, either.
+    public override CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile)
+    {
+        if (Roll() * 100 >= SpecialShare)
+        {
+            return null;
+        }
+        List<CreatureSpecial> useful = [];
+        for (int i = 0; i < names.Count; i++)
+        {
+            if (CreatureSpecials.TryGetValue(names[i], out CombatEffect effect) && !futile.Contains(effect))
+            {
+                double duration = effect is Knockdown or PostureDown ? PostureEffectDuration : SpecialDuration;
+                useful.Add(new CreatureSpecial(i, effect, new EffectChance(SpecialChance, duration)));
+            }
+        }
+        return useful.Count == 0 ? null : useful[(int)(Roll() * useful.Count)];
     }
 
     // A self buff for the attacker holding the weapon, or why not: Center of

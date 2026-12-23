@@ -961,7 +961,7 @@ void CharacterBuilderTerminal::_handleExperienceMenu(PlayerObject* playerObject,
     else if (mSortedList)
     {   // Get the xp type for the selection.
         uint32 xpType = mSortedList->at(element).second;
-        gSkillManager->addExperience(xpType,600000,playerObject);
+        gSkillManager->addExperience(xpType,600000,playerObject,false);
     }
     SAFE_DELETE(mSortedList);
 }

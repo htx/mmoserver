@@ -2435,8 +2435,8 @@ not zero, Aggressive, Stalker, Tamable, hide and meat types when it has
 them, Deathblows, Ferocity when it has one, Difficulty Level (its level)
 and Special Attack 1 and 2 ("---" for none). Migration 052 adds Tamable and
 the special attacks from the guides' tables to the lair creatures, named
-as the guides name them ("Stun Attack"; the live game's names, like
-"Blinding Strike", are not in our sources). The guides give no armour for
+as the guides name them ("Stun Attack"). The window shows the client's names for
+them since Dec 2026 ("Blinding Strike", `AttackableCreature::specialAttackName`). The guides give no armour for
 creatures, so they show "None". To test: examine a lair creature.
 
 Confirmed on the VM (Nov 2026): a juvenile and a canyon krayt dragon examine
@@ -2541,6 +2541,34 @@ use it at 2.5 times the damage. Migration 145 gives it an ability no skill
 grants. Tested with two scripted players: refused for a novice; six Strafe
 Shot 2 with a T-21 at 95 rifle speed come 1.5-1.65 s apart; kneeling still
 happens at once.
+
+### 76. Only one player got the experience for a kill — fixed, to test
+
+Found reading the code (Dec 2026). The player or the group with the most
+damage took all of it, evenly split over the weapon types used and the
+group's members, whatever each had done; who helped without a group got
+nothing. Heavy weapons, flamethrowers and lightsabers earned nothing, not
+even combat experience. Now by share of the damage (docs/COMBAT.md,
+"Experience"). Loot rights are as before.
+
+### 77. A changed client could act as another player and delete anybody's items — fixed
+
+Found while planning image design (Dec 2026) and reproduced with two scripted
+players. Object controller messages (commands, movement, targets, crafting,
+missions, image design) name the creature they are for, and the server took
+its word: another player could be made to kneel, fight or give things away,
+and an NPC named there could crash the zone. A message has to name the player
+of the account it came from now (`ObjectControllerDispatch`). The original
+client names somebody else once, in a second copy of a customer's image
+design accept, which isn't needed.
+
+`/serverDestroyObject` never asked whose the item was. Players may destroy
+what is in their datapad, what they carry or have in the bank, and what stands
+in a building they administer while they are in it (`_mayDestroy`).
+
+Tested: both attempts dropped and logged, own items still go. To test with the
+original client: deleting from the inventory, the datapad, the bank and a
+house, riding, trading, image design.
 
 ### 53. A krayt dragon gives up the chase quickly — fixed, to test
 
@@ -2767,6 +2795,11 @@ heard. The krayt needs more looking at. Its light attack
 (`lizard_giant_cbt_attack_add.ans`) both carry `event_attacklight`, and the
 canyon krayt's `.cdf` maps it to `cr_canyon_krayt_dragon_attack_lgt.snd`;
 it may be a client fault.
+
+Hard hits and special attacks have moves of their own since Dec 2026
+(docs/COMBAT.md, "Creatures' special attacks"). Most bodies' files carry
+`event_attackheavy` or another sound for them; the krayt's, the rancor's, the
+veermok's and others' (listed there) carry none, so those stay silent in any client.
 
 ### 24. A cloned player stays a corpse — fixed
 

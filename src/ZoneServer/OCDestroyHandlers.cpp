@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CraftingSessionFactory.h"
 #include "CraftingTool.h"
 #include "BuildingObject.h"
+#include "CellObject.h"
 #include "Datapad.h"
 #include "Inventory.h"
 #include "Item.h"
@@ -57,6 +58,49 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 //
 // server destroy object
 // remove from db if indicated, then call worldmanager destroyObject
+
+// Players destroy what is theirs: what is in their datapad, what they carry
+// or have in the bank, and what stands in a building they administer and are in.
+bool ObjectController::_mayDestroy(PlayerObject* player, uint64 objectId)
+{
+	const uint64 playerId = player->getId();
+	Datapad* datapad = player->getDataPad();
+	if(datapad && (datapad->getManufacturingSchematicById(objectId) || datapad->getWaypointById(objectId)))
+	{
+		return true;
+	}
+
+	Object* object = gWorldManager->getObjectById(objectId);
+	if(!object || dynamic_cast<CreatureObject*>(object))
+	{
+		return false;
+	}
+
+	// up through the bags it is in
+	uint64 parentId = object->getParentId();
+	for(int depth = 0; parentId && depth < 16; ++depth)
+	{
+		if(parentId == playerId || parentId == playerId + INVENTORY_OFFSET || parentId == playerId + BANK_OFFSET || parentId == playerId + DATAPAD_OFFSET)
+		{
+			return true;
+		}
+		Object* parent = gWorldManager->getObjectById(parentId);
+		if(!parent)
+		{
+			return false;
+		}
+		if(CellObject* cell = dynamic_cast<CellObject*>(parent))
+		{
+			BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(cell->getParentId()));
+			CellObject* playerCell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
+			return building && playerCell && playerCell->getParentId() == building->getId() && building->hasAdminRights(playerId);
+		}
+		parentId = parent->getParentId();
+	}
+	return false;
+}
+
+//======================================================================================================================
 
 void ObjectController::destroyObject(uint64 objectId)
 {
@@ -169,6 +213,13 @@ void ObjectController::_handleServerDestroyObject(uint64 targetId,Message* messa
     BString volume;
 
     message->getStringUnicode16(volume);
+
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!player || !_mayDestroy(player, targetId))
+    {
+        LOG(WARNING) << "Player " << mObject->getId() << " may not destroy " << targetId;
+        return;
+    }
 
     destroyObject(targetId);
 }

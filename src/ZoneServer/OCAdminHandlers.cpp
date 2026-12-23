@@ -27,7 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AdminManager.h"
 #include "CombatManager.h"
 #include "NPCObject.h"
-#include "Weapon.h"
+#include "SkillEnums.h"
 #include "ObjectController.h"
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
@@ -180,14 +180,15 @@ void ObjectController::_handleAdminKill(uint64 targetId,Message* message,ObjectC
     int32 health = target->getHam()->mHealth.getCurrentHitPoints();
     if (NPCObject* npc = dynamic_cast<NPCObject*>(target))
     {
-        npc->updateDamage(player->getId(), player->getGroupId(), WeaponGroup_Unarmed, health, player->states.getPosture(),
+        npc->updateDamage(player->getId(), player->getGroupId(), health, player->states.getPosture(),
                           glm::distance(target->mPosition, player->mPosition));
     }
     // Twice: a creature knocked out by the first goes down for good.
-    gCombatManager->applyDamage(target, "health", health + 1);
+    gCombatManager->applyDamage(target, "health", health + 1, player->getId(), XpType_combat_meleespecialize_unarmed);
     if (!target->isDead())
     {
-        gCombatManager->applyDamage(target, "health", target->getHam()->mHealth.getMaxHitPoints() + 1);
+        gCombatManager->applyDamage(target, "health", target->getHam()->mHealth.getMaxHitPoints() + 1,
+                                    player->getId(), XpType_combat_meleespecialize_unarmed);
     }
     if (target->isDead())
     {

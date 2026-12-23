@@ -269,6 +269,7 @@ public:
 
     // destroy an object
     void					destroyObject(uint64 objectId);
+    static bool					_mayDestroy(PlayerObject* player, uint64 objectId);
 
     // Cloning at pre-designated facility
     void					cloneAtPreDesignatedFacility(PlayerObject* player, SpawnPoint* spawnPoint);

@@ -1125,10 +1125,52 @@ int32 SkillManager::handleExperienceCap(uint32 xpType,int32 valueDiff, PlayerObj
 
 //======================================================================================================================
 
-void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject)
+// A species' bonus on what it earns, in percent, from the client's
+// datatables/xp/species.iff.
+static int32 speciesBonus(uint8 raceId, uint32 xpType)
+{
+    static const struct { uint8 raceId; uint32 xpType; int32 percent; } kBonuses[] = {
+        { 1, XpType_scout, 5 }, { 1, XpType_bountyhunter, 5 },						// Rodian
+        { 3, XpType_crafting_structure_general, 3 }, { 3, XpType_crafting_clothing_armor, 3 },
+        { 3, XpType_squadleader, 7 },												// Mon Calamari
+        { 5, XpType_scout, 10 },													// Bothan
+        { 6, XpType_dance, 7 }, { 6, XpType_music, 3 },								// Twi'lek
+    };
+    if (raceId == 0)	// Human: everything
+    {
+        return 5;
+    }
+    for (const auto& bonus : kBonuses)
+    {
+        if (bonus.raceId == raceId && bonus.xpType == xpType)
+        {
+            return bonus.percent;
+        }
+    }
+    return 0;
+}
+
+//======================================================================================================================
+
+void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject,bool earned)
 {
     if (valueDiff > 0)	// Negative xp not accepted.
     {
+        if (earned)
+        {
+            valueDiff += static_cast<int32>(static_cast<int64>(valueDiff) * speciesBonus(playerObject->getRaceId(), xpType) / 100);
+        }
+
+        // Nobody has the lightsaber and Jedi types from the start (restrictedXpType): the first kill brings them.
+        const bool newType = xpType >= XpType_combat_meleespecialize_onehandlightsaber && xpType <= XpType_jedi_general
+                             && !playerObject->checkXpType(xpType);
+        if (newType)
+        {
+            playerObject->addXpType(xpType);
+            playerObject->addXpCapType(xpType, getXpCap(playerObject, static_cast<uint8>(xpType)));
+            gMessageLib->sendUpdateXpTypes(SkillXpTypesList(1, xpType), 0, playerObject);
+        }
+
         // Handle XP cap and system messages.
         // Note: newXpBoost can be negative if we where above cap.
         int32 newXpBoost = handleExperienceCap(xpType, valueDiff, playerObject);
@@ -1141,8 +1183,14 @@ void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* pla
         // gLogger->log(LogManager::DEBUG,"SkillManager::addExperience: XP cap = %u", xpCap);
         // gLogger->log(LogManager::DEBUG,"SkillManager::addExperience: Adding %u xp of type %u to database", newXpBoost, xpType);
 
-        mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.character_xp SET value=value+%i WHERE character_id=%" PRIu64 " AND xp_id=%u",mDatabase->galaxy(), newXpBoost, playerObject->getId(), xpType);
-        
+        if (newType)
+        {
+            mDatabase->executeSqlAsync(NULL,NULL,"INSERT INTO %s.character_xp VALUES (%" PRIu64 ",%u,%i) ON DUPLICATE KEY UPDATE value=value+%i",mDatabase->galaxy(), playerObject->getId(), xpType, newXpBoost, newXpBoost);
+        }
+        else
+        {
+            mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.character_xp SET value=value+%i WHERE character_id=%" PRIu64 " AND xp_id=%u",mDatabase->galaxy(), newXpBoost, playerObject->getId(), xpType);
+        }
 
         // ...THEN we get any messages of new skills qualifications.
         gMessageLib->sendXpUpdate(xpType,playerObject);

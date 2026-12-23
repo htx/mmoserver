@@ -719,6 +719,56 @@ TEST_F(CombatRulesTest, BrawlerMovesRollTheirChance) {
     EXPECT_FALSE(rules_.moveReach("berserk1", kind, range, radius));
 }
 
+// One attack in five, and only with what the target can take.
+TEST_F(CombatRulesTest, CreaturesUseTheirSpecialAttacks) {
+    int which = -1;
+    std::string name;
+    CombatEffect effect;
+    const std::vector<std::string> two = {"Knockdown Attack", "Stun Attack"};
+    roll({0.19, 0.49});
+    ASSERT_TRUE(rules_.creatureSpecial(two, {}, which, name, effect));
+    EXPECT_EQ(0, which);
+    EXPECT_EQ("knockdown", name);
+    EXPECT_FLOAT_EQ(50, effect.chance);
+    EXPECT_FLOAT_EQ(5, effect.duration);
+    roll({0.19, 0.5});
+    ASSERT_TRUE(rules_.creatureSpecial(two, {}, which, name, effect));
+    EXPECT_EQ(1, which);
+    EXPECT_EQ("stun", name);
+    EXPECT_FLOAT_EQ(50, effect.chance);
+    EXPECT_FLOAT_EQ(30, effect.duration);
+    roll({0.2, 0});
+    EXPECT_FALSE(rules_.creatureSpecial(two, {}, which, name, effect));
+    // Knocked down a moment ago: always the other one. Stunned too: neither.
+    roll({0});
+    ASSERT_TRUE(rules_.creatureSpecial(two, {"knockdown", "delay"}, which, name, effect));
+    EXPECT_EQ(1, which);
+    EXPECT_FALSE(rules_.creatureSpecial(two, {"knockdown", "stun"}, which, name, effect));
+    EXPECT_FALSE(rules_.creatureSpecial({}, {}, which, name, effect));
+}
+
+// Every name in the creature data (spec_atk_1, spec_atk_2).
+TEST_F(CombatRulesTest, CreaturesSpecialAttacksAreAllKnownOrLeftOut) {
+    const std::vector<std::pair<std::string, std::string> > known = {
+        {"Stun Attack", "stun"}, {"Dizzy Attack", "dizzy"}, {"Blind Attack", "blind"},
+        {"Intimidation Attack", "intimidate"}, {"Knockdown Attack", "knockdown"}, {"Posture Down Attack", "posture_down"},
+    };
+    int which = -1;
+    std::string name;
+    CombatEffect effect;
+    roll({0});
+    for (const auto& special : known) {
+        ASSERT_TRUE(rules_.creatureSpecial({special.first}, {}, which, name, effect)) << special.first;
+        EXPECT_EQ(special.second, name);
+    }
+    // They wait for poisons and diseases; the creature uses its other one.
+    for (const char* waiting : {"Mild Poison Attack", "Mild Poison", "Medium Poison", "Strong Poison", "Mild Disease Attack", "Mild Disease"}) {
+        EXPECT_FALSE(rules_.creatureSpecial({waiting}, {}, which, name, effect)) << waiting;
+        ASSERT_TRUE(rules_.creatureSpecial({waiting, "Stun Attack"}, {}, which, name, effect)) << waiting;
+        EXPECT_EQ(1, which);
+    }
+}
+
 TEST_F(CombatRulesTest, SelfBuffsHelpAndHinder) {
     std::string buff, reason;
     float strength = 0, duration = 0;
@@ -797,6 +847,10 @@ TEST(CombatRulesWithoutScriptsTest, SaysSo) {
     EXPECT_FALSE(rules.dizzyFall(falls, seconds));
     EXPECT_FALSE(rules.effectRest(seconds));
     EXPECT_FLOAT_EQ(7, seconds);
+    int which = 0;
+    std::string name;
+    CombatEffect effect;
+    EXPECT_FALSE(rules.creatureSpecial({"Stun Attack"}, {}, which, name, effect));
 }
 
 }

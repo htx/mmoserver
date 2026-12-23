@@ -211,6 +211,8 @@ struct DotNetCombatApi
     int32_t     (*move)(const char* name, const DotNetAttack* attack, double baseChance, int32_t* landed, double* result);
     int32_t     (*selfBuff)(const char* name, const DotNetAttack* attack, char* text, double* result);
     int32_t     (*harvest)(int32_t quantity, int32_t skill, int32_t* result);
+    int32_t     (*creatureSpecial)(const DotNetPair* names, int32_t nameCount, const DotNetPair* futile, int32_t futileCount,
+                                   int32_t* special, double* chance);
     void        (*fixRolls)(const double* rolls, int32_t count);        // for the tests
 };
 

@@ -143,6 +143,7 @@ internal unsafe struct CombatApi
     public delegate* unmanaged<byte*, AttackData*, double, int*, double*, int> Move;
     public delegate* unmanaged<byte*, AttackData*, byte*, double*, int> SelfBuff;
     public delegate* unmanaged<int, int, int*, int> Harvest;
+    public delegate* unmanaged<PairData*, int, PairData*, int, int*, double*, int> CreatureSpecial;
     public delegate* unmanaged<double*, int, void> FixRolls;
 }
 
@@ -188,6 +189,7 @@ internal static unsafe class CombatHost
         api->Move = &Move;
         api->SelfBuff = &SelfBuff;
         api->Harvest = &Harvest;
+        api->CreatureSpecial = &CreatureSpecial;
         api->FixRolls = &FixRolls;
     }
 
@@ -476,6 +478,43 @@ internal static unsafe class CombatHost
         try
         {
             (result[0], result[1]) = rules.Harvest(quantity, skill);
+            return 1;
+        }
+        catch (Exception e)
+        {
+            return Failed(e);
+        }
+    }
+
+    // 1: a special; its number and effect, its chance and seconds. 0: a plain attack.
+    [UnmanagedCallersOnly]
+    private static int CreatureSpecial(PairData* names, int nameCount, PairData* futile, int futileCount, int* special, double* chance)
+    {
+        if (Rules is not { } rules)
+        {
+            return -1;
+        }
+        try
+        {
+            string[] own = new string[nameCount];
+            for (int i = 0; i < nameCount; i++)
+            {
+                own[i] = TextOf(names[i].Name);
+            }
+            List<CombatEffect> useless = new(futileCount);
+            for (int i = 0; i < futileCount; i++)
+            {
+                if (mEffects.TryGetValue(TextOf(futile[i].Name), out CombatEffect effect))
+                {
+                    useless.Add(effect);
+                }
+            }
+            if (rules.SpecialOf(own, useless) is not { } chosen)
+            {
+                return 0;
+            }
+            (special[0], special[1]) = (chosen.Which, (int)chosen.Effect);
+            (chance[0], chance[1]) = (chosen.Chance.Chance, chosen.Chance.Duration);
             return 1;
         }
         catch (Exception e)

@@ -59,6 +59,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 bool			CombatManager::mInsFlag		= false;
 CombatManager*	CombatManager::mSingleton	= NULL;
 
+namespace {
+// Marks the query for the weapon models' damage types.
+int kDamageTypesQuery;
+
+struct ModelDamageType
+{
+    BString	model;
+    BString	type;
+};
+} // namespace
+
 //=========================================================================================
 
 CombatManager::CombatManager(Database* database) :
@@ -67,6 +78,12 @@ CombatManager::CombatManager(Database* database) :
     //gLogger->log(LogManager::INFORMATION,"Start loading weapon groups.");
     // load default attack animations
     mDatabase->executeSqlAsync(this, 0, "SELECT id,defaultAttackAnimationCrc,defaultCombatSpam FROM %s.weapon_groups ORDER BY id",mDatabase->galaxy());
+    mDatabase->executeSqlAsync(this, &kDamageTypesQuery,
+        "SELECT t.object_string, d.attribute_value FROM %s.item_types t "
+        "INNER JOIN %s.item_family_attribute_defaults d ON (d.item_type_id = t.id) "
+        "INNER JOIN %s.attributes a ON (a.id = d.attribute_id) "
+        "WHERE a.name = 'cat_wpn_damage.wpn_damage_type' AND d.attribute_value NOT IN ('', '-')",
+        mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy());
 
     // The rules come with the scripts (ZoneServer). Without them, attacks fall
     // back to the old fixed rules.
@@ -114,6 +131,21 @@ CombatManager::~CombatManager()
 
 void CombatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
 {
+    if (ref == &kDamageTypesQuery)
+    {
+        DataBinding* typeBinding = mDatabase->createDataBinding(2);
+        typeBinding->addField(DFT_bstring, offsetof(ModelDamageType, model), 255, 0);
+        typeBinding->addField(DFT_bstring, offsetof(ModelDamageType, type), 255, 1);
+        for (uint64 i = 0; i < result->getRowCount(); i++)
+        {
+            ModelDamageType row;
+            result->getNextRow(typeBinding, &row);
+            mDamageTypes[row.model.getAnsi()] = row.type.getAnsi();
+        }
+        mDatabase->destroyDataBinding(typeBinding);
+        return;
+    }
+
     CMWeaponGroup*	weaponGroup;
     DataBinding*	binding = mDatabase->createDataBinding(3);
 
@@ -560,6 +592,41 @@ float CombatManager::betweenBodies(float distance, const CreatureObject* one, co
     return std::max(distance - one->getBodyReach() - other->getBodyReach(), 0.0f);
 }
 
+// Heavy weapons are told by their model: half of them are in the group of the
+// rifles. "Heavy Weapons" is what the Bounty Hunter's light lightning cannon
+// earns as well (his skills cost it). Weapons without a type of their own, the
+// grenades above all, earn combat experience only.
+uint32 CombatManager::experienceType(Weapon* weapon)
+{
+    const std::string skill = weaponSkill(weapon);
+    if (skill.compare(0, 6, "heavy_") == 0)
+    {
+        return XpType_combat_rangedspecialize_heavy;
+    }
+    if (skill == "twohandlightsaber")
+    {
+        return XpType_combat_meleespecialize_twohandlightsaber;
+    }
+    if (skill == "polearmlightsaber")
+    {
+        return XpType_combat_meleespecialize_polearmlightsaber;
+    }
+    switch (weapon->getGroup())
+    {
+    case WeaponGroup_Unarmed:		return XpType_combat_meleespecialize_unarmed;
+    case WeaponGroup_1h:			return XpType_combat_meleespecialize_onehand;
+    case WeaponGroup_2h:			return XpType_combat_meleespecialize_twohand;
+    case WeaponGroup_Polearm:		return XpType_combat_meleespecialize_polearm;
+    case WeaponGroup_Rifle:			return XpType_combat_rangedspecialize_rifle;
+    case WeaponGroup_Pistol:		return XpType_combat_rangedspecialize_pistol;
+    case WeaponGroup_Carbine:		return XpType_combat_rangedspecialize_carbine;
+    case WeaponGroup_Flamethrower:
+    case WeaponGroup_Launcher:		return XpType_combat_rangedspecialize_heavy;
+    case WeaponGroup_Saber:			return XpType_combat_meleespecialize_onehandlightsaber;
+    default:						return XpType_combat_general;
+    }
+}
+
 CombatSide CombatManager::buildSide(CreatureObject* creature)
 {
     CombatSide side;
@@ -663,6 +730,15 @@ CombatWeapon CombatManager::buildWeapon(Weapon* weapon)
     {
         w.damageType = damageTypeName(weapon->getAttribute<std::string>("cat_wpn_damage.wpn_damage_type"));
     }
+    else
+    {
+        // An NPC's weapon is only a model (creature_weapon).
+        std::map<std::string, std::string>::const_iterator type = mDamageTypes.find(weapon->getModelString().getAnsi());
+        if (type != mDamageTypes.end())
+        {
+            w.damageType = damageTypeName(type->second);
+        }
+    }
     w.speed = numberAttribute(weapon, "wpn_attack_speed", 0);
     w.zeroMod = numberAttribute(weapon, "cat_wpn_rangemods.wpn_range_zero", 0);
     w.midMod = numberAttribute(weapon, "cat_wpn_rangemods.wpn_range_mid", 0);
@@ -757,13 +833,27 @@ bool isGodPlayer(CreatureObject* creature)
 }
 }
 
-void CombatManager::applyDamage(CreatureObject* defender, const std::string& pool, int32 damage)
+void CombatManager::applyDamage(CreatureObject* defender, const std::string& pool, int32 damage, uint64 playerId, uint32 xpType)
 {
     if (isGodPlayer(defender))
     {
         return;
     }
-    if (defender->getCreoGroup() == CreoGroup_AttackableObject)
+    const bool object = defender->getCreoGroup() == CreoGroup_AttackableObject;
+    uint8 bar = HamBar_Health;
+    if (!object && pool == "action")
+    {
+        bar = HamBar_Action;
+    }
+    else if (!object && pool == "mind")
+    {
+        bar = HamBar_Mind;
+    }
+    if (NPCObject* npc = dynamic_cast<NPCObject*>(defender))
+    {
+        npc->creditDamage(playerId, xpType, bar, damage);
+    }
+    if (object)
     {
         defender->getHam()->updateSingleHam(-damage, true);
         return;
@@ -771,16 +861,6 @@ void CombatManager::applyDamage(CreatureObject* defender, const std::string& poo
     if (damage > 0)
     {
         mTimedStates.End(defender->getId(), kDelayed);
-    }
-
-    uint8 bar = HamBar_Health;
-    if (pool == "action")
-    {
-        bar = HamBar_Action;
-    }
-    else if (pool == "mind")
-    {
-        bar = HamBar_Mind;
     }
     defender->getHam()->updatePropertyValue(bar, HamProperty_CurrentHitpoints, -damage, true);
 }
@@ -894,7 +974,7 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
             {
                 CombatOutcome outcome;
                 outcome.effects.push_back(std::make_pair(std::string("intimidate"), duration));
-                _applyEffects(attacker, defender, outcome);
+                applyEffects(attacker, defender, outcome);
             }
             else
             {
@@ -1090,7 +1170,7 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
     return true;
 }
 
-void CombatManager::applyWounds(CreatureObject* defender, const CombatOutcome& outcome)
+void CombatManager::applyWounds(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId, uint32 xpType)
 {
     if (defender->getCreoGroup() == CreoGroup_AttackableObject || defender->isIncapacitated() || defender->isDead()
             || isGodPlayer(defender))
@@ -1114,7 +1194,7 @@ void CombatManager::applyWounds(CreatureObject* defender, const CombatOutcome& o
 
         if (outcome.bleed > 0 && outcome.bleedInterval > 0 && outcome.bleedDuration > 0)
         {
-            _startBleeding(defender, bar, outcome.bleed, outcome.bleedInterval, outcome.bleedDuration);
+            _startBleeding(defender, bar, outcome.bleed, outcome.bleedInterval, outcome.bleedDuration, playerId, xpType);
         }
     }
 
@@ -1145,7 +1225,8 @@ bool CombatManager::isBleeding(CreatureObject* creature) const
     return false;
 }
 
-void CombatManager::_startBleeding(CreatureObject* creature, uint8 bar, int32 perTick, float interval, float duration)
+void CombatManager::_startBleeding(CreatureObject* creature, uint8 bar, int32 perTick, float interval, float duration,
+                                   uint64 playerId, uint32 xpType)
 {
     if (isGodPlayer(creature))
     {
@@ -1156,18 +1237,32 @@ void CombatManager::_startBleeding(CreatureObject* creature, uint8 bar, int32 pe
     bool wasBleeding = isBleeding(creature);
 
     // A new wound to a pool that bleeds already: the stronger bleed, for the
-    // longer time.
+    // longer time. A weaker one earns only the time it adds.
     for (size_t i = 0; i < mBleeds.size(); ++i)
     {
         if (mBleeds[i].creatureId == creature->getId() && mBleeds[i].bar == bar)
         {
-            mBleeds[i].perTick = std::max(mBleeds[i].perTick, perTick);
-            mBleeds[i].expires = std::max(mBleeds[i].expires, expires);
+            Bleed& bleed = mBleeds[i];
+            const bool longer = expires > bleed.expires;
+            bleed.expires = std::max(bleed.expires, expires);
+            if (perTick > bleed.perTick)
+            {
+                bleed.perTick = perTick;
+                bleed.credits.clear();
+            }
+            if (!bleed.credits.empty() && bleed.credits.back().playerId == playerId && bleed.credits.back().xpType == xpType)
+            {
+                bleed.credits.back().until = bleed.expires;
+            }
+            else if (bleed.credits.empty() || longer)
+            {
+                bleed.credits.push_back({ bleed.expires, playerId, xpType });
+            }
             return;
         }
     }
     uint64 intervalMs = static_cast<uint64>(interval * 1000.0f);
-    Bleed bleed = { creature->getId(), bar, perTick, intervalMs, now + intervalMs, expires };
+    Bleed bleed = { creature->getId(), bar, perTick, intervalMs, now + intervalMs, expires, { { expires, playerId, xpType } } };
     mBleeds.push_back(bleed);
     LOG(INFO) << "Bleeding " << perTick << " every " << interval << " s for " << duration << " s, bar "
               << static_cast<uint32>(bar) << " on " << creature->getId();
@@ -1196,6 +1291,16 @@ void CombatManager::_tickBleeding(uint64 now)
             const uint64 id = bleed.creatureId;
             const uint8 bar = bleed.bar;
             mTimedStates.End(id, kDelayed);
+            // "XP rewards in combat now correctly reflect amount of damage that
+            // was done by dots" (Publish 6 notes, 11 February 2004).
+            if (NPCObject* npc = dynamic_cast<NPCObject*>(creature))
+            {
+                while (bleed.credits.size() > 1 && bleed.credits.front().until <= now)
+                {
+                    bleed.credits.erase(bleed.credits.begin());
+                }
+                npc->creditDamage(bleed.credits.front().playerId, bleed.credits.front().xpType, bar, bleed.perTick);
+            }
             creature->getHam()->updatePropertyValue(bar, HamProperty_CurrentHitpoints, -bleed.perTick, true);
             // The drain may have incapacitated or killed it, which ends its
             // bleeds (statesCleared): another one is in this place then.
@@ -1509,21 +1614,23 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 		multipliedDamage = -outcome.damage;
 
 		// states: the effects that landed (rules.effects)
-		_applyEffects(attacker, defender, outcome);
+		applyEffects(attacker, defender, outcome);
 
-		// Here is the deal. When a player makes damage to a npc, we have to register the player, its group, damage done and what (kind of) weapon used.
+		// Here is the deal. When a player makes damage to a npc, we have to register the player, its group and damage done.
 		NPCObject* npc = dynamic_cast<NPCObject*>(defender);
+		PlayerObject* player = dynamic_cast<PlayerObject*>(attacker);
 		if (!defender->isDead() && npc)
 		{
-			PlayerObject* player = dynamic_cast<PlayerObject*>(attacker);
 			if (player)
 			{
-                npc->updateDamage(player->getId(), player->getGroupId(), weapon->getGroup(), -multipliedDamage, player->states.getPosture(), glm::distance(defender->mPosition, player->mPosition));
+                npc->updateDamage(player->getId(), player->getGroupId(), -multipliedDamage, player->states.getPosture(), glm::distance(defender->mPosition, player->mPosition));
 			}
 		}
 
-		applyDamage(defender, outcome.pool, outcome.damage);
-		applyWounds(defender, outcome);
+		const uint64 playerId = player ? player->getId() : 0;
+		const uint32 xpType = player ? experienceType(weapon) : 0;
+		applyDamage(defender, outcome.pool, outcome.damage, playerId, xpType);
+		applyWounds(defender, outcome, playerId, xpType);
 		// ... and more creatures come out of it.
 		if (lair)
 		{
@@ -1681,7 +1788,7 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 
 //======================================================================================================================
 
-void CombatManager::_applyEffects(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome)
+void CombatManager::applyEffects(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome)
 {
 	// Lairs and other attackable objects (debris, turrets) have no postures or
 	// states: they can't be knocked down, stunned, blinded or intimidated.
@@ -1797,11 +1904,55 @@ bool CombatManager::_isImmune(CreatureObject* defender, const std::string& effec
 	return effect != "taunt" && (machine > 1 || (machine == 1 && !posture));
 }
 
+std::vector<std::string> CombatManager::futileEffects(CreatureObject* defender)
+{
+	const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+	const uint64 id = defender->getId();
+	const bool standing = defender->states.checkPosture(CreaturePosture_Upright);
+	const bool kneeling = defender->states.checkPosture(CreaturePosture_Crouched);
+	const bool prone = defender->states.checkPosture(CreaturePosture_Prone);
+	const bool postureRests = mTimedStates.Ends(id, kPostureRest) > now;
+	const bool delayRests = mTimedStates.Ends(id, kDelayRest) > now;
+	const bool god = isGodPlayer(defender);
+
+	std::vector<std::string> futile;
+	const auto check = [&] (const char* effect, bool useless)
+	{
+		if (useless || god || _isImmune(defender, effect))
+		{
+			futile.push_back(effect);
+		}
+	};
+	check("knockdown", defender->states.checkPosture(CreaturePosture_KnockedDown) || mTimedStates.Ends(id, kKnockdownRest) > now);
+	check("posture_down", postureRests || !(standing || kneeling));
+	check("posture_up", postureRests || !(kneeling || prone));
+	check("delay", delayRests);
+	check("strafe", !defender->states.checkState(CreatureState_Cover));
+	for (const TimedState& timed : kTimedStates)
+	{
+		check(timed.effect, defender->states.checkState(timed.state));
+	}
+	return futile;
+}
+
 uint64 CombatManager::_effectRest()
 {
 	float seconds = 30;
 	mRules.effectRest(seconds);
 	return static_cast<uint64>(seconds * 1000.0f);
+}
+
+void CombatManager::_dismount(CreatureObject* creature)
+{
+	PlayerObject* player = dynamic_cast<PlayerObject*>(creature);
+	if (!player || !player->checkIfMounted() || !player->getMount())
+	{
+		return;
+	}
+	if (VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(player->getMount()->controller())))
+	{
+		vehicle->DismountPlayer();
+	}
 }
 
 void CombatManager::_knockDown(CreatureObject* attacker, CreatureObject* defender, uint64 durationMs)
@@ -1812,15 +1963,7 @@ void CombatManager::_knockDown(CreatureObject* attacker, CreatureObject* defende
 		tell(attacker, "cbt_spam", "knockdown_fail", true);
 		return;
 	}
-	// A rider comes off the mount first.
-	PlayerObject* player = dynamic_cast<PlayerObject*>(defender);
-	if (player && player->checkIfMounted())
-	{
-		if (VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(player->getMount()->controller())))
-		{
-			vehicle->DismountPlayer();
-		}
-	}
+	_dismount(defender);
 	gStateManager.setCurrentPostureState(defender, CreaturePosture_KnockedDown);
 	if (!defender->states.checkPosture(CreaturePosture_KnockedDown))
 	{
@@ -1855,6 +1998,8 @@ void CombatManager::_changePosture(CreatureObject* attacker, CreatureObject* def
 		tell(attacker, "cbt_spam", "posture_change_fail", true);
 		return;
 	}
+	// The client doesn't drive a kneeling rider (KNOWN_ISSUES #44).
+	_dismount(defender);
 	gStateManager.setCurrentPostureState(defender, kPostures[to].posture);
 	if (!defender->states.checkPosture(kPostures[to].posture))
 	{

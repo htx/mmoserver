@@ -35,7 +35,7 @@ code, not the original.
    rules. Of several pools the rules still use only the first.
 7. **States.** The rules roll a special's knockdown, dizzy, blind, stun,
    intimidate, delay and posture chances on a hit; what lands ends after its
-   time (`CombatManager::_applyEffects`; "States" below).
+   time (`CombatManager::applyEffects`; "States" below).
 8. **Incapacitation and death.** When any pool reaches 0, the creature is
    incapacitated (`Ham::updatePropertyValue` → `CreatureObject::incap`);
    creatures die straight away, players are incapacitated (death after a
@@ -44,16 +44,18 @@ code, not the original.
    `constitution / 100` health per second (stamina, willpower for action,
    mind; divisors in the config, x1.25 crouched, x1.75 sitting, x0.75
    knocked down). A creature gets **a tenth of that, plus 1**.
-10. **XP** (`NPCObject::updateAttackersXp`): the creature's `creature_xp`
-    goes to the player or group that did the most damage, split equally
-    between the weapon types they used; combat XP is a fraction of it.
-    Loot rights go to the same player or group.
+10. **XP** (`NPCObject::updateAttackersXp`): everybody who did damage gets
+    that share of the creature's `creature_xp` ("Experience" below). Loot
+    rights go to the player or the group that did the most damage.
 
 Creatures attack the same way (`NpcManager::handleAttack`): every
 `creature_attack` seconds, through the same rules, with their own damage
 range (`creature_damage_min/max`) and no weapon range modifiers. The to-hit
 figure the Prima tables give per creature (`creature_tohit`, 28% for a womp
-rat) takes the place of the players' 66%.
+rat) takes the place of the players' 66%. The kind of damage is the weapon's: an
+NPC's is known only by its model (`creature_weapon`), so its type comes from the
+item with that model; a creature without a weapon does kinetic damage. Now and
+then one uses a special attack ("Creatures' special attacks").
 
 ## The combat rules
 
@@ -167,6 +169,56 @@ Sources as above; "notes" are the publishes' notes on the wiki.
   specials while berserk. Before, only being in all of them at once counted,
   which never happened.
 
+## Creatures' special attacks
+
+459 kinds of creature stun, blind, knock down... now and then
+(`NpcManager::_chooseSpecial`, `rules.SpecialOf`; Dec 2026). Up to two each, from
+the guides' creature tables: `spec_atk_1` and `spec_atk_2`, which the examine
+window shows too.
+
+| In the data | The client's name | Kinds | What it does |
+|---|---|---|---|
+| Stun Attack | Stunning Strike | 189 | stunned, 30 s |
+| Dizzy Attack | Dizzy Strike | 113 | dizzy, 30 s |
+| Intimidation Attack | Intimidation | 104 | intimidated, 30 s |
+| Posture Down Attack | Crippling Strike | 104 | one posture lower |
+| Blind Attack | Blinding Strike | 80 | blinded, 30 s |
+| Knockdown Attack | Knockdown | 52 | knocked down |
+
+- **How often:** one attack in five, instead of a plain one. It hits and hurts like a plain
+  one; if it hits, the effect needs the two rolls of the players' states:
+  past the target's defence, and then 50%. All three numbers and the 30 s are
+  reconstructed. The wiki has a page for each attack ("Blinding Strike" and the
+  others, read December 2026): one target, no chance and no time.
+- **Riders** come off the mount when they are knocked down or brought to their knees.
+- **None is wasted:** effects the target is under already, had less than 30 s ago
+  (knockdown, posture) or never takes (droids, lairs, a CSR in god mode) are not
+  tried (`CombatManager::futileEffects`). With two, the creature uses the other one, else
+  a plain attack.
+- **What the client shows:** the attack's name over the creature (`combat_effects`; the
+  colour is reconstructed), hit or miss, and `creature_attack_special_1` or
+  `_2` as its move; then the effect's own texts ("States"). The combat log has the
+  creature's usual line: the client has none for these attacks.
+- **Silent specials:** the files of some bodies have no attack sound for these moves: krayts
+  and kimogilas, rancors and grauls, veermoks, gurks, hanadaks and mamiens, tauntauns,
+  blurrgs and kwis, nunas and pharples, rontos, bolle bols and pikets, mereks and
+  klikniks, mynocks and fynocks, butterflies, flewts and spineflaps.
+  `creature_attack_medium` moves like special 1 and is not used for that reason.
+- **Who has them:** only creatures, also as a lair's defenders, bosses and in a battle
+  against each other. The guides give none to people, droids or faction NPCs.
+  One that gets a row would use it, with its weapon's usual move. Turrets don't
+  fight yet, and there are no pets that do.
+- **The tutorial** has none at all, whatever the data says.
+- **Waiting for poisons and diseases:** Mild Poison Attack (12 kinds), Mild
+  Poison (2), Medium Poison (4), Strong Poison (2), Mild Disease Attack (10) and Mild
+  Disease (1). 31 kinds have one, 8 of them nothing else. The names stay in
+  the data and in the examine window; `rules.CreatureSpecials` is where they belong
+  once there is something for them to do. The client also has names for attacks
+  on everyone around (Force Strike, Area Combo, Open Wounds, Plague Strike, Poison Spray);
+  no creature in the guides has one.
+- **Not used either:** the ranged attack that the 2003 guide gives 82 kinds
+  (`ranged_attack` in `prima_ed/creatures.csv`). It is not in the database.
+
 How long a creature lasts against plain attacks that never stop (4,000 fights
 with the rules, Dec 2026; its regeneration, wounds and bleeding count, its
 attacks don't), before these rules and with them:
@@ -179,6 +231,66 @@ attacks don't), before these rules and with them:
 | Novice Brawler, bare hands | 11 s, now 35 s | 3.2 min, now 12 min |
 | Master Marksman, noob CDEF, 15 m | 12 s, now 6 s | 3.4 min, now 1.9 min |
 | Master Brawler, bare hands | 5 s, now 6 s | 1.3 min, now 1.9 min |
+
+## Experience
+
+Who did how much is kept by player and weapon type
+(`common::DamageShares`, filled by `NPCObject::creditDamage` from
+`CombatManager::applyDamage` and the bleeding), and paid out at the death.
+
+- **Share:** what a player gets is `creature_xp` x their damage / all the
+  damage done, in a group or not, and for each weapon by the damage done with
+  it: "The percentage of damage done to the creature is reflected in the
+  percentage of the experienced received. This allows for grouped and
+  ungrouped players to share experience from the same targets" (swganh
+  wiki, "Experience (Game Mechanics)", read 23 December 2026).
+- **What counts:** only the hit points really taken, so nothing for the part of
+  the last blow that is too much. Bleeding counts for whoever made the wound
+  (Publish 6 notes, 11 February 2004: "XP rewards in combat now correctly
+  reflect amount of damage that was done by dots"). When a weaker wound only
+  makes a bleed last longer, whoever made it gets the time it adds
+  (reconstructed). Damage by creatures and NPCs counts and earns nobody
+  anything.
+- **Healed damage** (reconstructed): what the creature has regenerated, or
+  what its creatures mended of a lair, is taken off everybody's damage alike.
+  Fully healed, it has forgotten who hit it before.
+- **Who gets it:** players connected, not dead and within 80 m ("Upped combat xp
+  grant range to 80m", Publish 3 notes, 8 October 2003). The others' share is
+  lost, not given to the rest.
+- **Groups:** 20% more, and 1% more for each member from the tenth, up to 30%
+  (same wiki page: "appears to be"). Players' guides of the time say 25%:
+  "Karquile's SWG Hints and Tips v1.0" (Karquile, 3 January 2005), and 1871
+  instead of 1497 in "Commando Guide - version 2.0" (Ivoni, 7 September 2003).
+  The members on the same planet count, wherever they are: Ivoni advises a
+  droid "grouped with you and parked in town", and "FAQ v0.1" for marksmen
+  (HydrAG, 15 October 2003) the same. Nothing else changes in a group.
+- **Weapon types:** heavy weapons (told by their model, some are in the
+  rifles' group) earn Heavy Weapons, the lightsabers their own three. The
+  launcher pistol is a pistol here. Weapons without a type, such as grenades,
+  earn all of it as combat experience, and no tenth on top (wiki; "it's 100%
+  combat xp", Ivoni's guide).
+- **Combat experience** is a tenth of what the weapon types got (wiki). A lightsaber also gives
+  Jedi experience, a tenth of its own ("Jedi Forum Frequently Asked Questions
+  (FAQ) v3.0", Borion of Sunrunner, 13 January 2004). A character gets these four types with
+  the first kill.
+- **Species** (`SkillManager::addExperience`, from the client's
+  `datatables/xp/species.iff`), on all experience that is earned: Human 5% on
+  everything; Rodian 5% scouting and bounty hunting; Mon Calamari 3%
+  structures and armour, 7% squad leading; Bothan 10% scouting; Twi'lek 7%
+  dancing, 3% music.
+- Caps apply last, to each type on its own: a capped weapon type doesn't
+  lower the combat experience.
+
+A womp rat (356), without the species' bonus, weapon + combat experience, when
+one of two players does 70% of the damage and the other 30%:
+
+| | Before | Now |
+|---|---|---|
+| Alone | 356 + 35 | 356 + 35 |
+| Two, no group | 356 + 35 and nothing | 249 + 24 and 106 + 10 |
+| Two in a group | 178 + 17 each | 299 + 29 and 128 + 12 |
+
+Logged as `Experience for <player> from <creature>: ...`.
 
 ## Why a womp rat took 7 minutes
 
@@ -291,7 +403,8 @@ not used, so in that respect players attack faster than they should).
   `creature_attack_range`, chase within the leash, give up and walk home,
   roam while players are near; `State_Dead` (a dead creature stops
   attacking). Assisting other creatures or the lair is not wired yet.
-- XP by most damage, per weapon type, group split; loot rights.
+- XP by share of the damage, per weapon type, with a group's and the
+  species' bonus ("Experience"); loot rights by most damage.
 - Combat spam, fly text (miss, block, dodge, counter), animations.
 - Area and cone specials (migration 012, `tools/reference/special_areas_sql.py`):
   "Area affects all targets within the melee weapon's range. Cone affects
@@ -545,14 +658,14 @@ Jedi's limit of 40.
   no bleed resistance.
 - **States:** nobody can take cover yet, so Strafe Shot delays no one; no cures
   for states; a higher level doesn't help against them.
-- **Creatures:** no special moves (the tables name them: stun, blind,
-  dizzy, intimidation, posture down, poison, disease, ranged spit), no
-  stalking (stalkers should follow and attack later, p. 73), no herding,
+- **Creatures:** no poison, disease and ranged attacks ("Creatures' special
+  attacks"), no stalking (stalkers should follow and attack later, p. 73), no herding,
   no fleeing, no healing of each other; creature regeneration is a made-up rule;
   aggression ignores the player's level. Only the spawned Tatooine
   creatures have their table values so far.
-- **Combat XP** rates and weapon XP split are placeholders ("a complete
-  made up rule" in the code).
+- **Experience:** a creature gives the same to a novice and a master; the
+  wiki suspects a factor from the two levels. No squad leader or creature handler
+  experience. Force powers earn no Jedi experience.
 
 ## Where each part should live
 
@@ -721,8 +834,8 @@ and the point blank modifier of most pistols (0 for -5 to -20).
    weapons' ranges and the noob CDEF: migration 007. Next: tune the
    reconstructed numbers in play.
 4. Creature to-hit, HAM, killers and pack assist from the creature
-   tables: done for the spawned creatures (migration 011). Next: their
-   special attacks and stalking, then regeneration.
+   tables: done for the spawned creatures (migration 011). Their special
+   attacks: done but for poison and disease. Next: stalking, then regeneration.
 5. Specials as data: done for the 134 moves of the special moves table
    (migration 010; damage and time of 2004: migration 144), with costs,
    to-hit, posture changes and timed effects

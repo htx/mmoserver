@@ -231,6 +231,7 @@ public sealed record AttackResult
     public double Chance { get; init; }
 
     public int Damage { get; init; }
+
     public Pool Pool { get; init; }
 
     /// <summary>The same damage by body parts, at most three. The zone doesn't use it yet.</summary>
@@ -267,6 +268,12 @@ public readonly record struct BuffResult(string Name, double Strength, double Du
 {
     public static BuffResult No(string reason) => new("", 0, 0, reason);
 }
+
+/// <summary>
+/// A creature's special attack: which of its own, from 0, and the effect it
+/// tries, with its chance and seconds.
+/// </summary>
+public readonly record struct CreatureSpecial(int Which, CombatEffect Effect, EffectChance Chance);
 
 /// <summary>A field of the WeaponRanges message.</summary>
 public readonly record struct RangeField(char Type, double Value)
@@ -325,6 +332,11 @@ public abstract class CombatRules
     public abstract MoveResult Move(string move, CombatAttack attack, double baseChance);
 
     public abstract BuffResult SelfBuff(string name, CombatAttack attack);
+
+    /// <summary>A creature attacks: with which of its special attacks, or null for a plain one.</summary>
+    /// <param name="names">Its special attacks as the creature data calls them ("Stun Attack").</param>
+    /// <param name="futile">The effects the target is under already, or can't take just now.</param>
+    public abstract CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile);
 
     /// <summary>What a harvest of a creature's quantity gives a scout: units and experience.</summary>
     public abstract (int Amount, int Experience) Harvest(int quantity, int skill);

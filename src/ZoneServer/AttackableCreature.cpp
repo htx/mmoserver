@@ -3106,6 +3106,39 @@ float AttackableCreature::getMaxSpawnDistance(void)
 
 //=============================================================================
 //
+// The client has names for all special attacks in the creature data
+// (string/en/combat_effects.stf); a live-game examine window had one of them
+// ("Blinding Strike").
+//
+
+const AttackableCreature::SpecialAttackName* AttackableCreature::specialAttackName(const std::string& data)
+{
+    static const SpecialAttackName kNames[] = {
+        { "Stun Attack", "Stunning Strike", "stunattack" },
+        { "Dizzy Attack", "Dizzy Strike", "dizzyattack" },
+        { "Blind Attack", "Blinding Strike", "blindattack" },
+        { "Intimidation Attack", "Intimidation", "intimidationattack" },
+        { "Knockdown Attack", "Knockdown", "knockdownattack" },
+        { "Posture Down Attack", "Crippling Strike", "posturedownattack" },
+        { "Mild Poison Attack", "Mild Poison", "mildpoison" },
+        { "Mild Poison", "Mild Poison", "mildpoison" },
+        { "Medium Poison", "Medium Poison", "mediumpoison" },
+        { "Strong Poison", "Strong Poison", "strongpoison" },
+        { "Mild Disease Attack", "Mild Disease", "milddisease" },
+        { "Mild Disease", "Mild Disease", "milddisease" },
+    };
+    for (const SpecialAttackName& name : kNames)
+    {
+        if (data == name.data)
+        {
+            return &name;
+        }
+    }
+    return NULL;
+}
+
+//=============================================================================
+//
 // Examine (KNOWN_ISSUES #49). Pre-CU, a creature's examine window showed its
 // armour, Aggressive, Stalker, Tamable, hide and meat types, Deathblows,
 // Ferocity, Difficulty Level and two special attacks (a live-game screenshot
@@ -3182,10 +3215,15 @@ void AttackableCreature::sendAttributes(PlayerObject* playerObject)
 
     rows.push_back(std::make_pair(std::string("challenge_level"), std::to_string(getCL())));
 
-    std::string attack1 = text("spec_atk_1");
-    std::string attack2 = text("spec_atk_2");
-    rows.push_back(std::make_pair(std::string("spec_atk_1"), attack1.empty() ? std::string("---") : attack1));
-    rows.push_back(std::make_pair(std::string("spec_atk_2"), attack2.empty() ? std::string("---") : attack2));
+    for (const char* key : { "spec_atk_1", "spec_atk_2" })
+    {
+        std::string attack = text(key);
+        if (const SpecialAttackName* name = specialAttackName(attack))
+        {
+            attack = name->name;
+        }
+        rows.push_back(std::make_pair(std::string(key), attack.empty() ? std::string("---") : attack));
+    }
 
     gMessageFactory->StartMessage();
     gMessageFactory->addUint32(opAttributeListMessage);

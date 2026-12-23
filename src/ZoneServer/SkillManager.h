@@ -150,7 +150,8 @@ public:
     bool					learnSkillLine(uint32 skillId, CreatureObject* creatureObject, bool subXP);
 
     void					initExperience(PlayerObject* playerObject);
-    void					addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject);
+    // earned: with the species' bonus; not for experience that was bought.
+    void					addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject,bool earned = true);
     // void					removeExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject);
 
     bool					checkRaceLearnSkill(uint32 skillId,CreatureObject* creatureObject);

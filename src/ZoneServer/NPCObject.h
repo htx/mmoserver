@@ -31,6 +31,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CreatureObject.h"
 #include "NPC_Enums.h"
 
+#include "Common/DamageShares.h"
+
 #define NPC_CHAT_SPAM_PROTECTION_TIME	10000
 
 //=============================================================================
@@ -170,10 +172,14 @@ public:
     void			setRandomDirection(void);
     Npc_AI_State	getAiState(void) const;
 
-    void	updateDamage(uint64 playerId, uint64 groupId, uint32 weaponGroup, int32 damage, uint8 attackerPosture, float attackerDistance);
+    void	updateDamage(uint64 playerId, uint64 groupId, int32 damage, uint8 attackerPosture, float attackerDistance);
     bool	attackerHaveAggro(uint64 attackerId);
     void	updateAggro(uint64 playerId, uint64 groupId, uint8 attackerPosture);
     void	updateAttackersXp(void);
+    // Damage about to be done to a pool (HamBar_Health, _Action, _Mind), by
+    // this player with a weapon of this kind (SMXpType); player 0: by a
+    // creature or an NPC.
+    void	creditDamage(uint64 playerId, uint32 xpType, uint8 bar, int32 damage);
     void	setBaseAggro(float baseAggro) {
         mBaseAggro = baseAggro;
     }
@@ -182,11 +188,7 @@ public:
 
 private:
     void	updateGroupDamage(DamageDealer* damageDealer);
-    void	sendAttackersWeaponXp(PlayerObject* playerObject, uint32 weaponMask, int32 xp);
-    void	updateAttackersWeaponAndCombatXp(uint64 playerId, uint64 groupId, int32 damageDone, int32 weaponUsedMask);
-    int32	getWeaponXp(void) const {
-        return mWeaponXp;
-    }
+    void	_grantExperience(void);
 
 
 protected:
@@ -213,6 +215,7 @@ private:
 
     DamageDealers	mDamageDealers;
     DamageDealers	mDamageByGroups;
+    common::DamageShares	mDamageShares;	// for the experience
 
     glm::quat	mDefaultDirection;	// Default direction for npc-objects. Needed when players start turning the npc around.
     glm::vec3	mPositionOffset;

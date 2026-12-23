@@ -47,6 +47,7 @@ class Database;
 class NPCObject;
 class SpawnData;
 class Weapon;
+struct CombatAttack;
 
 //======================================================================================================================
 //
@@ -127,6 +128,10 @@ private:
     bool	_verifyCombatState(CreatureObject* attacker, uint64 defenderId);
 
     uint8	_executeAttack(CreatureObject* attacker,CreatureObject* defender,Weapon* weapon);
+    // Whether this attack is one of the creature's special attacks: 0 or 1 for
+    // the first or the second, and then its effect is added to the attack; -1 for
+    // a plain one.
+    int		_chooseSpecial(AttackableCreature* attacker, CreatureObject* defender, CombatAttack& attack);
     void	setTargetDirection(AttackableCreature* npc);
     // void			_setupDatabindings();
     // void			_destroyDatabindings();

@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Common/TimedStates.h"
 #include "ScriptEngine/CombatRules.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -117,10 +118,21 @@ public:
     // the target window's accuracy display.
     void					sendWeaponRanges(PlayerObject* player);
 
-    // Applies a hit's damage to the pool the rules chose.
-    void					applyDamage(CreatureObject* defender, const std::string& pool, int32 damage);
+    // The kind of experience (SMXpType) a kill with this weapon gives.
+    static uint32			experienceType(Weapon* weapon);
+
+    // Applies a hit's damage to the pool the rules chose. A player who did it
+    // gets that share of the experience, of this kind (experienceType).
+    void					applyDamage(CreatureObject* defender, const std::string& pool, int32 damage, uint64 playerId = 0, uint32 xpType = 0);
+    // Applies the effects that landed, and tells of those that didn't; timed
+    // states are removed again later. Before the hit's damage.
+    void					applyEffects(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome);
+    // The effects that would do nothing to this creature now: it is under them
+    // already, had them a short while ago, or never takes them.
+    std::vector<std::string>	futileEffects(CreatureObject* defender);
     // The wound and battle fatigue a hit leaves (rules.wound, FATIGUE_PER_HIT).
-    void					applyWounds(CreatureObject* defender, const CombatOutcome& outcome);
+    // What a bleeding wound drains counts as the player's damage too.
+    void					applyWounds(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId = 0, uint32 xpType = 0);
     // Whether the creature is bleeding; stopBleeding cures it (First Aid)
     // and returns false if it was not bleeding.
     bool					isBleeding(CreatureObject* creature) const;
@@ -152,9 +164,8 @@ private:
     // Charges a special's HAM costs; false (nothing charged) if the attacker
     // cannot pay them.
     bool					_payCosts(CreatureObject* attacker, const CombatAttack& attack);
-    // Applies the effects that landed, and tells of those that didn't; timed
-    // states are removed again later.
-    void					_applyEffects(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome);
+    // Takes a rider off the mount.
+    static void				_dismount(CreatureObject* creature);
     void					_knockDown(CreatureObject* attacker, CreatureObject* defender, uint64 durationMs);
     void					_changePosture(CreatureObject* attacker, CreatureObject* defender, bool down, uint64 durationMs);
     // Delays the defender; false if it was a short while ago. pseudoState says
@@ -177,6 +188,13 @@ private:
         uint64		expires;	// ms, Clock local time
     };
     std::vector<TimedBuff>	mBuffs;
+    // Whose damage a bleed does until then: 0 for a creature's.
+    struct BleedCredit
+    {
+        uint64		until;		// ms, Clock local time
+        uint64		playerId;
+        uint32		xpType;
+    };
     // Bleeding: one per creature and pool.
     struct Bleed
     {
@@ -186,11 +204,12 @@ private:
         uint64		interval;	// ms
         uint64		nextTick;	// ms, Clock local time
         uint64		expires;	// ms, Clock local time
+        std::vector<BleedCredit>	credits;	// in turn, the last until it expires
     };
     std::vector<Bleed>		mBleeds;
     // Each player's battle fatigue not yet whole (the rules give fractions).
     std::map<uint64, float>	mFatigueCarry;
-    void					_startBleeding(CreatureObject* creature, uint8 bar, int32 perTick, float interval, float duration);
+    void					_startBleeding(CreatureObject* creature, uint8 bar, int32 perTick, float interval, float duration, uint64 playerId, uint32 xpType);
     void					_tickBleeding(uint64 now);
     // Removes the Bleeding state and tells a player, once no pool bleeds.
     void					_bleedingEnded(uint64 creatureId);
@@ -217,6 +236,8 @@ private:
     static CombatManager*	mSingleton;
     Database*				mDatabase;
     WeaponGroups			mWeaponGroups;
+    // The damage type of each weapon model, for weapons that don't say (NPCs').
+    std::map<std::string, std::string>	mDamageTypes;
     CombatRules				mRules;
 };
 
