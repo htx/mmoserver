@@ -118,6 +118,7 @@ internal unsafe struct OutcomeData
     public int BodyHitCount;
     public int Hit;
     public int Defense;
+    public int Averted;
     public int Damage;
     public int Pool;
     public int Wound;
@@ -210,6 +211,7 @@ internal static unsafe class CombatHost
             AttackResult result = rules.Attack(AttackOf(data));
             outcome->Hit = result.Hit ? 1 : 0;
             outcome->Defense = (int)result.Defense;
+            outcome->Averted = result.Averted;
             outcome->Chance = result.Chance;
             outcome->Damage = result.Damage;
             outcome->Pool = (int)result.Pool;

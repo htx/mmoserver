@@ -1558,6 +1558,7 @@ static bool lowerIsBetter(const char* key)
 {
     static const char* const keys[] = {
         "attackspeed", "attackhealthcost", "attackactioncost", "attackmindcost",
+        "armor_health_encumbrance", "armor_action_encumbrance", "armor_mind_encumbrance",
     };
     for (const char* k : keys)
         if (strcmp(key, k) == 0)
@@ -1688,7 +1689,7 @@ uint8 CraftingSession::getExperimentationRoll(ExperimentationProperty* expProper
 // (cat_wpn_damage.wpn_damage_min, wpn_attack_speed...: CombatManager reads
 // those). So the item showed both and fought with the template's values.
 // Copy each crafted value onto the item's own attribute, in its units, and
-// drop the crafted one (#41).
+// drop the crafted one (#41). Armour the same (_applyCraftedArmor).
 
 void CraftingSession::applyCraftedStats()
 {
@@ -1707,6 +1708,9 @@ void CraftingSession::applyCraftedStats()
         {"attackhealthcost", "cat_wpn_attack_cost.wpn_attack_cost_health", 1.0f, 0},
         {"attackactioncost", "cat_wpn_attack_cost.wpn_attack_cost_action", 1.0f, 0},
         {"attackmindcost",   "cat_wpn_attack_cost.wpn_attack_cost_mind",   1.0f, 0},
+        {"armor_health_encumbrance", "cat_armor_encumbrance.armor_health_encumbrance", 1.0f, 0},
+        {"armor_action_encumbrance", "cat_armor_encumbrance.armor_action_encumbrance", 1.0f, 0},
+        {"armor_mind_encumbrance",   "cat_armor_encumbrance.armor_mind_encumbrance",   1.0f, 0},
     };
 
     for (const Mapping& m : mappings)
@@ -1732,6 +1736,8 @@ void CraftingSession::applyCraftedStats()
         mItem->removeAttributeIncDB(m.crafted);
     }
 
+    _applyCraftedArmor();
+
     // Unit integrity is the item's condition.
     if(mItem->hasAttribute("hitpoints") && mItem->hasAttribute("condition"))
     {
@@ -1749,4 +1755,57 @@ void CraftingSession::applyCraftedStats()
             mItem->removeAttributeIncDB("hitpoints");
         }
     }
+}
+
+//===============================================================
+// The crafted effectiveness counts for every damage type the armour lists under
+// it, the special one for its special protections; what it is vulnerable to stays
+// so (swganh wiki, RIS Armor Crafting, oldid 27374). A special protection the
+// craftsman could not work on is as good as the rest of the piece. Crafted armour
+// protects from 80% at most ("The Complete Guide to Armor and Armorcrafting",
+// JaatoWaals, 6 April 2004). Its integrity is the condition.
+
+void CraftingSession::_applyCraftedArmor()
+{
+    if(!mItem->hasAttribute("armor_rating") || !mItem->hasAttribute("armor_effectiveness"))
+        return;
+
+    const auto crafted = [this](const char* key) {
+        return mItem->hasAttribute(key) ? static_cast<float>(atof(mItem->getAttribute<std::string>(key).c_str())) : 0.0f;
+    };
+    const float most = 80.0f;
+    const float base = std::min(crafted("armor_effectiveness"), most);
+    const float worked = std::min(crafted("armor_special_effectiveness"), most);
+    const struct { const char* category; float value; } protections[] = {
+        {"cat_armor_effectiveness", base},
+        {"cat_armor_special_protection", worked > 0 ? worked : base},
+    };
+    static const char* const types[] = {
+        "kinetic", "energy", "blast", "stun", "elemental_heat", "elemental_cold",
+        "elemental_acid", "elemental_electrical", "restraint"
+    };
+    char text[32];
+    for (const auto& protection : protections)
+    {
+        snprintf(text, sizeof(text), "%.1f%%", protection.value);
+        for (const char* type : types)
+        {
+            const std::string key = std::string(protection.category) + ".armor_eff_" + type;
+            if(mItem->hasAttribute(key.c_str()))
+                mItem->setAttributeIncDB(key.c_str(), text);
+        }
+    }
+
+    const int integrity = static_cast<int>(crafted("armor_integrity") + 0.5f);
+    if(integrity > 0)
+    {
+        snprintf(text, sizeof(text), "%d/%d", integrity, integrity);
+        mItem->setAttributeIncDB("condition", text);
+    }
+
+    static const char* const used[] = {
+        "armor_effectiveness", "armor_special_effectiveness", "armor_integrity", "armor_special_integrity", "hit_points"
+    };
+    for (const char* key : used)
+        mItem->removeAttributeIncDB(key);
 }

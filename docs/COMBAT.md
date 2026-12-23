@@ -27,8 +27,8 @@ code, not the original.
    Both sides go into the Combat state and onto each other's defender
    lists.
 4. **Hit or not, damage, body part, attack time:** the combat rules
-   (`rules.attack`), below. A miss shows "miss"; block, dodge and counter
-   are not rolled (no rule for them yet).
+   (`rules.attack`), below. A hit may still be blocked, dodged or countered
+   ("Block, dodge and counterattack"). A miss shows "miss".
 5. **Damage** goes to all three pools, most of it to that of the body part hit
    ("Where a hit lands"; `CombatManager::applyDamage`, `Ham::damageMainPools`).
    The clients get the three in one message and make one number of them, in
@@ -97,7 +97,7 @@ publish, and several call their numbers unconfirmed.
 | 2: mitigation | the defender's melee or ranged damage mitigation 1 to 3 takes 20, 40 or 60% off the distance between least and most | wiki, Unarmed Toughness |
 | 3: the factors | a random point in the range x the special's multiplier x 1.5 for a player's attack x 0.25 between players; melee attacks x 1.25 on a kneeling target, x 1.5 on one that is prone or knocked down; a stunned attacker x 0.9, an intimidated one x 0.33 | wiki, Unarmed Toughness, Kneel, Knockdown, Stun, Intimidate 1 |
 | 4: toughness | x (1 - the mod of the weapon the defender holds, against melee attacks only) x (1 - `jedi_toughness`, not against lightsabers) | wiki, Unarmed Toughness, Jedi Toughness |
-| 5: armour | x 1.25 per level the weapon is rated above the armour, x 0.5 per level below, x (1 - effectiveness for the damage type). Without protection from that type neither counts | p. 388, pp. 394-395; wiki, Unarmed Toughness |
+| 5: armour | x 1.25 per level the weapon is rated above the armour, x 0.5 per level below, x (1 - effectiveness for the damage type). Without protection from that type neither counts. A player's by the piece on the part hit, a creature's all over: "Worn armour" below | p. 388, pp. 394-395; wiki, Unarmed Toughness |
 | Body part and pools | "Where a hit lands" below | wiki, Hit Locations |
 | Attack time | the weapon's attack speed (bare hands 4 s) x (1 - 1% per point of speed mod) x the special's delay multiplier, at least 1 s | p. 389, p. 145; wiki, Attack Speed, Unarmed Damage |
 | A special's cost | its cost modifiers x the weapon's costs x (1 - stat / 1400): Strength for health, Quickness for action, Focus for mind | p. 389; wiki, Stats |
@@ -108,9 +108,7 @@ publish, and several call their numbers unconfirmed.
 Weapons carry their ranges in metres as internal attributes
 (`combat_range_mid`, `combat_range_max`; migration 007, from
 `mmoserverdb/reference/prima_ed/weapons.csv`); weapons without them use
-their group's typical ranges. Players' worn armour is not read yet (no
-armour on the defender's side); creatures' `armor_rating` and
-`cat_armor_effectiveness.*` are.
+their group's typical ranges.
 
 A novice marksman (+10) with the noob CDEF (-10 at point blank, +30 at 15 m)
 hits a standing target with 66 + (10 + 30) / 2 = 86% at 15 m and with
@@ -123,9 +121,7 @@ lightning rifle and the particle beam are in the rifles' weapon group, but use
 no rifle mods.
 
 The interface already carries what the next parts need, and the rules or the
-zone don't use yet: the target's level, worn
-armour by body part; and as the outcome block, dodge and counterattack, and what
-the armour kept out.
+zone don't use yet: the target's level.
 
 ### Where a hit lands
 
@@ -155,7 +151,7 @@ points. Players and creatures hit alike.
   hit one part by chance ("delay and damage mods for all pistol specials",
   djswift2k, 21 September 2004; "Carbineer Specials Info"). For Full Auto Single 1:
   reconstructed.
-- **Which part an aimed special hits** will count once worn armour does: the head, the chest
+- **Which part an aimed special hits** decides which piece of armour it meets: the head, the chest
   or the feet ("Swordman PvP guide", Noc-turnal, 8 July 2004: "headhits always hit's the head,
   body hit's the chest and leg hits some reason hit's the boots or (legging for
   trandoshan)"). Not done: the legs of who can't wear boots.
@@ -163,6 +159,94 @@ points. Players and creatures hit alike.
   Of equal ones, the first hit. Reconstructed.
 
 Lairs and debris have one pool and no body.
+
+### Block, dodge and counterattack
+
+A second roll once an attack has hit (`rules.DefenseOf`). From the swganh wiki: Secondary
+Defenses (51663) and Center of Being (79146).
+
+| The defender holds | A hit is | Skill mod |
+|---|---|---|
+| pistol, one-handed weapon | dodged: no damage | `dodge` |
+| rifle, polearm | blocked: half the damage | `block` |
+| carbine, two-handed weapon | countered: no damage, and no blow back | `counterattack` |
+| nothing, vibroknucklers | any of the three, a third each (reconstructed) | `unarmed_passive_defense` ("Defensive Acuity") |
+
+- **The chance** is 0.21% a point, the skill counted up to 125, so at most 26%. Center of Being
+  adds its strength on top at the same rate, for bare hands and melee weapons: a Master
+  Fencer has 22% (105 dodge), 46% with it.
+- **Only the weapon held counts:** a fencer with a rifle dodges nothing. The skills
+  of two professions with the same defence add up.
+- **States land all the same** ("Dodge/counterattack: will prevent 100% of dmg but status
+  attacks will still come trough", wiki, Secondary Defenses 1 (Source), 51388), and so does
+  bleeding ("These defenses do not block state effects, bleeds", 51663): a dodged or
+  countered hit bleeds as often and as much as if it had made its wound. The wound itself and
+  battle fatigue it doesn't leave (reconstructed).
+- **The intimidated** have none of the three (wiki, Intimidate 1).
+- **A block** takes its half before the armour does.
+- **Creatures and NPCs** have no such skills, so only players defend like this. Lightsabers
+  and heavy weapons give none; the lightsabers' own block of shots (`saber_block`) is not done.
+- **To the clients:** the one CombatAction has the real result (0 miss, 1 hit, 2 block, 3
+  dodge, 5 counterattack), from which they pick the defender's move; then the text over the
+  head and the `_block`, `_evade` or `_counter` line. Its number, in the lines that have
+  one ("You use Body Shot on ... for N points of damage, but he evades it."), is what
+  a dodged or countered hit would have done, and what a blocked one does before the armour.
+  The client's files don't have a move for all of them, then only the text shows. There are
+  moves for a pistol's dodge of shots and creatures, and against people's blows for the
+  dodge of one-handed weapons, the block of polearms and all three of bare hands; none for
+  the block and counterattack of rifles, carbines and two-handed weapons.
+- **Players disagreed** about Defensive Acuity: the wiki's guides say it "does nothing", its
+  Center of Being page saw about 22% with Center of Being running. Used as the client
+  describes it: "improves your chances of reacting to a succesful hit with a dodge,
+  counterattack or block".
+- **Food:** what is eaten for "dodge" (Air Cake, Pikatta Pie) makes attacks miss instead, for
+  everyone, whatever they hold (notes, 17 March 2004; wiki, Secondary Defenses 3 (Source),
+  51401): it counts with `melee_defense` and `ranged_defense`, also for who has neither
+  (`CombatManager::buildSide`, `rules.HitChance`). Vayerbok adds to `block`, for who has
+  that skill. Not done: food counts within the limits of 125, where the original's went beyond.
+
+### Swings
+
+A default melee attack is one of the client's `attack_high`, `attack_mid` and `attack_low` moves
+(`CombatManager::getDefaultAttackAnimation`): high on the head, low on the legs and feet, mid on
+the rest, and any of them for one that does no damage; with bare hands not low, whose sweeps take
+three seconds. `_medium`, a harder shake for the target, if the hit takes a tenth of the pool.
+Only moves that every weapon and body in the client's files has, with their sounds. Which the
+original took isn't known: reconstructed. Humanoid NPCs swing the same way.
+
+### Worn armour
+
+From "The Complete Guide to Armor and Armorcrafting" (JaatoWaals, 6 April 2004;
+www.swglostera.com/jedi-archives), whose worked examples are unit tests; the
+guide's p. 388 and pp. 394-395 say the same in short.
+
+- **Only the piece on the part that is hit counts** (`CombatManager`, `wornArmor`).
+  A piece covers what its slots in the client's data cover: an Ubese jacket also
+  both upper arms, a Wookiee's chest plate also those and the head, chitin, R.I.S. and
+  Mabari gloves the forearms. Where such a part has a piece of its own, that one counts. Belts, bandoliers, the marine
+  backpack and the Ubese shirt protect from nothing.
+- **Three lists**, as examining shows them (`cat_armor_*` attributes): a special protection
+  takes the place of the effectiveness for its damage type; what the piece is vulnerable
+  to goes through, and the weapon's rating doesn't count either. Creatures' armour
+  works the same.
+- **Players' armour is light** (rating 1). So an unrated weapon does half, less the
+  effectiveness: 100 points on 40% leave 30. One rated light leaves 60, medium 75.
+- **Values** (migration 150): *An Empire Divided*, p. 394, for the suits there; the
+  vulnerabilities of the others from the swganh wiki (Armor Resistances, oldid 32229),
+  their numbers reconstructed. The Stormtrooper and Mandalorian suits and Tantel follow
+  players of 2003 and 2004 where they and the book differ. All is vulnerable to lightsabers.
+- **Crafted pieces** have their own (`CraftingSession::_applyCraftedArmor`): the
+  crafted effectiveness, for the special protections the special one, at most 80%;
+  integrity becomes the condition. Experimenting makes the encumbrances smaller now.
+- **The log** shows the damage before the armour, to everybody; the wearer then reads
+  "Your ... armor prevented N points of damage." for each piece. The number over the head is
+  what gets through.
+
+Not done: encumbrance (shown on crafted pieces, without effect), wear, slicing, shield
+generators. What segments and layers would add to a crafted suit is missing: the
+crafting data has no links for it. Weapons without a damage type in the data (some quest
+and loot weapons, `cat_wpn_damage.wpn_damage_type`) go through all armour, but they have no
+damage there either.
 
 ## States
 
@@ -483,11 +567,12 @@ not used, so in that respect players attack faster than they should).
   less attack time per point of strength, and attackers a point of to-hit
   against the berserker (p. 46 of the 2004 guide: to hit, speed and damage
   up, defence down; p. 84); it sets the Berserk state. Center of Being
-  needs bare hands or a melee weapon: it takes the held group's
-  `<group>_center_of_being_efficacy` off attackers' to-hit for
-  `center_of_being_duration_<group>` x 3 s (Novice Brawler unarmed: 10 for
-  15 s). It is not in the guide. All the numbers are reconstructed. Each
-  use is logged (`Self buff ...`).
+  needs bare hands or a melee weapon: it adds the held group's
+  `<group>_center_of_being_efficacy` to the chance to block, dodge or counter
+  ("Block, dodge and counterattack") for `center_of_being_duration_<group>`
+  seconds (wiki, Center of Being: a Novice Brawler 5 s, a Master Fencer about 30), and only
+  with the weapon it was started with. Berserk's numbers are reconstructed.
+  Each use is logged (`Self buff ...`).
 - Creatures from the guides' creature tables (migration 011,
   `mmoserverdb/reference/prima_2004/` and `prima_ed/`): level, to-hit,
   damage, XP, the behaviour flags, social group, and meat, hide and bone
@@ -761,10 +846,9 @@ Jedi's limit of 40.
 
 ## What is not
 
-- **To-hit:** no block, dodge or counterattack (the skill mods exist),
-  certification penalty, a group's defence mods. Alertness doesn't help against
+- **To-hit:** no certification penalty, a group's defence mods. Alertness doesn't help against
   Surprise Shot.
-- **Damage:** players' worn armour, special protections, food and shields.
+- **Damage:** food and shields; armour's encumbrance and wear ("Worn armour").
   Bleeding only from wounds, not from weapons that bleed on any hit (p. 85);
   no bleed resistance.
 - **States:** NPCs never take cover; no cures
@@ -925,7 +1009,7 @@ and the point blank modifier of most pistols (0 for -5 to -20).
 |---|---|
 | Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures, running, states, aiming, cover and tumbling (rules.cs); not certification |
 | Attack time from the weapon's attack speed | the weapon's speed and speed mods (rules.cs) |
-| Armour rating and effectiveness | creatures' (rules.cs); not players' worn armour |
+| Armour rating and effectiveness | yes (rules.cs), creatures' and players' worn armour |
 | Specials: time, damage, cost and to-hit from the weapon | yes (rules.cs, `command_table`) |
 | Effects rolled per effect, with durations | yes (rules.cs) |
 | Bleeding, wounds, battle fatigue | wounds and bleeding from the combat rules; medics and entertainers heal them |

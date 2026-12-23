@@ -204,6 +204,7 @@ CombatOutcome CombatRules::attack(const CombatAttack& attack)
                 outcome.resisted.push_back(named(kEffects, result.resisted[i]));
             }
             outcome.defense = named(kDefenses, result.defense);
+            outcome.averted = result.averted;
             for (int32_t i = 0; i < result.bodyHitCount; ++i)
             {
                 const int32_t* fields = result.bodyHits + i * DotNetOutcome::kBodyHitFields;

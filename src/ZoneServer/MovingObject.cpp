@@ -43,6 +43,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 MovingObject::MovingObject()
     : Object()
     , mInMoveCount(0)
+    , mOutMoveCount(0)
     , mBaseAcceleration(1.50f)
     , mBaseRunSpeedLimit(5.75f)
     , mBaseTerrainNegotiation(1.0f)
@@ -149,7 +150,7 @@ void MovingObject::updatePositionInCell(uint64 parentId, const glm::vec3& newPos
                     gContainerManager->unRegisterPlayerFromBuilding(oldBuilding,player);
 
                     //and register player for the new building
-                    gContainerManager->registerPlayerToBuilding(oldBuilding,player);
+                    gContainerManager->registerPlayerToBuilding(newBuilding,player);
 
                 }
 

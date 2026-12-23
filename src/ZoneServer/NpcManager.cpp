@@ -700,7 +700,6 @@ int NpcManager::_chooseSpecial(AttackableCreature* attacker, CreatureObject* def
 // uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* defender,ObjectControllerCmdProperties *cmdProperties,Weapon* weapon)
 uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defender,Weapon* weapon)
 {
-    int32	multipliedDamage		= 0;
     BString	combatSpam				= "melee";
 
     AttackableCreature* attackerNpc = dynamic_cast<AttackableCreature*>(attacker);
@@ -737,14 +736,15 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         outcome.pool = kPools[gRandom->getRand() % 3];
     }
 
-    // 0 hit, 1 miss: what the fly text and the combat spam below expect.
-    uint8 attackResult = outcome.hit ? 0 : 1;
+    const CombatManager::Defense defense = CombatManager::defenseOf(outcome);
 
-    // only proceed, if so
-    if (!attackResult)
+    // The effects land also when the defender got out of the way of the damage.
+    if (outcome.hit)
     {
-        multipliedDamage = -outcome.damage;
         gCombatManager->applyEffects(attacker, defender, outcome);
+    }
+    if (CombatManager::doesDamage(defense))
+    {
         gCombatManager->applyDamage(defender, outcome);
         gCombatManager->applyWounds(defender, outcome);
         /*
@@ -804,8 +804,13 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         }
         */
     }
+    // Dodged or countered: only the bleeding.
+    else if (outcome.hit)
+    {
+        gCombatManager->applyWounds(defender, outcome);
+    }
 
-    // fly text and animations
+    // animations
     // default attack(s)
     // Assume we only use the default attack for now.
     // if (cmdProperties->mCmdCrc == 0xa8fef90a)
@@ -816,7 +821,7 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         // its weapon, not with a creature's attack (docs/SPAWNS.md).
         if (gWorldConfig->isTutorial() || attackerNpc->hasInternalAttribute("creature_humanoid"))
         {
-            animCrc = gCombatManager->getDefaultAttackAnimation(weapon->getGroup());
+            animCrc = gCombatManager->getDefaultAttackAnimation(weapon, defender, outcome);
         }
         else
         {
@@ -824,86 +829,10 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         }
         // Not used: creature_attack_ranged_light 0x90FC498D, creature_attack_ranged_medium 0x3C48E059
 
-
-        switch(attackResult)
-        {
-            // hit
-        case 0:
-        case 2:
-        case 3:
-        case 4:
-        {
-            gMessageLib->sendCombatAction(attacker,defender,animCrc,0,0,1);
-        }
-        break;
-
-        // miss
-        case 1:
-        {
-            gMessageLib->sendCombatAction(attacker,defender,animCrc);
-        }
-        break;
-        }
-    }
-    // special attack
-    /*
-    else
-    {
-    	switch(attackResult)
-    	{
-    		// hit
-    		case 0:case 2:case 3:case 4:
-    		{
-    			gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2,1);
-    		}
-    		break;
-
-    		//miss
-    		case 1:
-    		{
-    			gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2);
-    		}
-    		break;
-    	}
-    }
-    */
-
-    switch(attackResult)
-    {
-    case 0:
-    {
-        // Defender got hit.
-    }
-    break;
-
-    case 1:
-    {
-        gMessageLib->sendFlyText(defender,"combat_effects","miss",255,255,255);
-    }
-    break;
-
-    case 2:
-        // We cant block yet, can we?
-    {
-        // gMessageLib->sendFlyText(defender,"combat_effects","block",0,255,0);
-    }
-    // break;
-
-    case 3:
-    {
-        gMessageLib->sendFlyText(defender,"combat_effects","dodge",0,255,0);
-        gMessageLib->sendCombatAction(defender,attacker,0xe430ff04);	// Dodge
-    }
-    break;
-
-    case 4:
-    {
-        gMessageLib->sendFlyText(defender,"combat_effects","counterattack",0,255,0);	// I can's see this effect working?
-    }
-    break;
+        gMessageLib->sendCombatAction(attacker,defender,animCrc,0,0,defense);
     }
 
-    // send combat spam
+    // fly text and combat spam
     // default attack
     // if(cmdProperties->mCmdCrc == 0xa8fef90a)
     {
@@ -918,39 +847,7 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
             combatSpam = "creature";
         }
     }
-    // special attack
-    /*
-    else
-    {
-    	if(cmdProperties->mCbtSpam.getLength())
-    	{
-    		combatSpam = cmdProperties->mCbtSpam.getAnsi();
-    	}
-    }
-    */
-
-    switch(attackResult)
-    {
-    case 0:
-        combatSpam << "_hit";
-        break;
-    case 1:
-        combatSpam << "_miss";
-        break;
-    case 2:
-        combatSpam << "_block";
-        break;
-    case 3:
-        combatSpam << "_evade";
-        break;
-    case 4:
-        combatSpam << "_counter";
-        break;
-
-    default:
-        break;
-    }
-    gMessageLib->sendCombatSpam(attacker,defender,-multipliedDamage,"cbt_spam",combatSpam);
+    gCombatManager->tellOutcome(attacker, defender, outcome, combatSpam);
 
     return(0);
 }

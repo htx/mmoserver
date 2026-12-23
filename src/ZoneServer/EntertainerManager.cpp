@@ -161,6 +161,12 @@ EntertainerManager::EntertainerManager(Database *database, MessageDispatch *disp
     mDatabase->executeSqlAsync(this, asyncContainer, "SELECT species, control, skillmod_id, skill_value, colors, creation_colors FROM %s.image_design_controls", mDatabase->galaxy());
     asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadDesignHair, 0);
     mDatabase->executeSqlAsync(this, asyncContainer, "SELECT species, template, skill_value FROM %s.image_design_hair", mDatabase->galaxy());
+
+    // what a stat migration may do
+    asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadStatLimits, 0);
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT id, health_min, strength_min, constitution_min, action_min, quickness_min, stamina_min, mind_min, focus_min, willpower_min"
+                                                     ", health_max, strength_max, constitution_max, action_max, quickness_max, stamina_max, mind_max, focus_max, willpower_max FROM %s.race",
+                               mDatabase->galaxy());
 }
 
 //======================================================================================================================
@@ -385,21 +391,6 @@ IDStruct *EntertainerManager::getIDAttribute(uint32 CustomizationCRC, uint32 Spe
     return NULL;
 }
 
-IDStruct *EntertainerManager::getIDAttribute(uint32 CustomizationCRC)
-{
-    IdList::iterator it = mIDList.begin();
-    while (it != mIDList.end())
-    {
-        if ((*it)->CustomizationCRC == CustomizationCRC)
-        {
-            return (*it);
-        }
-        it++;
-    }
-
-    return NULL;
-}
-
 //======================================================================================================================
 // looks up the data for a specific performance
 //======================================================================================================================
@@ -525,104 +516,46 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
     }
     break;
 
-    case EMQuery_IDMigrateStats:
+    case EMQuery_LoadStatLimits:
     {
-        // either may have left meanwhile
-        PlayerObject *customer = dynamic_cast<PlayerObject *>(gWorldManager->getObjectById(asynContainer->design->customer));
-        PlayerObject *designer = dynamic_cast<PlayerObject *>(gWorldManager->getObjectById(asynContainer->design->designer));
-
-        int8 sql[1024];
-        StatTargets theTargets;
-
-        DataBinding *binding = mDatabase->createDataBinding(9);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetHealth), 4, 0);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetStrength), 4, 1);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetConstitution), 4, 2);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetAction), 4, 3);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetQuickness), 4, 4);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetStamina), 4, 5);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetMind), 4, 6);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetFocus), 4, 7);
-        binding->addField(DFT_uint32, offsetof(StatTargets, TargetWillpower), 4, 8);
+        RaceStats race;
+        DataBinding *binding = mDatabase->createDataBinding(19);
+        binding->addField(DFT_uint32, offsetof(RaceStats, race), 4, 0);
+        for (uint32 i = 0; i < 9; i++)
+        {
+            binding->addField(DFT_int32, offsetof(RaceStats, limits.lowest) + i * 4, 4, 1 + i);
+            binding->addField(DFT_int32, offsetof(RaceStats, limits.highest) + i * 4, 4, 10 + i);
+        }
 
         uint64 count = result->getRowCount();
-        // make sure we have some values set in case the statmigration table wont hold anything on us
-        if (count != 1 || !customer)
+        for (uint64 i = 0; i < count; i++)
         {
-            // no stats set, do nothing
+            result->getNextRow(binding, &race);
+            mStatLimits[race.race] = race.limits;
         }
-        else
-        {
-
-            // stats set update ham plus check
-            result->getNextRow(binding, &theTargets);
-            Ham *pHam = customer->getHam();
-            uint64 currentAmount = pHam->getTotalHamCount();
-
-            // 64 bits: nine numbers from the client can wrap 32
-            uint64 nextAmount = theTargets.TargetHealth;
-            nextAmount += theTargets.TargetStrength;
-            nextAmount += theTargets.TargetConstitution;
-            nextAmount += theTargets.TargetAction;
-            nextAmount += theTargets.TargetQuickness;
-            nextAmount += theTargets.TargetStamina;
-            nextAmount += theTargets.TargetMind;
-            nextAmount += theTargets.TargetFocus;
-            nextAmount += theTargets.TargetWillpower;
-
-            if (currentAmount == nextAmount)
-            {
-                int32 value;
-
-                value = theTargets.TargetHealth - pHam->getPropertyValue(HamBar_Health, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Health, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetStrength - pHam->getPropertyValue(HamBar_Strength, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Strength, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetConstitution - pHam->getPropertyValue(HamBar_Constitution, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Constitution, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetAction - pHam->getPropertyValue(HamBar_Action, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Action, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetQuickness - pHam->getPropertyValue(HamBar_Quickness, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Quickness, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetStamina - pHam->getPropertyValue(HamBar_Stamina, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Stamina, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetMind - pHam->getPropertyValue(HamBar_Mind, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Mind, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetFocus - pHam->getPropertyValue(HamBar_Focus, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Focus, HamProperty_BaseHitpoints, value, true);
-
-                value = theTargets.TargetWillpower - pHam->getPropertyValue(HamBar_Willpower, HamProperty_BaseHitpoints);
-                pHam->updatePropertyValue(HamBar_Willpower, HamProperty_BaseHitpoints, value, true);
-
-                // now the db
-                EntertainerManagerAsyncContainer *asyncContainer;
-
-                asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
-                sprintf(sql, "UPDATE %s.character_attributes SET health_max = %i, strength_max = %i, constitution_max = %i, action_max = %i, quickness_max = %i, stamina_max = %i, mind_max = %i, focus_max = %i, willpower_max = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, customer->getId());
-                mDatabase->executeSqlAsync(this, asyncContainer, sql);
-
-                asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
-                sprintf(sql, "UPDATE %s.character_attributes SET health_current = %i, strength_current = %i, constitution_current = %i, action_current = %i, quickness_current = %i, stamina_current = %i, mind_current = %i, focus_current = %i, willpower_current = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, customer->getId());
-                mDatabase->executeSqlAsync(this, asyncContainer, sql);
-
-                if (designer)
-                    gSkillManager->addExperience(XpType_imagedesigner, 2000, designer);
-            }
-            else
-            {
-                // somebodies trying to cheat here
-                LOG(ERR) << "newHamCount != oldHamCount ";
-            }
-        }
-
         mDatabase->destroyDataBinding(binding);
+
+        LOG(INFO) << "Loaded the stat limits of " << count << " species";
+    }
+    break;
+
+    case EMQuery_StatTargets:
+    {
+        common::Stats targets;
+        DataBinding *binding = mDatabase->createDataBinding(9);
+        for (uint32 i = 0; i < 9; i++)
+        {
+            binding->addField(DFT_int32, i * 4, 4, i);
+        }
+
+        const bool set = result->getRowCount() == 1;
+        if (set)
+        {
+            result->getNextRow(binding, &targets);
+        }
+        mDatabase->destroyDataBinding(binding);
+
+        _statTargetsLoaded(asynContainer, set ? &targets : NULL);
     }
     break;
 

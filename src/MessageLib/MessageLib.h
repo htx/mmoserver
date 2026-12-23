@@ -275,6 +275,8 @@ public:
     bool				sendCraftExperimentResponse(uint32 ackType,uint32 resultId,uint8 counter,PlayerObject* playerObject);
     bool				sendSharedNetworkMessage(PlayerObject* playerObject,uint32 unknown1,uint32 unknown2);
     void				sendCombatSpam(Object* attacker,Object* defender,int32 damage,BString stfFile,BString stfVar,Item* item = NULL,uint8 colorFlag = 0,BString customText = L"", bool toSelf = true);
+    // A line of the combat log for this player alone, with a number and an item.
+    void				sendOwnCombatSpam(PlayerObject* player,int32 damage,BString stfFile,BString stfVar,Item* item);
 
     
     /** Sends a fly text message for all those in range of the creature.

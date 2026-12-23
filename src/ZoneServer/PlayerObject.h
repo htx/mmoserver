@@ -331,8 +331,8 @@ class PlayerObject : public CreatureObject
         uint32				getHoloEmote(){ return mHoloEmote; }
         void				setHoloEmote(uint32 emote){ mHoloEmote = emote; }
         
-        uint8				getHoloCharge(){ return mHoloCharge; }
-        void				setHoloCharge(uint8 charge){ mHoloCharge = charge; }
+        uint32				getHoloCharge(){ return mHoloCharge; }
+        void				setHoloCharge(uint32 charge){ mHoloCharge = charge; }
         bool				decHoloCharge(){ if(mHoloCharge == 0) return false; mHoloCharge--; return true; }
 
         uint64				getIDPartner(){ return mIDPartner; }
@@ -573,6 +573,7 @@ class PlayerObject : public CreatureObject
         uint32				mExperimentationPoints;
         uint32				mFriendsListUpdateCounter;
         uint32				mHoloEmote;
+        uint32				mHoloCharge; //thats the amount of charges our hologenerator has
         uint32 				mIgnoresListUpdateCounter;
         uint32				mJediState;
         uint32				mPlayerFlags;
@@ -589,7 +590,6 @@ class PlayerObject : public CreatureObject
         uint8				mFactionPending = 0;
         uint64				mFactionPendingAt = 0;
         uint8				mFlourishCount;
-        uint8				mHoloCharge; //thats the amount of charges our hologenerator has
         uint8				mNewPlayerExemptions;
         bool				mAutoAttack;
         bool				mContactListUpdatePending;

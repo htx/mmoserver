@@ -2060,7 +2060,7 @@ their creatures' AI), and all eleven zones run together at 4.5-7.5% each
 once loaded, about 65% of one of the four cores in all. Memory is the next
 limit: about 0.5-0.65 GB per planet zone, 5 GB for all eleven.
 
-### 41. Crafted values didn't become the item's stats — fixed for weapons
+### 41. Crafted values didn't become the item's stats — fixed for weapons and armour
 
 Found in the step 2 test pass (T27, Nov 2026): two CDEF carbines, one
 assembled only and one after a failed experiment. Each tooltip shows the
@@ -2090,8 +2090,9 @@ speed, the range modifiers, the three attack costs, and unit integrity as
 the condition. Attack speed and the attack costs are lower-is-better:
 experimenting now moves them down their range (`modifyAttributeValue`).
 Harvesters and generators write to their own attributes since migration 139
-(#31). Other kinds of crafted item (armour, food, clothing...) keep their crafted
-attributes as before; their mapping is still to do, kind by kind. Items
+(#31). Armour since migration 150, which also converts the pieces there are (#83).
+Other kinds of crafted item (food, clothing...) keep their crafted
+attributes as before; their mapping is still to do, kind by kind. Weapons
 crafted before this keep both sets.
 Confirmed on the VM (build b0ff0c5): an experimented CDEF carbine shows
 one set of stats (damage 22-45, speed 4.14, wound 4.33, ideal range 43,
@@ -2601,9 +2602,8 @@ slider with a single value could reach the database with rubbish behind them,
 so they were gone after the next login, and a session with nothing but a new
 hairstyle sent an empty update; both are right now.
 
-Without migration 146 every change and all holo-emotes are refused. Which
-targets a player may set for a stat migration is still not checked, except
-that their sum must be what he has.
+Without migration 146 every change and all holo-emotes are refused. What the
+changes do, their experience and the targets of a stat migration: #81.
 
 ### 79. Marksman commands did nothing, and a tumbling player could not change posture — fixed
 
@@ -2634,6 +2634,100 @@ those nine specials take twice as long as before.
 
 Run migration 147 together with the new ZoneServer: without its column the
 zone has no commands.
+
+### 81. Image design made something else than its windows showed — fixed, to test
+
+Found reading the code against the client's data (Dec 2026); migration 149 with
+the new ZoneServer:
+
+- A slider with two sides (weight, muscle, most of the face) left both at half
+  in its middle, where the clients have none of either. Sliders in steps could
+  end one step too low. The maths is in `src/Common/ImageDesignRules.h` now, with
+  unit tests, and gives the clients' numbers for every control of every species.
+- Men and women had the same heights; they have the client's ranges.
+- Ithorian females: hair style, eyebrows, trunk length and two colours changed
+  other parts, wrongly or nothing. The colour of a zabrak's horns was saved as
+  the one of the eyes: eyes changed that way before stay so until they are
+  designed again.
+- Going bald under a helmet was undone by the next login, and new hair under a
+  helmet lost its colours. So did the second colour of new hair, with the next
+  colour picked.
+- Holo-emotes: Bullhorns was missing; `/holoemote delete` and `/holoemote kitty`,
+  which the help names, did nothing; a deleted one was back after a login. 11 of
+  the 16 were not saved when bought and gone after the next login.
+- The designer's skills were told in the wrong order.
+
+Experience is the wiki's ("Image Design Experience (Game Mechanics)", read
+23 Dec 2026): hair styles, holo-emotes, freckles and a rodian's nose colour 100.
+A session gives it once. The wiki has the first change count; the server can't
+tell which that was and takes the one worth most. Reconstructed: nothing for a
+change the customer had already, nor for a holo-emote he owns with all charges.
+Designing yourself over and over gave half the experience each time. A session
+costs the designer 66 mind; without that much it was free, now it is refused
+(`image_designer:insufficient_mind` in the client).
+
+The targets of a stat migration have to be nine numbers within the species'
+limits (`race`) that add up to what the character has. A stat that starts outside
+them, as with some ithorian and sullustan professions, may stay where it is.
+Impossible targets stored before are not used: the window shows the present stats
+instead. A customer without targets, or with those he has already, cannot accept
+a migration; before, he paid and nothing happened.
+
+`/imagedesign` without a target did nothing; it is for yourself now. (The refusal
+seen with the original client was another thing: the character lay on the ground,
+where the client's command table doesn't allow it either.)
+
+### 82. A player who logged in again quickly stood still for everybody else — fixed
+
+Positions told to the players around carried the number of the player's own
+client, which starts from 0 at every login. Whoever came back while the
+character was still in the world was "older" than what the others had, and they
+dropped the positions until the count had caught up (found Dec 2026, two
+scripted players). Positions going out have a count of their own now
+(`MovingObject::nextOutMoveCount`), which only goes up. It also no longer runs
+ahead of the client's count, which made the zone drop a move now and then.
+
+### 83. Worn armour protected from nothing — fixed, to test
+
+All armour had "-" for every damage type, and combat didn't look at what a
+player wears. Now the piece on the part of the body that is hit counts
+(`docs/COMBAT.md`, "Worn armour"). Migration 150 gives every suit its values, also
+the pieces the players have; crafted ones get what they were crafted with.
+
+- Creatures' special protections and vulnerabilities count too, not only their
+  effectiveness.
+- The combat log shows the damage before the armour now, the number over the head
+  what is left. The wearer reads what each piece kept out.
+- Found on the way: the padded helmet took the slot of the mission bag, so a
+  player who put it on had no missions any more; Ubese pants had no armour values
+  at all; the integrity of the Ithorian Sentinel chest plate was crafted as a mind
+  encumbrance of up to 50000, that of Mabari boots didn't become their condition; clothes and armour showed their condition twice, once
+  as "###/###"; experimenting on durability made armour heavier.
+
+Not done: encumbrance, wear, slicing, shield generators, and what segments and
+layers add to a crafted suit. The left Ithorian Sentinel bicep is crafted without
+encumbrances. Chest plates have the slot of shirts (`item_types.equipSlots`, `chest1`);
+in the client's data it is `chest2`. So the zone puts the shirt into the inventory when
+a player puts on a chest plate, and the chest plate when he puts on a shirt.
+
+Unit tests only so far; to test in the game.
+
+### 84. Nobody blocked, dodged or countered, and Center of Being worked against being hit — fixed, to test
+
+The skills for it were there and nothing asked them. A hit rolls for them now
+(docs/COMBAT.md, "Block, dodge and counterattack"), and the clients get the real result:
+the code for it, which never ran, would have sent "hit" for all three and a second attack
+back at the attacker.
+
+Center of Being took its whole strength off the attackers' chance to hit: a Master
+Brawler and Fencer with it (115) was hit 5 times in 100. It adds to the dodges, blocks and
+counterattacks instead, and lasts a second for each point of its duration mod, not three.
+Food for "dodge" makes attacks miss, as the notes of 17 March 2004 have it.
+
+Default blows with melee weapons and bare hands always showed the same move; they
+vary now.
+
+Unit tests only so far; to test in the game, also with the original client.
 
 ### 53. A krayt dragon gives up the chase quickly — fixed, to test
 

@@ -39,7 +39,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 class DotNetScripts;
 
-// A worn piece of armour.
+// A piece of armour, worn or a creature's own. Damage types it is vulnerable to
+// are not in it.
 struct CombatArmor
 {
     CombatArmor() : rating(0) {}
@@ -67,12 +68,12 @@ struct CombatSide
     std::map<std::string, int>      skillMods;
     int                             armorRating; // 0-3
     std::map<std::string, float>    armor;      // damage type -> effectiveness %
-    // The armour worn, by body part ("head", "chest", "left_bicep"...). The
-    // zone doesn't fill it yet.
+    // The armour worn, by the body part it covers ("head", "chest",
+    // "left_bicep"...); players only.
     std::map<std::string, CombatArmor> armorPieces;
     float                           toHit;      // creature to-hit %, < 0 if unknown
     std::vector<std::string>        states;     // "intimidated", "stunned", ...
-    // "berserk", "center_of_being", "tumbling" -> strength; "aiming" -> times aimed
+    // "berserk", "center_of_being", "tumbling", "dodge_food" -> strength; "aiming" -> times aimed
     std::map<std::string, float>    buffs;
 };
 
@@ -140,7 +141,7 @@ struct CombatAttack
 };
 
 // What one body part took: the damage to each pool, and what the armour there
-// kept out.
+// kept out (less than 0 if the weapon is rated above it and does more).
 struct CombatBodyHit
 {
     std::string part;           // "head", "chest", "left_bicep"...
@@ -152,13 +153,17 @@ struct CombatBodyHit
 
 struct CombatOutcome
 {
-    CombatOutcome() : ok(false), hit(false), chance(0), damage(0), pool("health"), delay(2.0f), wound(0), fatigue(0)
+    CombatOutcome() : ok(false), hit(false), chance(0), averted(0), damage(0), pool("health"), delay(2.0f), wound(0), fatigue(0)
         , bleed(0), bleedInterval(0), bleedDuration(0) {}
 
     bool        ok;         // false if the script failed; the rest are defaults then
     bool        hit;
     float       chance;     // %
-    int         damage;
+    // "block", "dodge" or "counterattack" for a hit that was; after the last two
+    // there is no damage and no wound, but effects and bleeding may have landed.
+    std::string defense;
+    int         averted;    // what a dodged or countered hit would have done, for the log
+    int         damage;     // after the armour
     std::string pool;       // "health", "action", "mind": the one that takes the most
     float       delay;      // seconds to the next attack
     int         wound;      // wound to that pool
@@ -172,9 +177,6 @@ struct CombatOutcome
     std::vector<std::string>    resisted;
     // The damage by body parts; none: all of it to the one pool.
     std::vector<CombatBodyHit>  bodyHits;
-    // "block", "dodge" or "counterattack" for a hit that was. The zone doesn't
-    // use it yet.
-    std::string                 defense;
 };
 
 class CombatRules

@@ -82,6 +82,10 @@ Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
   FAQ 1.2" (Forgie, 27 November 2003). All of them, with their addresses:
   `mmoserverdb/reference/players_2004/README.md`. They go before *An Empire
   Divided* for these two numbers, which patches changed after the launch.
+- From the same archives, for armour (migration 150, `docs/COMBAT.md`): "The Complete
+  Guide to Armor and Armorcrafting" (JaatoWaals, 6 April 2004), "Death Watch for
+  Dummies v. 2.2" (Rhoubhe, 2004), "Mandalorian Armor, facts or fiction" (SonGouki,
+  18 May 2004) and Allakhazam's "Imperial Perk List" (MichaelF77, 2003).
 
 ## The swganh wiki
 

@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <list>
 #include <string>
 
+#include "Common/ImageDesignRules.h"
 #include "Utils/bstring.h"
 #include "DatabaseManager/DatabaseCallback.h"
 #include "ImageDesign.h"
@@ -66,11 +67,12 @@ enum EMQueryType
     EMQuery_DenyServiceFindName	=	2,
     EMQuery_DenyServiceListNames=	3,
     EMQuery_LoadIDAttributes	=	4,
-    EMQuery_IDMigrateStats		=	6,
+    EMQuery_StatTargets			=	6,
     EMQuery_LoadHoloEmotes		=	7,
     EMQuery_IDFinances			=	8,
     EMQuery_LoadDesignControls	=	9,
-    EMQuery_LoadDesignHair		=	10
+    EMQuery_LoadDesignHair		=	10,
+    EMQuery_LoadStatLimits		=	11
 
 };
 
@@ -138,6 +140,13 @@ struct DesignHair
     uint32			skillValue;
 };
 
+// what a species' stats may be (race)
+struct RaceStats
+{
+    uint32				race;
+    common::StatLimits	limits;
+};
+
 //======================================================================================================================
 
 // a group's pooled healing skill mods (signed: a mod can be lowered below 0)
@@ -159,6 +168,7 @@ typedef std::list<PerformanceStruct*>		PerformanceList;
 typedef std::list<IDStruct*>				IdList;
 typedef std::list<CreatureObject*>		AudienceList;
 typedef std::list<HoloStruct*>			HoloEmoteEffects;
+typedef std::vector<std::string>		DesignColumns;		// "column = value"
 
 //======================================================================================================================
 
@@ -178,6 +188,8 @@ public:
     int32				amountcash = 0;
     int32				amountbank = 0;
     std::unique_ptr<ImageDesign>	design;
+    uint64				statPlayer = 0;			// whose targets for a stat migration are asked for
+    bool				tellStats = false;		// and whether his client wants to know them
 };
 
 //======================================================================================================================
@@ -203,7 +215,6 @@ public:
     //=========================================================
     //get db data
     IDStruct*				getIDAttribute(uint32 CustomizationCRC,uint32 SpeciesCRC);
-    IDStruct*				getIDAttribute(uint32 CustomizationCRC);
     HoloStruct*				getHoloEmoteByClientCRC(uint32 crc);
     HoloStruct*				getHoloEmoteByCRC(uint32 crc);
     HoloStruct*				getHoloEmoteIdbyName(BString name);
@@ -329,12 +340,17 @@ public:
 
     // designer: NULL if he is gone
     void					commitIdChanges(PlayerObject* customer,PlayerObject* designer, const ImageDesign& design);
-    BString					commitIdAttribute(PlayerObject* customer, BString attribute, float value);
-    BString					commitIdColor(PlayerObject* customer, BString attribute, uint16 value);
-    BString					commitIdheight(PlayerObject* customer, float value);
-    uint32					getIdXP(BString attribute, uint16 value);
-    void					applyHoloEmote(PlayerObject* customer,BString holoEmote);
-    void					applyHair(PlayerObject* customer,BString hair);
+    uint32					commitIdAttribute(PlayerObject* customer, BString attribute, float value, DesignColumns& columns);
+    uint32					commitIdColor(PlayerObject* customer, BString attribute, uint16 value, DesignColumns& columns);
+    uint32					commitIdheight(PlayerObject* customer, float value, DesignColumns& columns);
+    bool					applyHoloEmote(PlayerObject* customer,BString holoEmote);
+    bool					applyHair(PlayerObject* customer,BString hair,DesignColumns& columns);
+
+    // The targets of a stat migration, from the database to the player's Ham; what he has if
+    // he has set none. tell: his client's window asked for them.
+    void					loadStatTargets(PlayerObject* player, bool tell);
+    bool					mayHaveStats(PlayerObject* player, const common::Stats& targets) const;
+    bool					migrateStats(PlayerObject* player, const common::Stats& targets);
 
 private:
 
@@ -361,6 +377,7 @@ private:
     void					_payImageDesign(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer);
     void					_imageDesignPaid(EntertainerManagerAsyncContainer* asyncContainer, bool paid);
     void					_completeImageDesign(ImageDesign& design, PlayerObject* designer, PlayerObject* customer);
+    void					_statTargetsLoaded(const EntertainerManagerAsyncContainer* asyncContainer, const common::Stats* targets);
 
     static EntertainerManager*	mSingleton;
     static bool					mInsFlag;
@@ -379,6 +396,7 @@ private:
     // by species ("human_male") and control, and by species and template
     std::map<std::pair<std::string,std::string>,DesignControl>	mDesignControls;
     std::map<std::pair<std::string,std::string>,uint32>			mDesignHair;
+    std::map<uint32,common::StatLimits>	mStatLimits;		// by race
 };
 
 #endif

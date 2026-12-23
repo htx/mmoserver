@@ -1613,6 +1613,35 @@ void MessageLib::sendCombatSpam(Object* attacker,Object* defender,int32 damage,B
 }
 
 //======================================================================================================================
+
+void MessageLib::sendOwnCombatSpam(PlayerObject* player,int32 damage,BString stfFile,BString stfVar,Item* item)
+{
+    if(!_checkPlayer(player))
+        return;
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000000B);
+    mMessageFactory->addUint32(opCombatSpam);
+    mMessageFactory->addUint64(player->getId());
+    mMessageFactory->addUint32(0);
+
+    mMessageFactory->addUint64(player->getId());
+    mMessageFactory->addUint64(0);
+    mMessageFactory->addUint64(item->getId());
+    mMessageFactory->addUint32(damage);
+
+    mMessageFactory->addString(stfFile);
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addString(stfVar);
+
+    mMessageFactory->addUint8(0);
+    mMessageFactory->addString(BString(L""));
+
+    (player->getClient())->SendChannelAUnreliable(mMessageFactory->EndMessage(), player->getAccountId(), CR_Client, 5);
+}
+
+//======================================================================================================================
 //
 // fly text
 //
@@ -1775,10 +1804,10 @@ void MessageLib::sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* de
     mMessageFactory->addUint8(accepted);
     mMessageFactory->addUint32(byCustomer);           // who it is from: 0 the designer, 1 the customer
     mMessageFactory->addUint8(design.migrateStats);
-    mMessageFactory->addUint32(designer->getSkillModValue(SMod_markings));
-    mMessageFactory->addUint32(designer->getSkillModValue(SMod_hair));
     mMessageFactory->addUint32(designer->getSkillModValue(SMod_body));
     mMessageFactory->addUint32(designer->getSkillModValue(SMod_face));
+    mMessageFactory->addUint32(designer->getSkillModValue(SMod_markings));
+    mMessageFactory->addUint32(designer->getSkillModValue(SMod_hair));
 
     //body options
     mMessageFactory->addUint32(design.attributes.size());

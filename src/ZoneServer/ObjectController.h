@@ -85,7 +85,6 @@ enum OCQueryType
     OCQuery_AddIgnore		= 3,
     OCQuery_RemoveIgnore	= 4,
     OCQuery_Nope			= 5,
-    OCQuery_StatRead		= 6,
     OCQuery_FindFriend		= 7,
     OCQuery_CloneAtPreDes	= 8
 };
@@ -138,20 +137,6 @@ enum LocomotionValidator
     kLocoValidBlocking							=	21
 };
 //=============================================================================
-
-struct StatTargets
-{
-    uint32 TargetHealth;
-    uint32 TargetStrength;
-    uint32 TargetConstitution;
-    uint32 TargetAction;
-    uint32 TargetQuickness;
-    uint32 TargetStamina;
-    uint32 TargetMind;
-    uint32 TargetFocus;
-    uint32 TargetWillpower;
-};
-
 
 struct MenuItem
 {

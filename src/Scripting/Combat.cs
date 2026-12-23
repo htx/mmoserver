@@ -86,7 +86,10 @@ public enum MoveKind
     Delay
 }
 
-/// <summary>A worn piece of armour: its rating (0-3) and its effectiveness in percent, by damage type.</summary>
+/// <summary>
+/// A worn piece of armour, or a creature's own: its rating (0-3) and its effectiveness in percent,
+/// by damage type. A type it is vulnerable to is not there: neither counts then.
+/// </summary>
 public sealed record ArmorPiece(int Rating, IReadOnlyDictionary<string, double> Effectiveness);
 
 public sealed class Combatant
@@ -125,12 +128,12 @@ public sealed class Combatant
     /// <summary>The armour's effectiveness in percent, by damage type ("energy").</summary>
     public IReadOnlyDictionary<string, double> Armor { get; init; } = none;
 
-    /// <summary>The armour it wears. Empty until the zone reads worn armour.</summary>
+    /// <summary>The armour it wears, players only; its own is in <see cref="Armor"/>.</summary>
     public IReadOnlyDictionary<BodyPart, ArmorPiece> ArmorPieces { get; init; } = naked;
 
     /// <summary>
     /// Self buffs and their strength: "berserk", "center_of_being", "tumbling";
-    /// "aiming": how many times it has aimed.
+    /// "aiming": how many times it has aimed; "dodge_food": what it has eaten to be missed more.
     /// </summary>
     public IReadOnlyDictionary<string, double> Buffs { get; init; } = none;
 
@@ -223,19 +226,29 @@ public sealed record CombatAttack
 /// <summary>The bleeding a wound causes: points for each tick, seconds between ticks and in all.</summary>
 public readonly record struct Bleeding(int Amount, double Interval, double Duration);
 
-/// <summary>What one body part took: the damage to each pool, and what the armour there kept out.</summary>
+/// <summary>
+/// What one body part took: the damage to each pool, and what the armour there kept out (less than
+/// 0 if the weapon is rated above it and does more).
+/// </summary>
 public readonly record struct BodyHit(BodyPart Part, int Health, int Action, int Mind, int Absorbed);
 
 public sealed record AttackResult
 {
     public bool Hit { get; init; }
 
-    /// <summary>Of a hit: blocked, dodged or countered. The zone doesn't show it yet.</summary>
+    /// <summary>
+    /// Of a hit: blocked, which <see cref="Damage"/> has in it already, or dodged or countered,
+    /// which leaves no damage and no wound. <see cref="Effects"/> and <see cref="Bleeding"/> land all the same.
+    /// </summary>
     public Defense Defense { get; init; }
+
+    /// <summary>What a dodged or countered hit would have done, before the armour; for the combat log.</summary>
+    public int Averted { get; init; }
 
     /// <summary>The chance it had, in percent.</summary>
     public double Chance { get; init; }
 
+    /// <summary>After the armour.</summary>
     public int Damage { get; init; }
 
     /// <summary>The pool that takes the most.</summary>

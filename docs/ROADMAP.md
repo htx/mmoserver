@@ -112,8 +112,8 @@ and friends (#21).
    the towns' troops stand still today; pre-CU some patrolled and others
    guarded the town, and they joined a fight they saw on the side of a
    player in favour with their faction.
-5. **Finish the combat professions**: players' worn armour (2004 guide,
-   pp. 168-169), encumbrance, the remaining states, poison and disease, the
+5. **Finish the combat professions**: encumbrance (2004 guide,
+   pp. 168-169), the remaining states, poison and disease, the
    medic review (stimpacks, `KNOWN_ISSUES.md` #25), the elites and cones;
    then the professions with commands but no effects (squad leader,
    commando, bounty hunter with bounty missions, smuggler, ranger).

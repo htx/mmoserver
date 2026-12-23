@@ -411,14 +411,20 @@ void ObjectController::_handleChangeBandMusic(uint64 targetId,Message* message,O
 void ObjectController::_handleImageDesign(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
 
-    PlayerObject* designObject = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targetId));
     PlayerObject*	imageDesigner	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!designObject)
+    if(!imageDesigner)
         return;
 
+    // without a target he designs himself
+    PlayerObject* designObject = targetId ? dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targetId)) : imageDesigner;
+    if(!designObject)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("image_designer","not_a_player"), imageDesigner);
+        return;
+    }
+
     // whose client is gone sees no window and can't close it
-    if(!imageDesigner || !designObject->isConnected())
+    if(!designObject->isConnected())
         return;
 
     if(designObject->states.getPosture() == CreaturePosture_Dead)
@@ -563,120 +569,64 @@ void ObjectController::handleImageDesignStopMessage(Message* message,uint64 targ
 }
 
 //=============================================================================================================================
+//
+// The targets for a stat migration, from its window: nine and the points left. They change
+// nothing yet, but in the tutorial, where there is no image designer, they do at once.
+//
 void ObjectController::_handleRequestStatMigrationData(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
     PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
+    if(!we)
+        return;
+
     BString dataStr;
     message->getStringUnicode16(dataStr);
+    dataStr.convert(BSTRType_ANSI);
 
-    uint32 value1,value2,value3,value4,value5,value6,value7,value8,value9;
+    common::Stats targets;
+    if(!common::ReadStatTargets(dataStr.getAnsi(), targets))
+    {
+        LOG(WARNING) << "Stat migration: malformed targets of " << we->getId();
+        return;
+    }
 
-    swscanf(dataStr.getUnicode16().c_str(),L"%u %u %u %u %u %u %u %u %u",&value1,&value2,&value3,&value4,&value5,&value6,&value7,&value8,&value9);
+    const common::Stats current = we->getHam()->getBaseStats();
+    if(common::SumOfStats(targets) < common::SumOfStats(current))
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("ui_charsheet", "statmig_usealltpoints"), we);
+        return;
+    }
+    if(!gEntertainerManager->mayHaveStats(we, targets))
+    {
+        LOG(WARNING) << "Stat migration: refused the targets of " << we->getId();
+        gMessageLib->SendSystemMessage(L"Your stats cannot be distributed like that.", we);
+        return;
+    }
 
-    we->getHam()->setTargetStatValue(HamBar_Health,value1);
-    we->getHam()->setTargetStatValue(HamBar_Strength,value2);
-    we->getHam()->setTargetStatValue(HamBar_Constitution,value3);
-
-    we->getHam()->setTargetStatValue(HamBar_Action,value4);
-    we->getHam()->setTargetStatValue(HamBar_Quickness,value5);
-    we->getHam()->setTargetStatValue(HamBar_Stamina,value6);
-
-    we->getHam()->setTargetStatValue(HamBar_Mind,value7);
-    we->getHam()->setTargetStatValue(HamBar_Focus,value8);
-    we->getHam()->setTargetStatValue(HamBar_Willpower,value9);
+    for(uint8 bar = HamBar_Health; bar <= HamBar_Willpower; ++bar)
+        we->getHam()->setTargetStatValue(bar, targets[bar]);
 
     //add it to the db
     int8 sql[400];
-    sprintf(sql, "call %s.sp_CharacterStatMigrationCreate (%" PRIu64 ",%u,%u,%u,%u,%u,%u,%u,%u,%u,0)", mDatabase->galaxy(), we->getId(),value1,value2,value3,value4,value5,value6,value7,value8,value9);
+    sprintf(sql, "call %s.sp_CharacterStatMigrationCreate (%" PRIu64 ",%i,%i,%i,%i,%i,%i,%i,%i,%i,0)", mDatabase->galaxy(), we->getId(),
+        targets[0],targets[1],targets[2],targets[3],targets[4],targets[5],targets[6],targets[7],targets[8]);
     ObjControllerAsyncContainer* asyncContainer;
     asyncContainer = new ObjControllerAsyncContainer(OCQuery_Nope);
     mDatabase->executeProcedureAsync(this,asyncContainer,sql);
 
-    //We need to check to see if we're in the tutorial. If so these changes are INSTANT!
-    if(gWorldConfig->isTutorial())
-    {
-        Ham* pHam = we->getHam();
-        uint32 currentAmount = pHam->getTotalHamCount();
-
-        uint32 nextAmount = pHam->getTargetStatValue(HamBar_Health);
-        nextAmount += pHam->getTargetStatValue(HamBar_Strength);
-        nextAmount += pHam->getTargetStatValue(HamBar_Constitution);
-        nextAmount += pHam->getTargetStatValue(HamBar_Action);
-        nextAmount += pHam->getTargetStatValue(HamBar_Quickness);
-        nextAmount += pHam->getTargetStatValue(HamBar_Stamina);
-        nextAmount += pHam->getTargetStatValue(HamBar_Mind);
-        nextAmount += pHam->getTargetStatValue(HamBar_Focus);
-        nextAmount += pHam->getTargetStatValue(HamBar_Willpower);
-
-        if(currentAmount == nextAmount)
-        {
-            int32 value;
-
-            value = pHam->getTargetStatValue(HamBar_Health) - pHam->getPropertyValue(HamBar_Health,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Health,HamProperty_BaseHitpoints,value,true);
-
-            value = pHam->getTargetStatValue(HamBar_Strength) - pHam->getPropertyValue(HamBar_Strength,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Strength,HamProperty_BaseHitpoints,value,true);
-
-            value = pHam->getTargetStatValue(HamBar_Constitution) - pHam->getPropertyValue(HamBar_Constitution,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Constitution,HamProperty_BaseHitpoints,value,true);
-
-
-
-            value = pHam->getTargetStatValue(HamBar_Action) - pHam->getPropertyValue(HamBar_Action,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Action,HamProperty_BaseHitpoints,value,true);
-
-            value = pHam->getTargetStatValue(HamBar_Quickness) - pHam->getPropertyValue(HamBar_Quickness,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Quickness,HamProperty_BaseHitpoints,value,true);
-
-            value = pHam->getTargetStatValue(HamBar_Stamina) - pHam->getPropertyValue(HamBar_Stamina,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Stamina,HamProperty_BaseHitpoints,value,true);
-
-
-
-            value = pHam->getTargetStatValue(HamBar_Mind) - pHam->getPropertyValue(HamBar_Mind,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Mind,HamProperty_BaseHitpoints,value,true);
-
-            value = pHam->getTargetStatValue(HamBar_Focus) - pHam->getPropertyValue(HamBar_Focus,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Focus,HamProperty_BaseHitpoints,value,true);
-
-            value = pHam->getTargetStatValue(HamBar_Willpower) - pHam->getPropertyValue(HamBar_Willpower,HamProperty_BaseHitpoints);
-            pHam->updatePropertyValue(HamBar_Willpower,HamProperty_BaseHitpoints,value,true);
-
-            //now the db
-            ObjControllerAsyncContainer* asyncContainer2;
-
-            int8 sql[1024];
-            asyncContainer2 = new ObjControllerAsyncContainer(OCQuery_Null);
-            sprintf(sql,"UPDATE %s.character_attributes SET health_max = %i, strength_max = %i, constitution_max = %i, action_max = %i, quickness_max = %i, stamina_max = %i, mind_max = %i, focus_max = %i, willpower_max = %i where character_id = %" PRIu64 "",mDatabase->galaxy(),pHam->getTargetStatValue(HamBar_Health),pHam->getTargetStatValue(HamBar_Strength),pHam->getTargetStatValue(HamBar_Constitution), pHam->getTargetStatValue(HamBar_Action),pHam->getTargetStatValue(HamBar_Quickness),pHam->getTargetStatValue(HamBar_Stamina),pHam->getTargetStatValue(HamBar_Mind) ,pHam->getTargetStatValue(HamBar_Focus) ,pHam->getTargetStatValue(HamBar_Willpower) ,we->getId());
-            mDatabase->executeSqlAsync(this,asyncContainer2,sql);
-            
-
-            asyncContainer2 = new ObjControllerAsyncContainer(OCQuery_Null);
-            sprintf(sql,"UPDATE %s.character_attributes SET health_current = %i, strength_current = %i, constitution_current = %i, action_current = %i, quickness_current = %i, stamina_current = %i, mind_current = %i, focus_current = %i, willpower_current = %i where character_id = %" PRIu64 "",mDatabase->galaxy(),pHam->getTargetStatValue(HamBar_Health),pHam->getTargetStatValue(HamBar_Strength),pHam->getTargetStatValue(HamBar_Constitution), pHam->getTargetStatValue(HamBar_Action),pHam->getTargetStatValue(HamBar_Quickness),pHam->getTargetStatValue(HamBar_Stamina),pHam->getTargetStatValue(HamBar_Mind) ,pHam->getTargetStatValue(HamBar_Focus) ,pHam->getTargetStatValue(HamBar_Willpower) ,we->getId());
-            mDatabase->executeSqlAsync(this,asyncContainer2,sql);
-            
-        }
-    }
+    if(gWorldConfig->isTutorial() && targets != current)
+        gEntertainerManager->migrateStats(we, targets);
 }
 
 //=============================================================================================================================
+// the window for the targets has opened
 void ObjectController::_handleStatMigration(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject*	we	= dynamic_cast<PlayerObject*>(mObject);
-
-    int8 sql[500];
-
-    ObjControllerAsyncContainer* asyncContainer;
-
-    asyncContainer = new ObjControllerAsyncContainer(OCQuery_StatRead);
-    asyncContainer->playerObject = we;
-
-    sprintf(sql,"SELECT target_health, target_strength, target_constitution, target_action, target_quickness, target_stamina, target_mind, target_focus, target_willpower FROM %s.character_stat_migration where character_id = %" PRIu64,mDatabase->galaxy(), we->getId());
-    mDatabase->executeSqlAsync(this,asyncContainer,sql);
-    
+    if(PlayerObject* we = dynamic_cast<PlayerObject*>(mObject))
+        gEntertainerManager->loadStatTargets(we, true);
 }
 
+//=============================================================================================================================
 
 void ObjectController::_handlePlayHoloEmote(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
@@ -704,24 +654,28 @@ void ObjectController::_handlePlayHoloEmote(uint64 targetId,Message* message,Obj
         return;
     }
 
-    if(we->getHoloCharge()<= 0)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("image_designer", "no_charges_holoemote"), we);
-        return;
-    }
-
     int8 cmdLine[32] = {0};
     sscanf(dataStr.getAnsi(),"%31s",cmdLine);
 
-    if(!strcmp(cmdLine,"remove"))
+    // "delete" and "kitty" are what the help says; also when no charges are left
+    if(!strcmp(cmdLine,"delete") || !strcmp(cmdLine,"remove"))
     {
         //remove from playerObject
         gMessageLib->SendSystemMessage(::common::OutOfBand("image_designer", "remove_holoemote"), we);
         we->setHoloCharge(0);
         we->setHoloEmote(0);
-        //dont forget to remove from db, too
+        mDatabase->executeSqlAsync(NULL, NULL, "DELETE FROM %s.character_holoemotes WHERE character_id = %" PRIu64 "", mDatabase->galaxy(), we->getId());
         return;
     }
+
+    if(we->getHoloCharge() == 0)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("image_designer", "no_charges_holoemote"), we);
+        return;
+    }
+
+    if(!strcmp(cmdLine,"kitty"))
+        strcpy(cmdLine,"technokitty");
 
     bool lotsOfStuff = false;
 

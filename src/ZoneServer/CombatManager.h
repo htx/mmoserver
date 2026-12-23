@@ -71,6 +71,9 @@ public:
     void					handleDatabaseJobComplete(void* ref,DatabaseResult* result);
 
     uint32					getDefaultAttackAnimation(uint32 weaponGroup);
+    // One of the swings with a melee weapon, by where the hit lands and how hard; with
+    // a ranged one its group's shot.
+    uint32					getDefaultAttackAnimation(Weapon* weapon, CreatureObject* defender, const CombatOutcome& outcome);
     BString					getDefaultSpam(uint32 weaponGroup);
 
     // delayMs, if given, gets the time to the attacker's next attack, from
@@ -142,13 +145,32 @@ public:
     // who did it gets that share of the experience, of this kind (experienceType).
     void					applyDamage(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId = 0, uint32 xpType = 0);
     void					applyDamage(CreatureObject* defender, const std::string& pool, int32 damage, uint64 playerId = 0, uint32 xpType = 0);
+    // What became of an attack, by the numbers of the CombatAction message.
+    enum Defense : uint8
+    {
+        Defense_Miss = 0,
+        Defense_Hit = 1,
+        Defense_Block = 2,
+        Defense_Evade = 3,
+        Defense_Counterattack = 5
+    };
+    static Defense			defenseOf(const CombatOutcome& outcome);
+    static bool				doesDamage(Defense defense) { return defense == Defense_Hit || defense == Defense_Block; }
+    // The text over the defender's head and the lines in the combat log; spam: what
+    // the attack's lines begin with ("melee" for "melee_hit").
+    void					tellOutcome(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome, BString spam);
+    // The damage of a hit before the armour took its part, for the combat log.
+    static int32			beforeArmor(const CombatOutcome& outcome);
+    // Tells a player what its armour kept out of a hit.
+    void					tellArmor(CreatureObject* defender, const CombatOutcome& outcome);
     // Applies the effects that landed, and tells of those that didn't; timed
     // states are removed again later. Before the hit's damage.
     void					applyEffects(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome);
     // The effects that would do nothing to this creature now: it is under them
     // already, had them a short while ago, or never takes them.
     std::vector<std::string>	futileEffects(CreatureObject* defender);
-    // The wound and battle fatigue a hit leaves (rules.wound, FATIGUE_PER_HIT).
+    // The wound, bleeding and battle fatigue a hit leaves (rules.wound, FATIGUE_PER_HIT);
+    // a dodged or countered one only the bleeding.
     // What a bleeding wound drains counts as the player's damage too.
     void					applyWounds(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId = 0, uint32 xpType = 0);
     // Whether the creature is bleeding; stopBleeding cures it (First Aid)

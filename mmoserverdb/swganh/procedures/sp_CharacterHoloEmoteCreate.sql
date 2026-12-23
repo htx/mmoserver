@@ -44,8 +44,8 @@ DELIMITER $$
 /*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='' */ $$
 CREATE PROCEDURE `sp_CharacterHoloEmoteCreate`(
   IN char_id BIGINT(20),
-  IN new_emote_id INT(20),
-  IN new_charges INT(10))
+  IN new_emote_id INT(10) UNSIGNED,
+  IN new_charges INT(10) UNSIGNED)
 SQL SECURITY INVOKER
 BEGIN
   DECLARE test INT(1);

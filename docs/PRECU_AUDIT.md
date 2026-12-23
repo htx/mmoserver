@@ -60,7 +60,7 @@ heal, trade) are in place. The gaps are in three areas:
 | HAM, to-hit, damage, weapons, postures, states | Tested | Rules in `data/script/combat/rules.cs`; `docs/COMBAT.md` |
 | Specials, including area and cone attacks | Tested | Migrations 010, 012, 013; the damage and times of 2004 (144) not in play yet |
 | Wounds, battle fatigue, bleeding | Tested | |
-| Players' worn armour in combat | Missing | Needs the 2004 guide, pp. 168-169 |
+| Players' worn armour in combat | Code | Migration 150; `docs/COMBAT.md`, "Worn armour" |
 | Encumbrance | Missing | |
 | Dizzy, knockdown, stun, blind, intimidate | Partial | Brawler moves tested; the rest of the states not reviewed |
 | Poison and disease (damage over time) | Missing | |
@@ -198,7 +198,7 @@ From this audit, after the bazaar pass:
 2. **Factions and the GCW**: joining, rank, overt and covert, TEF,
    faction kills. Needed by the PvP, the pilot professions and the theme
    parks.
-3. **Finish the combat professions**: worn armour, the states, poison and
+3. **Finish the combat professions**: the states, poison and
    disease, the elites, then the stub professions (squad leader, commando,
    bounty hunter with bounty missions, smuggler).
 4. **Pets**: creature handler, droids, creature mounts.

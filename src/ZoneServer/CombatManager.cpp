@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "LairObject.h"
 
 #include "AttackableCreature.h"
+#include "Buff.h"
 #include "CMWeaponGroup.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
@@ -600,6 +601,94 @@ int mitigationLevel(CreatureObject* creature, const char* kind)
     return 0;
 }
 
+// What the armour of a creature or an item protects from (the client's three
+// categories): a special protection takes the place of the effectiveness for its
+// damage type, and what it is vulnerable to goes through ("The Complete Guide to
+// Armor and Armorcrafting", JaatoWaals, 6 April 2004).
+CombatArmor armorOf(Object* object)
+{
+    static const char* const kDamageTypes[] = {
+        "kinetic", "energy", "blast", "stun", "elemental_heat", "elemental_cold",
+        "elemental_acid", "elemental_electrical", "restraint"
+    };
+    CombatArmor armor;
+    if (object->hasAttribute("armor_rating"))
+    {
+        armor.rating = armorLevel(object->getAttribute<std::string>("armor_rating"));
+    }
+    for (const char* type : kDamageTypes)
+    {
+        const std::string kind = std::string(".armor_eff_") + type;
+        if (object->hasAttribute(("cat_armor_vulnerability" + kind).c_str()))
+        {
+            continue;
+        }
+        float effectiveness = numberAttribute(object, ("cat_armor_special_protection" + kind).c_str(), 0);
+        if (effectiveness <= 0)
+        {
+            effectiveness = numberAttribute(object, ("cat_armor_effectiveness" + kind).c_str(), 0);
+        }
+        if (effectiveness > 0)
+        {
+            armor.effectiveness[type] = effectiveness;
+        }
+    }
+    return armor;
+}
+
+// The armour a player wears, by the part of the body it covers. A piece covers the
+// parts whose slots the client's data gives it: an Ubese jacket the upper arms too,
+// a Wookiee's chest plate also the head, chitin, R.I.S. and Mabari gloves the
+// forearms. What is worn on the chest over something else counts.
+std::map<std::string, Item*> wornArmor(PlayerObject* player)
+{
+    static const struct { const char* part; CreatureEquipSlot slot; } kParts[] = {
+        { "head", CreatureEquipSlot_Hat }, { "chest", CreatureEquipSlot_Chest1 }, { "chest", CreatureEquipSlot_Chest2 },
+        { "left_bicep", CreatureEquipSlot_Bicep_Left }, { "right_bicep", CreatureEquipSlot_Bicep_Right },
+        { "left_bracer", CreatureEquipSlot_Bracer_Lower_Left }, { "right_bracer", CreatureEquipSlot_Bracer_Lower_Right },
+        { "hands", CreatureEquipSlot_Gloves }, { "legs", CreatureEquipSlot_Pants1 }, { "feet", CreatureEquipSlot_Shoes },
+    };
+    std::map<std::string, Item*> worn;
+    for (const auto& part : kParts)
+    {
+        Item* item = dynamic_cast<Item*>(player->getEquipManager()->getEquippedObject(part.slot));
+        if (item && item->hasAttribute("armor_rating") && armorLevel(item->getAttribute<std::string>("armor_rating")) > 0)
+        {
+            worn[part.part] = item;
+        }
+    }
+    const auto chest = worn.find("chest");
+    if (chest != worn.end())
+    {
+        Item* const item = chest->second;
+        const std::string model = item->getModelString().getAnsi();
+        const bool wookiee = model.find("armor_kashyyykian_") != std::string::npos;
+        if (wookiee || model.find("_jacket") != std::string::npos)
+        {
+            // Not where there is a piece of its own.
+            worn.insert(std::make_pair("left_bicep", item));
+            worn.insert(std::make_pair("right_bicep", item));
+        }
+        if (wookiee)
+        {
+            worn.insert(std::make_pair("head", item));
+        }
+    }
+    const auto hands = worn.find("hands");
+    if (hands != worn.end())
+    {
+        Item* const item = hands->second;
+        const std::string model = item->getModelString().getAnsi();
+        if (model.find("armor_chitin_") != std::string::npos || model.find("armor_ris_") != std::string::npos
+            || model.find("armor_zam_") != std::string::npos)
+        {
+            worn.insert(std::make_pair("left_bracer", item));
+            worn.insert(std::make_pair("right_bracer", item));
+        }
+    }
+    return worn;
+}
+
 const char* postureName(uint64 posture)
 {
     switch (posture)
@@ -713,6 +802,13 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
             side.buffs[mBuffs[i].name] = mBuffs[i].strength;
         }
     }
+    for (const Buff* food : *creature->GetBuffList())
+    {
+        if (const int32 amount = food->GetAmount(dodge))
+        {
+            side.buffs["dodge_food"] += amount;
+        }
+    }
 
     SkillModsList* mods = creature->getSkillMods();
     for (SkillModsList::iterator it = mods->begin(); it != mods->end(); ++it)
@@ -727,23 +823,19 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
         side.toHit = static_cast<float>(atof(creature->getAttribute<std::string>("creature_tohit").c_str()));
     }
 
-    // Creatures carry their armour as attributes; worn armour is not read yet.
-    if (creature->hasAttribute("armor_rating"))
+    // Creatures carry their armour as attributes, players wear theirs.
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
     {
-        side.armorRating = armorLevel(creature->getAttribute<std::string>("armor_rating"));
-    }
-    static const char* kDamageTypes[] = {
-        "kinetic", "energy", "blast", "stun", "elemental_heat", "elemental_cold",
-        "elemental_acid", "elemental_electrical", "restraint"
-    };
-    for (size_t i = 0; i < sizeof(kDamageTypes) / sizeof(kDamageTypes[0]); ++i)
-    {
-        std::string key = std::string("cat_armor_effectiveness.armor_eff_") + kDamageTypes[i];
-        float effectiveness = numberAttribute(creature, key.c_str(), 0);
-        if (effectiveness != 0)
+        for (const auto& piece : wornArmor(player))
         {
-            side.armor[kDamageTypes[i]] = effectiveness;
+            side.armorPieces[piece.first] = armorOf(piece.second);
         }
+    }
+    else
+    {
+        const CombatArmor own = armorOf(creature);
+        side.armorRating = own.rating;
+        side.armor = own.effectiveness;
     }
 
     return side;
@@ -892,6 +984,142 @@ bool isGodPlayer(CreatureObject* creature)
     PlayerObject* player = dynamic_cast<PlayerObject*>(creature);
     return player && player->isGod();
 }
+}
+
+uint32 CombatManager::getDefaultAttackAnimation(Weapon* weapon, CreatureObject* defender, const CombatOutcome& outcome)
+{
+    if (weapon && isRanged(weapon))
+    {
+        return getDefaultAttackAnimation(weapon->getGroup());
+    }
+
+    // The swings of the client's combat/combat_manager.iff that every melee weapon
+    // and every body have a move with a sound for: not attack_low_center, attack_mid_left
+    // and attack_high_right_0. How the original chose isn't known: reconstructed.
+    static const char* const kSwings[3][4] = {
+        { "attack_high_center%s_0", "attack_high_left%s_0", "attack_high_left%s_1", "attack_high_right%s_1" },
+        { "attack_mid_center%s_0", "attack_mid_center%s_1", "attack_mid_right%s_0", "attack_mid_right%s_1" },
+        { "attack_low_left%s_0", "attack_low_left%s_1", "attack_low_right%s_0", "attack_low_right%s_1" },
+    };
+
+    // As high as it lands; one that doesn't, anywhere.
+    int height = gRandom->getRand() % 3;
+    if (!outcome.bodyHits.empty())
+    {
+        const std::string& part = outcome.bodyHits.front().part;
+        height = part == "head" ? 0 : part == "legs" || part == "feet" ? 2 : 1;
+    }
+    // Bare hands only have sweeps down there, which take three seconds.
+    if (height == 2 && (!weapon || weapon->getGroup() == WeaponGroup_Unarmed))
+    {
+        height = 1;
+    }
+
+    // A strong hit, for who takes it, shakes it more: a tenth of the pool. Reconstructed.
+    const uint8 bar = outcome.pool == "action" ? HamBar_Action : outcome.pool == "mind" ? HamBar_Mind : HamBar_Health;
+    const bool strong = defender->getCreoGroup() != CreoGroup_AttackableObject
+        && outcome.damage * 10 >= defender->getHam()->getPropertyValue(bar, HamProperty_MaxHitpoints);
+
+    char name[40];
+    snprintf(name, sizeof(name), kSwings[height][gRandom->getRand() % 4], strong ? "_medium" : "_light");
+    return BString(name).getCrc();
+}
+
+CombatManager::Defense CombatManager::defenseOf(const CombatOutcome& outcome)
+{
+    if (!outcome.hit)
+    {
+        return Defense_Miss;
+    }
+    return outcome.defense == "block" ? Defense_Block
+        : outcome.defense == "dodge" ? Defense_Evade
+        : outcome.defense == "counterattack" ? Defense_Counterattack : Defense_Hit;
+}
+
+void CombatManager::tellOutcome(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome, BString spam)
+{
+    // The log has the damage before the armour, then the wearer what it kept out;
+    // over the head is what is left ("The Complete Guide to Armor and
+    // Armorcrafting", JaatoWaals, 6 April 2004).
+    int32 damage = beforeArmor(outcome);
+    switch (defenseOf(outcome))
+    {
+    case Defense_Miss:
+        gMessageLib->sendFlyText(defender, "combat_effects", "miss", 255, 255, 255);
+        spam << "_miss";
+        damage = 0;
+        break;
+    case Defense_Hit:
+        spam << "_hit";
+        break;
+    case Defense_Block:
+        gMessageLib->sendFlyText(defender, "combat_effects", "block", 0, 255, 0);
+        spam << "_block";
+        break;
+    // "You use Body Shot on ... for N points of damage, but he evades it."
+    case Defense_Evade:
+        gMessageLib->sendFlyText(defender, "combat_effects", "dodge", 0, 255, 0);
+        spam << "_evade";
+        damage = outcome.averted;
+        break;
+    case Defense_Counterattack:
+        gMessageLib->sendFlyText(defender, "combat_effects", "counterattack", 0, 255, 0);
+        spam << "_counter";
+        damage = outcome.averted;
+        break;
+    }
+    gMessageLib->sendCombatSpam(attacker, defender, damage, "cbt_spam", spam);
+    if (outcome.hit)
+    {
+        tellArmor(defender, outcome);
+    }
+}
+
+int32 CombatManager::beforeArmor(const CombatOutcome& outcome)
+{
+    int32 damage = outcome.damage;
+    for (const CombatBodyHit& hit : outcome.bodyHits)
+    {
+        damage += hit.absorbed;
+    }
+    return damage;
+}
+
+void CombatManager::tellArmor(CreatureObject* defender, const CombatOutcome& outcome)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(defender);
+    if (!player)
+    {
+        return;
+    }
+    const std::map<std::string, Item*> worn = wornArmor(player);
+    std::vector<std::pair<Item*, int32> > absorbed;
+    for (const CombatBodyHit& hit : outcome.bodyHits)
+    {
+        const auto piece = worn.find(hit.part);
+        if (piece == worn.end())
+        {
+            continue;
+        }
+        // A piece hit twice has one line.
+        const auto told = std::find_if(absorbed.begin(), absorbed.end(),
+            [&] (const std::pair<Item*, int32>& entry) { return entry.first == piece->second; });
+        if (told != absorbed.end())
+        {
+            told->second += hit.absorbed;
+        }
+        else
+        {
+            absorbed.push_back(std::make_pair(piece->second, hit.absorbed));
+        }
+    }
+    for (const auto& piece : absorbed)
+    {
+        if (piece.second > 0)
+        {
+            gMessageLib->sendOwnCombatSpam(player, piece.second, "cbt_spam", "armor_damaged", piece.first);
+        }
+    }
 }
 
 void CombatManager::applyDamage(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId, uint32 xpType)
@@ -1221,10 +1449,19 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
         return false;
     }
 
+    // Center of Being is for the weapon held ("You are already focusing on defense
+    // with this weapon."): with another it does nothing and can be taken up anew.
+    uint64 weaponId = 0;
+    if (buff == "center_of_being")
+    {
+        const Object* weapon = player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left);
+        weaponId = weapon ? weapon->getId() : 0;
+    }
+
     // One at a time: it runs its course before it can be used again.
     for (size_t i = 0; i < mBuffs.size(); ++i)
     {
-        if (mBuffs[i].creatureId == player->getId() && mBuffs[i].name == buff)
+        if (mBuffs[i].creatureId == player->getId() && mBuffs[i].name == buff && mBuffs[i].weaponId == weaponId)
         {
             if (buff == "berserk")
             {
@@ -1243,9 +1480,7 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
         return false;
     }
 
-    uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-    TimedBuff timed = { player->getId(), buff, strength, now + static_cast<uint64>(duration * 1000.0f) };
-    mBuffs.push_back(timed);
+    _setBuff(player->getId(), buff, strength, duration, weaponId);
     if (buff == "berserk")
     {
         gStateManager.setCurrentActionState(player, CreatureState_Berserk);
@@ -1479,24 +1714,16 @@ void CombatManager::applyWounds(CreatureObject* defender, const CombatOutcome& o
         return;
     }
 
+    const uint8 bar = outcome.pool == "action" ? HamBar_Action : outcome.pool == "mind" ? HamBar_Mind : HamBar_Health;
     if (outcome.wound > 0)
     {
-        uint8 bar = HamBar_Health;
-        if (outcome.pool == "action")
-        {
-            bar = HamBar_Action;
-        }
-        else if (outcome.pool == "mind")
-        {
-            bar = HamBar_Mind;
-        }
         defender->getHam()->updatePropertyValue(bar, HamProperty_Wounds, outcome.wound, false, true);
         LOG(INFO) << "Combat wound " << outcome.wound << " " << outcome.pool << " on " << defender->getId();
-
-        if (outcome.bleed > 0 && outcome.bleedInterval > 0 && outcome.bleedDuration > 0)
-        {
-            _startBleeding(defender, bar, outcome.bleed, outcome.bleedInterval, outcome.bleedDuration, playerId, xpType);
-        }
+    }
+    // Also from a hit that was dodged or countered, which leaves no wound.
+    if (outcome.bleed > 0 && outcome.bleedInterval > 0 && outcome.bleedDuration > 0)
+    {
+        _startBleeding(defender, bar, outcome.bleed, outcome.bleedInterval, outcome.bleedDuration, playerId, xpType);
     }
 
     // Battle fatigue only matters to players (it hampers wound healing).
@@ -1909,8 +2136,7 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 		*delayMs = static_cast<uint64>(outcome.delay * 1000.0f);
 	}
 
-	// 0 hit, 1 miss: what the fly text and the combat spam below expect.
-	uint8 attackResult = outcome.hit ? 0 : 1;
+	const Defense defense = defenseOf(outcome);
 
 	// An attacked lair calls its creatures to defend it.
 	LairObject* lair = dynamic_cast<LairObject*>(defender);
@@ -1920,13 +2146,15 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 		outcome.damage = lair->takes(outcome.damage);
 	}
 
-	// only proceed, if so
-	if(!attackResult)
+	// states: the effects that landed (rules.effects), also when the defender got
+	// out of the way of the damage
+	if (outcome.hit)
+	{
+		applyEffects(attacker, defender, outcome);
+	}
+	if (doesDamage(defense))
 	{
 		multipliedDamage = -outcome.damage;
-
-		// states: the effects that landed (rules.effects)
-		applyEffects(attacker, defender, outcome);
 
 		// Here is the deal. When a player makes damage to a npc, we have to register the player, its group and damage done.
 		NPCObject* npc = dynamic_cast<NPCObject*>(defender);
@@ -1965,33 +2193,17 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
             }
         }
     }
+    // Dodged or countered: only the bleeding.
+    else if (outcome.hit)
+    {
+        applyWounds(defender, outcome);
+    }
 
 
-    // fly text and animations
-    // default attack(s)
+    // animations; default attack(s)
     if(cmdProperties->mCmdCrc == 0xa8fef90a)
     {
-        uint32 animCrc = getDefaultAttackAnimation(weapon->getGroup());
-
-        switch(attackResult)
-        {
-            // hit
-        case 0:
-        case 2:
-        case 3:
-        case 4:
-        {
-            gMessageLib->sendCombatAction(attacker,defender,animCrc,0,0,1);
-        }
-        break;
-
-        // miss
-        case 1:
-        {
-            gMessageLib->sendCombatAction(attacker,defender,animCrc);
-        }
-        break;
-        }
+        gMessageLib->sendCombatAction(attacker,defender,getDefaultAttackAnimation(weapon, defender, outcome),0,0,defense);
     }
     // special attack
     else
@@ -1999,64 +2211,10 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
         // The client picks the dive, the roll or the kip-up by it; the posture
         // itself is changed after the attack (_setAttackerEndPosture).
         const int32 endPosture = attackerEndPosture(cmdProperties);
-        switch(attackResult)
-        {
-            // hit
-        case 0:
-        case 2:
-        case 3:
-        case 4:
-        {
-            gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2,1,endPosture);
-        }
-        break;
-
-        //miss
-        case 1:
-        {
-            gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2,0,endPosture);
-        }
-        break;
-        }
+        gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2,defense,endPosture);
     }
 
-    switch(attackResult)
-    {
-    case 0:
-    {
-        // Defender got hit.
-    }
-    break;
-
-    case 1:
-    {
-        gMessageLib->sendFlyText(defender,"combat_effects","miss",255,255,255);
-    }
-    break;
-
-    case 2:
-        // We cant block yet, can we?
-    {
-        gMessageLib->sendFlyText(defender,"combat_effects","block",0,255,0);
-        gMessageLib->sendCombatAction(defender,attacker,0xe430ff04);
-    }
-    break;
-
-    case 3:
-    {
-        gMessageLib->sendFlyText(defender,"combat_effects","dodge",0,255,0);
-        gMessageLib->sendCombatAction(defender,attacker,0xe430ff04);	// Dodge
-    }
-    break;
-
-    case 4:
-    {
-        gMessageLib->sendFlyText(defender,"combat_effects","counterattack",0,255,0);	// I can's see this effect working?
-    }
-    break;
-    }
-
-    // send combat spam
+    // fly text and combat spam
     // default attack
     if(cmdProperties->mCmdCrc == 0xa8fef90a)
     {
@@ -2070,30 +2228,7 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
             combatSpam = cmdProperties->mCbtSpam.getAnsi();
         }
     }
-
-    switch(attackResult)
-    {
-    case 0:
-        combatSpam << "_hit";
-        break;
-    case 1:
-        combatSpam << "_miss";
-        break;
-    case 2:
-        combatSpam << "_block";
-        break;
-    case 3:
-        combatSpam << "_evade";
-        break;
-    case 4:
-        combatSpam << "_counter";
-        break;
-
-    default:
-        break;
-    }
-    gMessageLib->sendCombatSpam(attacker,defender,-multipliedDamage,"cbt_spam",combatSpam);
-
+    tellOutcome(attacker, defender, outcome, combatSpam);
 
     return(0);
 }

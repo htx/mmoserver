@@ -147,6 +147,7 @@ void TangibleObject::buildTanoCustomization(uint8 len)
 
     if(!elementCount)
     {
+        theCustomization[0] = '\0';
         setCustomizationStr(theCustomization);
         return;
     }

@@ -263,19 +263,33 @@ int32 Ham::getPropertyValue(uint8 propertyIndex,uint8 valueIndex)
 
 //===========================================================================
 //
-// gets the totalamount of Ham points to check for cheaters while statmigrating
+// the stats a stat migration goes by, in BarIndex's order
 //
 
-int32	Ham::getTotalHamCount()
+common::Stats Ham::getBaseStats()
 {
-    int32 amount = 0;
+    common::Stats stats;
 
     for(uint32 i = 0; i<9; i++)
     {
-        amount += mHamBars[i]->getValue(HamProperty_BaseHitpoints);
+        stats[i] = mHamBars[i]->getValue(HamProperty_BaseHitpoints);
     }
 
-    return amount;
+    return stats;
+}
+
+//===========================================================================
+
+common::Stats Ham::getTargetStats()
+{
+    common::Stats stats;
+
+    for(uint32 i = 0; i<9; i++)
+    {
+        stats[i] = *mTargetStats[i];
+    }
+
+    return stats;
 }
 
 //===========================================================================

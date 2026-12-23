@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ContainerManager.h"
 #include "SpatialIndexManager.h"
+#include "Common/ImageDesignRules.h"
 #include "MessageLib/MessageLib.h"
 
 
@@ -69,6 +70,22 @@ const uint64 kMigrationMs = (240 - 5) * 1000;
 // accept already on its way is for what the customer saw before: it doesn't count for so
 // long (ms). Reconstructed.
 const uint64 kLookAgainMs = 2000;
+
+// What a hair style and a holo-emote are worth (swganh wiki, "Image Design Experience (Game
+// Mechanics)", read 2026-12-23); the other changes: id_attributes.
+const uint32 kHairExperience = 100;
+const uint32 kHoloEmoteExperience = 100;
+const uint32 kMigrationExperience = 2000;
+
+const uint32 kHoloEmoteCharges = 20;
+
+// what a session takes of the designer's mind
+const int32 kMindCost = 66;
+
+// the variable of a female's chest, and where its two bytes are kept
+const uint8 kChestVariable = 43;
+const uint8 kChestLow = 171;
+const uint8 kChestHigh = 172;
 
 // The rank of a designer, by the first of the four skills that gets there, and the
 // colours of a palette it opens (palette_columns.iff: 96, 32 more for each rank).
@@ -117,6 +134,34 @@ void leaveSession(PlayerObject* player)
 {
     player->setIDPartner(0);
     player->SetImageDesignSession(IDSessionNONE);
+}
+
+bool hasWounds(PlayerObject* player)
+{
+    for(uint8 bar = HamBar_Health; bar <= HamBar_Willpower; ++bar)
+    {
+        if(player->getHam()->getPropertyValue(bar, HamProperty_Wounds) > 0)
+            return true;
+    }
+    return false;
+}
+
+// a variable as it is kept and sent: 0 and 255 have an escape in the customization string
+uint16 storedValue(int32 value)
+{
+    return static_cast<uint16>(value == 0 ? 511 : value == 255 ? 767 : value);
+}
+
+// Sets a variable of the body and adds its column; whether it was something else before.
+bool putVariable(PlayerObject* customer, uint32 variable, const std::string& column, int32 value, DesignColumns& columns)
+{
+    const uint8		index	= static_cast<uint8>(variable);
+    const uint16	stored	= storedValue(value);
+    const bool		changed	= customer->getCustomization()[index] != stored;
+
+    customer->setCustomization(index, stored);
+    columns.push_back("`" + column + "` = " + std::to_string(stored));
+    return changed;
 }
 
 }
@@ -176,6 +221,10 @@ void EntertainerManager::startImageDesign(PlayerObject* designer, PlayerObject* 
     design.terminal = salonOf(customer);
     design.started	= Anh_Utils::Clock::getSingleton()->getLocalTime();
     mImageDesigns[design.designer] = design;
+
+    // a stat migration is possible: what he wants must be known when he accepts
+    if(design.terminal && designer != customer && common::SumOfStats(customer->getHam()->getTargetStats()) == 0)
+        loadStatTargets(customer, false);
 
     gMessageLib->sendImageDesignStartMessage(designer, customer, design.terminal);
 }
@@ -405,6 +454,14 @@ bool EntertainerManager::_mayCompleteImageDesign(const ImageDesign& design, Play
         return false;
     }
 
+    if(!designer->getHam()->checkMainPools(0, 0, kMindCost))
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("image_designer", "insufficient_mind"), designer);
+        if(designer != customer)
+            gMessageLib->SendSystemMessage(L"The Image Designer does not have enough mind to do that.", customer);
+        return false;
+    }
+
     // nobody pays himself: there is no offer then, and no fee either
     if(design.fee < 0 || design.offer < design.fee)
     {
@@ -457,14 +514,104 @@ bool EntertainerManager::_mayMigrateStats(const ImageDesign& design, PlayerObjec
         gMessageLib->SendSystemMessage(L"A stat migration takes four minutes.", customer);
         return false;
     }
+    if(hasWounds(customer))
+    {
+        gMessageLib->SendSystemMessage(L"You cannot migrate your stats while you have wounds.", customer);
+        return false;
+    }
+
+    // before he pays for nothing
+    const common::Stats targets = customer->getHam()->getTargetStats();
+    if(targets == customer->getHam()->getBaseStats() || !mayHaveStats(customer, targets))
+    {
+        gMessageLib->SendSystemMessage(L"You have not set any targets for a stat migration.", customer);
+        return false;
+    }
+    return true;
+}
+
+//======================================================================================================================
+
+void EntertainerManager::loadStatTargets(PlayerObject* player, bool tell)
+{
+    EntertainerManagerAsyncContainer* asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_StatTargets,0);
+    asyncContainer->statPlayer	= player->getId();
+    asyncContainer->tellStats	= tell;
+
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT target_health, target_strength, target_constitution, target_action, target_quickness, target_stamina, target_mind, target_focus, target_willpower"
+        " FROM %s.character_stat_migration WHERE character_id = %" PRIu64 "", mDatabase->galaxy(), player->getId());
+}
+
+//======================================================================================================================
+// targets: NULL if he has set none
+//
+
+void EntertainerManager::_statTargetsLoaded(const EntertainerManagerAsyncContainer* asyncContainer, const common::Stats* targets)
+{
+    // he may have left meanwhile
+    PlayerObject* player = playerById(asyncContainer->statPlayer);
+    if(!player)
+        return;
+
+    // none, or not possible (any more): what he has
+    const common::Stats stats = targets && mayHaveStats(player, *targets) ? *targets : player->getHam()->getBaseStats();
+    for(uint8 bar = HamBar_Health; bar <= HamBar_Willpower; ++bar)
+        player->getHam()->setTargetStatValue(bar, stats[bar]);
+
+    if(asyncContainer->tellStats)
+        gMessageLib->sendStatMigrationStartMessage(player);
+}
+
+//======================================================================================================================
+// what a stat migration may make of the player
+//
+
+bool EntertainerManager::mayHaveStats(PlayerObject* player, const common::Stats& targets) const
+{
+    auto limits = mStatLimits.find(player->getRaceId());
+    return limits != mStatLimits.end() && common::MayHaveStats(targets, player->getHam()->getBaseStats(), limits->second);
+}
+
+//======================================================================================================================
+// The player's stats become his targets. If not, or if they are that already, he is told and
+// it is false.
+//
+
+bool EntertainerManager::migrateStats(PlayerObject* player, const common::Stats& targets)
+{
+    static const char* const kColumns[] = { "health", "strength", "constitution", "action", "quickness", "stamina", "mind", "focus", "willpower" };
+
+    Ham* ham = player->getHam();
+    const common::Stats current = ham->getBaseStats();
+
+    // he may have been hurt, or have set others, since the accept
+    if(hasWounds(player))
+    {
+        gMessageLib->SendSystemMessage(L"You cannot migrate your stats while you have wounds.", player);
+        return false;
+    }
+    if(!mayHaveStats(player, targets))
+    {
+        LOG(WARNING) << "Stat migration: " << player->getId() << " may not have the targets he has set";
+        gMessageLib->SendSystemMessage(L"Your stat migration targets are not possible. Set them again.", player);
+        return false;
+    }
+    if(targets == current)
+    {
+        gMessageLib->SendSystemMessage(L"Your stats are what you have set as their targets already.", player);
+        return false;
+    }
+
+    std::string columns;
     for(uint8 bar = HamBar_Health; bar <= HamBar_Willpower; ++bar)
     {
-        if(customer->getHam()->getPropertyValue(bar, HamProperty_Wounds) > 0)
-        {
-            gMessageLib->SendSystemMessage(L"You cannot migrate your stats while you have wounds.", customer);
-            return false;
-        }
+        ham->updatePropertyValue(bar, HamProperty_BaseHitpoints, targets[bar] - current[bar]);
+
+        const std::string value = std::to_string(targets[bar]);
+        columns += std::string(columns.empty() ? "" : ", ") + kColumns[bar] + "_max = " + value + ", " + kColumns[bar] + "_current = " + value;
     }
+    mDatabase->executeSqlAsync(NULL, NULL, "UPDATE %s.character_attributes SET %s WHERE character_id = %" PRIu64 "",
+        mDatabase->galaxy(), columns.c_str(), player->getId());
     return true;
 }
 
@@ -670,400 +817,118 @@ HoloStruct* EntertainerManager::getHoloEmoteIdbyName(BString name)
 }
 
 //=============================================================================
-//test and apply the returned scale
-//max and min values might need to be DB based at some point
-//however the client has his own max and min values in the iffs so hardcoding at this time should be viable
-
-BString EntertainerManager::commitIdheight(PlayerObject* customer, float value)
-{
-    float addtoMinScale = 0.0F;
-    float minScale = 1.0F;
-    float totalScale = 0.0F;
-    float maxScale = 2.5F;
-
-    switch(customer->getRaceId())
-    {
-    case 0:
-    {
-        //human
-        //min 0.89
-        //max 1.11
-        if (value > 0.0F)
-            addtoMinScale = 0.22F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 0.89F;
-        totalScale = minScale+addtoMinScale;
-    }
-    break;
-
-    case 1:
-    {
-        //rodian
-        //min 0.81
-        //max 0.94
-        if (value > 0.0F)
-            addtoMinScale = 0.13F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 0.81F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-
-    case 2:
-    {
-        //trandoshan
-        //min 1.01
-        //max 1.25
-        if (value > 0.0F)
-            addtoMinScale = 0.24F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 1.01F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-
-    case 3:
-    {
-        //moncal
-        //min 0.89
-        //max 1.0
-        if (value > 0.0F)
-            addtoMinScale = 0.11F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 0.89F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-
-    case 4:
-    {
-        //wookiee
-        //min 1.08
-        //max 1.25
-        if (value > 0.0F)
-            addtoMinScale = 0.17F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 1.08F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-
-    case 5:
-    {
-        //bothan
-        //min 0.75
-        //max 0.83
-        float newVal = static_cast<float>(0.08*value);
-
-        minScale = 0.75F;
-        maxScale = 0.83F;
-        totalScale = minScale + newVal;
-
-    }
-    break;
-
-    case 6:
-    {
-        //twilek
-        //min 0.92
-        //max 1.11
-        if (value > 0.0F)
-            addtoMinScale = 0.19F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 0.92F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-    case 7:
-    {
-        //zabrak
-        //min 0.92
-        //max 1.06
-        if (value > 0.0F)
-            addtoMinScale = 0.14F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 0.92F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-    case 33:
-    {
-        //ithorian
-        //min 0.92
-        //max 1.06
-        if (value > 0.0F)
-            addtoMinScale = static_cast<float>(0.14 * value);
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 0.92F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-    case 49:
-    {
-        //sullustan
-        //min 0.92
-        //max 1.06
-        if (value > 0.0F)
-            addtoMinScale = 0.14F * value;
-        else
-            addtoMinScale = 0.0F;
-
-        minScale = 0.92F;
-        totalScale = minScale + addtoMinScale;
-    }
-    break;
-    }
-    if((totalScale)> maxScale)
-        totalScale = maxScale;
-
-
-    customer->setScale(totalScale);
-
-    //update the db
-    int8 sql[50];
-
-    sprintf(sql,"scale = '%.2f'",(totalScale));
-    return(BString(sql));
-}
-
-//=============================================================================
-//returns the XP for a given attribute change
+// One change of the body: applied, with its columns of character_appearance for the
+// database. What it is worth, 0 if the customer looked like that already.
 //
 
-uint32 EntertainerManager::getIdXP(BString attribute, uint16 value)
+uint32 EntertainerManager::commitIdheight(PlayerObject* customer, float value, DesignColumns& columns)
 {
-    IDStruct*	iDContainer = getIDAttribute(attribute.getCrc());
-    if(!iDContainer)
-    {
+    const std::string			species	= speciesOf(customer);
+    const common::DesignHeight*	height	= common::FindDesignHeight(species);
+    const IDStruct*				control	= getIDAttribute(BString("height").getCrc(), BString(species.c_str()).getCrc());
+    if(!height || !control)
         return 0;
-    }
-    return iDContainer->XP;
+
+    const float	scale	= common::DesignScale(*height, value);
+    const bool	changed	= std::fabs(customer->getScale() - scale) > 0.0005f;
+    customer->setScale(scale);
+
+    int8 column[32];
+    snprintf(column, sizeof(column), "scale = %.4f", scale);
+    columns.push_back(column);
+    return changed ? control->XP : 0;
 }
+
 //=============================================================================
-//looks up the corresponding index and indexstring for Colors
-//updates the indexvalue and prepares the attribute string to be added to the sql string
-//
-BString EntertainerManager::commitIdColor(PlayerObject* customer, BString attribute, uint16 value)
+
+uint32 EntertainerManager::commitIdColor(PlayerObject* customer, BString attribute, uint16 value, DesignColumns& columns)
 {
+    const IDStruct* control = getIDAttribute(attribute.getCrc(), BString(speciesOf(customer).c_str()).getCrc());
+    if(!control)
+        return 0;
 
-    BString		genderrace;
-    int8		mString[64];
-    char		*Token;
-    char		separation[] = ".";
+    if(!control->hair)
+        return putVariable(customer, control->Atr1ID, control->Atr1Name, value, columns) ? control->XP : 0;
 
-    sprintf(mString,"%s",&customer->getModelString().getAnsi()[30]);
+    TangibleObject* hair = dynamic_cast<TangibleObject*>(customer->getHair());
+    if(!hair)
+        return 0;
 
+    const uint8		index	= static_cast<uint8>(control->Atr1ID);
+    const uint16	stored	= storedValue(value);
+    const bool		changed	= hair->getCustomization(index) != stored;
 
+    hair->setCustomization(index, stored, 3);
+    columns.push_back(std::string(control->Atr1Name) + " = " + std::to_string(stored));
 
-    Token = strtok(mString,separation);
-    genderrace = Token;
+    //update object clientside
+    // now update the hair customization string
+    gMessageLib->sendUpdateCustomization_InRange(hair,customer);
 
-    IDStruct*	iDContainer = getIDAttribute(attribute.getCrc(),genderrace.getCrc());
-    if(!iDContainer)
+    //Udate equiplist
+    //the equiplist is what makes us have the right hair and clothes in the ID ui
+    //additionally it updates the hair properly on the login ui after change
+
+    //make sure were not wearing a helmet
+    TangibleObject* hairSlot = dynamic_cast<TangibleObject*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hair));
+    if(hairSlot&&hairSlot->getTangibleType() == TanType_Hair)
     {
-        return(BString(""));
+        customer->getEquipManager()->removeEquippedObject(CreatureEquipSlot_Hair);
+        gMessageLib->sendEquippedListUpdate_InRange(customer);
+
+        customer->getEquipManager()->addEquippedObject(CreatureEquipSlot_Hair,hair);
+        gMessageLib->sendEquippedListUpdate_InRange(customer);
     }
+    //sends to inRange by default
+    //cant get the update to work as intended :(
+    //gMessageLib->sendEquippedItemUpdate_InRange(customer,hair->getId());
 
-    if (value == 0)
-        value = 511;
+    return changed ? control->XP : 0;
+}
 
-    if (value == 255)
-        value = 767;
+//=============================================================================
+// Two variables are the two sides of one feature, like thin and fat: the slider's middle is
+// neither of them.
+//
 
+uint32 EntertainerManager::commitIdAttribute(PlayerObject* customer, BString attribute, float value, DesignColumns& columns)
+{
+    const IDStruct* control = getIDAttribute(attribute.getCrc(), BString(speciesOf(customer).c_str()).getCrc());
+    if(!control)
+        return 0;
 
-
-    //check whether we are modifying the hair object
-    if(iDContainer->hair)
+    bool changed = false;
+    if(control->Atr1ID == kChestVariable)
     {
-        //if(TangibleObject* hair = dynamic_cast<TangibleObject*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hair)))
-        if(TangibleObject* hair = dynamic_cast<TangibleObject*>(customer->getHair()))
-        {
-            hair->setCustomization(static_cast<uint8>(iDContainer->Atr1ID),value,3);
+        // a signed number of two bytes, each with a column of its own
+        const uint16 chest = static_cast<uint16>(common::DesignChestValue(value));
+        changed = putVariable(customer, kChestLow, "ABFF", chest & 0xff, columns);
+        if(putVariable(customer, kChestHigh, "AB2FF", chest >> 8, columns))
+            changed = true;
 
-            //update hair customization db side seperately
-            int8 sql[300];
-            sprintf(sql,"UPDATE %s.character_appearance set %s = %u where character_id = '%" PRIu64 "'",mDatabase->galaxy(),iDContainer->Atr1Name, value,customer->getId());
-            mDatabase->executeSqlAsync(NULL,NULL,sql);
-            
-
-            //update object clientside
-            // now update the hair customization string
-            gMessageLib->sendUpdateCustomization_InRange(hair,customer);
-
-            //Udate equiplist
-            //the equiplist is what makes us have the right hair and clothes in the ID ui
-            //additionally it updates the hair properly on the login ui after change
-
-            //make sure were not wearing a helmet
-            TangibleObject* hairSlot = dynamic_cast<TangibleObject*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hair));
-            if(hairSlot&&hairSlot->getTangibleType() == TanType_Hair)
-            {
-                customer->getEquipManager()->removeEquippedObject(CreatureEquipSlot_Hair);
-                gMessageLib->sendEquippedListUpdate_InRange(customer);
-
-                customer->getEquipManager()->addEquippedObject(CreatureEquipSlot_Hair,hair);
-                gMessageLib->sendEquippedListUpdate_InRange(customer);
-            }
-            //sends to inRange by default
-            //cant get the update to work as intended :(
-            //gMessageLib->sendEquippedItemUpdate_InRange(customer,hair->getId());
-
-            return BString("");
-        }
-        else
-        {
-            return BString("");
-        }
+        // as one byte it would come later in the string and count instead
+        customer->setCustomization(kChestVariable, 0);
+        columns.push_back("`2BFF` = 0");
+    }
+    else if(control->Atr2ID)
+    {
+        const common::DesignPair pair = common::DesignPairValues(value, control->divider);
+        changed = putVariable(customer, control->Atr1ID, control->Atr1Name, pair.right, columns);
+        if(putVariable(customer, control->Atr2ID, control->Atr2Name, pair.left, columns))
+            changed = true;
     }
     else
-    {
-        customer->setCustomization(static_cast<uint8>(iDContainer->Atr1ID),value);
-    }
+        changed = putVariable(customer, control->Atr1ID, control->Atr1Name, common::DesignSliderValue(value, 0, control->divider), columns);
 
-    int8 sql[50];
-    sprintf(sql,"%s = '%u'",iDContainer->Atr1Name,value);
-
-    return(BString(sql));
-
-    //changes to the hair object (different hair) are only shown on selection when we update the inventory list
-    // in the creo 6 - in this case the later color change is shown too
-    //when we only change the color there is no change to haircolo
-
+    return changed ? control->XP : 0;
 }
-//=============================================================================
-//looks up the corresponding index and indexstring for Attributes
-//updates the indexvalue and prepares the attribute string to be added to the sql string
-//
 
-BString EntertainerManager::commitIdAttribute(PlayerObject* customer, BString attribute, float value)
-{
-    uint32	crc = attribute.getCrc();
-    int8	add[50] = "",mString[64];
-    uint16	uVal,sk;
-    BString genderrace;
-
-    //sprintf(attrName,"");
-    //sprintf(add,"");
-
-    // get our gender and race so we can get hold of our Information from the id_attribute table
-    sprintf(mString,"%s",&customer->getModelString().getAnsi()[30]);
-
-    char *Token;
-    char separation[] = ".";
-
-    Token = strtok(mString,separation); //
-    genderrace = Token;
-
-    IDStruct*	iDContainer = getIDAttribute(attribute.getCrc(),genderrace.getCrc());
-
-    if(!iDContainer)
-    {
-        return(BString(""));
-    }
-
-    float fValue = (value*iDContainer->divider);
-    uVal = (uint16) (fValue);
-
-    if (uVal == 0)
-        uVal = 511;
-
-    if (uVal == 255)
-        uVal = 767;
-
-    //CAVE chest is handled over 2 attributes I cant find the 2nd apart from 2b in the list
-    //however when you ahh 80h to the 2b (first attribute) you get to the so called 2 attribute version
-    //in case of chests we have then the attribute ID ABh followed by TWO values as returned by the client on
-    //char creation
-
-    if ((crc ==523041409)&(customer->getGender())) //chest
-    {
-
-        //Slider goes from 1 to 100
-        uint16 v1,v2;
-        v1 = 0;
-        v2 = 0;
-
-        uint8 slider = (uint8)(value * 100);
-
-        if(slider < 51)
-        {
-            v2 = 0;
-            //v1 goes from 155 for 0 to 0 for 50
-            v1 = (uint8)155-((155/50)*slider);
-        }
-        else
-        {
-            v2 = 255;
-            //v1 goes from 253 for 51
-            //to 101 for 100
-            slider = slider-50;
-            uint8 amount = ((155/50)*slider);
-            v1 = 256 - amount;
-
-        }
-
-        customer->setCustomization (171,v1);
-
-        customer->setCustomization (172,v2);
-
-        //overwrites 2 value version so set to zero (so it gets ignored)
-        customer->setCustomization (0x2b,0);
-
-        int8 sql[250];
-        sprintf(sql,"ABFF = '%u', AB2FF = '%u'",v1,v2);
-        return(BString(sql));
-    }
-
-    customer->setCustomization ((uint8)iDContainer->Atr1ID,uVal);
-
-    //sometimes we have 2 attributes corresponding to one feature - like weight
-    //it has the attributes skinny and fat which need to be set to corresponding values
-    //that means the more fat the less skinny
-    if(iDContainer->Atr2ID > 0)
-    {
-        if(uVal == 511)
-            sk = 767;
-        else if(uVal == 767)
-            sk = 511;
-        else
-        {
-            sk = 255 - uVal;
-        }
-
-        sprintf(add,",%s = '%u'",iDContainer->Atr2Name,sk);
-        customer->setCustomization(static_cast<uint8>(iDContainer->Atr2ID),sk);
-    }
-
-    int8 sql[150];
-    sprintf(sql,"%s = '%u'%s",iDContainer->Atr1Name,uVal,add);
-
-    return(BString(sql));
-
-}
 //=============================================================================
 //gets called by commitIdChanges to
-//apply the Hair changes
+//apply the Hair changes; false if it is the style he has
 //
-void EntertainerManager::applyHair(PlayerObject* customer,BString newHairString)
+bool EntertainerManager::applyHair(PlayerObject* customer,BString newHairString, DesignColumns& columns)
 {
-	int8 sql[1024];
-
 	// The hair template comes from the client: it must be at least the
 	// "object/tangible/hair/<species>/" prefix (its file name is read from
 	// after it) and short enough for the model string.
@@ -1071,15 +936,21 @@ void EntertainerManager::applyHair(PlayerObject* customer,BString newHairString)
 	if(newHairString.getLength() && (newHairString.getLength() <= hairPrefix || newHairString.getLength() > 100))
 	{
 		LOG(WARNING) << "Image design: refused hair template of " << newHairString.getLength() << " characters";
-		return;
+		return false;
 	}
 
+	int8 tmpHair[128] = "";
+	if(newHairString.getLength())
+		snprintf(tmpHair,sizeof(tmpHair),"object/tangible/hair/%s/shared_%s",customer->getSpeciesString().getAnsi(),&newHairString.getAnsi()[hairPrefix]);
 
 	//the reason the hair is unequipped when wearing a helmet is because otherwise parts of the hair looked out of the helmet, which plainly looks stupid
 
 	//hark the equiplist might contain a helmet at this spot
 	TangibleObject*				playerHair		= dynamic_cast<TangibleObject*>(customer->getHair());//dynamic_cast<TangibleObject*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hair));
 	TangibleObject*				playerHairSlot	= dynamic_cast<TangibleObject*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hair));
+
+	if(playerHair ? !strcmp(tmpHair, playerHair->getModelString().getAnsi()) : !newHairString.getLength())
+		return false;
 
 	bool hairEquipped;
 	//do we need to equip the hair or are we wearing a helmet????
@@ -1088,28 +959,21 @@ void EntertainerManager::applyHair(PlayerObject* customer,BString newHairString)
 	else
 		hairEquipped = (playerHairSlot->getTangibleType() == TanType_Hair);
 
-	BString						customization	= "";
+	// the new hair keeps the old one's colours
+	uint16						colors[3]		= { 0, 0, 0 };
 
 	if(playerHair)
 	{
+		colors[1] = playerHair->getCustomization(1);
+		colors[2] = playerHair->getCustomization(2);
+
 		//are we wearing a helmet ? if not we need to update the world
 		if(hairEquipped)
 		{
-			customization = playerHair->getCustomizationStr();
-
 			//Udate equiplist
 			customer->getEquipManager()->removeEquippedObject(CreatureEquipSlot_Hair);
 			
 			gContainerManager->updateEquipListToRegisteredPlayers(customer);
-
-
-			//Update the db only if we remain bald
-			if(!newHairString.getLength())
-			{
-				// update the db
-				sprintf(sql,"UPDATE %s.character_appearance set hair = '' where character_id = '%" PRIu64 "'",mDatabase->galaxy(),customer->getId());
-				mDatabase->executeSqlAsync(NULL,NULL,sql);
-			}
 		}
 		// Unregister the old hair from everyone watching the customer (which
 		// also destroys it on their clients) before deleting it.
@@ -1134,8 +998,6 @@ void EntertainerManager::applyHair(PlayerObject* customer,BString newHairString)
 		playerHair		= new TangibleObject();
 		customer->setHair(playerHair);
 
-		int8 tmpHair[128];
-		snprintf(tmpHair,sizeof(tmpHair),"object/tangible/hair/%s/shared_%s",customer->getSpeciesString().getAnsi(),&newHairString.getAnsi()[hairPrefix]);
 		playerHair->setId(customer->getId() + 8);
 		playerHair->setParentId(customer->getId());
 		playerHair->setModelString(tmpHair);
@@ -1143,14 +1005,8 @@ void EntertainerManager::applyHair(PlayerObject* customer,BString newHairString)
 		playerHair->setTangibleType(TanType_Hair);
 		playerHair->setName("hair");
 		playerHair->setNameFile("hair_name");
-		playerHair->setCustomizationStr((uint8*)customization.getAnsi());
-
-
-
-		// update the db
-		mDatabase->executePreparedAsync(NULL, NULL,
-			std::string("UPDATE ") + mDatabase->galaxy() + ".character_appearance set hair = ? where character_id = " + std::to_string(customer->getId()),
-			{newHairString.getAnsi()});
+		playerHair->setCustomization(1, colors[1], 3);
+		playerHair->setCustomization(2, colors[2], 3);
 
 		// now update the modelstring in the creo6 equipped list and the corresponding tano
 		//are we wearing a helmet ? if not we need to update the world
@@ -1163,6 +1019,15 @@ void EntertainerManager::applyHair(PlayerObject* customer,BString newHairString)
 
 		}
 	}
+
+	// update the db, also when a helmet hides it. The colours go with the other
+	// changes: a new one comes after them there.
+	mDatabase->executePreparedAsync(NULL, NULL,
+		std::string("UPDATE ") + mDatabase->galaxy() + ".character_appearance set hair = ? where character_id = " + std::to_string(customer->getId()),
+		{newHairString.getAnsi()});
+	columns.push_back("hair1 = " + std::to_string(colors[1]));
+	columns.push_back("hair2 = " + std::to_string(colors[2]));
+	return true;
 }
 
 //=============================================================================
@@ -1185,86 +1050,37 @@ bool EntertainerManager::handleImagedesignTimeOut(CreatureObject* designer)
 //
 void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* designer, const ImageDesign& design)
 {
-    if(designer && designer->getHam()->checkMainPools(0,0,66))
+    if(designer && designer->getHam()->checkMainPools(0,0,kMindCost))
+        designer->getHam()->updatePropertyValue(HamBar_Mind,HamProperty_CurrentHitpoints,-kMindCost);
+
+    // Whatever is changed in one session, the experience is for one change, and only if there
+    // is one (swganh wiki, "Image Design Experience (Game Mechanics)", read 2026-12-23). The wiki
+    // has the first; which that was the messages don't tell, so it is the one worth most.
+    // Nothing for what the customer has already: reconstructed.
+    uint32			xP = 0;
+    DesignColumns	columns;
+
+    //the hair first, the colors may be for it
+    if(design.hairSet && applyHair(customer,design.hair,columns))
+        xP = kHairExperience;
+
+    for(const auto& attribute : design.attributes)
     {
-        //int32 mindCost = 66;
-        designer->getHam()->updatePropertyValue(HamBar_Mind,HamProperty_CurrentHitpoints,-(66));
-    }
-
-    int8 sql[1024];
-    EntertainerManagerAsyncContainer* asyncContainer;
-
-    ////////
-    //Hair//
-    ///////
-    if(design.hairSet)
-        applyHair(customer,design.hair);
-
-
-
-    ////////////
-    //attributes
-    ///////////
-    int8						mySQL[2048];
-    const AttributesList*		aList			 = &design.attributes;
-    AttributesList::const_iterator	it			 = aList->begin();
-    BString						data;
-    bool						firstUpdate		 = true;
-
-    sprintf(mySQL,"UPDATE %s.character_appearance set ",mDatabase->galaxy());
-
-    while(it != aList->end())
-    {
-        //apply the attributes and retrieve the data to update the db
-        if(it->first.getCrc() != BString("height").getCrc())
-        {
-            data = commitIdAttribute(customer, it->first, it->second);
-        }
+        if(attribute.first.getCrc() == BString("height").getCrc())
+            xP = std::max(xP, commitIdheight(customer, attribute.second, columns));
         else
-        {
-            data = commitIdheight(customer, it->second);
-        }
-
-
-        if (firstUpdate)
-        {
-            sprintf(mySQL,"%s %s",mySQL,data.getAnsi());
-            firstUpdate = false;
-        }
-        else
-            sprintf(mySQL,"%s, %s",mySQL,data.getAnsi());
-
-        ++it;
+            xP = std::max(xP, commitIdAttribute(customer, attribute.first, attribute.second, columns));
     }
+    for(const auto& color : design.colors)
+        xP = std::max(xP, commitIdColor(customer, color.first, color.second, columns));
 
-    //colors
-    const ColorList* cList = &design.colors;
-    ColorList::const_iterator cIt = cList->begin();
-    while(cIt != cList->end())
+    if(!columns.empty())
     {
-        data = commitIdColor(customer, cIt->first, cIt->second);
-        if(data.getLength())
-        {
-            if (firstUpdate)
-            {
-                sprintf(mySQL,"%s %s",mySQL,data.getAnsi());
-                firstUpdate = false;
-            }
-            else
-                sprintf(mySQL,"%s, %s",mySQL,data.getAnsi());
-        }
-
-
-        ++cIt;
-    }
-
-    //do we have actual data or only the primer ??? "UPDATE character_appearance set "
-    if(!firstUpdate)
-    {
-        sprintf(sql,"%s where character_id = '%" PRIu64 "'",mySQL,customer->getId());
-        asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL,0);
-        mDatabase->executeSqlAsync(this,asyncContainer,sql);
-        
+        std::string set;
+        for(const std::string& column : columns)
+            set += (set.empty() ? "" : ", ") + column;
+        mDatabase->executeSqlAsync(NULL, NULL, "UPDATE %s.character_appearance SET %s WHERE character_id = %" PRIu64 "",
+            mDatabase->galaxy(), set.c_str(), customer->getId());
     }
 
     //build plus send customization
@@ -1275,79 +1091,38 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
     gMessageLib->sendScaleUpdateCreo3(customer);
 
     //Holoemotes
-    if(design.holoEmote.getLength())
-        applyHoloEmote(customer,design.holoEmote);
+    if(design.holoEmote.getLength() && applyHoloEmote(customer,design.holoEmote))
+        xP = std::max(xP, kHoloEmoteExperience);
 
-    //statmigration
-    if(design.migrateStats)
-    {
-        //xp in case of statmigration will be handled by the callback
-        int8 sql[256];
-        asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_IDMigrateStats,0);
-        asyncContainer->design.reset(new ImageDesign(design));
+    //only half XP if you design yourself
+    if(designer == customer)
+        xP /= 2;
 
-        sprintf(sql,"SELECT target_health, target_strength, target_constitution, target_action, target_quickness, target_stamina, target_mind, target_focus, target_willpower FROM %s.character_stat_migration where character_id = %" PRIu64 "",mDatabase->galaxy(), customer->getId());
-        mDatabase->executeSqlAsync(this,asyncContainer,sql);
-        
-    }
-    else if(designer)
-    {
-        //XP does not stack. So in the case of statmigration only 2000xp will be given
-        //otherwise xp will be determined here
-        //
-        uint32		xP		= 0;
-        uint32		tempXP	= 0;
+    if(design.migrateStats && migrateStats(customer, customer->getHam()->getTargetStats()))
+        xP = std::max(xP, kMigrationExperience);
 
-        it = aList->begin();
-        while(it != aList->end())
-        {
-            tempXP = getIdXP(it->first, static_cast<uint16>(it->second));
-            if(tempXP > xP)
-                xP = tempXP;
-
-            ++it;
-        }
-
-        cIt = cList->begin();
-        while(cIt != cList->end())
-        {
-            tempXP = getIdXP(cIt->first, cIt->second);
-            if(tempXP > xP)
-                xP = tempXP;
-
-            ++cIt;
-        }
-
-        if(design.hairSet)
-        {
-            tempXP = 50;
-            if(tempXP > xP)
-                xP = tempXP;
-        }
-
-        //only half XP if you design yourself
-        if(designer == customer)
-            gSkillManager->addExperience(XpType_imagedesigner,(uint32)(xP/2),designer);
-        else
-            gSkillManager->addExperience(XpType_imagedesigner,(uint32)xP,designer);
-    }
+    if(designer && xP)
+        gSkillManager->addExperience(XpType_imagedesigner,xP,designer);
 }
 
 //=============================================================================
 //Holoemot data is retrieved and the HoloEmote applied to the player Object
+//false if he has it already, with all its charges
 
-void EntertainerManager::applyHoloEmote(PlayerObject* customer,BString holoEmote)
+bool EntertainerManager::applyHoloEmote(PlayerObject* customer,BString holoEmote)
 {
     //get the Data
     HoloStruct* myEmote = getHoloEmoteByClientCRC(holoEmote.getCrc());
     if(!myEmote)
     {
-        return;
+        return false;
     }
+
+    const bool changed = customer->getHoloEmote() != myEmote->pCRC || customer->getHoloCharge() != kHoloEmoteCharges;
 
     //update the PlayerObject
     customer->setHoloEmote(myEmote->pCRC);
-    customer->setHoloCharge(20);
+    customer->setHoloCharge(kHoloEmoteCharges);
 
     //update the db
     int8 sql[512];
@@ -1355,7 +1130,7 @@ void EntertainerManager::applyHoloEmote(PlayerObject* customer,BString holoEmote
     asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL,0);
     asyncContainer->customer = customer;
 
-    sprintf(sql,"call %s.sp_CharacterHoloEmoteCreate(%" PRIu64 ",%u,%u)",mDatabase->galaxy(), customer->getId(),myEmote->pCRC,20);
+    sprintf(sql,"call %s.sp_CharacterHoloEmoteCreate(%" PRIu64 ",%u,%u)",mDatabase->galaxy(), customer->getId(),myEmote->pCRC,kHoloEmoteCharges);
     mDatabase->executeProcedureAsync(this,asyncContainer,sql);
 
 
@@ -1395,6 +1170,7 @@ void EntertainerManager::applyHoloEmote(PlayerObject* customer,BString holoEmote
 
 
     gUIManager->createNewMessageBox(NULL,"holoHelpOff","Holo-Emote Help",sql,customer);
+    return changed;
 }
 
 //=============================================================================

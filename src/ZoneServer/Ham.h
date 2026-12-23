@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_HAM_H
 
 #include "HamProperty.h"
+#include "Common/ImageDesignRules.h"
 #include "Utils/typedefs.h"
 
 #include <array>
@@ -177,8 +178,10 @@ public:
 
     void			resetModifiers();
 
-    // get total hampoints to check for cheaters on statmigration
-    int32			getTotalHamCount();
+    // the nine stats without wounds, buffs or damage
+    common::Stats	getBaseStats();
+    // what a stat migration would make of them; all 0: not loaded yet
+    common::Stats	getTargetStats();
 
     void			resetCounters();
 
@@ -221,15 +224,15 @@ private:
     int32			mMindRegenRate;
     int32			mForceRegenRate;
 
-    int32			mTargetHealth;
-    int32			mTargetStrength;
-    int32			mTargetConstitution;
-    int32			mTargetAction;
-    int32			mTargetQuickness;
-    int32			mTargetStamina;
-    int32			mTargetMind;
-    int32			mTargetFocus;
-    int32			mTargetWillpower;
+    int32			mTargetHealth = 0;
+    int32			mTargetStrength = 0;
+    int32			mTargetConstitution = 0;
+    int32			mTargetAction = 0;
+    int32			mTargetQuickness = 0;
+    int32			mTargetStamina = 0;
+    int32			mTargetMind = 0;
+    int32			mTargetFocus = 0;
+    int32			mTargetWillpower = 0;
 
     uint32			mBaseHitpointsUpdateCounter;
     uint32			mNextBaseHitpointsUpdateInterval;

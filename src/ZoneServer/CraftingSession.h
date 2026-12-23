@@ -234,6 +234,7 @@ public:
     void					modifyAttributeValue(CraftAttribute* att, float attValue);
     // Copy the crafted results onto the attributes the item is used by (#41).
     void					applyCraftedStats();
+    void					_applyCraftedArmor();
 
     //the percentage modifying our attribute based on the roll
     float					getPercentage(uint8 roll);

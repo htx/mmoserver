@@ -227,6 +227,20 @@ void Buff::setTarget(CreatureObject* creature)
 }
 
 
+int32 Buff::GetAmount(uint64 Type) const
+{
+    int32 amount = 0;
+    if(!mMarkedForDeletion)
+    {
+        for(BuffAttribute* attribute : Attributes)
+        {
+            amount += attribute->GetType() == Type ? attribute->GetInitialValue() : 0;
+        }
+    }
+    return amount;
+}
+
+
 bool Buff::GetIsMarkedForDeletion()
 {
     return mMarkedForDeletion;
@@ -550,8 +564,10 @@ int32 Buff::ModifyAttribute(uint64 Type, int32 Value, bool damage, bool debuff)
         mTarget->modifySkillModValue(SMod_dizzy_defense, Value);
     }
     break;
+    // Not the dodge skill: it makes attacks miss, whatever is held and also without any
+    // skill (notes, 17 March 2004; wiki, Secondary Defenses 3 (Source)). Combat asks for it
+    // (CombatManager::buildSide).
     case dodge : {
-        mTarget->modifySkillModValue(SMod_dodge, Value);
     }
     break;
     case experiment_bonus : {

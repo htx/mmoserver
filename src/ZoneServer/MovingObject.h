@@ -49,10 +49,12 @@ public:
 	void updatePositionInCell(uint64 parentId, const glm::vec3& newPosition);
 	void updatePositionOutside(uint64 parentId, const glm::vec3& newPosition);
 
-	// current movement updates sequence
+	// current movement updates sequence, as the player's client counts
 	uint32		getInMoveCount(){ return mInMoveCount; }
 	void		setInMoveCount(uint32 moveCount){ mInMoveCount = moveCount; }
-	uint32		incInMoveCount(){ return ++mInMoveCount; }
+	// The number of the next position told to those around. It only goes up: clients
+	// drop lower ones as old, also when the player has logged in again meanwhile.
+	uint32		nextOutMoveCount(){ return ++mOutMoveCount; }
 
 	// walk speed
 	float		getBaseAcceleration(){ return mBaseAcceleration; }
@@ -102,6 +104,7 @@ public:
 protected:
 
 	uint32		mInMoveCount;
+	uint32		mOutMoveCount;
 	float		mBaseAcceleration;
 	float		mBaseRunSpeedLimit;
 	float		mBaseTerrainNegotiation;

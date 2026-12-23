@@ -516,7 +516,7 @@ sniper, warlord, King or bantha, which stay the book's. The Tusken village
 and camps keep the book's Tuskens. Four lairs replace 073's three: 4 of
 commoners, raiders and snipers; 3 of captains and chiefs; 2 of elite
 guards; 1 of the warlord, the King and a bantha (reconstructed). The
-armour shows on examine only.
+armour counts in fights since December 2026 (`docs/COMBAT.md`, "Worn armour").
 
 Migration 076 puts the fort in waves, as the Publish 1 notes give (13
 August 2003, "Set up Fort Tusken to spawn in waves"; the wiki: "three

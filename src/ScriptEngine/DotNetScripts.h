@@ -187,6 +187,7 @@ struct DotNetOutcome
     int32_t     bodyHitCount;
     int32_t     hit;
     int32_t     defense;
+    int32_t     averted;
     int32_t     damage;
     int32_t     pool;
     int32_t     wound;

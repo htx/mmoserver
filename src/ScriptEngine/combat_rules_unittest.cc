@@ -15,8 +15,9 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 // them, against what the guide (An Empire Divided, 2003) and the swganh wiki
 // (pages and revisions: rules.cs) say, with examples worked out by hand. The
 // dice are fixed where a result depends on them. An attack rolls for the hit, the
-// damage, each body part, each effect that has a chance, and the wound, in this
-// order.
+// damage, the block, dodge or counterattack of who has the skill for it (bare hands
+// also for which), each body part, each effect that has a chance, and the wound, in
+// this order.
 
 #include <algorithm>
 #include <initializer_list>
@@ -412,6 +413,102 @@ TEST_F(CombatRulesTest, ArmourTakesItsShareOfTheDamageType) {
     EXPECT_EQ(1, attack(a, {0, 0.5, 0.5, 0.9}).damage);
 }
 
+// "The Complete Guide to Armor and Armorcrafting" (JaatoWaals, 6 April 2004), its
+// examples of 100 points: on light armour that protects from 40%, 60 of a weapon
+// rated light get through, 30 of an unrated one and 75 of a medium one.
+TEST_F(CombatRulesTest, WornArmourKeepsOutWhatTheGuideSays) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 100;
+    a.defender.armorPieces["chest"].rating = 1;
+    a.defender.armorPieces["chest"].effectiveness["energy"] = 40;
+    const struct { int pierce, through, absorbed; } examples[] = {{1, 60, 40}, {0, 30, 70}, {2, 75, 25}};
+    for (const auto& example : examples) {
+        a.weapon.armorPiercing = example.pierce;
+        const CombatOutcome outcome = attack(a, {0, 0, 0, 0.9});
+        ASSERT_EQ(1u, outcome.bodyHits.size());
+        EXPECT_EQ("chest", outcome.bodyHits[0].part);
+        EXPECT_EQ(example.through, outcome.damage);
+        EXPECT_EQ(example.through, outcome.bodyHits[0].health + outcome.bodyHits[0].action + outcome.bodyHits[0].mind);
+        EXPECT_EQ(example.absorbed, outcome.bodyHits[0].absorbed);
+    }
+    // Vulnerable to this damage: neither protection nor a bonus.
+    a.weapon.damageType = "kinetic";
+    CombatOutcome outcome = attack(a, {0, 0, 0, 0.9});
+    EXPECT_EQ(100, outcome.damage);
+    EXPECT_EQ(0, outcome.bodyHits[0].absorbed);
+    // Rated above armour that hardly protects, a weapon does more.
+    a.weapon.damageType = "energy";
+    a.defender.armorPieces["chest"].effectiveness["energy"] = 10;
+    outcome = attack(a, {0, 0, 0, 0.9});
+    EXPECT_EQ(113, outcome.damage);             // 112.5
+    EXPECT_EQ(-13, outcome.bodyHits[0].absorbed);
+}
+
+TEST_F(CombatRulesTest, WornArmourProtectsThePartsItCovers) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 300;
+    a.weapon.armorPiercing = 1;
+    a.defender.armorPieces["chest"].rating = 1;
+    a.defender.armorPieces["chest"].effectiveness["energy"] = 50;
+    EXPECT_EQ(150, attack(a, {0, 0, 0, 0.9}).damage);       // chest
+    EXPECT_EQ(300, attack(a, {0, 0, 0.6, 0.9}).damage);     // feet
+    EXPECT_EQ(300, attack(a, {0, 0, 0.9, 0.9}).damage);     // head
+    // Each bit of a scatter attack meets the armour where it lands.
+    a.special = true;
+    a.parts = 3;
+    const CombatOutcome outcome = attack(a, {0, 0, 0, 0.6, 0.9, 0.99});
+    ASSERT_EQ(3u, outcome.bodyHits.size());
+    EXPECT_EQ(250, outcome.damage);
+    EXPECT_EQ(50, outcome.bodyHits[0].absorbed);
+    EXPECT_EQ(0, outcome.bodyHits[1].absorbed);
+    EXPECT_EQ(0, outcome.bodyHits[2].absorbed);
+    // The pool is the one that took the most, not the one that was dealt the most.
+    a.parts = 2;
+    a.defender.armorPieces["chest"].effectiveness["energy"] = 90;
+    EXPECT_EQ("mind", attack(a, {0, 0, 0, 0.9, 0.99}).pool);
+}
+
+// Rounding doesn't make a part without protection keep anything out.
+TEST_F(CombatRulesTest, OnlyArmourThatProtectsKeepsSomethingOut) {
+    CombatAttack a = cdefAttack();
+    a.weapon.armorPiercing = 1;
+    a.special = true;
+    a.parts = 3;
+    a.defender.armorPieces["chest"].rating = 1;
+    a.defender.armorPieces["chest"].effectiveness["energy"] = 50;
+    a.defender.armorPieces["feet"].rating = 1;      // vulnerable
+    for (int damage = 1; damage < 200; ++damage) {
+        a.weapon.minDamage = a.weapon.maxDamage = static_cast<float>(damage);
+        const CombatOutcome outcome = attack(a, {0, 0, 0, 0.6, 0.6, 0.99});
+        ASSERT_EQ(3u, outcome.bodyHits.size());
+        EXPECT_EQ("feet", outcome.bodyHits[1].part);
+        EXPECT_EQ(0, outcome.bodyHits[1].absorbed) << damage;
+        EXPECT_EQ(0, outcome.bodyHits[2].absorbed) << damage;
+    }
+}
+
+// What gets through and what is kept out add up to the damage dealt.
+TEST_F(CombatRulesTest, ArmourLosesNoPoints) {
+    CombatAttack a = cdefAttack();
+    a.defender.armorPieces["chest"].rating = 1;
+    a.defender.armorPieces["chest"].effectiveness["energy"] = 33;
+    for (int damage = 1; damage < 200; ++damage) {
+        a.weapon.minDamage = a.weapon.maxDamage = static_cast<float>(damage);
+        for (a.parts = 1; a.parts <= 3; ++a.parts) {
+            const CombatOutcome outcome = attack(a, {0, 0, 0, 0.9, 0, 0.99});
+            int taken = 0, absorbed = 0;
+            for (const CombatBodyHit& hit : outcome.bodyHits) {
+                EXPECT_GE(std::min({hit.health, hit.action, hit.mind}), 0);
+                taken += hit.health + hit.action + hit.mind;
+                absorbed += hit.absorbed;
+            }
+            EXPECT_EQ(outcome.damage, taken);
+            EXPECT_GE(taken, 1);
+            EXPECT_EQ(damage, taken + absorbed);
+        }
+    }
+}
+
 TEST_F(CombatRulesTest, PoolsFollowTheWeights) {
     CombatAttack a = cdefAttack();
     // 55.3% health, 32.1% action, 12.6% mind.
@@ -680,6 +777,136 @@ TEST_F(CombatRulesTest, EffectsLastTheirTimeOrTheUsual) {
     EXPECT_EQ((Effects{{"knockdown", 5.0f}, {"stun", 45.0f}, {"dizzy", 30.0f}, {"delay", 10.0f}}), attack(a).effects);
 }
 
+// Which weapon gives which (wiki, Secondary Defenses), at 0.21% a point: the 105
+// dodge of a Master Fencer make 22% (wiki, Center of Being).
+TEST_F(CombatRulesTest, TheWeaponHeldBlocksDodgesOrCounters) {
+    CombatAttack a = cdefAttack();
+    a.defender.skillMods = {{"dodge", 105}, {"block", 105}, {"counterattack", 105}};
+    const std::vector<std::pair<std::string, std::string>> known = {
+        {"pistol", "dodge"}, {"onehandmelee", "dodge"}, {"rifle", "block"}, {"polearm", "block"},
+        {"carbine", "counterattack"}, {"twohandmelee", "counterattack"}, {"unarmed", ""}, {"saber", ""},
+        {"launcher", ""}, {"flamethrower", ""}, {"", ""}};
+    for (const auto& weapon : known) {
+        a.defender.weapon = weapon.first;
+        EXPECT_EQ(weapon.second, attack(a, {0, 0, 0.2204}).defense) << weapon.first;
+        EXPECT_EQ("", attack(a, {0, 0, 0.2206}).defense) << weapon.first;
+    }
+    // The skills of the others don't help, nor do they with a weapon that has a skill
+    // of its own (the acid rifle).
+    a.defender.weapon = "rifle";
+    a.defender.weaponSkill = "heavy_acid_beam";
+    EXPECT_EQ("", attack(a).defense);
+    a.defender.weaponSkill = "";
+    a.defender.skillMods = {{"dodge", 125}, {"counterattack", 125}};
+    EXPECT_EQ("", attack(a).defense);
+    // Nor anything against a miss.
+    a.defender.weapon = "pistol";
+    const CombatOutcome miss = attack(a, {0.99, 0});
+    EXPECT_FALSE(miss.hit);
+    EXPECT_EQ("", miss.defense);
+}
+
+TEST_F(CombatRulesTest, BareHandsDoAnyOfTheThree) {
+    CombatAttack a = cdefAttack();
+    a.defender.weapon = "unarmed";
+    a.defender.skillMods = {{"unarmed_passive_defense", 96}};    // Teras Kasi Master: 20.16%
+    EXPECT_EQ("block", attack(a, {0, 0, 0.2015, 0.33}).defense);
+    EXPECT_EQ("dodge", attack(a, {0, 0, 0.2015, 0.34}).defense);
+    EXPECT_EQ("counterattack", attack(a, {0, 0, 0.2015, 0.99}).defense);
+    EXPECT_EQ("", attack(a, {0, 0, 0.2017}).defense);
+}
+
+TEST_F(CombatRulesTest, CenterOfBeingAddsToTheDefence) {
+    CombatAttack a = cdefAttack();
+    a.defender.weapon = "onehandmelee";
+    a.defender.skillMods = {{"dodge", 105}};
+    a.defender.buffs["center_of_being"] = 115;
+    EXPECT_EQ("dodge", attack(a, {0, 0, 0.4619}).defense);      // 46%
+    EXPECT_EQ("", attack(a, {0, 0, 0.4621}).defense);
+    // The skill counts up to 125, without the buff.
+    a.defender.skillMods = {{"dodge", 200}};
+    EXPECT_EQ("dodge", attack(a, {0, 0, 0.5039}).defense);
+    EXPECT_EQ("", attack(a, {0, 0, 0.5041}).defense);
+    // With a pistol it is no use.
+    a.defender.weapon = "pistol";
+    EXPECT_EQ("dodge", attack(a, {0, 0, 0.2624}).defense);
+    EXPECT_EQ("", attack(a, {0, 0, 0.2626}).defense);
+    // The intimidated can't at all (wiki, Intimidate 1).
+    a.defender.states = {"intimidated"};
+    EXPECT_EQ("", attack(a).defense);
+}
+
+// "Dodge/counterattack: will prevent 100% of dmg but status attacks will still come
+// trough. Block: will prevent 50%" (wiki, Secondary Defenses 1 (Source)). "These
+// defenses do not block state effects, bleeds" (Secondary Defenses).
+TEST_F(CombatRulesTest, ABlockHalvesAndADodgeAvoids) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 100;
+    a.weapon.woundChance = 100;
+    a.special = true;
+    a.effects["stun"] = CombatEffect(100, 45);
+    a.defender.skillMods = {{"dodge", 105}, {"block", 105}, {"counterattack", 105}};
+    a.defender.weapon = "polearm";
+    CombatOutcome outcome = attack(a);
+    EXPECT_TRUE(outcome.hit);
+    EXPECT_EQ("block", outcome.defense);
+    EXPECT_EQ(50, outcome.damage);
+    EXPECT_EQ(0, outcome.averted);
+    EXPECT_EQ(5, outcome.wound);
+    EXPECT_EQ(2, outcome.bleed);
+    EXPECT_EQ((Effects{{"stun", 45.0f}}), outcome.effects);
+    for (const auto& avoided : {std::make_pair("pistol", "dodge"), std::make_pair("carbine", "counterattack")}) {
+        a.defender.weapon = avoided.first;
+        outcome = attack(a);
+        EXPECT_TRUE(outcome.hit);
+        EXPECT_EQ(avoided.second, outcome.defense);
+        EXPECT_EQ(0, outcome.damage);
+        EXPECT_EQ(100, outcome.averted);
+        EXPECT_TRUE(outcome.bodyHits.empty());
+        EXPECT_EQ(0, outcome.wound);
+        EXPECT_EQ(5, outcome.bleed);        // as if it had made its wound of 10
+        EXPECT_EQ("health", outcome.pool);
+        EXPECT_FLOAT_EQ(30, outcome.bleedDuration);
+        EXPECT_FLOAT_EQ(0, outcome.fatigue);
+        EXPECT_FLOAT_EQ(4, outcome.delay);
+        EXPECT_EQ((Effects{{"stun", 45.0f}}), outcome.effects);
+    }
+    // The armour takes its share of the half: 40% effective, rated above the pistol.
+    a.defender.weapon = "polearm";
+    a.defender.armorPieces["chest"].rating = 1;
+    a.defender.armorPieces["chest"].effectiveness["energy"] = 40;
+    outcome = attack(a);
+    ASSERT_EQ(1u, outcome.bodyHits.size());
+    EXPECT_EQ("chest", outcome.bodyHits.front().part);
+    EXPECT_EQ(15, outcome.damage);
+    EXPECT_EQ(35, outcome.bodyHits.front().absorbed);
+    // And of the bleeding of a dodged one; the log has what it was dealt.
+    a.defender.weapon = "pistol";
+    outcome = attack(a);
+    EXPECT_EQ(100, outcome.averted);
+    EXPECT_EQ(1, outcome.bleed);                // half a wound of 3
+}
+
+// Food for "dodge" makes attacks miss, also for who has no skill for it (wiki,
+// Secondary Defenses 3 (Source)), and counts within the limit of the skill.
+TEST_F(CombatRulesTest, DodgeFoodMakesAttacksMiss) {
+    CombatAttack a = cdefAttack();
+    const float usual = chance(a);
+    a.defender.buffs["dodge_food"] = 20;
+    EXPECT_FLOAT_EQ(usual - 10, chance(a));
+    a.defender.skillMods["ranged_defense"] = 20;
+    EXPECT_FLOAT_EQ(usual - 20, chance(a));
+    CombatAttack bite;
+    bite.attacker.toHit = 90;
+    bite.defender.buffs["dodge_food"] = 40;
+    EXPECT_FLOAT_EQ(70, chance(bite));
+    bite.defender.skillMods["melee_defense"] = 125;
+    EXPECT_FLOAT_EQ(27.5f, chance(bite));
+    // It is no dodge skill.
+    a.defender.weapon = "pistol";
+    EXPECT_EQ("", attack(a).defense);
+}
+
 // Strafe Shot: only who is in cover, and then surely (its chance is 100).
 TEST_F(CombatRulesTest, StrafingWorksOnTargetsInCover) {
     CombatAttack a = cdefAttack();
@@ -872,7 +1099,7 @@ TEST_F(CombatRulesTest, SelfBuffsHelpAndHinder) {
     ASSERT_TRUE(rules_.selfBuff("centerofbeing", a, buff, strength, duration, reason));
     EXPECT_EQ("center_of_being", buff);
     EXPECT_FLOAT_EQ(10, strength);
-    EXPECT_FLOAT_EQ(15, duration);
+    EXPECT_FLOAT_EQ(5, duration);
     a.weapon.group = "pistol";
     EXPECT_FALSE(rules_.selfBuff("centerofbeing", a, buff, strength, duration, reason));
     EXPECT_EQ("melee", reason);
@@ -888,8 +1115,9 @@ TEST_F(CombatRulesTest, SelfBuffsHelpAndHinder) {
     fight.defender.buffs["berserk"] = 10;
     EXPECT_FLOAT_EQ(76, chance(fight));
     fight.defender.buffs.clear();
+    // Center of Being is no help against being hit, only after.
     fight.defender.buffs["center_of_being"] = 10;
-    EXPECT_FLOAT_EQ(56, chance(fight));
+    EXPECT_FLOAT_EQ(66, chance(fight));
 }
 
 // Aim costs an attack's time and counts up to three times (wiki, Aim).

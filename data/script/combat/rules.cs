@@ -17,10 +17,10 @@ namespace Scripts.Combat;
 /// (the order of the damage steps), Unarmed Damage 16735, Hit Locations 51902,
 /// Attack Speed 53400, Stats 74805, Kneel 51148, Knockdown 51630, State
 /// Defenses 51629, Stun 51599, Blind 51601, Dizzy 78568, Intimidate 1 51176 and
-/// 2 51037, Delayed 51597; Aim, Take Cover, Prone and Ranged Defense, read
-/// 23 December 2026. Players collected them from the live game; few say
-/// for which publish. Numbers marked "reconstructed" are ours, chosen to fit
-/// the rules, and are the ones to tune.
+/// 2 51037, Delayed 51597, Secondary Defenses 51663, Center of Being 79146; Aim,
+/// Take Cover, Prone and Ranged Defense, read 23 December 2026. Players collected
+/// them from the live game; few say for which publish. Numbers marked
+/// "reconstructed" are ours, chosen to fit the rules, and are the ones to tune.
 ///
 /// combat_rules_unittest.cc checks them against the guide: a server that
 /// changes them on purpose will see it fail.
@@ -122,6 +122,35 @@ public sealed class Rules : CombatRules
     // chance rolled matches the one shown.
     private const double RangeAllowance = 2;
 
+    // Block, dodge and counterattack -----------------------------------------------
+
+    // An attack that hits may still be blocked, dodged or countered, which of them is
+    // up to the weapon the defender holds (wiki, Secondary Defenses). Bare hands have a
+    // skill of their own, Defensive Acuity, for any of the three.
+    private const string BareHandsDefense = "unarmed_passive_defense";
+    private static readonly Dictionary<WeaponGroup, (Defense Defense, string Mod)> Defenses = new()
+    {
+        [Pistol] = (Defense.Dodge, "dodge"),
+        [OneHandMelee] = (Defense.Dodge, "dodge"),
+        [Rifle] = (Defense.Block, "block"),
+        [Polearm] = (Defense.Block, "block"),
+        [Carbine] = (Defense.Counterattack, "counterattack"),
+        [TwoHandMelee] = (Defense.Counterattack, "counterattack"),
+        [Unarmed] = (Defense.None, BareHandsDefense)
+    };
+    // One as often as the other: reconstructed.
+    private static readonly Defense[] BareHandsDefenses = [Defense.Block, Defense.Dodge, Defense.Counterattack];
+
+    // Percent for each point of the skill, and of Center of Being on top: a Master
+    // Fencer's 105 dodge 22%, with its 115 of Center of Being 46% (wiki, Center of
+    // Being). The skill counts up to this (wiki, Secondary Defenses).
+    private const double DefensePerPoint = 0.21;
+    private const double MaxSecondaryDefense = 125;
+    // A block keeps this much of the damage out; a dodge and a counterattack keep out
+    // all ("PvP guide" in the wiki's Secondary Defenses 1 (Source), 51388), and none of
+    // them the states or the bleeding (wiki, Secondary Defenses).
+    private const double BlockedDamage = 0.5;
+
     // Damage ---------------------------------------------------------------------
 
     // In this order (wiki, Unarmed Toughness): the weapon's range and the
@@ -149,7 +178,8 @@ public sealed class Rules : CombatRules
     // Armour rating (p. 388): a weapon rated above the armour does 25% more
     // damage per level, below it 50% less per level (100 becomes 156 for two
     // levels above, 25 for two below). The ratings only count against armour
-    // that protects from the damage type (wiki, Unarmed Toughness).
+    // that protects from the damage type (wiki, Unarmed Toughness), and worn
+    // armour only on the part of the body it covers.
     private const double ArmorPierceBonus = 0.25;
     private const double ArmorPiercePenalty = 0.5;
 
@@ -326,11 +356,10 @@ public sealed class Rules : CombatRules
     private const double BerserkDamage = 0.01;
     private const double BerserkSpeed = 0.01;
 
-    // Center of Being: defence up while fighting bare-handed or with a melee
-    // weapon. Its strength is the <group>_center_of_being_efficacy mod of the
-    // weapon held, its duration the center_of_being_duration_<group> mod times
-    // this many seconds. Not in the guide; the duration scale and the defence
-    // per point are reconstructed.
+    // Center of Being: more blocks, dodges and counterattacks while fighting
+    // bare-handed or with a melee weapon (wiki, Center of Being). Its strength is the
+    // <group>_center_of_being_efficacy mod of the weapon held, its duration the
+    // center_of_being_duration_<group> mod times this many seconds.
     private static readonly Dictionary<WeaponGroup, string> CenterOfBeingGroups = new()
     {
         [Unarmed] = "unarmed",
@@ -338,8 +367,7 @@ public sealed class Rules : CombatRules
         [TwoHandMelee] = "twohandmelee",
         [Polearm] = "polearm"
     };
-    private const double CenterOfBeingSecondsPerPoint = 3;
-    private const double CenterOfBeingDefense = 1;
+    private const double CenterOfBeingSecondsPerPoint = 1;
 
     // Marksman moves: Aim, Take Cover, tumbles --------------------------------------
 
@@ -435,13 +463,16 @@ public sealed class Rules : CombatRules
         {
             return new AttackResult { Chance = chance, Delay = delay };
         }
-        int damage = Damage(attack, Roll());
-        (List<BodyHit> bodyHits, Pool pool) = BodyHits(attack, damage);
+        double before = Damage(attack, Roll());
+        Defense defense = DefenseOf(attack.Defender);
+        before *= defense == Defense.Block ? 1 - BlockedDamage : 1;
+        (int damage, List<BodyHit> bodyHits, Pool pool) = BodyHits(attack, before);
         var (effects, resisted) = Effects(attack);
         int wound = Wound(attack.Weapon, damage, Roll());
-        return new AttackResult
+        AttackResult result = new()
         {
             Hit = true,
+            Defense = defense,
             Chance = chance,
             Delay = delay,
             Damage = damage,
@@ -453,6 +484,10 @@ public sealed class Rules : CombatRules
             Bleeding = wound <= 0 ? default : new Bleeding(Math.Max(1, (int)(wound * BleedFraction)), BleedInterval, BleedDuration),
             Fatigue = FatiguePerHit * FatigueModifier
         };
+        // Neither damage nor wound, but the effects and the bleeding.
+        return defense is Defense.Dodge or Defense.Counterattack
+            ? result with { Averted = Math.Max(1, Rounded(before)), Damage = 0, BodyHits = [], Wound = 0, Fatigue = 0 }
+            : result;
     }
 
     // The weapon's range data, with the group's defaults where it has none.
@@ -523,7 +558,8 @@ public sealed class Rules : CombatRules
         }
         bool ranged = IsRanged(weapon.Group);
         double accuracy = AccuracySkill(attacker, weapon) + RangeMod(weapon, Math.Max(attack.Distance - RangeAllowance, 0));
-        double defense = Math.Min(defender.SkillMod(ranged ? "ranged_defense" : "melee_defense"), MaxDefense) * DefenseLeft(defender)
+        double skill = defender.SkillMod(ranged ? "ranged_defense" : "melee_defense") + defender.Buff("dodge_food");
+        double defense = Math.Min(skill, MaxDefense) * DefenseLeft(defender)
             + PostureDefense(defender, ranged)
             + (ranged && Is(defender, "cover") ? CoverDefense : 0)
             + defender.Buff("tumbling");
@@ -536,21 +572,37 @@ public sealed class Rules : CombatRules
         chance += Is(defender, "stunned") ? StunnedToBeHit : 0;
         chance += attacker.Buff("berserk") * BerserkToHit;
         chance += defender.Buff("berserk") * BerserkDefensePenalty;
-        chance -= defender.Buff("center_of_being") * CenterOfBeingDefense;
         return Math.Clamp(chance, MinToHit, MaxToHit);
     }
 
-    // The part of the damage that gets through the defender's armour: the
-    // weapon's and the armour's ratings (p. 388), then its effectiveness for the
-    // damage type, in percent (pp. 394-395).
-    private static double ThroughArmor(Combatant defender, CombatWeapon weapon)
+    // What the defender makes of a hit. Lightsabers and heavy weapons have none of
+    // these defences, the intimidated none left (wiki, Intimidate 1).
+    private static Defense DefenseOf(Combatant defender)
     {
-        double effectiveness = Math.Clamp(defender.Armor.GetValueOrDefault(weapon.DamageType), 0, 100);
+        if (defender.WeaponSkill != "" || Is(defender, "intimidated") || !Defenses.TryGetValue(defender.Weapon, out var own))
+        {
+            return Defense.None;
+        }
+        double points = Math.Min(defender.SkillMod(own.Mod), MaxSecondaryDefense);
+        points += CenterOfBeingGroups.ContainsKey(defender.Weapon) ? defender.Buff("center_of_being") : 0;
+        if (points <= 0 || Roll() * 100 >= points * DefensePerPoint)
+        {
+            return Defense.None;
+        }
+        return own.Defense != Defense.None ? own.Defense : BareHandsDefenses[(int)(Roll() * BareHandsDefenses.Length)];
+    }
+
+    // The part of the damage that gets through armour: the weapon's and the
+    // armour's ratings (p. 388), then its effectiveness for the damage type, in
+    // percent (pp. 394-395).
+    private static double ThroughArmor(ArmorPiece armor, CombatWeapon weapon)
+    {
+        double effectiveness = Math.Clamp(armor.Effectiveness.GetValueOrDefault(weapon.DamageType), 0, 100);
         if (effectiveness <= 0)
         {
             return 1;
         }
-        int above = weapon.ArmorPiercing - defender.ArmorRating;
+        int above = weapon.ArmorPiercing - armor.Rating;
         return (above >= 0 ? Math.Pow(1 + ArmorPierceBonus, above) : Math.Pow(1 - ArmorPiercePenalty, -above)) * (1 - effectiveness / 100);
     }
 
@@ -569,8 +621,8 @@ public sealed class Rules : CombatRules
         return weapon.Group == Saber ? part : part * Through(defender.SkillMod("jedi_toughness"));
     }
 
-    // Damage of a hit; the roll picks it within the weapon's range.
-    private static int Damage(CombatAttack attack, double roll)
+    // Damage of a hit before the armour; the roll picks it within the weapon's range.
+    private static double Damage(CombatAttack attack, double roll)
     {
         (Combatant attacker, Combatant defender, CombatWeapon weapon) = (attack.Attacker, attack.Defender, attack.Weapon);
         bool ranged = IsRanged(weapon.Group);
@@ -598,10 +650,10 @@ public sealed class Rules : CombatRules
         }
         damage *= Is(attacker, "stunned") ? 1 - StunnedDamageLoss : 1;
         damage *= Is(attacker, "intimidated") ? 1 - IntimidatedDamageLoss : 1;
-        damage *= ThroughToughness(defender, weapon);
-        damage *= ThroughArmor(defender, weapon);
-        return Math.Max(1, (int)Math.Floor(damage + 0.5));
+        return damage * ThroughToughness(defender, weapon);
     }
+
+    private static int Rounded(double damage) => (int)Math.Floor(damage + 0.5);
 
     // The part of the body a hit lands on, and its pool; a special that names
     // several pools picks one of them.
@@ -624,30 +676,51 @@ public sealed class Rules : CombatRules
         return (HitLocations[^1].Part, HitLocations[^1].Pool);
     }
 
-    // The damage by body parts, and the pool that takes the most. A scatter attack
-    // splits it evenly, and each bit finds its own part, maybe the same one again
-    // (wiki, Hit Locations). Lairs and debris have one pool and no body.
-    private static (List<BodyHit> Hits, Pool Most) BodyHits(CombatAttack attack, int damage)
+    // What gets through the armour, in all and by body parts, and the pool that
+    // takes the most. A scatter attack splits the damage evenly, and each bit finds
+    // its own part, maybe the same one again (wiki, Hit Locations), and the armour
+    // there. Lairs and debris have one pool and no body.
+    private static (int Damage, List<BodyHit> Hits, Pool Most) BodyHits(CombatAttack attack, double damage)
     {
+        damage = Math.Max(damage, 1);
+        // Creatures' armour is all over.
+        ArmorPiece own = new(attack.Defender.ArmorRating, attack.Defender.Armor);
+        if (attack.Defender.Kind == CombatantKind.Object)
+        {
+            return (Math.Max(1, Rounded(damage * ThroughArmor(own, attack.Weapon))), [], Pool.Health);
+        }
         List<BodyHit> hits = [];
         List<Pool> landed = [];
         int[] pools = new int[3];
-        int parts = attack.Defender.Kind == CombatantKind.Object ? 0 : Math.Clamp(attack.Parts, 1, MaxParts);
+        int parts = Math.Clamp(attack.Parts, 1, MaxParts);
+        double dealt = 0;
+        int taken = 0;
         for (int i = 0; i < parts; i++)
         {
             (BodyPart part, Pool pool) = HitLocation(attack, Roll());
-            // Nothing is lost by rounding.
-            int bit = damage * (i + 1) / parts - damage * i / parts;
-            int other = (int)Math.Floor(bit * OtherPoolsShare + 0.5);
+            // Of the sum, so that nothing is lost by rounding.
+            int share = -Rounded(dealt);
+            dealt += damage / parts;
+            share += Rounded(dealt);
+            double through = ThroughArmor(attack.Defender.ArmorPieces.GetValueOrDefault(part, own), attack.Weapon);
+            int bit = through == 1 ? share : Rounded(damage / parts * through);
+            // A hit does 1 at least.
+            if (i == parts - 1 && taken + bit == 0)
+            {
+                bit = 1;
+            }
+            taken += bit;
+            int absorbed = share - bit;
+            int other = Rounded(bit * OtherPoolsShare);
             int Of(Pool each) => each == pool ? bit - 2 * other : other;
-            BodyHit hit = new(part, Of(Pool.Health), Of(Pool.Action), Of(Pool.Mind), 0);
+            BodyHit hit = new(part, Of(Pool.Health), Of(Pool.Action), Of(Pool.Mind), absorbed);
             hits.Add(hit);
             landed.Add(pool);
             pools[(int)Pool.Health] += hit.Health;
             pools[(int)Pool.Action] += hit.Action;
             pools[(int)Pool.Mind] += hit.Mind;
         }
-        return (hits, landed.Count == 0 ? Pool.Health : landed.MaxBy(pool => pools[(int)pool]));
+        return (pools.Sum(), hits, landed.MaxBy(pool => pools[(int)pool]));
     }
 
     // Seconds until the attacker's next attack: the weapon's attack speed, less

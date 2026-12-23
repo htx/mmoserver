@@ -15,6 +15,7 @@ Reference data: migrations take their values from here and cite the page.
 - `armor.csv` (p. 394): generic effectiveness (% of damage absorbed) and
   per damage type: a number replaces the generic value, `0` means no
   protection against that type, `+` means the generic value (p. 395).
+  Migration 150 has the suits' values, and names where later sources differ.
 
 - `specials.csv` (pp. 76-83, each row across a page pair): the special
   moves table, 134 moves. `time_mod`, `damage_mod` and the costs multiply

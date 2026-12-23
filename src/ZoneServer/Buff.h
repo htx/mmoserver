@@ -103,6 +103,8 @@ public:
     void SetChildBuff(Buff* value);
     void setTarget(CreatureObject* creature);
     void EraseAttributes();
+    // What it gives of an attribute, 0 once it is over.
+    int32 GetAmount(uint64 Type) const;
     bool GetIsMarkedForDeletion();
     void MarkForDeletion() {
         mMarkedForDeletion=true;
