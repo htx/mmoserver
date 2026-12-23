@@ -1262,11 +1262,11 @@ The first Windows build warns about code that is wrong on every platform
   where `clear()` was meant.
 - `AttackableCreature.cpp:999`, `MissionManager.cpp:1189-1446` use
   uninitialised variables (`destination`, `mission_start`, `mission_dest`).
-- `OCAdminHandlers.cpp:85`, `OCCharacterSheethandlers.cpp:293`,
-  `OCStructureHandlers.cpp:300`: scanf formats that do not match their
-  arguments (narrow strings read with wide formats).
-- `HashString.cc:45`, `anh/hash_string.cc:26` store a 32-bit hash in a
-  pointer.
+- Fixed: `OCAdminHandlers.cpp`, `OCCharacterSheethandlers.cpp` read narrow
+  strings with wide formats; the planet's name of the admin warp was not
+  bounded to its buffer either.
+- Fixed: `HashString.cc`, `anh/hash_string.cc` store a 32-bit hash in a
+  pointer (harmless, now said explicitly).
 
 To fix with the warning cleanup in phase 3, or sooner for cloning and the
 bazaar when those are tested.
@@ -2569,6 +2569,71 @@ in a building they administer while they are in it (`_mayDestroy`).
 Tested: both attempts dropped and logged, own items still go. To test with the
 original client: deleting from the inventory, the datapad, the bank and a
 house, riding, trading, image design.
+
+### 78. Image design believed what the clients said — fixed
+
+Found reading the code (Dec 2026). The zone kept only who was in a session
+and took the rest from the last message: a customer could accept without the
+designer's commit and with changes of his own, a negative offer took credits
+out of the designer's bank, the fee was never compared with the offer, and
+the changes were made even if the payment failed. Reverted changes, and those
+of a cancelled session, came with the next one. The minute that runs after a
+commit was never stopped: it ended a session started later, and pointed at
+nothing once the designer had left.
+
+The zone keeps the session itself now (`ImageDesign.h`,
+`ImageDesignManager.cpp`). Changes, fee and commit are taken from the designer
+only, offer and accept from the customer only, each naming the two who are in
+it. The designer's changes replace those before, and what he lacks the skill
+for is left out: skills, hair styles and palettes are the client's tables
+(migration 146), at most 64 entries a list. On the accept there must be a
+commit and an offer that covers the fee and that the customer can pay, both
+alive, out of combat and within 16 m. A designer who commits again after a
+commit makes the customer wait 2 s (reconstructed), so an accept on its way
+cannot land on something not seen yet. The payment comes first, the changes
+after it, and neither can change zones in between. A session ends with its
+timer, also when one of the two logs out, changes the zone or is moved. Stat
+migration needs a Novice Image Designer, both in the salon the session started
+in, four minutes and no wounds.
+
+The two need not be grouped any more, nor in the same group. The changes of a
+slider with a single value could reach the database with rubbish behind them,
+so they were gone after the next login, and a session with nothing but a new
+hairstyle sent an empty update; both are right now.
+
+Without migration 146 every change and all holo-emotes are refused. Which
+targets a player may set for a stat migration is still not checked, except
+that their sum must be what he has.
+
+### 79. Marksman commands did nothing, and a tumbling player could not change posture — fixed
+
+Aim, Take Cover and the three tumbles were empty: the command ran for its
+time and nothing happened. They work now (docs/COMBAT.md, "Aim, Take Cover
+and the tumbles"), and Surprise Shot needs cover.
+
+Found with them (Dec 2026): the posture and locomotion rules went through
+their list of refused states and ran on into the refused locomotions, whose
+numbers are other things: climbing is also the state Tumbling. Whoever was
+tumbling could not stand, kneel or lie down, nor be knocked down. The
+action states had the same fault before. The command numbers of Tumble to
+Kneeling and the two-handed lightsaber's third hit were mistyped in
+`ObjectControllerOpcodes.h`: the first never reached its code. Tumbling was also kept over a
+logout; login clears it now with the other timed ones.
+
+### 80. Every hit hurt one pool only, and nine specials always health — fixed
+
+Scatter Shot, One-Hand Scatter Hit, Unarmed Combo, Double Tap and Full Auto
+Single had a chance for each pool in `command_table`; the zone took them as on
+or off and the rules the first of them, so they always hit health (found Dec
+2026). Every other hit went to a single pool as well.
+
+A hit hurts all three now, most the one of the body part it lands on, and the
+scatter attacks hit two or three parts (docs/COMBAT.md, "Where a hit lands").
+Fights take about 15% longer with plain attacks and 25% with aimed specials;
+those nine specials take twice as long as before.
+
+Run migration 147 together with the new ZoneServer: without its column the
+zone has no commands.
 
 ### 53. A krayt dragon gives up the chase quickly — fixed, to test
 

@@ -154,7 +154,13 @@ EntertainerManager::EntertainerManager(Database *database, MessageDispatch *disp
 
     // load our holoemote Data
     asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadHoloEmotes, 0);
-    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT crc, effect_id, name FROM %s.holoemote", mDatabase->galaxy());
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT crc, effect_id, name, hair_skill FROM %s.holoemote", mDatabase->galaxy());
+
+    // what an image designer needs for each change
+    asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadDesignControls, 0);
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT species, control, skillmod_id, skill_value, colors, creation_colors FROM %s.image_design_controls", mDatabase->galaxy());
+    asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_LoadDesignHair, 0);
+    mDatabase->executeSqlAsync(this, asyncContainer, "SELECT species, template, skill_value FROM %s.image_design_hair", mDatabase->galaxy());
 }
 
 //======================================================================================================================
@@ -422,6 +428,8 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
     // A prepared statement that failed (logged) has no result.
     if (!result)
     {
+        if (asynContainer->mQueryType == EMQuery_IDFinances)
+            _imageDesignPaid(asynContainer, false);
         SAFE_DELETE(asynContainer);
         return;
     }
@@ -430,24 +438,13 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
     {
     case EMQuery_IDFinances:
     {
-        uint32 error;
+        uint32 error = 1;
         DataBinding *binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_uint32, 0, 4);
         result->getNextRow(binding, &error);
         mDatabase->destroyDataBinding(binding);
-        if (error == 0 && asynContainer->customer && asynContainer->performer)
-        {
-            // proceed as normal our transaction has been a success
-            asynContainer->customer->getTrade()->updateCash(-asynContainer->amountcash);
-            asynContainer->customer->getTrade()->updateBank(-asynContainer->amountbank);
 
-            asynContainer->performer->getTrade()->updateBank(asynContainer->amountbank + asynContainer->amountcash);
-        }
-        else
-        {
-            // the transaction failed: nothing changes
-            LOG(ERR) << "Image design transaction failed";
-        }
+        _imageDesignPaid(asynContainer, error == 0);
     }
     break;
 
@@ -455,10 +452,11 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
     {
         HoloStruct *holo;
 
-        DataBinding *binding = mDatabase->createDataBinding(3);
+        DataBinding *binding = mDatabase->createDataBinding(4);
         binding->addField(DFT_uint32, offsetof(HoloStruct, pCRC), 4, 0);
         binding->addField(DFT_uint32, offsetof(HoloStruct, pId), 4, 1);
         binding->addField(DFT_string, offsetof(HoloStruct, pEmoteName), 32, 2);
+        binding->addField(DFT_uint32, offsetof(HoloStruct, pHairSkill), 4, 3);
 
         uint64 count;
         count = result->getRowCount();
@@ -484,8 +482,55 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
     }
     break;
 
+    case EMQuery_LoadDesignControls:
+    {
+        DataBinding *binding = mDatabase->createDataBinding(6);
+        binding->addField(DFT_string, offsetof(DesignControl, species), 32, 0);
+        binding->addField(DFT_string, offsetof(DesignControl, control), 48, 1);
+        binding->addField(DFT_uint32, offsetof(DesignControl, skillMod), 4, 2);
+        binding->addField(DFT_uint32, offsetof(DesignControl, skillValue), 4, 3);
+        binding->addField(DFT_uint32, offsetof(DesignControl, colors), 4, 4);
+        binding->addField(DFT_uint32, offsetof(DesignControl, creationColors), 4, 5);
+
+        uint64 count = result->getRowCount();
+        for (uint64 i = 0; i < count; i++)
+        {
+            DesignControl control;
+            result->getNextRow(binding, &control);
+            mDesignControls[std::make_pair(std::string(control.species), std::string(control.control))] = control;
+        }
+        mDatabase->destroyDataBinding(binding);
+
+        LOG(INFO) << "Loaded " << count << " image design controls";
+    }
+    break;
+
+    case EMQuery_LoadDesignHair:
+    {
+        DataBinding *binding = mDatabase->createDataBinding(3);
+        binding->addField(DFT_string, offsetof(DesignHair, species), 32, 0);
+        binding->addField(DFT_string, offsetof(DesignHair, hair), 100, 1);
+        binding->addField(DFT_uint32, offsetof(DesignHair, skillValue), 4, 2);
+
+        uint64 count = result->getRowCount();
+        for (uint64 i = 0; i < count; i++)
+        {
+            DesignHair hair;
+            result->getNextRow(binding, &hair);
+            mDesignHair[std::make_pair(std::string(hair.species), std::string(hair.hair))] = hair.skillValue;
+        }
+        mDatabase->destroyDataBinding(binding);
+
+        LOG(INFO) << "Loaded " << count << " image design hair styles";
+    }
+    break;
+
     case EMQuery_IDMigrateStats:
     {
+        // either may have left meanwhile
+        PlayerObject *customer = dynamic_cast<PlayerObject *>(gWorldManager->getObjectById(asynContainer->design->customer));
+        PlayerObject *designer = dynamic_cast<PlayerObject *>(gWorldManager->getObjectById(asynContainer->design->designer));
+
         int8 sql[1024];
         StatTargets theTargets;
 
@@ -502,7 +547,7 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
 
         uint64 count = result->getRowCount();
         // make sure we have some values set in case the statmigration table wont hold anything on us
-        if (count != 1)
+        if (count != 1 || !customer)
         {
             // no stats set, do nothing
         }
@@ -511,10 +556,11 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
 
             // stats set update ham plus check
             result->getNextRow(binding, &theTargets);
-            Ham *pHam = asynContainer->customer->getHam();
-            uint32 currentAmount = pHam->getTotalHamCount();
+            Ham *pHam = customer->getHam();
+            uint64 currentAmount = pHam->getTotalHamCount();
 
-            uint32 nextAmount = theTargets.TargetHealth;
+            // 64 bits: nine numbers from the client can wrap 32
+            uint64 nextAmount = theTargets.TargetHealth;
             nextAmount += theTargets.TargetStrength;
             nextAmount += theTargets.TargetConstitution;
             nextAmount += theTargets.TargetAction;
@@ -559,14 +605,15 @@ void EntertainerManager::handleDatabaseJobComplete(void *ref, DatabaseResult *re
                 EntertainerManagerAsyncContainer *asyncContainer;
 
                 asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
-                sprintf(sql, "UPDATE %s.character_attributes SET health_max = %i, strength_max = %i, constitution_max = %i, action_max = %i, quickness_max = %i, stamina_max = %i, mind_max = %i, focus_max = %i, willpower_max = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, asynContainer->customer->getId());
+                sprintf(sql, "UPDATE %s.character_attributes SET health_max = %i, strength_max = %i, constitution_max = %i, action_max = %i, quickness_max = %i, stamina_max = %i, mind_max = %i, focus_max = %i, willpower_max = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, customer->getId());
                 mDatabase->executeSqlAsync(this, asyncContainer, sql);
 
                 asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL, 0);
-                sprintf(sql, "UPDATE %s.character_attributes SET health_current = %i, strength_current = %i, constitution_current = %i, action_current = %i, quickness_current = %i, stamina_current = %i, mind_current = %i, focus_current = %i, willpower_current = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, asynContainer->customer->getId());
+                sprintf(sql, "UPDATE %s.character_attributes SET health_current = %i, strength_current = %i, constitution_current = %i, action_current = %i, quickness_current = %i, stamina_current = %i, mind_current = %i, focus_current = %i, willpower_current = %i where character_id = %" PRIu64 "", mDatabase->galaxy(), theTargets.TargetHealth, theTargets.TargetStrength, theTargets.TargetConstitution, theTargets.TargetAction, theTargets.TargetQuickness, theTargets.TargetStamina, theTargets.TargetMind, theTargets.TargetFocus, theTargets.TargetWillpower, customer->getId());
                 mDatabase->executeSqlAsync(this, asyncContainer, sql);
 
-                gSkillManager->addExperience(XpType_imagedesigner, 2000, asynContainer->performer);
+                if (designer)
+                    gSkillManager->addExperience(XpType_imagedesigner, 2000, designer);
             }
             else
             {

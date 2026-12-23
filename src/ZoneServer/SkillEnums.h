@@ -110,6 +110,7 @@ enum SMSkillType
     SMSkill_MasterBountyhunter		= 529,
     SMSkill_MasterCommando			= 548,
     SMSkill_MasterCombatMedic		= 567,
+    SMSkill_NoviceImageDesigner		= 585,
     SMSkill_MasterImageDesigner		= 586,
     SMSkill_MasterSquadleader		= 605,
     SMSkill_MasterPolitician		= 624

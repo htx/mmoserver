@@ -154,6 +154,7 @@ PlayerObject::PlayerObject()
     mPermissionId = 0;
 
     mIDSession = IDSessionNONE;
+    mIDPartner = 0;
 
     getSampleData()->mPassRadioactive	= false;
     getSampleData()->mPendingSample		= false;
@@ -190,6 +191,9 @@ PlayerObject::~PlayerObject()
     // make sure we stop entertaining if we are an entertainer, and leave the audiences we're in
     gEntertainerManager->stopEntertaining(this);
     gEntertainerManager->leaveAudience(this);
+
+    // an image design ends here at the latest, and with it its timer, which names us
+    gEntertainerManager->leaveImageDesign(this);
 
     // remove any timers we got running
     gWorldManager->removeObjControllerToProcess(mObjectController.getTaskId());
@@ -545,50 +549,6 @@ bool PlayerObject::UpdateXpCap(uint32 xpType,int32 value)
     }
 
     return (false);
-}
-
-//=============================================================================
-
-bool PlayerObject::UpdateIdAttributes(BString attribute,float value)
-{
-    AttributesList::iterator it = mIDAttributesList.begin();
-
-    while(it != mIDAttributesList.end())
-    {
-        if (it->first.getCrc() == attribute.getCrc())
-        {
-            it->second = value;
-            return(true);
-        }
-
-        ++it;
-    }
-
-    mIDAttributesList.push_back(std::make_pair(attribute,value));
-
-    return(true);
-}
-
-//=============================================================================
-
-bool PlayerObject::UpdateIdColors(BString attribute,uint16 value)
-{
-    ColorList::iterator it = mIDColorList.begin();
-
-    while(it != mIDColorList.end())
-    {
-        if (it->first.getCrc() == attribute.getCrc())
-        {
-            it->second = value;
-            return(true);
-        }
-
-        ++it;
-    }
-
-    mIDColorList.push_back(std::make_pair(attribute,value));
-
-    return(true);
 }
 
 //=============================================================================

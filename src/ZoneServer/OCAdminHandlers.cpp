@@ -84,13 +84,13 @@ void ObjectController::_handleAdminWarpSelf(uint64 targetId,Message* message,Obj
 {
     PlayerObject*		player		= dynamic_cast<PlayerObject*>(mObject);
     BString				dataStr;
-    BString				planet;
+    int8				planet[64]	= {};
     int32				planetId	= 0;
     int32				x,z;
 
     message->getStringUnicode16(dataStr);
 
-    int32 elementCount = swscanf(dataStr.getUnicode16().c_str(),L"%i %i %s",&x,&z,planet.getAnsi());
+    int32 elementCount = swscanf(dataStr.getUnicode16().c_str(),L"%i %i %63hs",&x,&z,planet);
 
     switch(elementCount)
     {

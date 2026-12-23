@@ -17,7 +17,8 @@ namespace Scripts.Combat;
 /// (the order of the damage steps), Unarmed Damage 16735, Hit Locations 51902,
 /// Attack Speed 53400, Stats 74805, Kneel 51148, Knockdown 51630, State
 /// Defenses 51629, Stun 51599, Blind 51601, Dizzy 78568, Intimidate 1 51176 and
-/// 2 51037, Delayed 51597. Players collected them from the live game; few say
+/// 2 51037, Delayed 51597; Aim, Take Cover, Prone and Ranged Defense, read
+/// 23 December 2026. Players collected them from the live game; few say
 /// for which publish. Numbers marked "reconstructed" are ours, chosen to fit
 /// the rules, and are the ones to tune.
 ///
@@ -29,8 +30,8 @@ public sealed class Rules : CombatRules
     // Accuracy -------------------------------------------------------------------
 
     // The chance to hit, in percent (wiki, Accuracy):
-    //   66 + (skill + weapon at this range - defence - target's posture) / 2
-    //      + attacker's posture + the special's bonus + states
+    //   66 + (skill + aiming + weapon at this range - defence - target's posture
+    //      - its cover) / 2 + attacker's posture + the special's bonus + states
     // A creature's own to-hit takes the place of the 66 (reconstructed).
     private const double BaseToHit = 66;
     private const double ToHitPerPoint = 0.5;
@@ -71,6 +72,15 @@ public sealed class Rules : CombatRules
     // Only who stands can run: the speed is the last the client told, which may
     // be from before it knelt or fell.
     private static bool Runs(Combatant who) => who.Posture == Posture.Standing && who.Speed > RunningSpeed;
+
+    // Against ranged attacks on someone in cover (wiki, Accuracy: -58 "to chance
+    // to be hit by ranged"); halved as the postures are, where the formula with
+    // the cover in it has it (wiki, Ranged Defense).
+    private const double CoverDefense = 58;
+
+    // A prone attacker can't shoot at point blank range (p. 73), counted from
+    // body to body in metres. Reconstructed.
+    private const double PointBlank = 3;
 
     // The skill mods for accuracy, speed, damage and toughness begin with the
     // weapon's kind, as in skills_skillmods (Novice Marksman: +10
@@ -143,9 +153,37 @@ public sealed class Rules : CombatRules
     private const double ArmorPierceBonus = 0.25;
     private const double ArmorPiercePenalty = 0.5;
 
-    // Where a default attack lands, in percent (wiki, Hit Locations): arms,
-    // hands and chest; legs and feet; the head.
-    private static readonly (Pool Pool, double Weight)[] PoolWeights = [(Pool.Health, 55.3), (Pool.Action, 32.1), (Pool.Mind, 12.6)];
+    // Where an attack lands, in percent, and the pool that part of the body
+    // belongs to (wiki, Hit Locations): 55.3% health, 32.1% action, 12.6% mind.
+    private static readonly (BodyPart Part, Pool Pool, double Weight)[] HitLocations =
+    [
+        (BodyPart.Chest, Pool.Health, 19.0),
+        (BodyPart.LeftBicep, Pool.Health, 3.8),
+        (BodyPart.RightBicep, Pool.Health, 4.7),
+        (BodyPart.LeftBracer, Pool.Health, 8.5),
+        (BodyPart.RightBracer, Pool.Health, 8.7),
+        (BodyPart.Hands, Pool.Health, 10.6),
+        (BodyPart.Feet, Pool.Action, 16.1),
+        (BodyPart.Legs, Pool.Action, 16.0),
+        (BodyPart.Head, Pool.Mind, 12.6)
+    ];
+
+    // A special aimed at a pool always lands here: "headhits always hit's the head,
+    // body hit's the chest and leg hits some reason hit's the boots" ("Swordman PvP
+    // guide", Noc-turnal, 8 July 2004).
+    private static BodyPart AimedPart(Pool pool) => pool switch
+    {
+        Pool.Health => BodyPart.Chest,
+        Pool.Action => BodyPart.Feet,
+        _ => BodyPart.Head
+    };
+
+    // Its pool takes most of the damage, and each of the other two this share of it
+    // (wiki, Hit Locations: 80, 10 and 10%).
+    private const double OtherPoolsShare = 0.1;
+
+    // The most parts of the body one attack can hit.
+    private const int MaxParts = 3;
 
     // States ---------------------------------------------------------------------
 
@@ -303,6 +341,29 @@ public sealed class Rules : CombatRules
     private const double CenterOfBeingSecondsPerPoint = 3;
     private const double CenterOfBeingDefense = 1;
 
+    // Marksman moves: Aim, Take Cover, tumbles --------------------------------------
+
+    // Aiming takes the time of an attack with the weapon held, and adds the general
+    // aiming mod and the weapon's own to the next ranged attack, up to three times
+    // over (wiki, Aim and Accuracy). How long an aim that isn't used lasts, in
+    // seconds: reconstructed.
+    private const int MaxAims = 3;
+    private const double AimDuration = 30;
+
+    // Taking cover, in percent: "about 98% of the time at master" (a reader of the
+    // "Rifleman FAQ v1.93", 8 July 2004), whose take_cover mod is 80. The chance
+    // without the mod and what a point adds: reconstructed.
+    private const double CoverChance = 50;
+    private const double CoverChancePerPoint = 0.6;
+    private const double MaxCoverChance = 98;
+
+    // Who tumbles is harder to hit for a moment, by blows too ("Increases defense
+    // modifiers": a developer's answer, wiki, Aim 2 (Source)). Counts half, as all
+    // defence. The size and the seconds (the zone looks once a second, so it can be
+    // one more): reconstructed.
+    private const double TumblingDefense = 50;
+    private const double TumblingDuration = 2;
+
     // Wounds and battle fatigue ----------------------------------------------------
 
     // A hit wounds with the weapon's wound chance (p. 389: "Wound%"); a wound
@@ -375,7 +436,7 @@ public sealed class Rules : CombatRules
             return new AttackResult { Chance = chance, Delay = delay };
         }
         int damage = Damage(attack, Roll());
-        Pool pool = PoolHit(attack, Roll());
+        (List<BodyHit> bodyHits, Pool pool) = BodyHits(attack, damage);
         var (effects, resisted) = Effects(attack);
         int wound = Wound(attack.Weapon, damage, Roll());
         return new AttackResult
@@ -385,6 +446,7 @@ public sealed class Rules : CombatRules
             Delay = delay,
             Damage = damage,
             Pool = pool,
+            BodyHits = bodyHits,
             Effects = effects,
             Resisted = resisted,
             Wound = wound,
@@ -403,6 +465,9 @@ public sealed class Rules : CombatRules
     }
 
     public override bool InRange(CombatWeapon weapon, double distance) => distance <= Ranges(weapon).Max + RangeAllowance;
+
+    public override bool TooClose(CombatAttack attack) =>
+        attack.Attacker.Posture == Posture.Prone && IsRanged(attack.Weapon.Group) && attack.Distance - RangeAllowance < PointBlank;
 
     // The weapon's accuracy modifier at a distance: from the point blank
     // modifier at 0 m to the ideal one at the ideal range, then to the max one
@@ -426,8 +491,8 @@ public sealed class Rules : CombatRules
         return weapon.MidMod + (weapon.MaxMod - weapon.MidMod) * (distance - mid) / (max - mid);
     }
 
-    // What the attacker's skill adds with this weapon, the mods for running and
-    // for standing still included (Pistoleer, Carbineer, Rifleman).
+    // What the attacker's skill adds with this weapon, the mods for running, for
+    // standing still (Pistoleer, Carbineer, Rifleman) and for aiming included.
     private static double AccuracySkill(Combatant attacker, CombatWeapon weapon)
     {
         string skill = SkillOf(weapon.Group, weapon.Skill);
@@ -440,6 +505,10 @@ public sealed class Rules : CombatRules
         else if (attacker.Speed <= 0 && attacker.Posture == Posture.Standing)
         {
             total += attacker.SkillMod($"{skill}_accuracy_while_standing");
+        }
+        if (IsRanged(weapon.Group))
+        {
+            total += Math.Clamp(attacker.Buff("aiming"), 0, MaxAims) * (attacker.SkillMod("aim") + attacker.SkillMod($"{skill}_aim"));
         }
         return total;
     }
@@ -455,7 +524,9 @@ public sealed class Rules : CombatRules
         bool ranged = IsRanged(weapon.Group);
         double accuracy = AccuracySkill(attacker, weapon) + RangeMod(weapon, Math.Max(attack.Distance - RangeAllowance, 0));
         double defense = Math.Min(defender.SkillMod(ranged ? "ranged_defense" : "melee_defense"), MaxDefense) * DefenseLeft(defender)
-            + PostureDefense(defender, ranged);
+            + PostureDefense(defender, ranged)
+            + (ranged && Is(defender, "cover") ? CoverDefense : 0)
+            + defender.Buff("tumbling");
 
         double chance = (attacker.ToHit ?? BaseToHit) + (accuracy - defense) * ToHitPerPoint;
         chance += PostureBonus(attacker);
@@ -532,23 +603,51 @@ public sealed class Rules : CombatRules
         return Math.Max(1, (int)Math.Floor(damage + 0.5));
     }
 
-    // The pool a hit lands on.
-    private static Pool PoolHit(CombatAttack attack, double roll)
+    // The part of the body a hit lands on, and its pool; a special that names
+    // several pools picks one of them.
+    private static (BodyPart Part, Pool Pool) HitLocation(CombatAttack attack, double roll)
     {
         if (attack.Pools.Count > 0)
         {
-            return attack.Pools[0];
+            Pool aimed = attack.Pools[(int)(roll * attack.Pools.Count)];
+            return (AimedPart(aimed), aimed);
         }
-        double pick = roll * PoolWeights.Sum(p => p.Weight);
-        foreach ((Pool pool, double weight) in PoolWeights)
+        double pick = roll * HitLocations.Sum(l => l.Weight);
+        foreach ((BodyPart part, Pool pool, double weight) in HitLocations)
         {
             if (pick < weight)
             {
-                return pool;
+                return (part, pool);
             }
             pick -= weight;
         }
-        return PoolWeights[^1].Pool;
+        return (HitLocations[^1].Part, HitLocations[^1].Pool);
+    }
+
+    // The damage by body parts, and the pool that takes the most. A scatter attack
+    // splits it evenly, and each bit finds its own part, maybe the same one again
+    // (wiki, Hit Locations). Lairs and debris have one pool and no body.
+    private static (List<BodyHit> Hits, Pool Most) BodyHits(CombatAttack attack, int damage)
+    {
+        List<BodyHit> hits = [];
+        List<Pool> landed = [];
+        int[] pools = new int[3];
+        int parts = attack.Defender.Kind == CombatantKind.Object ? 0 : Math.Clamp(attack.Parts, 1, MaxParts);
+        for (int i = 0; i < parts; i++)
+        {
+            (BodyPart part, Pool pool) = HitLocation(attack, Roll());
+            // Nothing is lost by rounding.
+            int bit = damage * (i + 1) / parts - damage * i / parts;
+            int other = (int)Math.Floor(bit * OtherPoolsShare + 0.5);
+            int Of(Pool each) => each == pool ? bit - 2 * other : other;
+            BodyHit hit = new(part, Of(Pool.Health), Of(Pool.Action), Of(Pool.Mind), 0);
+            hits.Add(hit);
+            landed.Add(pool);
+            pools[(int)Pool.Health] += hit.Health;
+            pools[(int)Pool.Action] += hit.Action;
+            pools[(int)Pool.Mind] += hit.Mind;
+        }
+        return (hits, landed.Count == 0 ? Pool.Health : landed.MaxBy(pool => pools[(int)pool]));
     }
 
     // Seconds until the attacker's next attack: the weapon's attack speed, less
@@ -691,13 +790,25 @@ public sealed class Rules : CombatRules
 
     // A self buff for the attacker holding the weapon, or why not: Center of
     // Being needs bare hands or a melee weapon ("melee"), and skill mods for
-    // it ("skill").
+    // it ("skill"); Aim a ranged one ("ranged"). Taking cover may fail ("failed").
     public override BuffResult SelfBuff(string name, CombatAttack attack)
     {
         Combatant attacker = attack.Attacker;
         if (Berserk.TryGetValue(name, out var berserk))
         {
             return new BuffResult("berserk", berserk.Strength + attacker.SkillMod("berserk"), berserk.Duration);
+        }
+        switch (name)
+        {
+            case "aim":
+                return IsRanged(attack.Weapon.Group)
+                    ? new BuffResult("aiming", Math.Min(attacker.Buff("aiming") + 1, MaxAims), AimDuration, Delay: Delay(attack))
+                    : BuffResult.No("ranged");
+            case "takecover":
+                double chance = Math.Min(CoverChance + attacker.SkillMod("take_cover") * CoverChancePerPoint, MaxCoverChance);
+                return Roll() * 100 < chance ? new BuffResult("cover", 0, 0) : BuffResult.No("failed");
+            case "tumble":
+                return new BuffResult("tumbling", TumblingDefense, TumblingDuration);
         }
         if (name != "centerofbeing")
         {

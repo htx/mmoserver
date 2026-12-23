@@ -26,18 +26,22 @@ code, not the original.
    (`rules.inRange`), the target attackable, not incapacitated or dead.
    Both sides go into the Combat state and onto each other's defender
    lists.
-4. **Hit or not, damage, pool, attack time:** the combat rules
+4. **Hit or not, damage, body part, attack time:** the combat rules
    (`rules.attack`), below. A miss shows "miss"; block, dodge and counter
    are not rolled (no rule for them yet).
-5. **Damage** goes to the pool the rules chose (`CombatManager::applyDamage`).
-6. **Specials** pass their `damage_multiplier`, `delay_multiplier` and pools
-   (`health_hit_chance` etc., used as on/off, not as a chance) to the
-   rules. Of several pools the rules still use only the first.
+5. **Damage** goes to all three pools, most of it to that of the body part hit
+   ("Where a hit lands"; `CombatManager::applyDamage`, `Ham::damageMainPools`).
+   The clients get the three in one message and make one number of them, in
+   mixed colours.
+6. **Specials** pass their `damage_multiplier`, `delay_multiplier`, their pool
+   (`health_hit_chance` etc., used as on/off, not as a chance) and over how many
+   body parts they split the damage (`hit_parts`) to the rules.
 7. **States.** The rules roll a special's knockdown, dizzy, blind, stun,
    intimidate, delay and posture chances on a hit; what lands ends after its
    time (`CombatManager::applyEffects`; "States" below).
 8. **Incapacitation and death.** When any pool reaches 0, the creature is
-   incapacitated (`Ham::updatePropertyValue` → `CreatureObject::incap`);
+   incapacitated, once however many of them do (`Ham::damageMainPools`,
+   for bleeding `Ham::updatePropertyValue` → `CreatureObject::incap`);
    creatures die straight away, players are incapacitated (death after a
    configured number of incaps in a row, or a death blow in a duel).
 9. **Regeneration** (`Ham::updateRegenRates`, every second): a player gets
@@ -77,10 +81,14 @@ publish, and several call their numbers unconfirmed.
 
 | | Rule | Source |
 |---|---|---|
-| Chance to hit | 66 + (skill + weapon - defence - target's posture) / 2 + attacker's posture + the special's bonus + states, 5-95%; lairs always 95% | wiki, Accuracy; the bounds reconstructed |
+| Chance to hit | 66 + (skill + aiming + weapon - defence - target's posture, cover and tumbling) / 2 + attacker's posture + the special's bonus + states, 5-95%; lairs always 95% | wiki, Accuracy; the bounds reconstructed |
 | Skill | the weapon's own accuracy mod + `ranged_accuracy` or `melee_accuracy`; `*_hit_while_moving` when running, `pistol_accuracy_while_standing` when standing still | p. 145; wiki, Accuracy |
 | Weapon | the range curve: point blank at 0 m, ideal at its ideal range, max at its max range, straight lines between | p. 66 |
 | Defence | `ranged_defense` or `melee_defense`, at most 125; half of it left when intimidated | wiki, Accuracy, Intimidate 1 |
+| Aiming | each Aim, at most three: the `aim` mod + `<weapon>_aim`, for the next ranged attack | wiki, Aim, Accuracy |
+| Cover | 58 harder to shoot, not to strike | wiki, Accuracy; halved: Ranged Defense |
+| Tumbling | 50 harder to hit for 2-3 s | reconstructed |
+| Point blank | a prone attacker can't use a ranged weapon within 3 m of the target, body to body | p. 73; the 3 m reconstructed |
 | States | a blinded attacker -50, a stunned target +50, in full | wiki, Accuracy (unconfirmed there) |
 | Postures | attacker kneeling +15, prone +30, running -25 (in full); target kneeling 5 and prone 25 harder to shoot, as much easier to strike, running 25 harder (halved, as defence); knocked down is as prone | p. 73; sizes: wiki, Accuracy, Knockdown |
 | Running | a standing player faster than 2.5 m/s, by what the client last said, unless that is over 3 s old; creatures never | reconstructed |
@@ -90,10 +98,10 @@ publish, and several call their numbers unconfirmed.
 | 3: the factors | a random point in the range x the special's multiplier x 1.5 for a player's attack x 0.25 between players; melee attacks x 1.25 on a kneeling target, x 1.5 on one that is prone or knocked down; a stunned attacker x 0.9, an intimidated one x 0.33 | wiki, Unarmed Toughness, Kneel, Knockdown, Stun, Intimidate 1 |
 | 4: toughness | x (1 - the mod of the weapon the defender holds, against melee attacks only) x (1 - `jedi_toughness`, not against lightsabers) | wiki, Unarmed Toughness, Jedi Toughness |
 | 5: armour | x 1.25 per level the weapon is rated above the armour, x 0.5 per level below, x (1 - effectiveness for the damage type). Without protection from that type neither counts | p. 388, pp. 394-395; wiki, Unarmed Toughness |
-| Pool | the special's, else health 55.3%, action 32.1%, mind 12.6% | wiki, Hit Locations |
+| Body part and pools | "Where a hit lands" below | wiki, Hit Locations |
 | Attack time | the weapon's attack speed (bare hands 4 s) x (1 - 1% per point of speed mod) x the special's delay multiplier, at least 1 s | p. 389, p. 145; wiki, Attack Speed, Unarmed Damage |
 | A special's cost | its cost modifiers x the weapon's costs x (1 - stat / 1400): Strength for health, Quickness for action, Focus for mind | p. 389; wiki, Stats |
-| Other combat moves' cost | Intimidate, Warcry, Taunt, Berserk and Center of Being: their flat costs (`command_table`) x the same (1 - stat / 1400). Other commands with flat costs (healing, sampling...) don't go through these rules and cost them in full | wiki, Stats |
+| Other combat moves' cost | Intimidate, Warcry, Taunt, Berserk, Center of Being, Take Cover and the tumbles: their flat costs (`command_table`) x the same (1 - stat / 1400). Other commands with flat costs (healing, sampling...) don't go through these rules and cost them in full | wiki, Stats |
 | Distance | centre to centre, less what bodies larger than a person's reach, less 2 m, as the client measures | target window |
 | Range | the weapon's max range + 2 m for the bodies | p. 390, target window |
 
@@ -115,9 +123,46 @@ lightning rifle and the particle beam are in the rifles' weapon group, but use
 no rifle mods.
 
 The interface already carries what the next parts need, and the rules or the
-zone don't use yet: the target's level, the aiming and tumbling states, worn
-armour by body part, all the pools a special names; and as the outcome block,
-dodge and counterattack, and the damage by body part and pool.
+zone don't use yet: the target's level, worn
+armour by body part; and as the outcome block, dodge and counterattack, and what
+the armour kept out.
+
+### Where a hit lands
+
+The swganh wiki's page Hit Locations (51902) has all of it but the last two
+points. Players and creatures hit alike.
+
+- **Any attack** hits one of nine parts of the body by chance:
+
+  | Health 55.3% | Action 32.1% | Mind 12.6% |
+  |---|---|---|
+  | chest 19.0, hands 10.6, right bracer 8.7, left bracer 8.5, right bicep 4.7, left bicep 3.8 | feet 16.1, legs 16.0 | head 12.6 |
+
+- **80% of the damage** goes to the pool of that part and 10% to each of the other two.
+  Rounding loses nothing: one point does 1, five do 3, 1 and 1.
+- **Specials aimed at a pool** (Head Shot, Leg Shot, Body Shot...) always hit that
+  one, split the same way.
+- **Scatter attacks** split the damage evenly over several parts, each found by
+  itself; the same one may come twice. Scatter Shot 2, One-Hand Scatter Hit 2 and Unarmed
+  Combo 2 hit three; the first level of each hits two (the wiki's pages of the six moves,
+  read 23 December 2026; for Scatter Shot 1 also "Carbineer Specials Info",
+  TAfirehawk, 23 September 2004). `command_table.hit_parts`, migration 147.
+  Unarmed Combo is disputed: *An Empire Divided* (pp. 82-83) calls the two "head/body hit" and
+  "head/body/leg hit", the client's descriptions say the same, and one player has the first
+  on health alone ("Novice Brawler to TKM - A Mini Guide", Kyodor, autumn 2004). The wiki's
+  random parts are used for all six.
+- **Double Tap and Full Auto Single** are no scatter attacks, for all their bolts: they
+  hit one part by chance ("delay and damage mods for all pistol specials",
+  djswift2k, 21 September 2004; "Carbineer Specials Info"). For Full Auto Single 1:
+  reconstructed.
+- **Which part an aimed special hits** will count once worn armour does: the head, the chest
+  or the feet ("Swordman PvP guide", Noc-turnal, 8 July 2004: "headhits always hit's the head,
+  body hit's the chest and leg hits some reason hit's the boots or (legging for
+  trandoshan)"). Not done: the legs of who can't wear boots.
+- **Wounds** go to the pool that takes the most, a tenth of all the hit's damage as before.
+  Of equal ones, the first hit. Reconstructed.
+
+Lairs and debris have one pool and no body.
 
 ## States
 
@@ -168,6 +213,58 @@ Sources as above; "notes" are the publishes' notes on the wiki.
   (`command_table.deny_in_states`, as in the client's own table), so no weapon
   specials while berserk. Before, only being in all of them at once counted,
   which never happened.
+
+## Aim, Take Cover and the tumbles
+
+Marksman commands (`CombatManager::handleAim`, `handleTakeCover`,
+`handleTumble`; the numbers in `rules.SelfBuff`; Dec 2026). Until then they
+took their time and did nothing. Wiki pages without a revision were read on
+23 December 2026.
+
+- **Aim** "allows you to give up an attack round" (the client's text): it takes
+  as long as an attack with the weapon held, and costs nothing. Up to three
+  add up (wiki, Aim). With the Marksman's whole Ranged Support (+30) an aim is
+  worth 15% to hit, for a Master Rifleman (+130) 65%. The next ranged attack uses
+  it up, hit or miss, also auto-attack, with all targets of an area or cone. A
+  developer's answer of the time has it last "for three shots" (wiki, Aim 2
+  (Source)); the client's text and the wiki's page say the next one. Unused it ends
+  after 30 s (reconstructed). It needs a ranged weapon, and counts only with the
+  one aimed with (reconstructed; aiming with a fast pistol for a slow rifle).
+- **Take Cover** costs 125 action, less for Quickness, and takes 4 s (the
+  client's table). The chance is 50% + 0.6 a point of `take_cover`, at most 98:
+  98 for a Master Rifleman (+80), as a reader of the "Rifleman FAQ v1.93"
+  (Waste93, July 2004) saw it since Publish 8; the rest is reconstructed. Who
+  succeeds lies down ("will automatically drop you to prone", Mannon in "Sleek's Super
+  Did you know?", July 2003) and is in cover until it takes a posture (also
+  `/prone` again), is strafed, knocked down or incapacitated. Shooting doesn't end
+  it, except with specials that end in a posture (Dive Shot).
+- **Moving in cover** takes the Sneak skill (Rifleman, Concealment III); with it the
+  player can crawl. Without it the client gets the speed 0, as when kneeling,
+  and who gets 3 m away all the same (reconstructed) loses the cover, with the
+  client's `sneak_fail`. In the original such a player couldn't make peace
+  either (wiki, Sneak; Mannon calls it a bug): not done.
+- **Surprise Shot** is refused outside of cover, with its description from the
+  client, and leaves the cover as it is (notes, 4 September 2003).
+- **Tumbles** cost 25 health and 200 action, less for Strength and Quickness, take 3 s and
+  end in their posture, from any of the three, dizzy fall included. To kneeling and to
+  prone "will attack while rolling" (the client's text): one plain shot, if the
+  target is one the player may fight, in range and not too close; else, and to
+  standing, only the roll. So one with an attackable creature targeted starts a
+  fight. How strong the shot was isn't known: reconstructed.
+- **Tumbling** makes harder to hit for 2 s, or until the next change of
+  posture; the zone looks once a second, so it can be 3. Shots and blows alike:
+  "Increases defense modifiers" (developer's answer, same page); the wiki's
+  Marksman page says ranged defence. While it lasts the client's own command
+  table refuses specials, but not plain attacks and Aim. It may have been longer:
+  "you have to wait 10 seconds before you can attack" (BrerLapin in the "Novice
+  Rifleman FAQ", 2004).
+- **Point blank:** a prone player's shot at somebody within 3 m is
+  refused with the client's `prone_ranged_too_close`; the fight goes on and
+  auto-attack tries again every second. Roll Shot, Kip Up Shot and Tumble to
+  Kneeling, which get the attacker up, are not refused (reconstructed).
+- **Creatures** and NPCs use none of this.
+
+Logged as `Aim by ...`, `Take cover by ...` and `Tumble by ...`.
 
 ## Creatures' special attacks
 
@@ -225,12 +322,23 @@ attacks don't), before these rules and with them:
 
 | | lesser desert womp rat, level 5 (140-170 a pool) | mountain dewback, level 20 (1425-2375) |
 |---|---|---|
-| no training, bare hands | 14 s, now 127 s | 4 min, now 2 hours or never |
-| Novice Marksman, noob CDEF, 15 m | 17 s, now 9 s | 5.4 min, now 3 min |
-| the same at point blank | 35 s, now 13 s | 13 min, now 4.2 min |
-| Novice Brawler, bare hands | 11 s, now 35 s | 3.2 min, now 12 min |
-| Master Marksman, noob CDEF, 15 m | 12 s, now 6 s | 3.4 min, now 1.9 min |
-| Master Brawler, bare hands | 5 s, now 6 s | 1.3 min, now 1.9 min |
+| no training, bare hands | 14 s, now 174 s | 4 min, now never |
+| Novice Marksman, noob CDEF, 15 m | 17 s, now 12 s | 5.4 min, now 3.5 min |
+| the same at point blank | 35 s, now 17 s | 13 min, now 4.9 min |
+| Novice Brawler, bare hands | 11 s, now 44 s | 3.2 min, now 15 min |
+| Master Marksman, noob CDEF, 15 m | 12 s, now 7 s | 3.4 min, now 2.2 min |
+| Master Brawler, bare hands | 5 s, now 7 s | 1.3 min, now 2.2 min |
+
+What spreading the damage did, for masters of a profession without tapes and buffs (same way
+of counting; health / action / mind taken by the time it dies):
+
+| | mountain dewback, level 20 | bull rancor, level 60 (5025-8375) |
+|---|---|---|
+| Rifleman, laser rifle at 60 m, plain shots | 15 s, now 17 s: 1845 / 1268 / 733 | 58 s, now 67 s: 7073 / 4797 / 2770 |
+| the same, Head Shot 3 | 3.5 s, now 4.5 s: 279 / 279 / 1897 | 14 s, now 17 s: 890 / 890 / 6819 |
+| Swordsman, scythe, plain hits | 22 s, now 25 s: 1885 / 1299 / 754 | 85 s, now 97 s: 7355 / 4995 / 2892 |
+| the same, Two-Hand Head Hit 3 | 7.8 s, now 10 s: 274 / 274 / 1923 | 31 s, now 39 s: 877 / 877 / 6971 |
+| Carbineer, elite carbine, Scatter Shot 2 | 9 s, now 19 s: 1879 / 1333 / 794 | 37 s, now 79 s: 7217 / 4922 / 2825 |
 
 ## Experience
 
@@ -313,9 +421,9 @@ cancels out, so neither side wins quickly.
 
 With the rules and the noob CDEF (50-80, 4 s; new characters since
 migration 007), the same novice artisan at 10 m: 66 + 17 / 2 = 74% to hit,
-50-80 x 1.5 every 4 s, 18 damage a second, 55% of it on health:
-900 / (10 - 1) = about 100 s for the womp rat, a level 10 creature. A novice
-marksman (+10 accuracy, +5 speed) at 15 m: 86% to hit, about 80 s.
+50-80 x 1.5 every 4 s, 18 damage a second, 49% of it on health:
+900 / (8.8 - 1) = about 115 s for the womp rat, a level 10 creature. A novice
+marksman (+10 accuracy, +5 speed) at 15 m: 86% to hit, about 95 s.
 
 What made it slow before the rules, in order of effect: damage spread over three pools
 instead of one; no skill or stat modifiers at all; creature regeneration
@@ -332,7 +440,7 @@ not used, so in that respect players attack faster than they should).
   and mind, less wounds (KNOWN_ISSUES #24).
 - Wounds and battle fatigue (`rules.wound`, `rules.FATIGUE_PER_HIT`,
   `rules.FATIGUE_MODIFIER`): a
-  hit wounds the pool it hit with the weapon's wound chance (p. 389;
+  hit wounds the pool it hurts most with the weapon's wound chance (p. 389;
   `cat_wpn_damage.wpn_wound_chance`, bare hands and creatures the
   vibroknuckler's 8%, p. 390); the wound is a tenth of the damage, at least
   1, and lowers the pool's maximum. Each hit a player takes adds a quarter
@@ -396,7 +504,9 @@ not used, so in that respect players attack faster than they should).
   picture on p. 85 reads 52 s, so it is not a fixed 30 s). The window
   counts from the first incap. Without the rules, the server's
   `Player_Incap_Time`, `Player_Incap_Reset` and `Player_Incapacitation`
-  settings apply. Each incap is logged (`Player ... incapacitated`).
+  settings apply. Each incap is logged (`Player ... incapacitated`). A player gets
+  up with the pool still empty and regenerating from then on; as every hit takes a
+  little from all three, a strong one puts them down again wherever it lands.
 - Duels between players; death blows in a duel.
 - Creature AI (`AttackableCreature::_think`; KNOWN_ISSUES 5j): fight
   back, aggressive creatures attack players within
@@ -484,6 +594,7 @@ and two-handed melee, polearm, unarmed, pistol, carbine, rifle and ranged;
 | to-hit modifier | `accuracy_bonus` | added to the chance to hit |
 | defender's end posture | `knockdown_chance`, `posture_down_chance`, `posture_up_chance` | 100 where given: down is standing to kneeling to prone, up the reverse |
 | effects, chance, duration | `stun/dizzy/blind_chance`, `*_duration` (new) | rolled on a hit, after the defender's `stun_defense` etc.; the state ends after its duration |
+| "multi hit location", "damages multiple locations", "head/body hit" | `hit_parts` (migration 147) | the damage is split over so many body parts |
 | "delays everyone in cone", "clears cover + adds delay" | `delay_chance`, `delay_duration`, `delay_in_cover` (migration 143) | Panic Shot, Strafe Shot 1 and 2 |
 
 **Damage and time of 2004.** The guide's multipliers are the launch's, and the
@@ -651,12 +762,12 @@ Jedi's limit of 40.
 ## What is not
 
 - **To-hit:** no block, dodge or counterattack (the skill mods exist),
-  certification penalty, aiming, cover and tumbling, the "no point blank attacks while prone" rule, a group's defence mods.
+  certification penalty, a group's defence mods. Alertness doesn't help against
+  Surprise Shot.
 - **Damage:** players' worn armour, special protections, food and shields.
-  A hit lands on one pool.
   Bleeding only from wounds, not from weapons that bleed on any hit (p. 85);
   no bleed resistance.
-- **States:** nobody can take cover yet, so Strafe Shot delays no one; no cures
+- **States:** NPCs never take cover; no cures
   for states; a higher level doesn't help against them.
 - **Creatures:** no poison, disease and ranged attacks ("Creatures' special
   attacks"), no stalking (stalkers should follow and attack later, p. 73), no herding,
@@ -812,14 +923,14 @@ and the point blank modifier of most pistols (0 for -5 to -20).
 
 | Rule | Code today |
 |---|---|
-| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures, running (rules.cs); not certification, of the states not aiming, cover and tumbling |
+| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures, running, states, aiming, cover and tumbling (rules.cs); not certification |
 | Attack time from the weapon's attack speed | the weapon's speed and speed mods (rules.cs) |
 | Armour rating and effectiveness | creatures' (rules.cs); not players' worn armour |
 | Specials: time, damage, cost and to-hit from the weapon | yes (rules.cs, `command_table`) |
 | Effects rolled per effect, with durations | yes (rules.cs) |
 | Bleeding, wounds, battle fatigue | wounds and bleeding from the combat rules; medics and entertainers heal them |
 | Three incaps in 10 minutes means death | `IncapResetTime` is configurable; to check against the 10 minutes |
-| Prone: no attacking at point blank | no |
+| Prone: no attacking at point blank | yes, with ranged weapons (rules.cs) |
 | Con colour by weapon skill | client side; the server sends levels |
 
 ## Order of work

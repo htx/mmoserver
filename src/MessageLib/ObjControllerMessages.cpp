@@ -1704,7 +1704,7 @@ bool MessageLib::sendCommandQueueRemove(uint32 sequence,float tickCounter,uint32
 
 //======================================================================================================================
 
-void MessageLib::sendImageDesignStartMessage(PlayerObject* srcObject,PlayerObject* targetObject)
+void MessageLib::sendImageDesignStartMessage(PlayerObject* srcObject,PlayerObject* targetObject,uint64 terminal)
 {
     if(!(targetObject->isConnected()))
         return;
@@ -1718,34 +1718,7 @@ void MessageLib::sendImageDesignStartMessage(PlayerObject* srcObject,PlayerObjec
     mMessageFactory->addUint64(srcObject->getId());
     mMessageFactory->addUint64(targetObject->getId());
 
-    uint64 parentID = 0;
-
-    if(targetObject->getParentId() != 0)
-    {
-        Object* object = gWorldManager->getObjectById(targetObject->getParentId());
-
-        if(object)
-        {
-            parentID = object->getParentId();
-        }
-
-        Object* parentObject = gWorldManager->getObjectById(parentID);
-
-        if(parentObject)
-        {
-            // BString modelname = object->getModelString();
-            if(strstr(parentObject->getModelString().getAnsi(),"salon") == NULL)
-            {
-                parentID = 0;
-            }
-        }
-        else
-        {
-            parentID = 0;
-        }
-    }
-
-    mMessageFactory->addUint64(parentID);
+    mMessageFactory->addUint64(terminal);
     mMessageFactory->addUint16(0);                    // unknown
 
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),targetObject->getAccountId(), CR_Client, 5);
@@ -1763,7 +1736,7 @@ void MessageLib::sendImageDesignStartMessage(PlayerObject* srcObject,PlayerObjec
         mMessageFactory->addUint64(srcObject->getId());
         mMessageFactory->addUint64(targetObject->getId());
 
-        mMessageFactory->addUint64(parentID);
+        mMessageFactory->addUint64(terminal);
         mMessageFactory->addUint16(0);
 
         (srcObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),srcObject->getAccountId(), CR_Client, 5);
@@ -1772,7 +1745,7 @@ void MessageLib::sendImageDesignStartMessage(PlayerObject* srcObject,PlayerObjec
 
 //======================================================================================================================
 
-void MessageLib::sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* srcObject,PlayerObject* otherObject, BString hair, uint32 iDsession,uint32 moneyOffered, uint32 moneyDemanded,uint32 customerAccept, uint8 designerCommit, uint8 flag3,uint32 smTimer, uint8 flagHair, uint64 parentId,BString holoEmote)
+void MessageLib::sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* designer,const ImageDesign& design,bool accepted,bool byCustomer)
 {
     if(!(targetObject->isConnected()))
         return;
@@ -1782,69 +1755,47 @@ void MessageLib::sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* sr
     mMessageFactory->addUint32(opObjControllerMessage);
     mMessageFactory->addUint32(0x0000000B);
     mMessageFactory->addUint32(opImageDesignChangeMessage);
-    mMessageFactory->addUint64(targetObject->getId());//the object were manipulating
+    mMessageFactory->addUint64(targetObject->getId());
     mMessageFactory->addUint32(0);                    // unknown
 
-    mMessageFactory->addUint64(srcObject->getId()); //the recipient
-    mMessageFactory->addUint64(otherObject->getId());   //the manipulator
+    mMessageFactory->addUint64(design.designer);
+    mMessageFactory->addUint64(design.customer);
+    mMessageFactory->addUint64(design.terminal);
 
-    mMessageFactory->addUint64(parentId);
+    mMessageFactory->addUint8(design.hairSet);
+    mMessageFactory->addString(design.hair);
+    mMessageFactory->addUint16(0);                    // the hair's customization, always empty
 
-    mMessageFactory->addUint8(flagHair); //flag
+    // the clients' timers are their own: in pub 14 only 4 minutes for stat migration
+    mMessageFactory->addUint32(design.type);
+    mMessageFactory->addUint32(design.startTime);
+    mMessageFactory->addInt32(design.fee);
+    mMessageFactory->addInt32(design.offer);
 
-    if(flagHair)
-        mMessageFactory->addString(hair);
-    else
-        mMessageFactory->addUint16(0);
-
-
-    mMessageFactory->addUint16(0);
-    //not a list/string when send to customer???
-
-    //mMessageFactory->addUint64(1);        //
-    mMessageFactory->addUint32(smTimer); //timer
-    //in pub 14 only 4 minute timers for stat migration - bitmap timerlength set clientside
-
-
-    mMessageFactory->addUint32(iDsession);
-    mMessageFactory->addUint32(moneyDemanded);
-    mMessageFactory->addUint32(moneyOffered);
-
-    mMessageFactory->addUint8(designerCommit);        //flag ID accepted
-    mMessageFactory->addUint32(customerAccept);        //flag customer accepted
-    mMessageFactory->addUint8(flag3);       //flag stat migration
-    mMessageFactory->addUint32(srcObject->getSkillModValue(SMod_markings));
-    mMessageFactory->addUint32(srcObject->getSkillModValue(SMod_hair));
-    mMessageFactory->addUint32(srcObject->getSkillModValue(SMod_body));
-    mMessageFactory->addUint32(srcObject->getSkillModValue(SMod_face));
-
-    // The changes are kept on the customer (otherObject), whichever side
-    // this goes to.
-    //body options
-    AttributesList* aList = otherObject->getIdAttributesList();
-    AttributesList::iterator it = aList->begin();
-    mMessageFactory->addUint32(aList->size());
-
-    while(it != aList->end())
-    {
-        mMessageFactory->addString((*it).first);
-        mMessageFactory->addFloat((*it).second);
-        ++it;
-    }
+    mMessageFactory->addUint8(accepted);
+    mMessageFactory->addUint32(byCustomer);           // who it is from: 0 the designer, 1 the customer
+    mMessageFactory->addUint8(design.migrateStats);
+    mMessageFactory->addUint32(designer->getSkillModValue(SMod_markings));
+    mMessageFactory->addUint32(designer->getSkillModValue(SMod_hair));
+    mMessageFactory->addUint32(designer->getSkillModValue(SMod_body));
+    mMessageFactory->addUint32(designer->getSkillModValue(SMod_face));
 
     //body options
-    ColorList* cList = otherObject->getIdColorList();
-    ColorList::iterator cIt = cList->begin();
-    mMessageFactory->addUint32(cList->size());
-
-    while(cIt != cList->end())
+    mMessageFactory->addUint32(design.attributes.size());
+    for(const auto& attribute : design.attributes)
     {
-        mMessageFactory->addString((*cIt).first);
-        mMessageFactory->addUint32((*cIt).second);
-        ++cIt;
+        mMessageFactory->addString(attribute.first);
+        mMessageFactory->addFloat(attribute.second);
     }
 
-    mMessageFactory->addString(holoEmote);   //holoemote string
+    mMessageFactory->addUint32(design.colors.size());
+    for(const auto& color : design.colors)
+    {
+        mMessageFactory->addString(color.first);
+        mMessageFactory->addUint32(color.second);
+    }
+
+    mMessageFactory->addString(design.holoEmote);     //holoemote string
     mMessageFactory->addUint8(0);//xff);        //
     mMessageFactory->addUint8(0);//xff);        //
     mMessageFactory->addUint8(0);//xff);        //
@@ -1854,72 +1805,43 @@ void MessageLib::sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* sr
 }
 
 //======================================================================================================================
+//
+// It is over: the change message's body, with nothing in it.
+//
 
-void MessageLib::sendIDEndMessage(PlayerObject* targetObject,PlayerObject* srcObject,PlayerObject* otherObject, BString hair, uint32 iDsession,uint32 moneyOffered, uint32 moneyDemanded,uint32 unknown2, uint8 flag2, uint8 flag3,uint32 counter1)
+void MessageLib::sendIDEndMessage(PlayerObject* targetObject,const ImageDesign& design,bool byCustomer)
 {
     if((!targetObject) || (!targetObject->isConnected()))
         return;
 
-    //thats send in both directions
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opObjControllerMessage);
     mMessageFactory->addUint32(0x0000000B);
     mMessageFactory->addUint32(opImageDesignStopMessage);
-    mMessageFactory->addUint64(targetObject->getId());//the recipient
+    mMessageFactory->addUint64(targetObject->getId());
     mMessageFactory->addUint32(0);                    // unknown
 
-    mMessageFactory->addUint64(otherObject->getId()); //the recipient
-    mMessageFactory->addUint64(srcObject->getId());   //the manipulator
-    mMessageFactory->addUint64(otherObject->getParentId()-1);
+    mMessageFactory->addUint64(design.designer);
+    mMessageFactory->addUint64(design.customer);
+    mMessageFactory->addUint64(design.terminal);
 
-    if(hair.getLength() > 0)
-        mMessageFactory->addUint8(0); //flag
-    else
-        mMessageFactory->addUint8(0); //flag
-
-    mMessageFactory->addString(hair);
-
+    mMessageFactory->addUint8(0);                     // no new hair
     mMessageFactory->addUint16(0);
-    mMessageFactory->addUint32(counter1);
-    mMessageFactory->addUint32(iDsession);
-    mMessageFactory->addUint32(moneyDemanded);
-    mMessageFactory->addUint32(moneyOffered);
+    mMessageFactory->addUint16(0);
+    mMessageFactory->addUint32(design.type);
+    mMessageFactory->addUint32(design.startTime);
+    mMessageFactory->addInt32(design.fee);
+    mMessageFactory->addInt32(design.offer);
+    mMessageFactory->addUint8(0);                     // not accepted
+    mMessageFactory->addUint32(byCustomer);
+    mMessageFactory->addUint8(0);                     // no stat migration
 
-    mMessageFactory->addUint8(flag2);
-    mMessageFactory->addUint32(unknown2);
-    mMessageFactory->addUint8(flag3);
-    mMessageFactory->addUint32(srcObject->checkSkill(SMod_markings));
-    mMessageFactory->addUint32(srcObject->checkSkill(SMod_hair));
-    mMessageFactory->addUint32(srcObject->checkSkill(SMod_body));
-    mMessageFactory->addUint32(srcObject->checkSkill(SMod_face));
+    for(int skill = 0; skill < 4; ++skill)
+        mMessageFactory->addUint32(0);
 
-    //body options
-    AttributesList* aList = srcObject->getIdAttributesList();
-    AttributesList::iterator it = aList->begin();
-    mMessageFactory->addUint32(aList->size());
-
-    while(it != aList->end())
-    {
-        mMessageFactory->addString((*it).first);
-        mMessageFactory->addFloat((*it).second);
-        ++it;
-    }
-
-    //body options
-    ColorList* cList = srcObject->getIdColorList();
-    ColorList::iterator cIt = cList->begin();
-    mMessageFactory->addUint32(cList->size());
-
-    while(cIt != cList->end())
-    {
-        mMessageFactory->addString((*cIt).first);
-        mMessageFactory->addUint32((*cIt).second);
-        ++cIt;
-    }
-    mMessageFactory->addUint16(77);
-    mMessageFactory->addUint16(77);
-    mMessageFactory->addUint16(77);
-    mMessageFactory->addUint32(1);
+    mMessageFactory->addUint32(0);                    // no sliders, no colours, no holo-emote
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint16(0);
 
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetObject->getAccountId(), CR_Client, 5);
 }

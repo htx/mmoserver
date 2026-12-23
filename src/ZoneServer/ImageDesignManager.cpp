@@ -27,9 +27,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "EntertainerManager.h"
+#include "Bank.h"
 #include "Inventory.h"
 #include "PlayerObject.h"
 #include "UIManager.h"
+#include "WorldConfig.h"
 #include "WorldManager.h"
 
 #include "ContainerManager.h"
@@ -44,6 +46,569 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/Database.h"
 
 #include "NetworkManager/MessageFactory.h"
+
+#include "Utils/clock.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+using ::common::OutOfBand;
+
+namespace
+{
+
+// how far apart the two may be, at the start and when the customer accepts (m)
+const float kDesignRange = 16.0f;
+
+// what a stat migration takes. The clients count the 240 s from their windows' opening,
+// in whole seconds and a little after us: some of it is left to them.
+const uint64 kMigrationMs = (240 - 5) * 1000;
+
+// A designer's window closes with his commit. If he commits something else after it, an
+// accept already on its way is for what the customer saw before: it doesn't count for so
+// long (ms). Reconstructed.
+const uint64 kLookAgainMs = 2000;
+
+// The rank of a designer, by the first of the four skills that gets there, and the
+// colours of a palette it opens (palette_columns.iff: 96, 32 more for each rank).
+struct DesignRank { int32 face, body, hair, markings; };
+const DesignRank kDesignRanks[] =
+{
+    { 4, 1, 5, 2 }, { 5, 2, 6, 2 }, { 6, 3, 8, 3 }, { 8, 5, 10, 5 }, { 10, 7, 12, 7 }, { 12, 9, 13, 9 }
+};
+
+// how many colours of the control's palette the designer may choose from
+int32 colorsOpen(PlayerObject* designer, const DesignControl& control)
+{
+    int32 open = 0;
+    for(const DesignRank& rank : kDesignRanks)
+    {
+        if(designer->getSkillModValue(SMod_face) < rank.face && designer->getSkillModValue(SMod_body) < rank.body
+            && designer->getSkillModValue(SMod_hair) < rank.hair && designer->getSkillModValue(SMod_markings) < rank.markings)
+            break;
+        open = open ? open + 32 : 96;
+    }
+    return open ? std::min(open, static_cast<int32>(control.colors)) : static_cast<int32>(control.creationColors);
+}
+
+// "human_male", from the player's model
+std::string speciesOf(PlayerObject* player)
+{
+    std::string model = player->getModelString().getAnsi();
+    model.erase(0, std::min<size_t>(model.size(), 30));		// "object/creature/player/shared_"
+    return model.substr(0, model.find('.'));
+}
+
+// the image designer's salon the player is in, 0: none
+uint64 salonOf(PlayerObject* player)
+{
+    Object* cell = player->getParentId() ? gWorldManager->getObjectById(player->getParentId()) : NULL;
+    Object* building = cell ? gWorldManager->getObjectById(cell->getParentId()) : NULL;
+    return building && strstr(building->getModelString().getAnsi(), "salon") ? building->getId() : 0;
+}
+
+PlayerObject* playerById(uint64 id)
+{
+    return dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(id));
+}
+
+void leaveSession(PlayerObject* player)
+{
+    player->setIDPartner(0);
+    player->SetImageDesignSession(IDSessionNONE);
+}
+
+}
+
+//======================================================================================================================
+// the image design the player is in; NULL if none
+//
+
+ImageDesign* EntertainerManager::_findImageDesign(PlayerObject* player)
+{
+    if(player->getImageDesignSession() == IDSessionNONE)
+        return NULL;
+
+    auto it = mImageDesigns.find(player->getImageDesignSession() == IDSessionID ? player->getId() : player->getIDPartner());
+    if(it == mImageDesigns.end())
+        return NULL;
+
+    // the partner may have found somebody else since
+    return it->second.designer == player->getId() || it->second.customer == player->getId() ? &it->second : NULL;
+}
+
+//======================================================================================================================
+// ends an image design, with its timer, and hands out what it was. Nobody is told.
+//
+
+ImageDesign EntertainerManager::_endImageDesign(uint64 designerId)
+{
+    auto it = mImageDesigns.find(designerId);
+    ImageDesign design = std::move(it->second);
+    mImageDesigns.erase(it);
+
+    gWorldManager->removeImagedesignerToProcess(design.timeOutTask);
+    design.timeOutTask = 0;
+
+    for(uint64 id : { design.designer, design.customer })
+    {
+        if(PlayerObject* player = playerById(id))
+            leaveSession(player);
+    }
+    return design;
+}
+
+//======================================================================================================================
+// both are free and near enough (ObjectController::_handleImageDesign)
+//
+
+void EntertainerManager::startImageDesign(PlayerObject* designer, PlayerObject* customer)
+{
+    customer->SetImageDesignSession(IDSessionPREY);
+    customer->setIDPartner(designer->getId());
+    designer->SetImageDesignSession(IDSessionID);
+    designer->setIDPartner(customer->getId());
+
+    ImageDesign design;
+    design.designer = designer->getId();
+    design.customer = customer->getId();
+    design.terminal = salonOf(customer);
+    design.started	= Anh_Utils::Clock::getSingleton()->getLocalTime();
+    mImageDesigns[design.designer] = design;
+
+    gMessageLib->sendImageDesignStartMessage(designer, customer, design.terminal);
+}
+
+//======================================================================================================================
+// Something new from one of the two. The designer says what is changed, for how much, and
+// commits; the customer offers and accepts. Whatever else they say (their client repeats
+// the whole of it every time) is not listened to.
+//
+
+void EntertainerManager::changeImageDesign(PlayerObject* sender, const ImageDesignChange& change)
+{
+    ImageDesign* design = _findImageDesign(sender);
+
+    // the original client may still send something when it is over
+    if(!design)
+        return;
+
+    if(change.designer != design->designer || change.customer != design->customer)
+    {
+        LOG(WARNING) << "Image design: " << sender->getId() << " named " << change.designer << " and " << change.customer
+            << ", not his partner";
+        return;
+    }
+
+    PlayerObject* designer = playerById(design->designer);
+    PlayerObject* customer = playerById(design->customer);
+    if(!designer || !customer)
+    {
+        leaveImageDesign(sender, true);
+        return;
+    }
+
+    design->type		= change.type;
+    design->startTime	= change.startTime;
+
+    if(sender == designer)
+    {
+        _takeDesignerChange(*design, designer, customer, change);
+
+        if(designer != customer)
+        {
+            gMessageLib->sendIDChangeMessage(customer, designer, *design, design->committed, false);
+            return;
+        }
+
+        // nobody else has to agree
+        if(!design->committed)
+        {
+            gMessageLib->sendIDChangeMessage(designer, designer, *design, false, false);
+            return;
+        }
+        if(!_mayCompleteImageDesign(*design, designer, customer))
+        {
+            // the window closed with the commit
+            leaveImageDesign(designer, true);
+            return;
+        }
+        ImageDesign done = _endImageDesign(design->designer);
+        _completeImageDesign(done, designer, customer);
+        return;
+    }
+
+    design->offer = change.offer;
+
+    if(!change.accepted)
+    {
+        gMessageLib->sendIDChangeMessage(designer, designer, *design, false, true);
+        return;
+    }
+
+    // refused: it stays open, until the commit's time is over
+    if(!_mayCompleteImageDesign(*design, designer, customer))
+        return;
+
+    ImageDesign done = _endImageDesign(design->designer);
+    if(done.offer > 0)
+        _payImageDesign(done, designer, customer);
+    else
+        _completeImageDesign(done, designer, customer);
+}
+
+//======================================================================================================================
+// The designer's changes take the place of those before. What he lacks the skill for is
+// left out, as the client doesn't offer it either, and the customer doesn't see it.
+//
+
+void EntertainerManager::_takeDesignerChange(ImageDesign& design, PlayerObject* designer, PlayerObject* customer, const ImageDesignChange& change)
+{
+    const std::string	species = speciesOf(customer);
+    const int32			hairSkill = designer->getSkillModValue(SMod_hair);
+    uint32				refused = 0;
+
+    // hair
+    design.hairSet	= false;
+    design.hair		= "";
+    if(change.hairSet)
+    {
+        auto style = mDesignHair.find(std::make_pair(species, change.hair));
+        if(style != mDesignHair.end() && hairSkill >= static_cast<int32>(style->second))
+        {
+            design.hairSet	= true;
+            design.hair		= change.hair.c_str();
+        }
+        else
+            ++refused;
+    }
+
+    // holo-emote
+    design.holoEmote = "";
+    if(!change.holoEmote.empty())
+    {
+        auto holo = std::find_if(mHoloList.begin(), mHoloList.end(), [&change](const HoloStruct* known) {
+            return change.holoEmote == std::string("holoemote_") + known->pEmoteName;
+        });
+        if(holo != mHoloList.end() && hairSkill >= static_cast<int32>((*holo)->pHairSkill))
+            design.holoEmote = change.holoEmote.c_str();
+        else
+            ++refused;
+    }
+
+    // The control's data; NULL if the species hasn't got it or the designer not the skill.
+    // Only names of the table get on to getIDAttribute.
+    auto open = [&](const std::string& name) -> const DesignControl* {
+        auto control = mDesignControls.find(std::make_pair(species, name));
+        if(control == mDesignControls.end()
+            || designer->getSkillModValue(control->second.skillMod) < static_cast<int32>(control->second.skillValue)
+            || !getIDAttribute(BString(name.c_str()).getCrc(), BString(species.c_str()).getCrc()))
+        {
+            ++refused;
+            return NULL;
+        }
+        return &control->second;
+    };
+
+    // the last one counts, if one comes twice
+    auto put = [](auto& list, const std::string& name, auto value) {
+        BString key(name.c_str());
+        list.remove_if([&key](const auto& had) { return had.first.getCrc() == key.getCrc(); });
+        list.push_back(std::make_pair(key, value));
+    };
+
+    design.attributes.clear();
+    for(const auto& attribute : change.attributes)
+    {
+        const DesignControl* control = open(attribute.first);
+        if(!control)
+            continue;
+        if(control->colors || !std::isfinite(attribute.second))
+        {
+            ++refused;
+            continue;
+        }
+        put(design.attributes, attribute.first, std::max(0.0f, std::min(1.0f, attribute.second)));
+    }
+
+    design.colors.clear();
+    for(const auto& color : change.colors)
+    {
+        const DesignControl* control = open(color.first);
+        if(!control)
+            continue;
+        if(!control->colors || color.second < 0 || color.second >= colorsOpen(designer, *control))
+        {
+            ++refused;
+            continue;
+        }
+        put(design.colors, color.first, static_cast<uint16>(color.second));
+    }
+
+    if(refused)
+        LOG(WARNING) << "Image design: left out " << refused << " changes " << designer->getId() << " may not make to " << customer->getId();
+
+    design.fee			= change.fee;
+    design.migrateStats	= change.migrateStats;
+
+    // Any later change takes a commit back. Committed, the customer has a while to accept.
+    if(change.accepted)
+    {
+        if(design.committedBefore)
+            design.acceptFrom = Anh_Utils::Clock::getSingleton()->getLocalTime() + kLookAgainMs;
+        design.committedBefore = true;
+    }
+    design.committed	= change.accepted;
+    gWorldManager->removeImagedesignerToProcess(design.timeOutTask);
+    design.timeOutTask	= 0;
+    if(design.committed && designer != customer)
+        design.timeOutTask = gWorldManager->addImageDesignerToProcess(designer, gWorldConfig->getConfiguration<uint32>("Player_Timer_IDSessionTimeOut",(uint32)60000));
+}
+
+//======================================================================================================================
+// All that must be true when it comes to it; the customer is told what isn't.
+//
+
+bool EntertainerManager::_mayCompleteImageDesign(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer)
+{
+    if(!design.committed)
+    {
+        gMessageLib->SendSystemMessage(L"The Image Designer has not committed the changes.", customer);
+        return false;
+    }
+    if(Anh_Utils::Clock::getSingleton()->getLocalTime() < design.acceptFrom)
+    {
+        gMessageLib->SendSystemMessage(L"The Image Designer has just changed something. Look at it before you accept.", customer);
+        return false;
+    }
+
+    for(PlayerObject* player : { customer, designer })
+    {
+        if(player->isDead() || player->isIncapacitated() || !player->isConnected())
+        {
+            gMessageLib->SendSystemMessage(OutOfBand("image_designer", "target_dead", 0, player->getId(), 0), customer);
+            return false;
+        }
+        if(player->states.checkState(CreatureState_Combat))
+        {
+            gMessageLib->SendSystemMessage(L"You cannot do that while one of you is in combat.", customer);
+            return false;
+        }
+    }
+
+    if(glm::distance(designer->getWorldPosition(), customer->getWorldPosition()) > kDesignRange)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("image_designer", "out_of_range_target"), customer);
+        if(designer != customer)
+            gMessageLib->SendSystemMessage(OutOfBand("image_designer", "out_of_range_designer"), designer);
+        return false;
+    }
+
+    // nobody pays himself: there is no offer then, and no fee either
+    if(design.fee < 0 || design.offer < design.fee)
+    {
+        gMessageLib->SendSystemMessage(L"The offered credits do not cover the required payment.", customer);
+        return false;
+    }
+
+    if(design.offer > 0)
+    {
+        Bank*		bank		= dynamic_cast<Bank*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+        Inventory*	inventory	= dynamic_cast<Inventory*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+        Bank*		getsIt		= dynamic_cast<Bank*>(designer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+
+        if(!bank || !inventory || static_cast<int64>(inventory->getCredits()) + bank->credits() < design.offer)
+        {
+            gMessageLib->SendSystemMessage(L"You do not have as many credits as you offered.", customer);
+            return false;
+        }
+        if(!getsIt || static_cast<int64>(getsIt->credits()) + design.offer > std::numeric_limits<int32>::max())
+        {
+            gMessageLib->SendSystemMessage(L"The Image Designer's bank account cannot take that many credits.", customer);
+            return false;
+        }
+    }
+
+    return !design.migrateStats || _mayMigrateStats(design, designer, customer);
+}
+
+//======================================================================================================================
+// A stat migration: by an image designer, both in the salon the session started in, never
+// on yourself, after four minutes, and not with wounds (swganh wiki, "Image Design Stat
+// Migration (Game Mechanics)", read 2026-12-23; ui_imagedesigner:must_be_at_booth).
+//
+
+bool EntertainerManager::_mayMigrateStats(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer)
+{
+    if(designer == customer || !design.terminal || salonOf(designer) != design.terminal || salonOf(customer) != design.terminal)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("ui_imagedesigner", "must_be_at_booth"), customer);
+        return false;
+    }
+    if(!designer->checkSkill(SMSkill_NoviceImageDesigner))
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("image_designer", "insufficient_skill"), designer);
+        gMessageLib->SendSystemMessage(L"The Image Designer lacks the skill to migrate your stats.", customer);
+        return false;
+    }
+    if(Anh_Utils::Clock::getSingleton()->getLocalTime() - design.started < kMigrationMs)
+    {
+        gMessageLib->SendSystemMessage(L"A stat migration takes four minutes.", customer);
+        return false;
+    }
+    for(uint8 bar = HamBar_Health; bar <= HamBar_Willpower; ++bar)
+    {
+        if(customer->getHam()->getPropertyValue(bar, HamProperty_Wounds) > 0)
+        {
+            gMessageLib->SendSystemMessage(L"You cannot migrate your stats while you have wounds.", customer);
+            return false;
+        }
+    }
+    return true;
+}
+
+//======================================================================================================================
+// The customer pays the offer, cash first. The database comes first; until it has answered
+// the credits are off his hands, and nothing is changed (_imageDesignPaid).
+//
+
+void EntertainerManager::_payImageDesign(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer)
+{
+    Inventory* inventory = dynamic_cast<Inventory*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+
+    EntertainerManagerAsyncContainer* asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_IDFinances,0);
+    asyncContainer->customer	= customer;
+    asyncContainer->performer	= designer;
+    asyncContainer->amountcash	= std::min(design.offer, static_cast<int32>(inventory->getCredits()));
+    asyncContainer->amountbank	= design.offer - asyncContainer->amountcash;
+    asyncContainer->design.reset(new ImageDesign(design));
+
+    Transaction* transaction = mDatabase->startTransaction(this,asyncContainer);
+    transaction->addQuery("UPDATE %s.inventories SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),asyncContainer->amountcash, customer->getId()+INVENTORY_OFFSET);
+    transaction->addQuery("UPDATE %s.banks SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),asyncContainer->amountbank, customer->getId()+BANK_OFFSET);
+    transaction->addQuery("UPDATE %s.banks SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),design.offer, designer->getId()+BANK_OFFSET);
+
+    mDesignPayments.insert(design.designer);
+    mDesignPayments.insert(design.customer);
+
+    if(asyncContainer->amountcash)
+        customer->getTrade()->updateCash(-asyncContainer->amountcash);
+    if(asyncContainer->amountbank)
+        customer->getTrade()->updateBank(-asyncContainer->amountbank);
+
+    transaction->execute();
+}
+
+//======================================================================================================================
+// The database has answered. Who has left the zone meanwhile has the right amount there;
+// the same if he is back already, and another object than the one that paid.
+//
+
+void EntertainerManager::_imageDesignPaid(EntertainerManagerAsyncContainer* asyncContainer, bool paid)
+{
+    ImageDesign&	design		= *asyncContainer->design;
+    PlayerObject*	designer	= playerById(design.designer);
+    PlayerObject*	customer	= playerById(design.customer);
+
+    for(uint64 id : { design.designer, design.customer })
+    {
+        auto pending = mDesignPayments.find(id);
+        if(pending != mDesignPayments.end())
+            mDesignPayments.erase(pending);
+    }
+
+    if(designer != asyncContainer->performer)
+        designer = NULL;
+    if(customer != asyncContainer->customer)
+        customer = NULL;
+
+    if(paid)
+    {
+        if(designer)
+            designer->getTrade()->updateBank(design.offer);
+
+        if(customer)
+            _completeImageDesign(design, designer, customer);
+        else
+            LOG(WARNING) << "Image design: " << design.customer << " paid " << design.offer << " and left before anything was changed";
+        return;
+    }
+
+    LOG(ERR) << "Image design: the payment of " << design.customer << " to " << design.designer << " failed, nothing is changed";
+
+    if(customer)
+    {
+        if(asyncContainer->amountcash)
+            customer->getTrade()->updateCash(asyncContainer->amountcash);
+        if(asyncContainer->amountbank)
+            customer->getTrade()->updateBank(asyncContainer->amountbank);
+
+        gMessageLib->sendIDEndMessage(customer, design, false);
+        gMessageLib->SendSystemMessage(L"The payment failed. Nothing has been changed.", customer);
+    }
+    if(designer)
+    {
+        gMessageLib->sendIDEndMessage(designer, design, false);
+        gMessageLib->SendSystemMessage(L"The payment failed. Nothing has been changed.", designer);
+    }
+}
+
+//======================================================================================================================
+// agreed and paid: the changes, and a last word to the designer's client
+//
+
+void EntertainerManager::_completeImageDesign(ImageDesign& design, PlayerObject* designer, PlayerObject* customer)
+{
+    commitIdChanges(customer, designer, design);
+
+    if(designer)
+    {
+        design.attributes.clear();
+        design.colors.clear();
+        gMessageLib->sendIDChangeMessage(designer, designer, design, true, designer != customer);
+    }
+}
+
+//======================================================================================================================
+// one of the two closed his window
+//
+
+void EntertainerManager::cancelImageDesign(PlayerObject* sender, uint64 designerId, uint64 customerId)
+{
+    ImageDesign* design = _findImageDesign(sender);
+
+    if(design && design->designer == designerId && design->customer == customerId)
+        leaveImageDesign(sender);
+}
+
+//======================================================================================================================
+
+void EntertainerManager::leaveImageDesign(PlayerObject* player, bool tellPlayer)
+{
+    ImageDesign* open = _findImageDesign(player);
+    if(!open)
+        return;
+
+    const ImageDesign	design		= _endImageDesign(open->designer);
+    const bool			byCustomer	= player->getId() != design.designer;
+
+    // he may be out of the world already
+    leaveSession(player);
+
+    if(tellPlayer)
+        gMessageLib->sendIDEndMessage(player, design, byCustomer);
+
+    if(design.designer == design.customer)
+        return;
+
+    if(PlayerObject* partner = playerById(byCustomer ? design.designer : design.customer))
+    {
+        gMessageLib->sendIDEndMessage(partner, design, byCustomer);
+        if(byCustomer)
+            gMessageLib->SendSystemMessage(L"The Customer cancelled the session.", partner);
+    }
+}
 
 //======================================================================================================================
 //gets the information on a holoemote from the loaded db data
@@ -389,7 +954,7 @@ BString EntertainerManager::commitIdColor(PlayerObject* customer, BString attrib
 BString EntertainerManager::commitIdAttribute(PlayerObject* customer, BString attribute, float value)
 {
     uint32	crc = attribute.getCrc();
-    int8	add[50],mString[64];
+    int8	add[50] = "",mString[64];
     uint16	uVal,sk;
     BString genderrace;
 
@@ -601,99 +1166,26 @@ void EntertainerManager::applyHair(PlayerObject* customer,BString newHairString)
 }
 
 //=============================================================================
-//handles the financial side
-//
-void EntertainerManager::applyMoney(PlayerObject* customer,PlayerObject* designer,int32 amount)
-{
-    int32 amountcash;
-    int32 amountbank;
-    int8 sql[1024];
-    amountcash = amount;
-    amountbank = 0;
-    Inventory* inventory = dynamic_cast<Inventory*>(customer->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-    if(inventory && inventory->getCredits() < amount)
-    {
-        // cash alone isnt sufficient
-        amountcash = inventory->getCredits();
-        amountbank = (amount - amountcash);
-    }
-
-    EntertainerManagerAsyncContainer* asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_IDFinances,0);
-    Transaction* mTransaction = mDatabase->startTransaction(this,asyncContainer);
-
-    asyncContainer->customer = customer;
-    asyncContainer->performer = designer;
-    asyncContainer->amountcash = amountcash;
-    asyncContainer->amountbank = amountbank;
-
-
-    sprintf(sql,"UPDATE %s.inventories SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),amountcash, customer->getId()+1);
-    mTransaction->addQuery(sql);
-    sprintf(sql,"UPDATE %s.banks SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),amountbank, customer->getId()+4);
-    mTransaction->addQuery(sql);
-    sprintf(sql,"UPDATE %s.banks SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),amount, designer->getId()+4);
-    mTransaction->addQuery(sql);
-
-    mTransaction->execute();
-    
-}
-
-//=============================================================================
-//forcibly ends the design session should the customer refuse to
+// The customer has not accepted in time. The designer's window closed with the commit.
 //
 bool EntertainerManager::handleImagedesignTimeOut(CreatureObject* designer)
 {
-    // Was a valid object passed in?
-    if (!designer) {
+    auto it = mImageDesigns.find(designer->getId());
+    if(it == mImageDesigns.end())
         return false;
-    }
 
-    PlayerObject* imageDesigner;
-
-    //check whether (the old) ID Session is still active
-    //if the session has been ended, we have been removed, anyway
-    try {
-        imageDesigner = dynamic_cast<PlayerObject*>(designer);
-    } catch(...) {
-        // The player must have disconnected or otherwise been removed and all
-        // we have now is a dangling pointer. Bail out.
-        return false;
-    }
-
-    // The image designer isn't a player object? bail out.
-    if(!imageDesigner) {
-        return false;
-    }
-
-    if (imageDesigner->getImageDesignSession() != IDSessionID) {
-        //Panik!!!!!!!
-        return false;
-    }
-
-    PlayerObject* customer = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(imageDesigner->getIDPartner()));
-
-    if(customer)
-    {
-        gMessageLib->sendIDEndMessage(customer,customer,imageDesigner,"", 0,0, 0,0,0,0,0);
-        customer->setIDPartner(0);
-        customer->SetImageDesignSession(IDSessionNONE);
-    }
-
-    imageDesigner->setIDPartner(0);
-    imageDesigner->SetImageDesignSession(IDSessionNONE);
+    const ImageDesign design = _endImageDesign(it->first);
+    if(PlayerObject* customer = playerById(design.customer))
+        gMessageLib->sendIDEndMessage(customer, design, false);
     return false;
-
 }
-
 
 //=============================================================================
 //commits the changes of the ID session
 //
-void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* designer, BString hair, uint32 amount,uint8 statMigration, BString holoEmote,uint8 flagHair)
+void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* designer, const ImageDesign& design)
 {
-    Ham* ham = designer->getHam();
-    if(ham->checkMainPools(0,0,66))
+    if(designer && designer->getHam()->checkMainPools(0,0,66))
     {
         //int32 mindCost = 66;
         designer->getHam()->updatePropertyValue(HamBar_Mind,HamProperty_CurrentHitpoints,-(66));
@@ -702,16 +1194,11 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
     int8 sql[1024];
     EntertainerManagerAsyncContainer* asyncContainer;
 
-    //money
-    if(amount >0)
-        applyMoney(customer,designer,amount);
-
-
     ////////
     //Hair//
     ///////
-    if(flagHair)
-        applyHair(customer,hair);
+    if(design.hairSet)
+        applyHair(customer,design.hair);
 
 
 
@@ -719,8 +1206,8 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
     //attributes
     ///////////
     int8						mySQL[2048];
-    AttributesList*				aList			 = customer->getIdAttributesList();
-    AttributesList::iterator	it				 = aList->begin();
+    const AttributesList*		aList			 = &design.attributes;
+    AttributesList::const_iterator	it			 = aList->begin();
     BString						data;
     bool						firstUpdate		 = true;
 
@@ -751,8 +1238,8 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
     }
 
     //colors
-    ColorList* cList = customer->getIdColorList();
-    ColorList::iterator cIt = cList->begin();
+    const ColorList* cList = &design.colors;
+    ColorList::const_iterator cIt = cList->begin();
     while(cIt != cList->end())
     {
         data = commitIdColor(customer, cIt->first, cIt->second);
@@ -772,7 +1259,7 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
     }
 
     //do we have actual data or only the primer ??? "UPDATE character_appearance set "
-    if(strlen(mySQL) > 33)
+    if(!firstUpdate)
     {
         sprintf(sql,"%s where character_id = '%" PRIu64 "'",mySQL,customer->getId());
         asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_NULL,0);
@@ -788,23 +1275,22 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
     gMessageLib->sendScaleUpdateCreo3(customer);
 
     //Holoemotes
-    if(holoEmote.getLength())
-        applyHoloEmote(customer,holoEmote);
+    if(design.holoEmote.getLength())
+        applyHoloEmote(customer,design.holoEmote);
 
     //statmigration
-    if(statMigration)
+    if(design.migrateStats)
     {
         //xp in case of statmigration will be handled by the callback
         int8 sql[256];
         asyncContainer = new EntertainerManagerAsyncContainer(EMQuery_IDMigrateStats,0);
-        asyncContainer->customer = customer;
-        asyncContainer->performer = designer;
+        asyncContainer->design.reset(new ImageDesign(design));
 
         sprintf(sql,"SELECT target_health, target_strength, target_constitution, target_action, target_quickness, target_stamina, target_mind, target_focus, target_willpower FROM %s.character_stat_migration where character_id = %" PRIu64 "",mDatabase->galaxy(), customer->getId());
         mDatabase->executeSqlAsync(this,asyncContainer,sql);
         
     }
-    else
+    else if(designer)
     {
         //XP does not stack. So in the case of statmigration only 2000xp will be given
         //otherwise xp will be determined here
@@ -832,7 +1318,7 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
             ++cIt;
         }
 
-        if(flagHair)
+        if(design.hairSet)
         {
             tempXP = 50;
             if(tempXP > xP)
@@ -845,10 +1331,6 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
         else
             gSkillManager->addExperience(XpType_imagedesigner,(uint32)xP,designer);
     }
-
-    //empty the attribute lists
-    aList->clear();
-    cList->clear();
 }
 
 //=============================================================================

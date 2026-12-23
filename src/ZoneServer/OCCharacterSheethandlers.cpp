@@ -287,7 +287,7 @@ void ObjectController::_handleRequestCharacterMatch(uint64 targetId,Message* mes
 
     if(dataStr.getLength())
         // The two strings are bounded to their buffers (they overflowed them).
-        elementCount = swscanf(dataStr.getUnicode16().c_str(),L"%u %u %u %u %u %u %i %127s %63s",&masksCount,&playerFlags,&mask2,&mask3,&mask4,&factionCrc,&raceId,titleStr,unknown);
+        elementCount = swscanf(dataStr.getUnicode16().c_str(),L"%u %u %u %u %u %u %i %127hs %63hs",&masksCount,&playerFlags,&mask2,&mask3,&mask4,&factionCrc,&raceId,titleStr,unknown);
 
     if(elementCount != 9)
     {

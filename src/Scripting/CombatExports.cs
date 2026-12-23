@@ -94,6 +94,7 @@ internal unsafe struct AttackData
     public int PoolCount;
     public int EffectCount;
     public int Special;
+    public int Parts;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -134,6 +135,7 @@ internal unsafe struct CombatApi
     public delegate* unmanaged<AttackData*, int*, int> Costs;
     public delegate* unmanaged<WeaponData*, double*, int> Ranges;
     public delegate* unmanaged<WeaponData*, double, int*, int> InRange;
+    public delegate* unmanaged<AttackData*, int*, int> TooClose;
     public delegate* unmanaged<WeaponData*, byte*, double*, int> ClientRanges;
     public delegate* unmanaged<int, int*, int*, int> Incap;
     public delegate* unmanaged<int*, int> IncapWindow;
@@ -180,6 +182,7 @@ internal static unsafe class CombatHost
         api->Costs = &Costs;
         api->Ranges = &Ranges;
         api->InRange = &InRange;
+        api->TooClose = &TooClose;
         api->ClientRanges = &ClientRanges;
         api->Incap = &Incap;
         api->IncapWindow = &IncapWindow;
@@ -288,6 +291,24 @@ internal static unsafe class CombatHost
         try
         {
             *inRange = rules.InRange(WeaponOf(*data), distance) ? 1 : 0;
+            return 1;
+        }
+        catch (Exception e)
+        {
+            return Failed(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static int TooClose(AttackData* data, int* tooClose)
+    {
+        if (Rules is not { } rules)
+        {
+            return -1;
+        }
+        try
+        {
+            *tooClose = rules.TooClose(AttackOf(data)) ? 1 : 0;
             return 1;
         }
         catch (Exception e)
@@ -460,6 +481,7 @@ internal static unsafe class CombatHost
             Write(buff.Refused ?? buff.Name, text);
             result[0] = buff.Strength;
             result[1] = buff.Duration;
+            result[2] = buff.Delay;
             return buff.Refused == null ? 1 : 0;
         }
         catch (Exception e)
@@ -583,6 +605,7 @@ internal static unsafe class CombatHost
             ActionCost = data->ActionCost,
             MindCost = data->MindCost,
             Pools = pools,
+            Parts = data->Parts,
             Effects = effects
         };
     }

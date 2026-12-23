@@ -164,6 +164,7 @@ struct DotNetAttack
     int32_t             poolCount;
     int32_t             effectCount;
     int32_t             special;
+    int32_t             parts;
 };
 
 struct DotNetOutcome
@@ -202,6 +203,7 @@ struct DotNetCombatApi
     int32_t     (*costs)(const DotNetAttack* attack, int32_t* costs);
     int32_t     (*ranges)(const DotNetWeapon* weapon, double* ranges);
     int32_t     (*inRange)(const DotNetWeapon* weapon, double distance, int32_t* inRange);
+    int32_t     (*tooClose)(const DotNetAttack* attack, int32_t* tooClose);
     int32_t     (*clientRanges)(const DotNetWeapon* weapon, char* layout, double* values);
     int32_t     (*incap)(int32_t count, int32_t* dies, int32_t* seconds);
     int32_t     (*incapWindow)(int32_t* seconds);

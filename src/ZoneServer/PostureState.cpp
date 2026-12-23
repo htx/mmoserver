@@ -102,7 +102,9 @@ bool PostureState::CanTransition(CreatureObject* obj, uint64 newPosture)
     transitionList::iterator itLocomotion = mTransitionList.find(State_Locomotion);
     // check each state type
     // transition list is based on which states we can't transition to.
-    while (itPosture != mTransitionList.end())
+    // (one entry of each kind; the loops ran on into the next kinds, whose
+    // numbers are other things: "climbing" is also "tumbling")
+    if (itPosture != mTransitionList.end())
     {
         // are we allowed to transition based on posture?
         CreaturePosture pos = (CreaturePosture)(*itPosture).second;
@@ -110,25 +112,22 @@ bool PostureState::CanTransition(CreatureObject* obj, uint64 newPosture)
         {
             return false;
         }
-        ++itPosture;
     }
-    while (itAction != mTransitionList.end())
+    if (itAction != mTransitionList.end())
     {
         uint64 state = (*itAction).second;
         if (obj->states.checkStates(state))
         {
             return false;
         }
-        ++itAction;
     }
-    while (itLocomotion != mTransitionList.end())
+    if (itLocomotion != mTransitionList.end())
     {
        uint32 locomotion = (*itLocomotion).second;
         if (obj->states.checkLocomotion(locomotion))
         {
             return false;
         }
-        ++itLocomotion;
     }
     return true;
 }

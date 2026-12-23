@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Common/HashString.h"
 
+#include <cstdint>
 #include <cstring>
 
 #include "Common/Crc.h"
@@ -42,7 +43,7 @@ HashString::HashString(char const * const ident_string)
     : ident_(reinterpret_cast<void*>(0))
     , ident_string_(ident_string) {
     if (ident_string) {
-        ident_ = reinterpret_cast<void*>(memcrc(ident_string, strlen(ident_string)));
+        ident_ = reinterpret_cast<void*>(static_cast<uintptr_t>(memcrc(ident_string, strlen(ident_string))));
     }
 }
 

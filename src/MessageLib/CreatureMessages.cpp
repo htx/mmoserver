@@ -1415,10 +1415,23 @@ bool MessageLib::sendSkillModDeltasCREO_4(SkillModsList smList,uint8 remove,Crea
 
 void MessageLib::sendCurrentHitpointDeltasCreo6_Single(CreatureObject* creatureObject,uint8 barIndex)
 {
-    Ham*	ham = creatureObject->getHam();
+    sendCurrentHitpointDeltasCreo6(creatureObject, std::vector<uint8>(1, barIndex));
+}
+
+//======================================================================================================================
+//
+// Creature Deltas Type 6
+// update: current hitpoints, some bars; only those whose value has changed!
+//
+
+void MessageLib::sendCurrentHitpointDeltasCreo6(CreatureObject* creatureObject, const std::vector<uint8>& bars)
+{
+    Ham* ham = creatureObject->getHam();
 
     if(ham == NULL)
         return;
+
+    const uint32 count = static_cast<uint32>(bars.size());
 
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opDeltasMessage);
@@ -1426,18 +1439,20 @@ void MessageLib::sendCurrentHitpointDeltasCreo6_Single(CreatureObject* creatureO
     mMessageFactory->addUint32(opCREO);
     mMessageFactory->addUint8(6);
 
-    mMessageFactory->addUint32(19);
+    mMessageFactory->addUint32(12 + 7 * count);
     mMessageFactory->addUint16(1);
     mMessageFactory->addUint16(13);
 
-    // advance by 1 (overload for bigger increment)
-    ham->advanceCurrentHitpointsUpdateCounter();
-    mMessageFactory->addUint32(1);
+    mMessageFactory->addUint32(count);
+    ham->advanceCurrentHitpointsUpdateCounter(count);
     mMessageFactory->addUint32(ham->getCurrentHitpointsUpdateCounter());
 
-    mMessageFactory->addUint8(2);
-    mMessageFactory->addUint16(barIndex);
-    mMessageFactory->addInt32(ham->getPropertyValue(barIndex,HamProperty_CurrentHitpoints));
+    for (uint8 bar : bars)
+    {
+        mMessageFactory->addUint8(2);
+        mMessageFactory->addUint16(bar);
+        mMessageFactory->addInt32(ham->getPropertyValue(bar, HamProperty_CurrentHitpoints));
+    }
 
     _sendToInRange(mMessageFactory->EndMessage(),creatureObject,5);
 }
@@ -1554,40 +1569,7 @@ void MessageLib::sendWoundUpdateCreo3(CreatureObject* creatureObject,uint8 barIn
 
 void MessageLib::sendCurrentHitpointDeltasCreo6_Full(CreatureObject* creatureObject)
 {
-    Ham* ham = creatureObject->getHam();
-
-    if(ham == NULL)
-        return;
-
-    mMessageFactory->StartMessage();
-    mMessageFactory->addUint32(opDeltasMessage);
-    mMessageFactory->addUint64(creatureObject->getId());
-    mMessageFactory->addUint32(opCREO);
-    mMessageFactory->addUint8(6);
-
-    mMessageFactory->addUint32(33);
-    mMessageFactory->addUint16(1);
-    mMessageFactory->addUint16(13);
-
-    mMessageFactory->addUint32(3);
-
-    ham->advanceCurrentHitpointsUpdateCounter(3);
-
-    mMessageFactory->addUint32(ham->getCurrentHitpointsUpdateCounter());
-
-    mMessageFactory->addUint8(2);
-    mMessageFactory->addUint16(HamBar_Health);
-    mMessageFactory->addInt32(ham->getPropertyValue(HamBar_Health,HamProperty_CurrentHitpoints));
-
-    mMessageFactory->addUint8(2);
-    mMessageFactory->addUint16(HamBar_Action);
-    mMessageFactory->addInt32(ham->getPropertyValue(HamBar_Action,HamProperty_CurrentHitpoints));
-
-    mMessageFactory->addUint8(2);
-    mMessageFactory->addUint16(HamBar_Mind);
-    mMessageFactory->addInt32(ham->getPropertyValue(HamBar_Mind,HamProperty_CurrentHitpoints));
-
-    _sendToInRange(mMessageFactory->EndMessage(),creatureObject,5);
+    sendCurrentHitpointDeltasCreo6(creatureObject, { HamBar_Health, HamBar_Action, HamBar_Mind });
 }
 
 //======================================================================================================================

@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "StateManager.h"
+#include "CombatManager.h"
 #include "PostureEvent.h"
 #include "ActionStateEvent.h"
 #include "LocomotionStateEvent.h"
@@ -137,11 +138,18 @@ void StateManager::setCurrentPostureState(CreatureObject* object, CreaturePostur
     {
         if (mPostureStateMap[object->states.getPosture()]->CanTransition(object, newPosture))
         {
+            const uint64 before = object->states.getAction();
             // EXIT OLD STATE
             mPostureStateMap[object->states.getPosture()]->Exit(object);
 
             // ENTER NEW STATE
             mPostureStateMap[newPosture]->Enter(object);
+
+            // Some postures end cover and tumbling.
+            if (gCombatManager)
+            {
+                gCombatManager->postureChanged(object, before);
+            }
 
             // Players update their clients from the posture event; nothing
             // does that for NPCs and creatures, so tell the players around

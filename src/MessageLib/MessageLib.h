@@ -76,6 +76,7 @@ class CurrentResource;
 class ConversationOption;
 class CraftingTool;
 class ActiveConversation;
+struct ImageDesign;
 
 typedef struct tagResourceLocation ResourceLocation;
 
@@ -439,6 +440,8 @@ public:
 
     void				sendCurrentHitpointDeltasCreo6_Single(CreatureObject* creatureObject,uint8 barIndex);
     void				sendCurrentHitpointDeltasCreo6_Full(CreatureObject* creatureObject);
+    // these bars (HamBar_...), in one message
+    void				sendCurrentHitpointDeltasCreo6(CreatureObject* creatureObject, const std::vector<uint8>& bars);
     void				sendWoundUpdateCreo3(CreatureObject* creatureObject,uint8 barIndex);
     void				sendBFUpdateCreo3(CreatureObject* playerObject);
 
@@ -458,9 +461,12 @@ public:
     void				sendperformFlourish(PlayerObject* playerObject, uint32 flourish);
 
     // image design
-    void				sendImageDesignStartMessage(PlayerObject* srcObject,PlayerObject* targetObject);
-    void				sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* srcObject,PlayerObject* otherObject, BString hair, uint32 iDsession,uint32 moneyOffered, uint32 moneyDemanded, uint32 customerAccept, uint8 designerCommit, uint8 flag3,uint32 smTimer, uint8 flag1, uint64 parentId,BString holoEmote);
-    void				sendIDEndMessage(PlayerObject* targetObject,PlayerObject* srcObject,PlayerObject* otherObject, BString hair, uint32 iDsession,uint32 moneyOffered, uint32 moneyDemanded,uint32 unknown2, uint8 flag2, uint8 flag3,uint32 counter1);
+    // terminal: the salon the customer is in, 0: none
+    void				sendImageDesignStartMessage(PlayerObject* srcObject,PlayerObject* targetObject,uint64 terminal);
+    // what one of the two has changed, to the other; accepted: the designer's commit or the
+    // customer's accept, whoever it is from
+    void				sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* designer,const ImageDesign& design,bool accepted,bool byCustomer);
+    void				sendIDEndMessage(PlayerObject* targetObject,const ImageDesign& design,bool byCustomer);
     void				sendCustomizationUpdateCreo3(CreatureObject* creatureObject);
     void				sendScaleUpdateCreo3(CreatureObject* creatureObject);
     void				sendStatMigrationStartMessage(PlayerObject* targetObject);

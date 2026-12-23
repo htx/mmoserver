@@ -29,11 +29,15 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_ENTERTAINERMANAGER_H
 
 #include <map>
+#include <memory>
+#include <set>
 #include <vector>
 #include <list>
+#include <string>
 
 #include "Utils/bstring.h"
 #include "DatabaseManager/DatabaseCallback.h"
+#include "ImageDesign.h"
 #include "ObjectFactoryCallback.h"
 
 #define gEntertainerManager	EntertainerManager::getSingletonPtr()
@@ -64,7 +68,9 @@ enum EMQueryType
     EMQuery_LoadIDAttributes	=	4,
     EMQuery_IDMigrateStats		=	6,
     EMQuery_LoadHoloEmotes		=	7,
-    EMQuery_IDFinances			=	8
+    EMQuery_IDFinances			=	8,
+    EMQuery_LoadDesignControls	=	9,
+    EMQuery_LoadDesignHair		=	10
 
 };
 
@@ -107,7 +113,29 @@ struct HoloStruct
     uint32 pCRC;
     uint32 pClientCRC;
     uint32 pId;
+    uint32 pHairSkill;		// what a designer needs to sell it
     int8   pEmoteName[64];
+};
+
+//======================================================================================================================
+
+// what a designer needs for a control of a species (image_design_controls)
+struct DesignControl
+{
+    int8			species[33];
+    int8			control[49];
+    uint32			skillMod;
+    uint32			skillValue;
+    uint32			colors;				// in its palette, 0: a slider
+    uint32			creationColors;		// all a designer without a rank has
+};
+
+// a species' hair style (image_design_hair), "" none
+struct DesignHair
+{
+    int8			species[33];
+    int8			hair[101];
+    uint32			skillValue;
 };
 
 //======================================================================================================================
@@ -149,6 +177,7 @@ public:
     BString				outCastName;
     int32				amountcash = 0;
     int32				amountbank = 0;
+    std::unique_ptr<ImageDesign>	design;
 };
 
 //======================================================================================================================
@@ -287,15 +316,25 @@ public:
     //=========================================================
     //=========================================================
     // Imagedesigner
+    // Sessions: the two in one, what each of them may say in it, and every way out of it.
+    // Clients name ids, amounts, skills and changes; all of it is checked here.
+    void					startImageDesign(PlayerObject* designer, PlayerObject* customer);
+    void					changeImageDesign(PlayerObject* sender, const ImageDesignChange& change);
+    void					cancelImageDesign(PlayerObject* sender, uint64 designerId, uint64 customerId);
+    // the player leaves: the other one's window closes; tellPlayer: his own, too
+    void					leaveImageDesign(PlayerObject* player, bool tellPlayer = false);
     bool					handleImagedesignTimeOut(CreatureObject* designer);
-    void					commitIdChanges(PlayerObject* customer,PlayerObject* designer, BString hair, uint32 amount,uint8 statMigration,BString holoEmote,uint8 flagHair);
+    // the database is at work on a payment from or to the player
+    bool					isPayingImageDesign(uint64 playerId) const { return mDesignPayments.count(playerId) != 0; }
+
+    // designer: NULL if he is gone
+    void					commitIdChanges(PlayerObject* customer,PlayerObject* designer, const ImageDesign& design);
     BString					commitIdAttribute(PlayerObject* customer, BString attribute, float value);
     BString					commitIdColor(PlayerObject* customer, BString attribute, uint16 value);
     BString					commitIdheight(PlayerObject* customer, float value);
     uint32					getIdXP(BString attribute, uint16 value);
     void					applyHoloEmote(PlayerObject* customer,BString holoEmote);
     void					applyHair(PlayerObject* customer,BString hair);
-    void					applyMoney(PlayerObject* customer,PlayerObject* designer,int32 amount);
 
 private:
 
@@ -314,6 +353,15 @@ private:
     void					_handleCompleteStartBand(PlayerObject* performer, BString dataStr);
 
 
+    ImageDesign*			_findImageDesign(PlayerObject* player);
+    ImageDesign				_endImageDesign(uint64 designerId);
+    void					_takeDesignerChange(ImageDesign& design, PlayerObject* designer, PlayerObject* customer, const ImageDesignChange& change);
+    bool					_mayCompleteImageDesign(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer);
+    bool					_mayMigrateStats(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer);
+    void					_payImageDesign(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer);
+    void					_imageDesignPaid(EntertainerManagerAsyncContainer* asyncContainer, bool paid);
+    void					_completeImageDesign(ImageDesign& design, PlayerObject* designer, PlayerObject* customer);
+
     static EntertainerManager*	mSingleton;
     static bool					mInsFlag;
 
@@ -323,6 +371,14 @@ private:
     PerformanceList				mPerformanceList;
     IdList						mIDList;
     HoloEmoteEffects			mHoloList;
+
+    // the open image designs by their designer
+    std::map<uint64,ImageDesign>	mImageDesigns;
+    // both sides of every payment the database has not answered
+    std::multiset<uint64>			mDesignPayments;
+    // by species ("human_male") and control, and by species and template
+    std::map<std::pair<std::string,std::string>,DesignControl>	mDesignControls;
+    std::map<std::pair<std::string,std::string>,uint32>			mDesignHair;
 };
 
 #endif

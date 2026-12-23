@@ -417,7 +417,8 @@ void ObjectController::_handleImageDesign(uint64 targetId,Message* message,Objec
     if(!designObject)
         return;
 
-    if(!imageDesigner)
+    // whose client is gone sees no window and can't close it
+    if(!imageDesigner || !designObject->isConnected())
         return;
 
     if(designObject->states.getPosture() == CreaturePosture_Dead)
@@ -468,207 +469,97 @@ void ObjectController::_handleImageDesign(uint64 targetId,Message* message,Objec
         return;
     }
 
-    if((designObject != imageDesigner) && (designObject->getGroupId() != imageDesigner->getGroupId() ))
+    // the two need not be grouped, nor in the same group
+
+    gEntertainerManager->startImageDesign(imageDesigner, designObject);
+}
+
+//=============================================================================================================================
+//
+// What comes from the windows. The sender is the client's own player (ObjectControllerDispatch),
+// the rest is only read here; EntertainerManager decides what may be true.
+//
+
+namespace
+{
+    // a species has 28 controls at most
+    const uint32 kMaxDesignChanges = 64;
+
+    bool readImageDesignChange(Message* message, ImageDesignChange& change)
     {
-        gMessageLib->SendSystemMessage(OutOfBand("image_designer","not_in_same_group"), imageDesigner);
-        return;
+        message->getUint32(); // unknown
+
+        change.designer		= message->getUint64();
+        change.customer		= message->getUint64();
+        message->getUint64(); // the salon: ours counts
+
+        change.hairSet		= message->getUint8() != 0;
+        change.hair			= message->getStringAnsi();
+        message->getStringAnsi(); // the hair's customization, always empty
+        change.type			= message->getUint32();
+        change.startTime	= message->getUint32();
+        change.fee			= message->getInt32();
+        change.offer		= message->getInt32();
+        change.accepted		= message->getUint8() != 0;
+        message->getUint32(); // who sends it: we know
+        change.migrateStats	= message->getUint8() != 0;
+
+        // the designer's skills: we know them
+        for(int skill = 0; skill < 4; ++skill)
+            message->getUint32();
+
+        uint32 count = message->getUint32();
+        if(count > kMaxDesignChanges)
+            return false;
+        for(uint32 i = 0; i < count; ++i)
+        {
+            std::string name = message->getStringAnsi();
+            change.attributes.push_back(std::make_pair(name, message->getFloat()));
+        }
+
+        count = message->getUint32();
+        if(count > kMaxDesignChanges)
+            return false;
+        for(uint32 i = 0; i < count; ++i)
+        {
+            std::string name = message->getStringAnsi();
+            change.colors.push_back(std::make_pair(name, message->getInt32()));
+        }
+
+        change.holoEmote	= message->getStringAnsi();
+
+        return !message->isOverrun();
     }
-
-    designObject->SetImageDesignSession(IDSessionPREY);
-    designObject->setIDPartner(imageDesigner->getId());
-    imageDesigner->SetImageDesignSession(IDSessionID);
-    imageDesigner->setIDPartner(designObject->getId());
-
-    gMessageLib->sendImageDesignStartMessage(imageDesigner,designObject);
-
 }
 
 void ObjectController::handleImageDesignChangeMessage(Message* message,uint64 targetId)
 {
-    message->getUint32();
-
-    uint64 dsgObjectId	= message->getUint64();//Id of the one being Ided
-    uint64 idObjectId	= message->getUint64(); // our object id?
-
-    uint64 buildingId	= message->getUint64();//probably the buildings ID
-
-    uint32 ColorCounter;
-    uint32 AttributeCounter;
-    BString hair;
-    BString holoEmote;
-
-    PlayerObject*	messageGenerator	=	dynamic_cast<PlayerObject*>(mObject);
-    PlayerObject*	imageDesigner		=	dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(dsgObjectId));
-    PlayerObject*	customer			=	dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(idObjectId));
-
-
-    if(!customer)
+    PlayerObject* sender = dynamic_cast<PlayerObject*>(mObject);
+    if(!sender)
         return;
 
-    if(!imageDesigner)
+    ImageDesignChange change;
+    if(!readImageDesignChange(message, change))
+    {
+        LOG(WARNING) << "Image design: malformed message of " << sender->getId();
         return;
-
-    uint8 designerCommit,statMigration,flagHair;
-    uint32 customerAccept;
-
-    uint16 unknown1;
-    uint32 smTimer;//timer statMigration
-    uint32 sessionId;
-    uint32 creditsDemanded,creditsOffered;
-    uint32 skillLevel1,skillLevel2,skillLevel3,skillLevel4;
-
-
-    message->getUint8(flagHair);
-    message->getStringAnsi(hair);
-
-
-    message->getUint16(unknown1); //string only relevant to ID, plain uint16 for customer
-    message->getUint32(smTimer);//bitmap timer for statMigration(only 4 minutes available)
-    message->getUint32(sessionId);//some sort of Id session identification?
-    message->getUint32(creditsDemanded);
-    message->getUint32(creditsOffered);
-
-    message->getUint8(designerCommit);//comited by designer
-    message->getUint32(customerAccept);//comitted by customer
-    message->getUint8(statMigration);
-
-    //we could test here for cheaters :P
-    message->getUint32(skillLevel1);
-    message->getUint32(skillLevel2);
-    message->getUint32(skillLevel3);
-    message->getUint32(skillLevel4);
-
-    message->getUint32(AttributeCounter);
-    BString attribute;
-    float value;
-    for(uint32 i=0; i<AttributeCounter; i++)
-    {
-        message->getStringAnsi(attribute);
-        value = message->getFloat();
-
-        customer->UpdateIdAttributes(attribute,value);
     }
 
-    uint32 colorvalue;
-    message->getUint32(ColorCounter);
-    for(uint32 i=0; i<ColorCounter; i++)
-    {
-        message->getStringAnsi(attribute);
-        colorvalue = message->getUint32();
-
-        customer->UpdateIdColors(attribute,static_cast<uint16>(colorvalue));
-    }
-
-    message->getStringAnsi(holoEmote);
-
-    if(((imageDesigner == customer) || customerAccept) && designerCommit)
-    {
-        if(imageDesigner->getImageDesignSession() == IDSessionNONE)
-            return;
-
-        imageDesigner->setIDPartner(0);
-        customer->setIDPartner(0);
-
-        imageDesigner->SetImageDesignSession(IDSessionNONE);
-        customer->SetImageDesignSession(IDSessionNONE);
-        //changelists get deleted
-        gEntertainerManager->commitIdChanges(customer,imageDesigner,hair,creditsOffered, statMigration,holoEmote,flagHair);
-    }
-
-    if((imageDesigner == messageGenerator) && designerCommit)
-    {
-        uint32 idTimer	= gWorldConfig->getConfiguration<uint32>("Player_Timer_IDSessionTimeOut",(uint32)60000);
-        messageGenerator->setImageDesignerTaskId(gWorldManager->addImageDesignerToProcess(messageGenerator,idTimer));
-    }
-
-    //if(imageDesigner->getImageDesignSession() == IDSessionPREY)
-    //gMessageLib->sendIDChangeMessage(customer,customer,imageDesigner,hair, sessionId,creditsOffered, creditsDemanded,customerAccept,designerCommit,statMigration,smTimer,flagHair,buildingId,holoEmote);
-
-    //if(imageDesigner->getImageDesignSession() == IDSessionID)
-    //{
-    // Pass the update to the other side of the session: the customer's
-    // offer and acceptance to the designer, the designer's changes, fee and
-    // commit to the customer. It only ever went to the customer, so the
-    // designer never saw the offer and couldn't commit with a fee set.
-    PlayerObject* recipient = (messageGenerator == customer) ? imageDesigner : customer;
-    // (Designing yourself: it goes back to you, as it always did.)
-    gMessageLib->sendIDChangeMessage(recipient,imageDesigner,customer,hair, sessionId,creditsOffered, creditsDemanded,customerAccept,designerCommit,statMigration,smTimer,flagHair,buildingId,holoEmote);
-    //}
-
+    gEntertainerManager->changeImageDesign(sender, change);
 }
 
 void ObjectController::handleImageDesignStopMessage(Message* message,uint64 targetId)
 {
+    PlayerObject* sender = dynamic_cast<PlayerObject*>(mObject);
+    if(!sender)
+        return;
 
     message->getUint32(); // unknown
-    uint64 dsgObjectId = message->getUint64();//Id of the one being Ided
-    uint64 idObjectId = message->getUint64(); // our object id?
-    message->getUint64();
+    const uint64 designerId = message->getUint64();
+    const uint64 customerId = message->getUint64();
 
-    //the one who send the message - either id or customer
-    PlayerObject*	messageGenerator	=	dynamic_cast<PlayerObject*>(mObject);
-
-    //the imagedesigner
-    PlayerObject*	imageDesigner		=	dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(dsgObjectId));//
-
-    //the customer
-    PlayerObject*	customer			=	dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(idObjectId));
-
-
-    if(!customer)
-    {
-        return;
-    }
-
-    if(!imageDesigner)
-        return;
-    uint8 flag1,flag2,flag3;
-
-
-    //always remember id and prey are swapped here
-    message->getUint8(flag1);
-    BString hair;
-    message->getStringAnsi(hair);
-    uint16 unknown1;
-    uint32 counter1,counter2,creditsDemanded,creditsOffered;
-
-    message->getUint16(unknown1);
-    message->getUint32(counter1);
-    message->getUint32(counter2);//some sort of Id session identification?
-    message->getUint32(creditsDemanded);
-    message->getUint32(creditsOffered);
-
-    uint32 unknown2;
-    message->getUint8(flag2);
-    message->getUint32(unknown2);
-    message->getUint8(flag3);
-
-    uint32 skillLevel1,skillLevel2,skillLevel3,skillLevel4;
-
-    message->getUint32(skillLevel1);
-    message->getUint32(skillLevel2);
-    message->getUint32(skillLevel3);
-    message->getUint32(skillLevel4);
-
-    if(messageGenerator->getImageDesignSession() == IDSessionPREY)
-    {
-        gMessageLib->sendIDEndMessage(imageDesigner,customer,imageDesigner,hair, counter2,creditsOffered, 0,unknown2,flag2,flag3,counter1);
-        gMessageLib->SendSystemMessage(L"The Customer cancelled the session.", imageDesigner);
-    }
-
-    if(messageGenerator->getImageDesignSession() == IDSessionID)
-    {
-        gMessageLib->sendIDEndMessage(customer,customer,imageDesigner,hair, counter2,creditsOffered, 0,unknown2,flag2,flag3,counter1);
-
-    }
-
-    imageDesigner->setIDPartner(0);
-    customer->setIDPartner(0);
-    imageDesigner->SetImageDesignSession(IDSessionNONE);
-    customer->SetImageDesignSession(IDSessionNONE);
-
-
-
+    // the rest is the session as in the change message, and over
+    gEntertainerManager->cancelImageDesign(sender, designerId, customerId);
 }
 
 //=============================================================================================================================

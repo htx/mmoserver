@@ -15,9 +15,10 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 // them, against what the guide (An Empire Divided, 2003) and the swganh wiki
 // (pages and revisions: rules.cs) say, with examples worked out by hand. The
 // dice are fixed where a result depends on them. An attack rolls for the hit, the
-// damage, the pool, each effect that has a chance, and the wound, in this
+// damage, each body part, each effect that has a chance, and the wound, in this
 // order.
 
+#include <algorithm>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -421,6 +422,91 @@ TEST_F(CombatRulesTest, PoolsFollowTheWeights) {
     EXPECT_EQ("mind", attack(a, {0, 0, 0.9999, 0.9}).pool);
     a.pools = {"action", "mind"};
     EXPECT_EQ("action", attack(a, {0, 0, 0, 0.9}).pool);
+    EXPECT_EQ("mind", attack(a, {0, 0, 0.5, 0.9}).pool);
+}
+
+// The nine parts (wiki, Hit Locations): 80% of the damage for the pool of the
+// part, 10% for each other.
+TEST_F(CombatRulesTest, HitsHurtAllThreePools) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 100;
+    const struct { double roll; const char* part; int health, action, mind; } parts[] = {
+        {0.18, "chest", 80, 10, 10}, {0.2, "left_bicep", 80, 10, 10}, {0.25, "right_bicep", 80, 10, 10},
+        {0.3, "left_bracer", 80, 10, 10}, {0.4, "right_bracer", 80, 10, 10}, {0.5, "hands", 80, 10, 10},
+        {0.6, "feet", 10, 80, 10}, {0.8, "legs", 10, 80, 10}, {0.9, "head", 10, 10, 80}};
+    for (const auto& each : parts) {
+        const CombatOutcome outcome = attack(a, {0, 0, each.roll, 0.9});
+        ASSERT_EQ(1u, outcome.bodyHits.size());
+        EXPECT_EQ(each.part, outcome.bodyHits[0].part);
+        EXPECT_EQ(each.health, outcome.bodyHits[0].health);
+        EXPECT_EQ(each.action, outcome.bodyHits[0].action);
+        EXPECT_EQ(each.mind, outcome.bodyHits[0].mind);
+    }
+    // One aimed at a pool the same, whatever the roll.
+    a.pools = {"action"};
+    CombatOutcome outcome = attack(a, {0, 0, 0.99, 0.9});
+    EXPECT_EQ("feet", outcome.bodyHits[0].part);
+    EXPECT_EQ(80, outcome.bodyHits[0].action);
+    // One that names several picks one of them, by the roll.
+    a.pools = {"health", "mind"};
+    EXPECT_EQ("chest", attack(a, {0, 0, 0.49, 0.9}).bodyHits[0].part);
+    EXPECT_EQ("head", attack(a, {0, 0, 0.51, 0.9}).bodyHits[0].part);
+    // Lairs have one pool and no body.
+    a.pools.clear();
+    a.defender.kind = "object";
+    outcome = attack(a);
+    EXPECT_TRUE(outcome.bodyHits.empty());
+    EXPECT_EQ("health", outcome.pool);
+    EXPECT_EQ(100, outcome.damage);
+}
+
+// The three examples there, 3000 points each.
+TEST_F(CombatRulesTest, ScatterAttacksHitSeveralParts) {
+    CombatAttack a = cdefAttack();
+    a.special = true;
+    a.weapon.minDamage = a.weapon.maxDamage = 3000;
+    a.parts = 3;
+    const double health = 0, action = 0.6, mind = 0.9;
+    const auto taken = [&](double first, double second, double third) {
+        std::vector<int> pools(3);
+        const CombatOutcome outcome = attack(a, {0, 0, first, second, third, 0.99});
+        EXPECT_EQ(3u, outcome.bodyHits.size());
+        for (const CombatBodyHit& hit : outcome.bodyHits) {
+            pools[0] += hit.health;
+            pools[1] += hit.action;
+            pools[2] += hit.mind;
+        }
+        return pools;
+    };
+    EXPECT_EQ((std::vector<int>{1700, 300, 1000}), taken(health, mind, health));
+    EXPECT_EQ((std::vector<int>{1000, 1000, 1000}), taken(health, action, mind));
+    EXPECT_EQ((std::vector<int>{2400, 300, 300}), taken(health, health, health));
+    // The wound is in the pool that takes the most, else in the first one hit.
+    EXPECT_EQ("mind", attack(a, {0, 0, health, mind, mind, 0.99}).pool);
+    EXPECT_EQ("action", attack(a, {0, 0, action, mind, health, 0.99}).pool);
+    a.parts = 2;
+    EXPECT_EQ(2u, attack(a).bodyHits.size());
+    // Whatever the table says, at least one and at most three.
+    a.parts = 0;
+    EXPECT_EQ(1u, attack(a).bodyHits.size());
+    a.parts = 200;
+    EXPECT_EQ(3u, attack(a).bodyHits.size());
+}
+
+// Rounding neither loses a point nor makes one.
+TEST_F(CombatRulesTest, TheBodyPartsAddUpToTheDamage) {
+    CombatAttack a = cdefAttack();
+    for (int damage = 1; damage < 200; ++damage) {
+        a.weapon.minDamage = a.weapon.maxDamage = static_cast<float>(damage);
+        for (a.parts = 1; a.parts <= 3; ++a.parts) {
+            int sum = 0;
+            for (const CombatBodyHit& hit : attack(a, {0, 0, 0.6, 0.9, 0.1, 0.99}).bodyHits) {
+                EXPECT_GE(std::min({hit.health, hit.action, hit.mind}), 0);
+                sum += hit.health + hit.action + hit.mind;
+            }
+            EXPECT_EQ(damage, sum);
+        }
+    }
 }
 
 TEST_F(CombatRulesTest, DelayIsTheWeaponsSpeedLessSpeedMods) {
@@ -804,6 +890,89 @@ TEST_F(CombatRulesTest, SelfBuffsHelpAndHinder) {
     fight.defender.buffs.clear();
     fight.defender.buffs["center_of_being"] = 10;
     EXPECT_FLOAT_EQ(56, chance(fight));
+}
+
+// Aim costs an attack's time and counts up to three times (wiki, Aim).
+TEST_F(CombatRulesTest, AimingHelpsTheNextShot) {
+    std::string buff, reason;
+    float strength = 0, duration = 0, delay = 0;
+    CombatAttack a = cdefAttack();
+    a.weapon.midMod = 0;
+    a.weapon.maxDamage = 100;
+    a.attacker.skillMods = {{"aim", 10}, {"pistol_aim", 5}, {"rifle_aim", 40}, {"pistol_speed", 25}};
+    EXPECT_FLOAT_EQ(66, chance(a));
+    for (int aims = 1; aims <= 4; ++aims) {
+        ASSERT_TRUE(rules_.selfBuff("aim", a, buff, strength, duration, reason, &delay));
+        EXPECT_EQ("aiming", buff);
+        EXPECT_FLOAT_EQ(std::min(aims, 3), strength);
+        EXPECT_FLOAT_EQ(30, duration);
+        EXPECT_FLOAT_EQ(3, delay);
+        a.attacker.buffs["aiming"] = strength;
+        EXPECT_FLOAT_EQ(66 + 7.5f * std::min(aims, 3), chance(a));
+    }
+    // Not for blows.
+    a.weapon.group = "onehandmelee";
+    EXPECT_FLOAT_EQ(66, chance(a));
+    EXPECT_FALSE(rules_.selfBuff("aim", a, buff, strength, duration, reason));
+    EXPECT_EQ("ranged", reason);
+}
+
+TEST_F(CombatRulesTest, CoverHelpsAgainstShots) {
+    std::string buff, reason;
+    float strength = 0, duration = 0;
+    CombatAttack a;
+    auto takes = [&] (double rolled) {
+        roll({rolled});
+        reason.clear();
+        return rules_.selfBuff("takecover", a, buff, strength, duration, reason);
+    };
+    EXPECT_TRUE(takes(0.49));
+    EXPECT_FALSE(takes(0.51));
+    EXPECT_EQ("failed", reason);
+    a.attacker.skillMods["take_cover"] = 80;                // Master Rifleman
+    EXPECT_TRUE(takes(0.97));
+    a.attacker.skillMods["take_cover"] = 90;                // a Bothan
+    EXPECT_FALSE(takes(0.985));
+
+    CombatAttack shot = cdefAttack();
+    shot.weapon.midMod = 0;
+    shot.defender.states.push_back("cover");
+    EXPECT_FLOAT_EQ(37, chance(shot));                      // 66 - 58 / 2
+    shot.defender.posture = "prone";
+    EXPECT_FLOAT_EQ(24.5f, chance(shot));                   // ... - 25 / 2
+    CombatAttack blow;
+    blow.defender.states.push_back("cover");
+    EXPECT_FLOAT_EQ(66, chance(blow));
+}
+
+TEST_F(CombatRulesTest, TumblingHelpsAgainstAll) {
+    std::string buff, reason;
+    float strength = 0, duration = 0;
+    CombatAttack a;
+    ASSERT_TRUE(rules_.selfBuff("tumble", a, buff, strength, duration, reason));
+    EXPECT_EQ("tumbling", buff);
+    EXPECT_FLOAT_EQ(2, duration);
+    a.defender.buffs[buff] = strength;
+    EXPECT_FLOAT_EQ(41, chance(a));                         // 66 - 50 / 2
+    CombatAttack shot = cdefAttack();
+    shot.weapon.midMod = 0;
+    shot.defender.buffs[buff] = strength;
+    EXPECT_FLOAT_EQ(41, chance(shot));
+}
+
+// "No attacking at point blank range while prone" (p. 73).
+TEST_F(CombatRulesTest, TheProneCannotShootAtPointBlank) {
+    CombatAttack a = cdefAttack(4.9f);
+    EXPECT_FALSE(rules_.tooClose(a));
+    a.attacker.posture = "kneeling";
+    EXPECT_FALSE(rules_.tooClose(a));
+    a.attacker.posture = "prone";
+    EXPECT_TRUE(rules_.tooClose(a));
+    a.distance = 5.1f;                                      // 2 m of it are the bodies
+    EXPECT_FALSE(rules_.tooClose(a));
+    a.distance = 1;
+    a.weapon.group = "polearm";
+    EXPECT_FALSE(rules_.tooClose(a));
 }
 
 TEST_F(CombatRulesTest, HarvestGivesTheTableQuantityPlusSkill) {

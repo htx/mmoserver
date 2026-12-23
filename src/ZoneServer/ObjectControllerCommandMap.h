@@ -165,6 +165,8 @@ public:
     float	mDelayChance = 0;
     float	mDelayDuration = 0;
     uint8	mDelayInCover = 0;
+    // Over how many body parts the damage is split (Scatter Shot). Migration 147.
+    uint8	mHitParts = 1;
     // A special's reach (migration 012): "single", "area" (radius around the
     // attacker) or "cone" (towards the target); length 0 = the weapon's max
     // range; width = a cone's width at its far end. And the posture the

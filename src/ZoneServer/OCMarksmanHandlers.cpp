@@ -26,6 +26,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ObjectController.h"
+#include "CombatManager.h"
+#include "CreatureEnums.h"
+#include "PlayerObject.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "MessageLib/MessageLib.h"
@@ -45,6 +48,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 void ObjectController::_handleTumbleToKneeling(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if (player && cmdProperties && gCombatManager)
+    {
+        gCombatManager->handleTumble(player, targetId, CreaturePosture_Crouched, cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -54,6 +62,11 @@ void ObjectController::_handleTumbleToKneeling(uint64 targetId,Message* message,
 
 void ObjectController::_handleTumbleToProne(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if (player && cmdProperties && gCombatManager)
+    {
+        gCombatManager->handleTumble(player, targetId, CreaturePosture_Prone, cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -63,6 +76,11 @@ void ObjectController::_handleTumbleToProne(uint64 targetId,Message* message,Obj
 
 void ObjectController::_handleTumbleToStanding(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if (player && cmdProperties && gCombatManager)
+    {
+        gCombatManager->handleTumble(player, targetId, CreaturePosture_Upright, cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -72,6 +90,11 @@ void ObjectController::_handleTumbleToStanding(uint64 targetId,Message* message,
 
 void ObjectController::_handleTakeCover(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if (player && cmdProperties && gCombatManager)
+    {
+        gCombatManager->handleTakeCover(player, cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -81,6 +104,11 @@ void ObjectController::_handleTakeCover(uint64 targetId,Message* message,ObjectC
 
 void ObjectController::_handleAim(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if (player && cmdProperties && gCombatManager)
+    {
+        gCombatManager->handleAim(player, targetId, cmdProperties, &mCommandDelay);
+    }
 }
 
 //=============================================================================================================================

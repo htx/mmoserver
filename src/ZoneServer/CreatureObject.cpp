@@ -479,8 +479,10 @@ void CreatureObject::updateMovementProperties()
 
         case CreaturePosture_Prone:
         {
-            mCurrentRunSpeedLimit		= 1.0f;
-            mCurrentAcceleration		= 0.25f;
+            // In cover only those with the Sneak skill can crawl.
+            const bool held = states.checkState(CreatureState_Cover) && !verifyAbility(BString("sneak").getCrc());
+            mCurrentRunSpeedLimit		= held ? 0.0f : 1.0f;
+            mCurrentAcceleration		= held ? 0.0f : 0.25f;
             mCurrentTurnRate			= mBaseTurnRate;
             mCurrentTerrainNegotiation	= mBaseTerrainNegotiation;
         }

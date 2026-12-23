@@ -58,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Datapad.h"
 #include "GroupManager.h"
 #include "GroupObject.h"
+#include "EntertainerManager.h"
 #include "FactoryFactory.h"
 #include "FactoryObject.h"
 #include "HarvesterFactory.h"
@@ -309,6 +310,8 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
 
     // a trade window doesn't outlive the connection, and neither does the partner's
     gTradeManager->abortTrade(playerObject);
+    // nor does an image design
+    gEntertainerManager->leaveImageDesign(playerObject);
 
     gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
     playerObject->setCraftingSession(NULL);
@@ -375,9 +378,10 @@ void WorldManager::removePlayerFromDisconnectedList(PlayerObject* playerObject)
 
 void WorldManager::warpPlanet(PlayerObject* playerObject, const glm::vec3& destination, uint64 parentId, const glm::quat& direction)
 {
-    // the client starts anew, without its crafting window and its trade
+    // the client starts anew, without its crafting window, its trade and its image design
     gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
     gTradeManager->abortTrade(playerObject);
+    gEntertainerManager->leaveImageDesign(playerObject, true);
 
     // remove from cell if we are in one / SI
 	gSpatialIndexManager->RemoveObjectFromWorld(playerObject);

@@ -533,6 +533,38 @@ void Ham::updateSingleHam(int32 propertyDelta, bool damage)
     // checkForRegen();
 }
 
+//===========================================================================
+
+void Ham::damageMainPools(const MainPools& damage)
+{
+    std::vector<uint8> changed;
+    bool incap = false;
+    for (size_t i = 0; i < damage.size(); ++i)
+    {
+        if (damage[i] <= 0)
+        {
+            continue;
+        }
+        const uint8 result = mHamBars[kMainPoolBars[i]]->updateCurrentHitpoints(-damage[i], true);
+        if (result)
+        {
+            changed.push_back(kMainPoolBars[i]);
+        }
+        incap = incap || result == 2;
+    }
+    if (changed.empty())
+    {
+        return;
+    }
+    gMessageLib->sendCurrentHitpointDeltasCreo6(mParent, changed);
+    if (incap && mParent)
+    {
+        mParent->incap();
+    }
+    updateRegenRates();
+    checkForRegen();
+}
+
 
 
 //===========================================================================

@@ -564,7 +564,7 @@ void NPCObject::updateGroupDamage(DamageDealer* damageDealer)
 //	still has to lose counts, and not what has healed since.
 //
 
-void NPCObject::creditDamage(uint64 playerId, uint32 xpType, uint8 bar, int32 damage)
+void NPCObject::creditDamage(uint64 playerId, uint32 xpType, const MainPools& damage)
 {
     if (this->isDead())
     {
@@ -572,13 +572,16 @@ void NPCObject::creditDamage(uint64 playerId, uint32 xpType, uint8 bar, int32 da
     }
     Ham* ham = this->getHam();
     int64 missing = 0;
+    int32 taken = 0;
     // Lairs and other objects have only the one pool that can be hit.
-    const uint8 lastBar = getCreoGroup() == CreoGroup_AttackableObject ? HamBar_Health : HamBar_Mind;
-    for (uint8 each = HamBar_Health; each <= lastBar; each += 3)
+    const size_t pools = getCreoGroup() == CreoGroup_AttackableObject ? 1 : damage.size();
+    for (size_t i = 0; i < pools; ++i)
     {
-        missing += std::max(ham->getPropertyValue(each, HamProperty_MaxHitpoints) - ham->getPropertyValue(each, HamProperty_CurrentHitpoints), 0);
+        const int32 current = ham->getPropertyValue(kMainPoolBars[i], HamProperty_CurrentHitpoints);
+        missing += std::max(ham->getPropertyValue(kMainPoolBars[i], HamProperty_MaxHitpoints) - current, 0);
+        taken += std::min(damage[i], current);
     }
-    mDamageShares.add(playerId, xpType, std::min(damage, ham->getPropertyValue(bar, HamProperty_CurrentHitpoints)), missing);
+    mDamageShares.add(playerId, xpType, taken, missing);
 }
 
 //=============================================================================

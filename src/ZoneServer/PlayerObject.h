@@ -58,8 +58,6 @@ class CraftingSession;
 class Datapad;
 //=============================================================================
 
-typedef std::list<std::pair<BString,float> >	AttributesList;
-typedef std::list<std::pair<BString,uint16> >	ColorList;
 typedef std::list<std::pair<uint32,int32> >	XPList;
 typedef std::list<std::pair<uint32,int32> >	XPCapList;
 typedef std::vector<uint64>						SchematicsIdList;
@@ -328,11 +326,6 @@ class PlayerObject : public CreatureObject
         // simple check to determine what food consumption sound to play. drink doesn't work currently
         void				playFoodSound(bool food, bool drink);
         // ID
-        void				setImageDesignerTaskId(uint64 taskId){mImageDesignerId = taskId;}
-        bool				UpdateIdAttributes(BString attribute,float value);
-        bool				UpdateIdColors(BString attribute,uint16 value);
-        AttributesList*		getIdAttributesList(){return &mIDAttributesList;}
-        ColorList*			getIdColorList(){return &mIDColorList;}
         void				SetImageDesignSession(IDSession theSession){mIDSession = theSession;}
         IDSession 			getImageDesignSession(){return mIDSession;}
         uint32				getHoloEmote(){ return mHoloEmote; }
@@ -515,8 +508,6 @@ class PlayerObject : public CreatureObject
         DenyServiceList		mDenyAudienceList;
         PlayerList			mDuelList;
         SchematicsIdList	mFilteredSchematicIdList;
-        AttributesList		mIDAttributesList;
-        ColorList			mIDColorList;
         SchematicsIdList	mSchematicAddList;
         SchematicsIdList	mSchematicIdList;
         SchematicsIdList	mMissionSchematicIds;
@@ -560,7 +551,6 @@ class PlayerObject : public CreatureObject
         uint64				mCombatTargetId; // The actual target player are hitting, not always the same as the "look-at" target.
         uint64				mEntertainerPauseId;
         uint64				mEntertainerTaskId;
-        uint64				mImageDesignerId;
         uint64				mEntertainerWatchToId;
         uint64				mLastGroupMissionUpdateTime;
         uint64				mNearestCraftingStation;

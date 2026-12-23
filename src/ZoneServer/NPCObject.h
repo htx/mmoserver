@@ -176,10 +176,9 @@ public:
     bool	attackerHaveAggro(uint64 attackerId);
     void	updateAggro(uint64 playerId, uint64 groupId, uint8 attackerPosture);
     void	updateAttackersXp(void);
-    // Damage about to be done to a pool (HamBar_Health, _Action, _Mind), by
-    // this player with a weapon of this kind (SMXpType); player 0: by a
-    // creature or an NPC.
-    void	creditDamage(uint64 playerId, uint32 xpType, uint8 bar, int32 damage);
+    // Damage about to be done to the pools, by this player with a weapon of this
+    // kind (SMXpType); player 0: by a creature or an NPC.
+    void	creditDamage(uint64 playerId, uint32 xpType, const MainPools& damage);
     void	setBaseAggro(float baseAggro) {
         mBaseAggro = baseAggro;
     }

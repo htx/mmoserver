@@ -829,6 +829,7 @@ private:
 		uint64				mNextCommandExecution;
 		uint64				mHeldAt = 0;			// when a delay, a knockdown or lying on the ground last held the queue up
 		uint64				mTaskId;
+		uint64				mCommandDelay = 0;		// ms a command's handler wants before the next one, 0: its own time
 		uint64				mUnderrunTime;			// time "missed" due to late arrival of command queue.
 		int32				mMovementInactivityTrigger;
 		uint32				mFullUpdateTrigger;

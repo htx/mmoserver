@@ -35,6 +35,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseCallback.h"
 #include "Common/TimedStates.h"
 #include "ScriptEngine/CombatRules.h"
+#include "Ham.h"
+
+#include <glm/glm.hpp>
 
 #include <map>
 #include <string>
@@ -74,7 +77,9 @@ public:
     // the combat rules (data/script/combat/rules.cs).
     // false if the attack didn't happen; then failStatus (if given) is the command queue's
     // status for it (3 no valid target, 4 out of range, 1 the attacker can't, with the
-    // locomotion in failDetail) and 0 for no reason worth telling
+    // locomotion in failDetail) and 0 for no reason worth telling; or kRefused: not
+    // now, the player has been told and the fight goes on
+    static const uint32		kRefused = 0x100;
     bool					handleAttack(CreatureObject*  attacker,uint64 targetId,ObjectControllerCmdProperties* cmdProperties, uint64* delayMs = 0,
                                          uint32* failStatus = 0, uint32* failDetail = 0);
     // Intimidate, Warcry and Taunt (rules.MOVES): their HAM cost, then a roll
@@ -82,6 +87,18 @@ public:
     bool					handleBrawlerMove(PlayerObject* attacker, uint64 targetId, ObjectControllerCmdProperties* cmdProperties);
     // Berserk and Center of Being: the rules decide (rules.selfBuff).
     bool					handleSelfBuff(PlayerObject* player, ObjectControllerCmdProperties* cmdProperties);
+    // Aim: the next ranged attack hits more easily. Takes delayMs, an attack's time.
+    bool					handleAim(PlayerObject* player, uint64 targetId, ObjectControllerCmdProperties* cmdProperties, uint64* delayMs);
+    // Take Cover: lies down in cover, or fails to.
+    bool					handleTakeCover(PlayerObject* player, ObjectControllerCmdProperties* cmdProperties);
+    // The three tumbles, by the posture (CreaturePosture) they end in. Those to
+    // kneeling and prone shoot at the target too, if there is one to shoot at.
+    bool					handleTumble(PlayerObject* player, uint64 targetId, uint32 posture, ObjectControllerCmdProperties* cmdProperties);
+    // A player has moved: without the Sneak skill this ends its cover.
+    void					playerMoved(PlayerObject* player);
+    // A creature took another posture, which ended its cover or its tumbling;
+    // before: the states it had.
+    void					postureChanged(CreatureObject* creature, uint64 before);
     // What a command's flat HAM costs (command_table) come to for this
     // creature: those of the moves above by the rules (rules.costs), those of
     // others, which their own code charges, as they are.
@@ -101,7 +118,7 @@ public:
     // Whether a creature is on the ground or on its knees and will get up.
     bool					waitsToStand(CreatureObject* creature);
     // The creature's states were all cleared (incapacitation, death, login):
-    // forgets their timers, its bleeding and Berserk's bonuses.
+    // forgets their timers, its bleeding and the bonuses that go with a state.
     void					statesCleared(uint64 creatureId);
 
     // The combat rules script, shared with NpcManager.
@@ -121,8 +138,9 @@ public:
     // The kind of experience (SMXpType) a kill with this weapon gives.
     static uint32			experienceType(Weapon* weapon);
 
-    // Applies a hit's damage to the pool the rules chose. A player who did it
-    // gets that share of the experience, of this kind (experienceType).
+    // Applies a hit's damage to the pools the rules chose, or to one pool. A player
+    // who did it gets that share of the experience, of this kind (experienceType).
+    void					applyDamage(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId = 0, uint32 xpType = 0);
     void					applyDamage(CreatureObject* defender, const std::string& pool, int32 damage, uint64 playerId = 0, uint32 xpType = 0);
     // Applies the effects that landed, and tells of those that didn't; timed
     // states are removed again later. Before the hit's damage.
@@ -161,6 +179,18 @@ private:
     bool					_canFight(CreatureObject* attacker, CreatureObject* target);
     // The attack as the rules see it: the sides, the weapon and the command.
     CombatAttack			_buildAttack(CreatureObject* attacker, CreatureObject* defender, ObjectControllerCmdProperties* cmdProperties, Weapon* weapon);
+    // The rules for what a player does by itself: itself and what it holds.
+    CombatAttack			_ownMove(PlayerObject* player);
+    // Whether the attacker lies too close to the defender to shoot.
+    bool					_tooClose(CreatureObject* attacker, CreatureObject* defender, ObjectControllerCmdProperties* cmdProperties, Weapon* weapon);
+    // Brings it to standing, kneeling or prone; false if it isn't in that posture then.
+    static bool				_takePosture(CreatureObject* creature, uint32 posture);
+    void					_setBuff(uint64 creatureId, const std::string& name, float strength, float seconds, uint64 weaponId = 0);
+    void					_dropBuff(uint64 creatureId, const std::string& name);
+    // A ranged attack has used up its aim.
+    void					_endAim(CreatureObject* attacker, Weapon* weapon);
+    void					_leaveCover(CreatureObject* creature);
+    void					_damagePools(CreatureObject* defender, MainPools damage, uint64 playerId, uint32 xpType);
     // Charges a special's HAM costs; false (nothing charged) if the attacker
     // cannot pay them.
     bool					_payCosts(CreatureObject* attacker, const CombatAttack& attack);
@@ -179,15 +209,18 @@ private:
     bool					_expireStates(uint64 callTime, void* ref);
 
     common::TimedStates		mTimedStates;	// ms, Clock local time
-    // Self buffs (berserk, Center of Being) and when they end.
+    // Self buffs (berserk, Center of Being, aiming, tumbling) and when they end.
     struct TimedBuff
     {
         uint64		creatureId;
         std::string	name;
         float		strength;
         uint64		expires;	// ms, Clock local time
+        uint64		weaponId = 0;	// the only weapon it counts with, 0: any
     };
     std::vector<TimedBuff>	mBuffs;
+    // Where players took cover: the cell and the place in it.
+    std::map<uint64, std::pair<uint64, glm::vec3> >	mCoverSpots;
     // Whose damage a bleed does until then: 0 for a creature's.
     struct BleedCredit
     {
@@ -224,6 +257,8 @@ private:
     static const uint64		kDelayed = 1ull << 56;
     static const uint64		kHeldUp = 1ull << 57;
     static const uint64		kRecovering = 1ull << 58;
+    // ...how long it isn't told again that it lies too close to shoot...
+    static const uint64		kToldTooClose = 1ull << 59;
     // ...and how long it can't be knocked down, brought to another posture or
     // delayed again.
     static const uint64		kKnockdownRest = 1ull << 60;

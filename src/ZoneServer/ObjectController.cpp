@@ -513,7 +513,9 @@ bool ObjectController::_processCommandQueue()
                         OriginalCommandMap::iterator it = gObjControllerCmdMap.find(command);
 
                         if (message && it != gObjControllerCmdMap.end()) {
+                            mCommandDelay = 0;
                             ((*it).second)(this, targetId, message, cmdProperties);
+                            attackDelay = mCommandDelay;
                             //(this->*((*it).second))(targetId,message,cmdProperties);
                         } else {
                             DLOG(WARNING) << "ObjectController::processCommandQueue: ObjControllerCmdGroup_Common Unhandled Cmd 0"<<command<<" for "<<mObject->getId();
@@ -547,13 +549,17 @@ bool ObjectController::_processCommandQueue()
                                 player->enableAutoAttack();
                             }
                         }
-                        if (!cmdExecutedOk && failStatus == 4)
+                        if (!cmdExecutedOk && (failStatus == 4 || failStatus == CombatManager::kRefused))
                         {
-                            // Out of range: the swing is skipped, the fight goes on.
-                            // Auto-attack keeps its target and tries again once
-                            // the player has closed in; a queued special just fails.
-                            reply1 = failStatus;
-                            reply2 = failDetail;
+                            // Out of range, or not possible just now: the swing is
+                            // skipped, the fight goes on. Auto-attack keeps its target
+                            // and tries again once the player has closed in; a queued
+                            // special just fails.
+                            if (failStatus == 4)
+                            {
+                                reply1 = failStatus;
+                                reply2 = failDetail;
+                            }
                             if (!message)
                             {
                                 outOfRangeRetry = true;

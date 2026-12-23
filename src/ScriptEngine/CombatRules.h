@@ -72,7 +72,8 @@ struct CombatSide
     std::map<std::string, CombatArmor> armorPieces;
     float                           toHit;      // creature to-hit %, < 0 if unknown
     std::vector<std::string>        states;     // "intimidated", "stunned", ...
-    std::map<std::string, float>    buffs;      // "berserk", "center_of_being" -> strength
+    // "berserk", "center_of_being", "tumbling" -> strength; "aiming" -> times aimed
+    std::map<std::string, float>    buffs;
 };
 
 struct CombatWeapon
@@ -115,7 +116,7 @@ struct CombatEffect
 struct CombatAttack
 {
     CombatAttack()
-        : distance(0), damageMultiplier(1), delayMultiplier(1), special(false), accuracyBonus(0)
+        : distance(0), damageMultiplier(1), delayMultiplier(1), parts(1), special(false), accuracyBonus(0)
         , healthCostMultiplier(0), actionCostMultiplier(0), mindCostMultiplier(0)
         , healthCost(0), actionCost(0), mindCost(0) {}
 
@@ -126,6 +127,7 @@ struct CombatAttack
     float           damageMultiplier;
     float           delayMultiplier;
     std::vector<std::string> pools; // none for the default attack
+    int             parts;      // of the body, over which the damage is split
     bool            special;    // a special move, not the default attack
     float           accuracyBonus;
     float           healthCostMultiplier;
@@ -157,9 +159,9 @@ struct CombatOutcome
     bool        hit;
     float       chance;     // %
     int         damage;
-    std::string pool;       // "health", "action", "mind"
+    std::string pool;       // "health", "action", "mind": the one that takes the most
     float       delay;      // seconds to the next attack
-    int         wound;      // wound to the pool hit
+    int         wound;      // wound to that pool
     float       fatigue;    // battle fatigue the defender gains (fractions add up)
     int         bleed;          // the wounded pool loses this per tick...
     float       bleedInterval;  // ...every this many seconds...
@@ -168,10 +170,11 @@ struct CombatOutcome
     std::vector<std::pair<std::string, float> > effects;
     // The effects that were resisted.
     std::vector<std::string>    resisted;
-    // The zone doesn't use these yet: "block", "dodge" or "counterattack" for a
-    // hit that was; the damage by body parts.
-    std::string                 defense;
+    // The damage by body parts; none: all of it to the one pool.
     std::vector<CombatBodyHit>  bodyHits;
+    // "block", "dodge" or "counterattack" for a hit that was. The zone doesn't
+    // use it yet.
+    std::string                 defense;
 };
 
 class CombatRules
@@ -183,6 +186,8 @@ public:
 
     CombatOutcome   attack(const CombatAttack& attack);
     bool            inRange(const CombatWeapon& weapon, float distance);
+    // Whether the attacker can't use the weapon this close in its posture.
+    bool            tooClose(const CombatAttack& attack);
     // The weapon's max range in metres (rules.ranges), for area specials.
     bool            maxRange(const CombatWeapon& weapon, float& range);
     // What a move costs (rules.costs); false (and 0s) if no rules.
@@ -202,11 +207,13 @@ public:
     bool            moveReach(const std::string& name, std::string& kind, float& range, float& radius);
     bool            move(const std::string& name, const CombatAttack& attack, float baseChance,
                          bool& landed, float& chance, float& duration);
-    // A self buff (Berserk, Center of Being) for attack.attacker holding
-    // attack.weapon: the buff, its strength and duration in seconds. False
-    // if it cannot be used; reason says why ("melee", "skill", "unknown").
+    // A self buff (Berserk, Center of Being; "aim", "takecover", "tumble") for
+    // attack.attacker holding attack.weapon: the buff, its strength and duration
+    // in seconds. False if it cannot be used; reason says why ("melee", "ranged",
+    // "skill", "failed", "unknown"). delay, if given: the seconds until the next
+    // combat command, 0 for the command's own time.
     bool            selfBuff(const std::string& name, const CombatAttack& attack, std::string& buff,
-                             float& strength, float& duration, std::string& reason);
+                             float& strength, float& duration, std::string& reason, float* delay = nullptr);
     // A creature attacks: whether with one of its special attacks (their names in
     // the creature data, "Stun Attack"); then which, from 0, and the effect it
     // tries ("stun"). futile: the effects the target has or can't take now.

@@ -745,7 +745,7 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
     {
         multipliedDamage = -outcome.damage;
         gCombatManager->applyEffects(attacker, defender, outcome);
-        gCombatManager->applyDamage(defender, outcome.pool, outcome.damage);
+        gCombatManager->applyDamage(defender, outcome);
         gCombatManager->applyWounds(defender, outcome);
         /*
         if (defender->isIncapacitated())

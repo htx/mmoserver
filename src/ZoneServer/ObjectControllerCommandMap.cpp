@@ -70,7 +70,7 @@ ObjectControllerCommandMap::ObjectControllerCommandMap(Database* database) :
                                "accuracy_bonus,healthcost_multiplier,actioncost_multiplier,mindcost_multiplier,"
                                "posture_up_chance,stun_duration,dizzy_duration,blind_duration,"
                                "area_shape,area_length,area_width,attacker_end_posture,"
-                               "delay_chance,delay_duration,delay_in_cover"
+                               "delay_chance,delay_duration,delay_in_cover,hit_parts"
                                " FROM command_table");
    
 }
@@ -113,7 +113,7 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
 {
     ObjectControllerCmdProperties* commandProperties;
 
-    DataBinding* binding = mDatabase->createDataBinding(44);
+    DataBinding* binding = mDatabase->createDataBinding(45);
     binding->addField(DFT_bstring,offsetof(ObjectControllerCmdProperties,mCommandStr),64,0);
     binding->addField(DFT_bstring,offsetof(ObjectControllerCmdProperties,mAbilityStr),64,1);
     binding->addField(DFT_uint64,offsetof(ObjectControllerCmdProperties,mStates),8,2);
@@ -158,6 +158,7 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
     binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mDelayChance),4,41);
     binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mDelayDuration),4,42);
     binding->addField(DFT_uint8,offsetof(ObjectControllerCmdProperties,mDelayInCover),1,43);
+    binding->addField(DFT_uint8,offsetof(ObjectControllerCmdProperties,mHitParts),1,44);
 
     uint64 count = result->getRowCount();
 

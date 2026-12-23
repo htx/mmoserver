@@ -128,7 +128,10 @@ public sealed class Combatant
     /// <summary>The armour it wears. Empty until the zone reads worn armour.</summary>
     public IReadOnlyDictionary<BodyPart, ArmorPiece> ArmorPieces { get; init; } = naked;
 
-    /// <summary>Self buffs and their strength: "berserk", "center_of_being".</summary>
+    /// <summary>
+    /// Self buffs and their strength: "berserk", "center_of_being", "tumbling";
+    /// "aiming": how many times it has aimed.
+    /// </summary>
     public IReadOnlyDictionary<string, double> Buffs { get; init; } = none;
 
     /// <summary>"intimidated", "stunned", "blinded", "dizzy", "berserk", "aiming", "cover", "tumbling".</summary>
@@ -211,6 +214,9 @@ public sealed record CombatAttack
     /// <summary>Where it lands, if the special says so.</summary>
     public IReadOnlyList<Pool> Pools { get; init; } = [];
 
+    /// <summary>Over how many parts of the body the damage is split (Scatter Shot).</summary>
+    public int Parts { get; init; } = 1;
+
     public IReadOnlyDictionary<CombatEffect, EffectChance> Effects { get; init; } = none;
 }
 
@@ -232,15 +238,16 @@ public sealed record AttackResult
 
     public int Damage { get; init; }
 
+    /// <summary>The pool that takes the most.</summary>
     public Pool Pool { get; init; }
 
-    /// <summary>The same damage by body parts, at most three. The zone doesn't use it yet.</summary>
+    /// <summary>The same damage by body parts, at most three; none: all of it to the one pool.</summary>
     public IReadOnlyList<BodyHit> BodyHits { get; init; } = [];
 
     /// <summary>Seconds until the next attack.</summary>
     public double Delay { get; init; }
 
-    /// <summary>A wound to the pool it hit.</summary>
+    /// <summary>A wound to <see cref="Pool"/>.</summary>
     public int Wound { get; init; }
     public Bleeding Bleeding { get; init; }
 
@@ -262,9 +269,11 @@ public readonly record struct MoveResult(bool Landed, double Chance, double Dura
 
 /// <summary>
 /// A self buff's name ("berserk", "center_of_being"), strength and seconds;
-/// or in Refused why there is none ("melee", "skill", "unknown").
+/// or in Refused why there is none ("melee", "ranged", "skill", "failed",
+/// "unknown"). Delay: the seconds until the next combat command, 0 for the
+/// command's own time.
 /// </summary>
-public readonly record struct BuffResult(string Name, double Strength, double Duration, string? Refused = null)
+public readonly record struct BuffResult(string Name, double Strength, double Duration, string? Refused = null, double Delay = 0)
 {
     public static BuffResult No(string reason) => new("", 0, 0, reason);
 }
@@ -302,6 +311,9 @@ public abstract class CombatRules
 
     public abstract bool InRange(CombatWeapon weapon, double distance);
 
+    /// <summary>Whether the attacker can't use this weapon at this distance in its posture.</summary>
+    public abstract bool TooClose(CombatAttack attack);
+
     /// <summary>What the client is told about the weapon, at most eight fields; null: nothing.</summary>
     public abstract IReadOnlyList<RangeField>? ClientRanges(CombatWeapon weapon);
 
@@ -331,6 +343,8 @@ public abstract class CombatRules
     /// <param name="baseChance">The command's own chance in percent; 0: the move's.</param>
     public abstract MoveResult Move(string move, CombatAttack attack, double baseChance);
 
+    /// <param name="name">"berserk1", "centerofbeing", "aim", "takecover", "tumble".</param>
+    /// <param name="attack">Who, and the weapon it holds.</param>
     public abstract BuffResult SelfBuff(string name, CombatAttack attack);
 
     /// <summary>A creature attacks: with which of its special attacks, or null for a plain one.</summary>

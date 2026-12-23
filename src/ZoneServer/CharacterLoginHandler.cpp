@@ -50,6 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/BuffManager.h"
+#include "ZoneServer/EntertainerManager.h"
 #include "ZoneServer/Inventory.h"
 #include "ZoneServer/MissionManager.h"
 #include "ZoneServer/ObjectFactory.h"
@@ -117,7 +118,16 @@ bool mayLeaveZone(PlayerObject* player)
         return false;
     }
 
+    // and with an image design being paid: the changes come after the payment
+    if(gEntertainerManager->isPayingImageDesign(player->getId()))
+    {
+        LOG(INFO) << "Transfer refused: player " << player->getId() << " is in an image design being paid";
+        gMessageLib->SendSystemMessage(L"You cannot travel until your image design is completed.", player);
+        return false;
+    }
+
     gTradeManager->abortTrade(player);
+    gEntertainerManager->leaveImageDesign(player, true);
     return true;
 }
 
@@ -328,6 +338,7 @@ void	CharacterLoginHandler::_processSelectCharacter(Message* message, DispatchCl
 
         // his partner would have to wait until he is gone
         gTradeManager->abortTrade(playerObject);
+        gEntertainerManager->leaveImageDesign(playerObject);
 
         //the old character mustnt be necessarily on the disconnect list
         gWorldManager->removePlayerFromDisconnectedList(playerObject);

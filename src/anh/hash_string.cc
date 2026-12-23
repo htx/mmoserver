@@ -20,10 +20,12 @@
 #include "anh/hash_string.h"
 #include "anh/crc.h"
 
+#include <cstdint>
+
 using namespace anh;
 
 HashString::HashString(const char* ident_string)
-    : ident_(reinterpret_cast<void*>(memcrc(std::string(ident_string))))
+    : ident_(reinterpret_cast<void*>(static_cast<uintptr_t>(memcrc(std::string(ident_string)))))
     , ident_string_(ident_string)
 {}
 

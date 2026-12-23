@@ -143,6 +143,7 @@ struct AttackData
         data.effects = effects.data();
         data.effectCount = static_cast<int32_t>(effects.size());
         data.special = attack.special ? 1 : 0;
+        data.parts = attack.parts;
     }
 
     AttackData(const AttackData&) = delete;
@@ -288,19 +289,23 @@ bool CombatRules::move(const std::string& name, const CombatAttack& attack, floa
 }
 
 bool CombatRules::selfBuff(const std::string& name, const CombatAttack& attack, std::string& buff,
-                           float& strength, float& duration, std::string& reason)
+                           float& strength, float& duration, std::string& reason, float* delay)
 {
     if (const DotNetCombatApi* combat = api(mScripts))
     {
         const AttackData data(attack);
         char text[32] = {};
-        double result[2] = {};
+        double result[3] = {};
         const int32_t done = combat->selfBuff(name.c_str(), &data.data, text, result);
         if (done > 0)
         {
             buff = text;
             strength = static_cast<float>(result[0]);
             duration = static_cast<float>(result[1]);
+            if (delay)
+            {
+                *delay = static_cast<float>(result[2]);
+            }
             return true;
         }
         if (done == 0)
@@ -411,6 +416,17 @@ bool CombatRules::maxRange(const CombatWeapon& weapon, float& range)
             range = static_cast<float>(ranges[1]);
             return true;
         }
+    }
+    return false;
+}
+
+bool CombatRules::tooClose(const CombatAttack& attack)
+{
+    if (const DotNetCombatApi* combat = api(mScripts))
+    {
+        const AttackData data(attack);
+        int32_t close = 0;
+        return combat->tooClose(&data.data, &close) > 0 && close != 0;
     }
     return false;
 }

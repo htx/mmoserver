@@ -54,8 +54,10 @@ function(AddMMOServerLibrary name)
     if(TEST_SOURCES)
         add_executable(${name}_tests ${TEST_SOURCES})
         target_link_libraries(${name}_tests PRIVATE ${name} GTest::gtest_main)
+        # Run where the runtime data is staged: bin/, or bin/<config>/ in a
+        # Visual Studio solution.
         gtest_discover_tests(${name}_tests
-            WORKING_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}"
+            WORKING_DIRECTORY "$<TARGET_FILE_DIR:${name}_tests>"
             PROPERTIES TIMEOUT 60
             DISCOVERY_TIMEOUT 60)
     endif()

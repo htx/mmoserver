@@ -693,6 +693,7 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
             CreatureState_Blinded |
             CreatureState_Dizzy |
             CreatureState_Intimidated |
+            CreatureState_Tumbling |
             CreatureState_Bleeding ));
     if (gCombatManager)
     {

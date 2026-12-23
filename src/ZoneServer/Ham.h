@@ -31,6 +31,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "HamProperty.h"
 #include "Utils/typedefs.h"
 
+#include <array>
+
 //=============================================================================
 
 typedef std::vector<HamProperty*>	HamBars;
@@ -54,6 +56,10 @@ enum BarIndex
     HamBar_Focus		=	7,
     HamBar_Willpower	=	8
 };
+
+// Points of health, action and mind.
+typedef std::array<int32, 3>		MainPools;
+const uint8 kMainPoolBars[] = { HamBar_Health, HamBar_Action, HamBar_Mind };
 
 //=============================================================================
 
@@ -87,6 +93,10 @@ public:
     void			updateBattleFatigue(int32 bf, bool sendUpdate = true);
 
     void			updateSingleHam(int32 propertyDelta, bool damage);
+
+    // A hit's damage, told in one message: the clients make one number of it.
+    // Whatever runs out, it incapacitates or kills once.
+    void			damageMainPools(const MainPools& damage);
 
     int32			getCurrentForce() {
         return mCurrentForce;
