@@ -46,7 +46,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //=============================================================================
 
-Deed::Deed() : Item()
+Deed::Deed() : Item(), mBeingPlaced(false)
 {
 }
 
@@ -136,9 +136,7 @@ void Deed::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
                 //check if were allowed to build that structure on this planet
 
-                uint64 zoneId = (uint64)pow(2.0,(int)gWorldManager->getZoneId());
-                uint64 mask = data->placementMask;
-                if((mask&zoneId) == zoneId)
+                if(gStructureManager->isForThisPlanet(data))
                 {
                     //sadly the client wont inform us when the player hit escape
                     gMessageLib->sendEnterStructurePlacement(this,data->structureObjectString,player);

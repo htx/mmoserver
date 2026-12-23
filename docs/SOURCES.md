@@ -64,6 +64,24 @@ Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
   resource pools, lifetimes, planets and highest concentrations
   (`docs/SPAWNS.md`, "Resources"). It gives numbers for several publishes;
   the ones used are Patch 13.1's.
+- SWGCraft's harvester guides ("Harvesters and Fusion Generators - A Step by
+  Step", "Guide: Using Harvesters") and the official forums' "Architect, House,
+  Furniture, Harvester FAQ", Rev. 1.52: the highest base extraction rates
+  (KNOWN_ISSUES #31). Read only in a web search's excerpts.
+
+- Players' tests of the special moves' damage and delay multipliers, October 2003
+  to March 2005: threads and guides of the official forums, kept in the Jedi
+  Archives (`www.swglostera.com/jedi-archives/`), and "Rem's SWG Weapon Damage
+  Calculator" (Rem Koolhaas, `killyourpc.org/swg/`, on web.archive.org). The main
+  ones: "Rifleman FAQ v1.93" (Waste93, 7 July 2004), "Test results: Damage & time
+  factors on Swordsman specials" (raider7734, 22 April 2004), "Pikeman special
+  attack damage and delay modifiers - 6/26/04" (annelid0, 26 June 2004),
+  "Carbineer Specials Info" (TAfirehawk, 23 September 2004), "All non master BH
+  specials, Damage mods/Delay mods, as well as descriptions." (Taewyn, 19 November
+  2003), "Jedi Revamp FAQ v5.3" (SonGouki, 24 July 2004) and "Teräs Käsi Artist
+  FAQ 1.2" (Forgie, 27 November 2003). All of them, with their addresses:
+  `mmoserverdb/reference/players_2004/README.md`. They go before *An Empire
+  Divided* for these two numbers, which patches changed after the launch.
 
 ## The swganh wiki
 
@@ -80,7 +98,8 @@ row per entry with its printed page, for migrations to take values from:
 `prima_ed/` (An Empire Divided: weapons, armour, specials, a few
 creatures) and `prima_2004/` (the 2004 guide's creature, droid and NPC
 tables, read from the PDF by `tools/reference/prima2004_tables.py`), and
-`swganh_wiki/` (the wiki's Tusken pages). Each
+`swganh_wiki/` (the wiki's Tusken pages), and `players_2004/` (players' tests of
+the special moves, for `tools/reference/specials_2004_sql.py`, migration 144). Each
 folder's README says what was transcribed and how it was checked.
 
 ## Citing

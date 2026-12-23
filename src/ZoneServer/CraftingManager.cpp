@@ -55,6 +55,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 #include "Utils/clock.h"
 
+#include <algorithm>
 #include <boost/lexical_cast.hpp>
 
 bool						CraftingManager::mInsFlag    = false;
@@ -277,7 +278,8 @@ bool CraftingManager::HandleRequestCraftingSession(Object* object,Object* target
         tool = getCraftingStationTool(playerObject, station);
     }
 
-    if(!tool)
+    // his own tool, which he has with him
+    if(!CraftingSession::isCarried(playerObject,tool))
     {
         gMessageLib->SendSystemMessage(common::OutOfBand("ui_craft","err_no_crafting_tool"),playerObject);
         gMessageLib->sendCraftAcknowledge(opCraftCancelResponse,0,0,playerObject);
@@ -310,6 +312,9 @@ bool CraftingManager::HandleRequestCraftingSession(Object* object,Object* target
 
         return false;
     }
+    // one at a time: the last one gives back what is in its slots
+    gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
+
 	playerObject->setCraftingSession(gCraftingSessionFactory->createSession(Anh_Utils::Clock::getSingleton(), playerObject, tool, station, expFlag));
     return true;
 }
@@ -423,11 +428,18 @@ void CraftingManager::handleCraftExperiment(Object* object, Message* message)
     uint32				propCount	= message->getUint32();
     std::vector<std::pair<uint32,uint32> >	properties;
 
-    if(!session || player->getCraftingStage() != 3)
+    if(!session || player->getCraftingStage() != 3 || !session->isAssembled())
         return;
 
-    for(uint32 i = 0; i < propCount; i++)
-        properties.push_back(std::make_pair(message->getUint32(),message->getUint32()));
+    // The attribute, then its points; the session has them the other way
+    // round. Read one by one: the order of a call's arguments is the
+    // compiler's choice.
+    for(uint32 i = 0; i < propCount && i < 32; i++)
+    {
+        const uint32 attribute	= message->getUint32();
+        const uint32 points		= message->getUint32();
+        properties.push_back(std::make_pair(points,attribute));
+    }
 
     session->experiment(counter,properties);
 }
@@ -447,6 +459,12 @@ void CraftingManager::handleCraftCustomization(Object* object,Message* message)
 
     if(!session)
         return;
+
+    if(!session->isAssembled())
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftCustomization,CraftError_Not_In_Customization_Stage,0,player);
+        return;
+    }
     player->setCraftingStage(4);
 
     message->getStringUnicode16(itemName);
@@ -467,6 +485,11 @@ void CraftingManager::handleCraftCustomization(Object* object,Message* message)
     {
         message->getUint32(color);
         message->getUint32(color);
+
+        // beyond the colours his skill allows: as it comes
+        if(color > (*custIt)->paletteSize)
+            color = (*custIt)->defaultValue;
+
         session->getItem()->setCustomization(static_cast<uint8>((*custIt)->cutomizationIndex),(uint16)color,3);
 
         i++;
@@ -477,7 +500,8 @@ void CraftingManager::handleCraftCustomization(Object* object,Message* message)
     sprintf(sql, "INSERT INTO %s.item_customization VALUES (%" PRIu64 ", %u, %u)",mDatabase->galaxy(),session->getItem()->getId(), session->getItem()->getCustomization(1), session->getItem()->getCustomization(2));
     mDatabase->executeAsyncSql(sql);
 
-    session->setProductionAmount(amount);
+    // the client's window offers 1 to 1000
+    session->setProductionAmount(std::min(std::max(amount,static_cast<uint32>(1)),static_cast<uint32>(1000)));
     session->customize(itemName.getAnsi());
 }
 

@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Bank.h"
 #include "CharacterBuilderTerminal.h"
 #include "Datapad.h"
+#include "Deed.h"
 #include "Inventory.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
@@ -55,6 +56,26 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageOpcodes.h"
 #include "Utils/utils.h"
 
+#include <limits>
+
+namespace
+{
+
+// a window the player has open for something he gave away (a list of resources
+// to survey) must not answer to it any more, nor to what is in it
+void closeWindows(PlayerObject* player, Object* object)
+{
+    player->resetUICallbacks(object);
+
+    for(uint64 id : *object->getObjects())
+    {
+        if(Object* content = gWorldManager->getObjectById(id))
+            closeWindows(player,content);
+    }
+}
+
+}
+
 bool				TradeManager::mInsFlag    = false;
 TradeManager*		TradeManager::mSingleton  = NULL;
 
@@ -69,7 +90,7 @@ TradeManager::TradeManager(Database* database, MessageDispatch* dispatch)
     mMessageDispatch->RegisterMessageCallback(opCreateImmediateAuctionMessage,std::bind(&TradeManager::_processHandleImmediateAuctionCreateMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opProcessSendCreateItem,std::bind(&TradeManager::_processCreateItemMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opAbortTradeMessage,std::bind(&TradeManager::_processAbortTradeMessage, this, std::placeholders::_1, std::placeholders::_2));
-    mMessageDispatch->RegisterMessageCallback(opTradeCompleteMessage,std::bind(&TradeManager::_processTradeCompleteMessage, this, std::placeholders::_1, std::placeholders::_2));
+    mMessageDispatch->RegisterMessageCallback(opTradeCompleteMessage,std::bind(&TradeManager::_processVerificationMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opAddItemMessage,std::bind(&TradeManager::_processAddItemMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opRemoveItemMessage,std::bind(&TradeManager::_processRemoveItemMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opAcceptTransactionMessage,std::bind(&TradeManager::_processAcceptTransactionMessage, this, std::placeholders::_1, std::placeholders::_2));
@@ -151,6 +172,11 @@ void TradeManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
     // A statement that failed (logged) has no result.
     if (!result)
     {
+        if (asynContainer->mQueryType == TRMQuery_MoneyTransaction)
+        {
+            _finishTrade(asynContainer, false);
+        }
+
         delete(asynContainer);
         return;
     }
@@ -160,38 +186,13 @@ void TradeManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
 
     case TRMQuery_MoneyTransaction:
     {
-        uint32 error;
+        uint32 error = 1;
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_uint32,0,4);
         result->getNextRow(binding,&error);
+        mDatabase->destroyDataBinding(binding);
 
-
-        if((!asynContainer->player1)||(!asynContainer->player2))
-        {
-            DLOG(INFO) << "TradeManager TRMQuery_MoneyTransaction : one of the tradepartners doesnt exist";
-            error = 1;
-        }
-
-        if (error )
-        {
-            DLOG(INFO) << "TradeManager Trade transaction failed";
-            // oh woe we need to rollback :(
-            // (ie do nothing)
-            //oh and send an error to the client!
-            asynContainer->player1->getTrade()->cancelTradeSession();
-            asynContainer->player2->getTrade()->cancelTradeSession();
-            return;
-        }
-
-        //proceed as normal our transaction has been a success
-        asynContainer->player1->getTrade()->processTradeListPostTransaction();
-        asynContainer->player2->getTrade()->processTradeListPostTransaction();
-        asynContainer->player1->getTrade()->updateCash(-asynContainer->amount1+asynContainer->amount2);
-        asynContainer->player2->getTrade()->updateCash(-asynContainer->amount2+asynContainer->amount1);
-        asynContainer->player1->getTrade()->endTradeSession();
-        asynContainer->player2->getTrade()->endTradeSession();
-
-
+        _finishTrade(asynContainer, error == 0);
     }
     break;
 
@@ -631,6 +632,13 @@ void TradeManager::_HandleAuctionCreateMessage(Message* message,DispatchClient* 
         //cave we might sell datapad schematics, too
         return;
     }
+
+    // it has been promised to someone else, or its structure is on the way
+    Deed* deed = dynamic_cast<Deed*>(requestedObject);
+    if(playerObject->getTrade()->isOffered(requestedObject) || (deed && deed->isBeingPlaced()))    {
+        gMessageLib->sendCreateAuctionItemResponseMessage(playerObject,ItemID,2);
+        return;
+    }
 	
 	Item*				item				= dynamic_cast<Item*>(requestedObject);
 
@@ -752,153 +760,349 @@ void TradeManager::_processAbortTradeMessage(Message* message,DispatchClient* cl
 
     if(playerObject && playerObject->isConnected())
     {
-        if(playerObject->getTradeStatus())
-        {
-            PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
-
-            if(tradePartner)
-                tradePartner->getTrade()->cancelTradeSession();
-
-            playerObject->getTrade()->cancelTradeSession();
-
-        }
+        abortTrade(playerObject);
     }
 }
 
 //=======================================================================================================================
+//
+// Once both have given their OK and the database is at work, the trade can't be
+// aborted any more: it ends with the answer.
+//
 
-void TradeManager::_processTradeCompleteMessage(Message* message,DispatchClient* client)
+void TradeManager::abortTrade(PlayerObject* playerObject)
 {
-    PlayerObject* playerObject = gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
-
-    if(playerObject && playerObject->isConnected())
+    if(!playerObject->getTradeStatus() || playerObject->getTrade()->isCompleting())
     {
-        if(!tradePartner)
-        {
-            playerObject->setTradeStatus(false);
-            playerObject->getTrade()->cancelTradeSession();
-
-        }
-
-        if(playerObject->getTrade()->getAcceptStatus() && tradePartner->getTrade()->getAcceptStatus())
-        {
-            playerObject->getTrade()->setAcceptStatus(false);
-            tradePartner->getTrade()->setAcceptStatus(false);
-
-            if(playerObject->getTradeStatus() == true)
-            {
-                playerObject->setTradeStatus(false);
-                tradePartner->setTradeStatus(false);
-                //check if enough places in the inventory
-                if(playerObject->getTrade()->checkTradeListtoInventory() && tradePartner->getTrade()->checkTradeListtoInventory())
-                {
-                    //Objects must get the proper Owner Id
-                    //Delete them in the partners inventory
-                    if(playerObject->checkDeductCredits(playerObject->getTrade()->getTradeCredits()) && tradePartner->checkDeductCredits(tradePartner->getTrade()->getTradeCredits()))
-                    {
-                        TradeTransaction(client,playerObject,tradePartner);
-                    }
-                    else
-                    {
-                        playerObject->getTrade()->cancelTradeSession();
-                        tradePartner->getTrade()->cancelTradeSession();
-                    }
-                }
-                else
-                {
-                    //this message gets send to both tradepartners!
-                    playerObject->getTrade()->cancelTradeSession();
-                    tradePartner->getTrade()->cancelTradeSession();
-                }
-            }
-        }
-        else
-        {
-            DLOG(INFO) << "TradeManager Trade finished without Accept !!!!!";
-        }
-    }
-}
-
-//=======================================================================================================================
-
-void TradeManager::TradeTransaction(DispatchClient* client,PlayerObject* player1,PlayerObject* player2)
-{
-    TradeManagerAsyncContainer* asyncContainer;
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_MoneyTransaction,client);
-
-    //lets start with the cash
-
-    asyncContainer->player1 = player1;
-    asyncContainer->player2 = player2;
-
-    int8 sql[128];
-    //trade uses always cash (thats what the client checks)
-    asyncContainer->amount1 = player1->getTrade()->getTradeCredits();
-    asyncContainer->amount2 = player2->getTrade()->getTradeCredits();
-    Transaction* mTransaction = mDatabase->startTransaction(this,asyncContainer);
-
-    if (player1->testCash(asyncContainer->amount1) && player2->testCash(asyncContainer->amount2))
-    {
-        sprintf(sql,"UPDATE %s.inventories SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),-asyncContainer->amount1+asyncContainer->amount2, player1->getId()+1);
-        mTransaction->addQuery(sql);
-        sprintf(sql,"UPDATE %s.inventories SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),-asyncContainer->amount2+asyncContainer->amount1, player2->getId()+1);
-        mTransaction->addQuery(sql);
-
-        //now we need to add the items
-
-        player1->getTrade()->processTradeListPreTransaction(mTransaction);
-        player2->getTrade()->processTradeListPreTransaction(mTransaction);
-        //playerObject->getTradePartner()->getTrade()->processTradeList();
-
-        mTransaction->execute();
-      
-    }
-    else
-    {
-        //running in this spot basically means we deal with a cheater since the client checks the amounts
-        player1->getTrade()->cancelTradeSession();
-        player2->getTrade()->cancelTradeSession();
-
-        DLOG(INFO) << "TradeManager Trade likely to have been tampered with";
-
-        if (!player1->testCash(asyncContainer->amount1) )
-        {
-			DLOG(INFO) <<"Player : "<<player1->getFirstName().getAnsi()<< "id "<<player1->getId()<< "wanted to trade "<<asyncContainer->amount1<<" credits but had only " << dynamic_cast<Inventory*>(player1->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getCredits();
-        }
-        if (!player2->testCash(asyncContainer->amount2) )
-        {
-            DLOG(INFO) <<"Player : "<<player2->getFirstName().getAnsi()<< "id "<<player2->getId()<< "wanted to trade "<<asyncContainer->amount2<<" credits but had only " << dynamic_cast<Inventory*>(player2->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getCredits();
-        }
-    }
-}
-
-//=======================================================================================================================
-
-void TradeManager::_processVerificationMessage(Message* message,DispatchClient* client)
-{
-    PlayerObject* playerObject = gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
-
-    if((!tradePartner)||(!tradePartner->isConnected()))
-    {
-        playerObject->getTrade()->cancelTradeSession();
         return;
     }
 
-    if((playerObject && playerObject->isConnected()) && (tradePartner  && tradePartner->isConnected()))
-    {
-        playerObject->getTrade()->setTradeFinishedStatus(true);
+    PlayerObject* tradePartner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerObject->getTradePartner()));
 
-        //make sure 'partner' is still set to be trading...not sure how this would fail but it CAN: http://paste.swganh.org/viewp.php?id=20100627222833-5bae6fb86eda66de328ca73fb1aae6eb
-        if(tradePartner->getTradeStatus()) {
-            if(tradePartner->getTrade()->getTradeFinishedStatus())
-            {
-                playerObject->getTrade()->setTradeFinishedStatus(false);
-                tradePartner->getTrade()->setTradeFinishedStatus(false);
-                _processTradeCompleteMessage(message,client);
-            }
+    // he may be trading with someone else by now
+    if(tradePartner && tradePartner->getTradeStatus() && tradePartner->getTradePartner() == playerObject->getId())
+    {
+        tradePartner->getTrade()->cancelTradeSession();
+    }
+
+    playerObject->getTrade()->cancelTradeSession();
+}
+
+//=======================================================================================================================
+//
+// What a client sends without an open trade is ignored: an acceptance or an
+// amount must not wait there for the next one.
+//
+
+bool TradeManager::_getTraders(DispatchClient* client, PlayerObject*& player, PlayerObject*& partner)
+{
+    player = gWorldManager->getPlayerByAccId(client->getAccountId());
+
+    if(!player || !player->isConnected() || !player->getTradeStatus() || player->getTrade()->isCompleting())
+    {
+        return false;
+    }
+
+    partner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(player->getTradePartner()));
+
+    if(!partner || !partner->isConnected() || !partner->getTradeStatus() || partner->getTradePartner() != player->getId())
+    {
+        abortTrade(player);
+        return false;
+    }
+
+    return true;
+}
+
+//=======================================================================================================================
+//
+// Nobody has agreed to the new offer yet. The clients take back their own
+// acceptance themselves when an offer changes, and are told of the other's.
+//
+
+void TradeManager::_offerChanged(PlayerObject* player, PlayerObject* partner)
+{
+    Trade* own		= player->getTrade();
+    Trade* other	= partner->getTrade();
+
+    own->setTradeFinishedStatus(false);
+    other->setTradeFinishedStatus(false);
+
+    if(own->getAcceptStatus() || other->getAcceptStatus())
+    {
+        own->setAcceptStatus(false);
+        other->setAcceptStatus(false);
+
+        gMessageLib->sendUnacceptTradeMessage(player);
+        gMessageLib->sendUnacceptTradeMessage(partner);
+    }
+}
+
+//=======================================================================================================================
+//
+// The player's client believes that his offer has changed and shows nobody as
+// having accepted, but it is as it was. His own acceptance is taken back, and
+// he is told again of the partner's, who has nothing new to look at.
+//
+
+void TradeManager::_offerNotChanged(PlayerObject* player, PlayerObject* partner)
+{
+    player->getTrade()->setTradeFinishedStatus(false);
+    partner->getTrade()->setTradeFinishedStatus(false);
+
+    if(player->getTrade()->getAcceptStatus())
+    {
+        player->getTrade()->setAcceptStatus(false);
+        gMessageLib->sendUnacceptTradeMessage(partner);
+    }
+
+    if(partner->getTrade()->getAcceptStatus())
+    {
+        gMessageLib->sendAcceptTradeMessage(player);
+    }
+}
+
+//=======================================================================================================================
+//
+// can this side of the trade be carried out as it is? The player is told why not
+//
+
+bool TradeManager::_checkTrade(PlayerObject* player, PlayerObject* partner)
+{
+    const int32 gives	= player->getTrade()->getTradeCredits();
+    const int32 gets	= partner->getTrade()->getTradeCredits();
+
+    if(!player->getTrade()->checkOffer())
+    {
+        gMessageLib->SendSystemMessage(L"Something you offered is gone or has changed.", player);
+        return false;
+    }
+
+    //trade uses always cash (thats what the client checks)
+    if(gives < 0 || !player->testCash(gives))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("ui_trade", "err_not_enough_money"), player);
+        return false;
+    }
+
+    Inventory* inventory = dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+    if(static_cast<int64>(inventory->getCredits()) - gives + gets > std::numeric_limits<int32>::max())
+    {
+        gMessageLib->SendSystemMessage(L"You cannot carry that many credits.", player);
+        return false;
+    }
+
+    return player->getTrade()->checkTradeListtoInventory(partner->getTrade());
+}
+
+//=======================================================================================================================
+//
+// Both have accepted and given their OK. The database comes first; until it has
+// answered the credits are off both players' cash, and what is handed over is
+// out of reach: no command takes it (Trade::isHeld), and it is in nobody's
+// inventory (Trade::takeOffered).
+//
+
+void TradeManager::_completeTrade(PlayerObject* player, PlayerObject* partner)
+{
+    // both are looked at, each is told what is wrong on his side
+    const bool playerReady	= _checkTrade(player, partner);
+    const bool partnerReady	= _checkTrade(partner, player);
+
+    if(!playerReady || !partnerReady)
+    {
+        abortTrade(player);
+        return;
+    }
+
+    TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_MoneyTransaction,NULL);
+    PlayerObject* const traders[2] = { player, partner };
+
+    for(int i = 0; i < 2; ++i)
+    {
+        asyncContainer->traders[i].id		= traders[i]->getId();
+        asyncContainer->traders[i].credits	= traders[i]->getTrade()->getTradeCredits();
+        asyncContainer->traders[i].items	= traders[i]->getTrade()->getItems();
+    }
+
+    Transaction* transaction = mDatabase->startTransaction(this,asyncContainer);
+
+    for(int i = 0; i < 2; ++i)
+    {
+        const int32		gives		= asyncContainer->traders[i].credits;
+        const int32		gets		= asyncContainer->traders[1 - i].credits;
+        Inventory*		inventory	= dynamic_cast<Inventory*>(traders[i]->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+
+        transaction->addQuery("UPDATE %s.inventories SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),gets - gives,inventory->getId());
+        traders[1 - i]->getTrade()->processTradeListPreTransaction(transaction,inventory->getId());
+
+        inventory->setCredits(inventory->getCredits() - gives);
+        traders[i]->getTrade()->setCompleting(true);
+        traders[i]->getTrade()->takeOffered();
+    }
+
+    transaction->execute();
+}
+
+//=======================================================================================================================
+//
+// The database has answered. Whoever has left the zone meanwhile has everything
+// there already, as it was decided.
+//
+
+void TradeManager::_finishTrade(TradeManagerAsyncContainer* asyncContainer, bool done)
+{
+    PlayerObject* traders[2];
+
+    for(int i = 0; i < 2; ++i)
+    {
+        traders[i] = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asyncContainer->traders[i].id));
+
+        // he has been loaded again since
+        if(traders[i] && !traders[i]->getTrade()->isCompleting())
+        {
+            traders[i] = NULL;
         }
+
+        if(traders[i])
+        {
+            traders[i]->getTrade()->putBackOffered();
+        }
+    }
+
+    if(!done)
+    {
+        LOG(WARNING) << "Trade between " << asyncContainer->traders[0].id << " and " << asyncContainer->traders[1].id << " failed in the database";
+
+        for(int i = 0; i < 2; ++i)
+        {
+            if(!traders[i])
+                continue;
+
+            if(asyncContainer->traders[i].credits)
+                traders[i]->getTrade()->updateCash(asyncContainer->traders[i].credits);
+
+            traders[i]->getTrade()->cancelTradeSession();
+        }
+        return;
+    }
+
+    std::vector<Object*> received[2];
+
+    for(int i = 0; i < 2; ++i)
+    {
+        _takeItems(asyncContainer->traders[i],traders[i],traders[1 - i],received[1 - i]);
+    }
+
+    for(int i = 0; i < 2; ++i)
+    {
+        if(traders[i])
+            traders[i]->getTrade()->updateCash(asyncContainer->traders[1 - i].credits);
+    }
+
+    for(int i = 0; i < 2; ++i)
+    {
+        if(traders[i])
+            traders[i]->getTrade()->endTradeSession();
+    }
+
+    // The clients have closed the trade window, and forgotten what they were
+    // shown in it. Now the things appear in the inventory.
+    for(int i = 0; i < 2; ++i)
+    {
+        for(Object* object : received[i])
+        {
+            gContainerManager->createObjectToRegisteredPlayers(traders[i]->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory),object);
+        }
+    }
+}
+
+//=======================================================================================================================
+//
+// The zone's object itself changes hands, with all that is in it. Loaded anew
+// from the database it would be there twice, and the old one would win.
+//
+
+void TradeManager::_takeItems(const TradeManagerAsyncContainer::Trader& trader, PlayerObject* giver, PlayerObject* receiver, std::vector<Object*>& received)
+{
+    Inventory* inventory = receiver ? dynamic_cast<Inventory*>(receiver->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
+
+    for(const TradeItem& item : trader.items)
+    {
+        Object* object = gWorldManager->getObjectById(item.mId);
+
+        if(!object)
+        {
+            // it left the zone with the giver
+            if(!giver && inventory)
+            {
+                gObjectFactory->createIteminInventory(inventory,item.mId,static_cast<TangibleGroup>(item.mGroup));
+            }
+            else if(giver)
+            {
+                LOG(WARNING) << "Trade: " << item.mId << " from " << trader.id << " was used up while it was being handed over";
+            }
+            continue;
+        }
+
+        // gone for the giver and for everybody who was looking into the container
+        if(Object* container = gWorldManager->getObjectById(object->getParentId()))
+        {
+            gContainerManager->removeObject(object,container);
+        }
+        gContainerManager->unRegisterWatchersFromObject(object);
+
+        if(giver)
+        {
+            closeWindows(giver,object);
+        }
+
+        if(!inventory)
+        {
+            gWorldManager->destroyObject(object);
+            continue;
+        }
+
+        object->ResetRadialMenu();
+
+        // The row has its new parent already. It is written once more in case
+        // the giver moved the thing right before: that order isn't certain.
+        object->setParentIdIncDB(inventory->getId());
+        inventory->addObjectSecure(object);
+        received.push_back(object);
+    }
+}
+
+//=======================================================================================================================
+//
+// The final OK. It only counts while both have accepted: an offer or an
+// acceptance may have changed while the message was on its way.
+//
+
+void TradeManager::_processVerificationMessage(Message* message,DispatchClient* client)
+{
+    PlayerObject* playerObject;
+    PlayerObject* tradePartner;
+
+    if(!_getTraders(client,playerObject,tradePartner))
+    {
+        return;
+    }
+
+    if(!playerObject->getTrade()->getAcceptStatus() || !tradePartner->getTrade()->getAcceptStatus())
+    {
+        if(!tradePartner->getTrade()->getAcceptStatus())
+        {
+            gMessageLib->sendUnacceptTradeMessage(playerObject);
+        }
+        return;
+    }
+
+    playerObject->getTrade()->setTradeFinishedStatus(true);
+
+    if(tradePartner->getTrade()->getTradeFinishedStatus())
+    {
+        _completeTrade(playerObject,tradePartner);
     }
 }
 
@@ -906,12 +1110,11 @@ void TradeManager::_processVerificationMessage(Message* message,DispatchClient* 
 
 void TradeManager::_processBeginVerificationMessage(Message* message,DispatchClient* client)
 {
-    PlayerObject* playerObject = gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
+    PlayerObject* playerObject;
+    PlayerObject* tradePartner;
 
-    if(playerObject != NULL && playerObject->getConnectionState() == PlayerConnState_Connected)
+    if(_getTraders(client,playerObject,tradePartner) && playerObject->getTrade()->getAcceptStatus())
     {
-        playerObject->getTrade()->setAcceptStatus(true);
         gMessageLib->sendBeginVerificationMessage(tradePartner);
     }
 }
@@ -920,10 +1123,10 @@ void TradeManager::_processBeginVerificationMessage(Message* message,DispatchCli
 
 void TradeManager::_processAcceptTransactionMessage(Message* message,DispatchClient* client)
 {
-    PlayerObject* playerObject = gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
+    PlayerObject* playerObject;
+    PlayerObject* tradePartner;
 
-    if(playerObject != NULL && playerObject->getConnectionState() == PlayerConnState_Connected)
+    if(_getTraders(client,playerObject,tradePartner))
     {
         playerObject->getTrade()->setAcceptStatus(true);
         gMessageLib->sendAcceptTradeMessage(tradePartner);
@@ -931,18 +1134,37 @@ void TradeManager::_processAcceptTransactionMessage(Message* message,DispatchCli
 }
 
 //=======================================================================================================================
+//
+// The whole amount, sent anew at every key typed. More than the player has (the
+// client lets him type it, but not accept it) counts as nothing.
+//
 
 void TradeManager::_processGiveMoneyMessage(Message* message,DispatchClient* client)
 {
-    PlayerObject* playerObject = gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
+    PlayerObject* playerObject;
+    PlayerObject* tradePartner;
 
-    if(playerObject && playerObject->isConnected())
+    if(!_getTraders(client,playerObject,tradePartner))
     {
-        uint32	Money	= message->getUint32();
-        playerObject->getTrade()->setTradeCredits(Money);
-        gMessageLib->sendGiveMoneyMessage(tradePartner,Money);
+        return;
     }
+
+    int32 money = static_cast<int32>(message->getUint32());
+
+    if(money < 0 || !playerObject->testCash(money))
+    {
+        money = 0;
+    }
+
+    if(money == playerObject->getTrade()->getTradeCredits())
+    {
+        _offerNotChanged(playerObject,tradePartner);
+        return;
+    }
+
+    playerObject->getTrade()->setTradeCredits(money);
+    gMessageLib->sendGiveMoneyMessage(tradePartner,money);
+    _offerChanged(playerObject,tradePartner);
 }
 
 
@@ -950,31 +1172,32 @@ void TradeManager::_processGiveMoneyMessage(Message* message,DispatchClient* cli
 
 void TradeManager::_processUnacceptTransactionMessage(Message* message,DispatchClient* client)
 {
-    PlayerObject* playerObject = gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
+    PlayerObject* playerObject;
+    PlayerObject* tradePartner;
 
-    if(playerObject && playerObject->isConnected())
+    if(_getTraders(client,playerObject,tradePartner))
     {
         playerObject->getTrade()->setAcceptStatus(false);
+        playerObject->getTrade()->setTradeFinishedStatus(false);
+        tradePartner->getTrade()->setTradeFinishedStatus(false);
         gMessageLib->sendUnacceptTradeMessage(tradePartner);
     }
 }
 //=======================================================================================================================
+//
+// Nothing can be taken back out of the window, the client cancels the trade
+// instead. So does this, should one ask for it: neither side is left with a
+// window that shows something else than what is traded.
+//
 
 void TradeManager::_processRemoveItemMessage(Message* message,DispatchClient* client)
 {
-    //not possible with our client :(
-    PlayerObject* playerObject = gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
+    PlayerObject* playerObject;
+    PlayerObject* tradePartner;
 
-    if(playerObject && playerObject->isConnected())
+    if(_getTraders(client,playerObject,tradePartner) && playerObject->getTrade()->ItemTradeCheck(message->getUint64()))
     {
-        uint64	ItemId	= message->getUint64();
-        //Update the tradelist
-        //playerObject->getTrade()->TradeListDeleteItem(ItemId);
-        //Update the tradewindow
-        gMessageLib->sendDeleteItemMessage(playerObject,ItemId);
-        gMessageLib->sendDeleteItemMessage(tradePartner,ItemId);
+        abortTrade(playerObject);
     }
 }
 
@@ -982,52 +1205,37 @@ void TradeManager::_processRemoveItemMessage(Message* message,DispatchClient* cl
 
 void TradeManager::_processAddItemMessage(Message* message,DispatchClient* client)
 {
-    PlayerObject*	playerObject	= gWorldManager->getPlayerByAccId(client->getAccountId());
-    PlayerObject* tradePartner = (PlayerObject*) gWorldManager->getObjectById(playerObject->getTradePartner());
+    PlayerObject* playerObject;
+    PlayerObject* tradePartner;
 
-    //Inventory*		inventory		= dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-    if(!(playerObject && playerObject->isConnected()))
+    if(!_getTraders(client,playerObject,tradePartner))
     {
         return;
     }
 
-    if (!playerObject->getTradeStatus())
+    uint64				itemId		= message->getUint64();
+    TangibleObject*		addedItem	= dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(itemId));
+
+    // it is in there already
+    if(playerObject->getTrade()->ItemTradeCheck(itemId))
     {
         return;
     }
 
-    uint64				ItemId		= message->getUint64();
-    TangibleObject*		addedItem	= dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(ItemId));
-
-    if (!addedItem)
+    if(!addedItem || !playerObject->getTrade()->ItemTradeAdd(addedItem))
     {
+        LOG(INFO) << "Trade: " << itemId << " can't be offered by " << playerObject->getId();
+        gMessageLib->sendAddItemFailedMessage(playerObject,itemId);
+        _offerNotChanged(playerObject,tradePartner);
         return;
     }
 
-    //check if the giver really owns the item
-    //still TODO
-    //CAVE it may be in a container that he is carrying!!!!
+    //will destroy any temporary placed instruments
+    checkPlacedInstrument(dynamic_cast<Item*>(addedItem),client);
 
-
-    //inventory items
-    Item* theitem = dynamic_cast<Item*>(gWorldManager->getObjectById(ItemId));
-    if (theitem && playerObject->getController()->checkContainingContainer(addedItem->getParentId(),playerObject->getId()))
-    {
-
-        //make sure the item is not equipped
-        playerObject->getEquipManager()->unEquipItem(theitem);
-    }
-    //make sure that the item is only once on the list
-    if (playerObject->getTrade()->ItemTradeCheck(ItemId) == false)
-    {
-        //item must be added to our trade list
-        //hark! always add to the itemOwners list!
-        playerObject->getTrade()->ItemTradeAdd(addedItem,tradePartner,playerObject);
-        //inform the receivers client about that
-        informTradePartner(addedItem,tradePartner);
-
-    }
+    //inform the receivers client about that
+    informTradePartner(addedItem,tradePartner);
+    _offerChanged(playerObject,tradePartner);
 }
 
 //=======================================================================================================================
@@ -1077,6 +1285,11 @@ void TradeManager::checkPlacedInstrument(Item* addedItem,DispatchClient* client)
 
 void TradeManager::addTradeInvitation(PlayerObject* invitedPlayer, PlayerObject* invitingPlayer)
 {
+    if(invitedPlayer == invitingPlayer || invitedPlayer->getTradeStatus() || invitingPlayer->getTradeStatus())
+    {
+        return;
+    }
+
     //We (this) are the inviter
     //make it known to the partner
 
@@ -1089,14 +1302,9 @@ void TradeManager::addTradeInvitation(PlayerObject* invitedPlayer, PlayerObject*
     else
     {
         // we are invited by the player lets start trading
-        //no need to put us on the list but remove us from the other players list
-        invitingPlayer->setTradePartner(invitedPlayer->getId());
-        invitedPlayer->setTradePartner(invitingPlayer->getId());
+        invitingPlayer->getTrade()->beginTradeSession(invitedPlayer);
+        invitedPlayer->getTrade()->beginTradeSession(invitingPlayer);
 
-        invitingPlayer->getTrade()->deleteTradeInvitation(invitedPlayer);
-
-        invitingPlayer->setTradeStatus(true);
-        invitedPlayer->setTradeStatus(true);
         gMessageLib->sendBeginTradeMessage(invitingPlayer,invitedPlayer);
         gMessageLib->sendBeginTradeMessage(invitedPlayer,invitingPlayer);
     }

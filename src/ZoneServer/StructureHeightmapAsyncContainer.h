@@ -36,10 +36,14 @@ public:
 
     ObjectFactory*	oCallback;
     ObjectFactoryCallback* ofCallback;
-    Deed* deed;
+    // The job runs in the height map's thread: ids, no objects. The deed and the
+    // player may be gone when it is through.
+    uint64 deedId;
+    uint32 deedType;
+    uint64 playerId;
+    float playerHeight;
     float x;
     float z;
     float dir;
     BString customName;
-    PlayerObject* player;
 };

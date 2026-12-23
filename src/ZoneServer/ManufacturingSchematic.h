@@ -57,7 +57,7 @@ typedef std::vector<CraftWeight*>				CraftWeights;
 typedef std::vector<CraftAttribute*>			CraftAttributes;
 typedef std::vector<CraftAttributeWeight*>		CraftAttributeWeights;
 typedef std::vector<std::pair<uint64,uint32> >	FilledResources;
-typedef std::vector<std::pair<Item*,uint32> >	FilledComponent;
+typedef std::vector<std::pair<uint64,uint32> >	FilledComponent;
 
 
 //=============================================================================
@@ -250,6 +250,7 @@ public:
 
     FilledResources	mFilledResources;
 
+    // the components in the slot by their id: one can be destroyed meanwhile
     FilledComponent	mUsedComponentStacks;
 
     // slots

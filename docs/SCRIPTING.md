@@ -127,7 +127,7 @@ attack, in about 6 microseconds.
 - Every roll of the dice comes from `Roll()`.
 - If the rules throw, that attack uses the old fixed ones, and the log has the
   error (once a minute, with a count).
-- `combat_rules_unittest.cc` checks them against the guide. A server that
+- `combat_rules_unittest.cc` checks them against the guide and the wiki. A server that
   changes them on purpose will see it fail.
 
 ## Changing one while the zones run

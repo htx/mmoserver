@@ -317,6 +317,8 @@ public:
     * @return uint32 firstCommonBit
     *   This returns the the first common bit in between the two masks.
     */
+    // The number (from 0) of the lowest bit both have: the client names the state
+    // that refuses a command by it.
     uint32  getLowestCommonBit(uint64 playerMask, uint64 cmdPropertiesMask);
     /**
     * gets the uint32 representation of the current locomotion state
@@ -331,6 +333,9 @@ public:
     */
     uint32  getLocoValidator(uint64 locomotion);
 	uint32	getPostureValidator(uint64 posture);
+    // Whether the player is knocked down and this command of the combat queue
+    // can't be done lying there: it is queued and waits until the player is up.
+    bool	waitsUntilUp(const ObjectControllerCmdProperties* cmdProperties) const;
 private:
     // validate command
     bool	_validateEnqueueCommand(uint32 &reply1,uint32 &reply2,uint64 targetId,uint32 opcode,ObjectControllerCmdProperties*& cmdProperties);
@@ -821,6 +826,7 @@ private:
 		uint64				mCommandQueueProcessTimeLimit;
 		uint64				mEventQueueProcessTimeLimit;
 		uint64				mNextCommandExecution;
+		uint64				mHeldAt = 0;			// when a delay, a knockdown or lying on the ground last held the queue up
 		uint64				mTaskId;
 		uint64				mUnderrunTime;			// time "missed" due to late arrival of command queue.
 		int32				mMovementInactivityTrigger;

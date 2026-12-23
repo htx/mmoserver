@@ -558,6 +558,7 @@ bool SpatialIndexManager::sendCreateFactoryCrate(FactoryCrate* crate,PlayerObjec
         if(!tO)
         {
             DLOG(INFO) << "Unable to find object with ID " <<  (*it);
+            it++;
             continue;
         }
 

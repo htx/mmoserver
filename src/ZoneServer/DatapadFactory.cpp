@@ -395,7 +395,20 @@ void DatapadFactory::handleObjectReady(Object* object,DispatchClient* client)
             //this is the item associated to the Man schematic
             //set the man schematic pointer and decrease the loadcount
             mIlc->mLoadCounter--;
+            if(!schem)
+            {
+                // it didn't fit in
+                delete(object);
+                return;
+            }
             schem->setItem(dynamic_cast<Item*>(object));
+
+            // one that comes back from a factory, to a datapad the player has
+            // already: show it to him
+            if(mIlc->mOfCallback == static_cast<ObjectFactoryCallback*>(datapad))
+            {
+                datapad->handleObjectReady(schem,NULL);
+            }
         }
 
 

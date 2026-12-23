@@ -45,7 +45,8 @@ bool EVState::validate(uint32 &reply1, uint32 &reply2, uint64 targetId, uint32 o
 		//gLogger->log(LogManager::DEBUG, "locomotionMask(%u) & creature->getLocomotion (%u) ==%u",
 			//cmdProperties->mLocomotionMask,mController->getLocoValidator(creature->states.getLocomotion()), cmdProperties->mLocomotionMask & creature->states.getLocomotion());
 		// skip over commands with no state requirement and check the rest
-		if((cmdProperties->mStates != 0) && creature->states.checkStates(cmdProperties->mStates))
+		// (any one of the denied states is enough)
+		if(creature->states.checkStatesEither(cmdProperties->mStates))
 		{
 			reply1 = kCannotDoWhileState;
 			reply2 = this->mController->getLowestCommonBit(creature->states.getAction(), cmdProperties->mStates);
@@ -56,7 +57,9 @@ bool EVState::validate(uint32 &reply1, uint32 &reply2, uint64 targetId, uint32 o
 		// L: columns, the same order as CreatureLocomotion). It was tested
 		// against the posture number, so prone (2) read as sneaking and a
 		// prone marksman could use no special.
-		if (cmdProperties->mLocomotionMask !=0 && ((cmdProperties->mLocomotionMask & creature->states.getLocomotion()) != 0))
+		// Knocked down, a combat command waits until the player is up.
+		if (cmdProperties->mLocomotionMask !=0 && ((cmdProperties->mLocomotionMask & creature->states.getLocomotion()) != 0)
+			&& !mController->waitsUntilUp(cmdProperties))
 		{
 			reply1 = kCannotDoWhileLocomotion;
 			// The locomotion's name for the refusal ("You cannot ... while

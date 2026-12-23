@@ -102,9 +102,9 @@ public:
     void					requestUpdatedWaypoint(ObjectFactoryCallback* ofCallback,uint64_t wpId,BString name, const glm::vec3& coords,uint16_t planetId,uint64_t ownerId,uint16_t activeStatus);
     void					requestNewTravelTicket(ObjectFactoryCallback* ofCallback,TicketProperties ticketProperties,uint64 parentId,uint16 planetId);
     void					requestNewResourceContainer(ObjectFactoryCallback* ofCallback,uint64 resourceId,uint64 parentId,uint16 planetId,uint32 amount);
-    void					requestnewHarvesterbyDeed(ObjectFactoryCallback* ofCallback,Deed* deed,DispatchClient* client, float x, float y, float z, float dir, BString customName, PlayerObject* player);
-    void					requestnewFactorybyDeed(ObjectFactoryCallback* ofCallback,Deed* deed,DispatchClient* client, float x, float y, float z, float dir, BString customName, PlayerObject* player);
-    void					requestnewHousebyDeed(ObjectFactoryCallback* ofCallback,Deed* deed,DispatchClient* client, float x, float y, float z, float dir, BString customName, PlayerObject* player);
+    void					requestnewHarvesterbyDeed(ObjectFactoryCallback* ofCallback,uint64 deedId,uint32 deedType, float x, float y, float z, float dir, BString customName, uint64 playerId);
+    void					requestnewFactorybyDeed(ObjectFactoryCallback* ofCallback,uint64 deedId,uint32 deedType, float x, float y, float z, float dir, BString customName, uint64 playerId);
+    void					requestnewHousebyDeed(ObjectFactoryCallback* ofCallback,uint64 deedId,uint32 deedType, float x, float y, float z, float dir, BString customName, uint64 playerId);
     void					requestNewDefaultItemWithUses(ObjectFactoryCallback* ofCallback,uint32 familyId,uint32 typeId,uint64 parentId,uint16 planetId, const glm::vec3& position, const BString& customName, int useCount);
 
     void					requestTanoNewParent(ObjectFactoryCallback* ofCallback,uint64 ObjectId,uint64 parentId, TangibleGroup  Group);

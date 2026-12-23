@@ -619,9 +619,10 @@ bool MessageLib::sendStartingLocationList(PlayerObject* player, uint8 tatooine, 
 //======================================================================================================================
 //
 // combat action
+// endPosture: the posture the action leaves the attacker in, -1 the one it is in
 //
 
-void MessageLib::sendCombatAction(CreatureObject* attacker,Object* defender,uint32 animation,uint8 trail1,uint8 trail2,uint8 hit)
+void MessageLib::sendCombatAction(CreatureObject* attacker,Object* defender,uint32 animation,uint8 trail1,uint8 trail2,uint8 hit,int32 endPosture)
 {
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opObjControllerMessage);
@@ -641,7 +642,7 @@ void MessageLib::sendCombatAction(CreatureObject* attacker,Object* defender,uint
         mMessageFactory->addUint64(0);
     }
 
-    mMessageFactory->addUint8(attacker->states.getPosture());
+    mMessageFactory->addUint8(endPosture < 0 ? attacker->states.getPosture() : static_cast<uint8>(endPosture));
     mMessageFactory->addUint8(trail1);
     mMessageFactory->addUint8(trail2);
 
@@ -1044,16 +1045,14 @@ bool MessageLib::sendCharacterMatchResults(const PlayerList* const matched_playe
 
         std::string region_name("");
 
-        std::find_if(player->zmapSubCells.begin(), player->zmapSubCells.end(), [&region_name] (uint64_t region_id) -> bool {
+        for (uint64_t region_id : player->zmapSubCells) {
             std::shared_ptr<RegionObject> region = gSpatialIndexManager->findRegion(region_id);
 
             if (region && region->getRegionType() == Region_City) {
                 region_name = "@" + region->getNameFile() + ":" + region->getRegionName();
-                return true;
+                break;
             }
-
-            return false;
-        });
+        }
 
         mMessageFactory->addString(region_name);
         mMessageFactory->addString(std::string(gWorldManager->getPlanetNameThis()));

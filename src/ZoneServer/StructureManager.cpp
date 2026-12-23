@@ -39,7 +39,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "Datapad.h"
 #include "ResourceContainer.h"
+#include "ResourceManager.h"
 #include "ResourceType.h"
+#include "CurrentResource.h"
 #include "ObjectFactory.h"
 #include "ManufacturingSchematic.h"
 #include "PlayerObject.h"
@@ -53,9 +55,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 #include "Deed.h"
 #include "StructureHeightmapAsyncContainer.h"
+#include "Trade.h"
 #include "Heightmap.h"
 
 #include "Common/OutOfBand.h"
+#include "Common/StructurePower.h"
 #include "MessageLib/MessageLib.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
@@ -63,6 +67,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/MathFunctions.h"
 #include "SpatialIndexManager.h"
 
+#include <algorithm>
+#include <limits>
+#include <memory>
 #include <sstream>
 
 #include <cppconn/resultset.h>
@@ -89,6 +96,9 @@ StructureManager::StructureManager(Database* database,MessageDispatch* dispatch)
     mDatabase = database;
     mMessageDispatch = dispatch;
     StructureManagerAsyncContainer* asyncContainer;
+
+    // first of all, before anything is placed or spawned
+    mPlaces.load(mDatabase, gWorldManager->getZoneId());
 
     // load our structure data
     //todo load buildings from building table and use appropriate stfs there
@@ -434,6 +444,11 @@ StructureDeedLink* StructureManager::getDeedData(uint32 type)
     return NULL;
 }
 
+bool StructureManager::isForThisPlanet(const StructureDeedLink* data) const
+{
+    return (data->placementMask >> gWorldManager->getZoneId()) & 1;
+}
+
 //======================================================================================================================
 // returns true when we are NOT within 25m of a campregion!!
 // so that camps are not to close to each other
@@ -668,13 +683,20 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 
 		if(structure->getTTS()->todo == ttE_Delete)
 		{
+			// he may have left the zone since he confirmed it
 			PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById( structure->getTTS()->playerId ));
 			if(structure->canRedeed())
 			{	
-				Inventory* inventory	= dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-				if(!inventory->checkSlots(1))
+				Inventory* inventory	= player ? dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
+				if(!inventory || !inventory->checkSlots(1))
 				{
-					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "inventory_full"), player);
+					// No place for the deed, or nobody to ask: the structure
+					// stays, and can be destroyed another time.
+					if(inventory)
+					{
+						gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "inventory_full"), player);
+					}
+					structure->toggleStateOff(PlayerStructureState_Destroy);
 					it = objectList->erase(it);
 					continue;
 				}
@@ -695,7 +717,10 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 			//delete the deed
 			{
 
-				gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "structure_destroyed"), player);
+				if(player)
+				{
+					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "structure_destroyed"), player);
+				}
 				
 				//deletes the deed
 				int8 sql[200];
@@ -704,11 +729,15 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 				
 				gObjectFactory->deleteObjectFromDB(structure);
 				
-				gSpatialIndexManager->RemoveObjectFromWorld(structure);
-				gWorldManager->destroyObject(structure);
-				
-				UpdateCharacterLots(structure->getOwner());
+				const uint64 ownerId = structure->getOwner();
 
+				gSpatialIndexManager->RemoveObjectFromWorld(structure);
+				gWorldManager->destroyObject(structure);	// frees it
+				
+				UpdateCharacterLots(ownerId);
+
+				it = objectList->erase(it);
+				continue;
 			}
 		}
 
@@ -724,18 +753,6 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 
 			PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById( structure->getTTS()->playerId ));
 			PlayerStructure* fence = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(structure->getTTS()->buildingFence));
-
-			if(!player)
-			{
-												
-				gSpatialIndexManager->RemoveObjectFromWorld(fence);
-				gWorldManager->destroyObject(fence);
-
-				gWorldManager->handleObjectReady(structure,player->getClient());
-				
-				it = objectList->erase(it);
-				continue;
-			}
 
 			if(!fence)
 			{
@@ -756,8 +773,11 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 				spawnHouseSign(house);
 			}
 
-			//send the EMail
-			gMessageLib->sendConstructionComplete(player,structure);
+			//send the EMail, unless the owner has left meanwhile
+			if(player)
+			{
+				gMessageLib->sendConstructionComplete(player,structure);
+			}
 
 			/*
 			if(structure->getPlayerStructureFamily() == PlayerStructure_House)
@@ -961,11 +981,7 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 			}
 
 			gMessageLib->SendSystemMessage(L"You stop manufacturing items", player);
-			factory->setActive(false);
-
-			//now turn the factory on - in db and otherwise
-			mDatabase->executeSqlAsync(0,0,"UPDATE %s.factories f SET f.active = 0 WHERE f.ID = %" PRIu64 "",mDatabase->galaxy(),command.StructureId);
-			gMessageLib->SendUpdateFactoryWorkAnimation(factory);
+			_switchFactory(factory, false);
 
 		}
 		break;
@@ -987,12 +1003,7 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 				return;
 			}
 
-			gMessageLib->SendSystemMessage(L"You start manufacturing items", player);
-			factory->setActive(true);
-
-			//now turn the factory on - in db and otherwise
-			mDatabase->executeSqlAsync(0,0,"UPDATE %s.factories f SET f.active = 1 WHERE f.ID = %" PRIu64 "",mDatabase->galaxy(),command.StructureId);
-			gMessageLib->SendUpdateFactoryWorkAnimation(factory);
+			switchOn(factory, player);
 
 		}
 		break;
@@ -1085,6 +1096,11 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 			// Manufacturing does (it kept showing as running before).
 			mDatabase->executeSqlAsync(0,0,"UPDATE %s.factories SET ManSchematicID = 0, active = 0 WHERE ID = %" PRIu64 "",mDatabase->galaxy(),command.StructureId);
 
+			// "Schematic %TT has been removed from the station": its name
+			BString custom = factory->getSchematicCustomName();
+			custom.convert(BSTRType_Unicode16);
+			const std::wstring schematicCustomName = custom.getLength() ? std::wstring(custom.getUnicode16()) : std::wstring();
+
 			//finally reset the schem ID in the factory
 			factory->setManSchemID(0);
 			if(factory->getActive())
@@ -1092,7 +1108,9 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 				factory->setActive(false);
 				gMessageLib->SendUpdateFactoryWorkAnimation(factory);
 			}
-			gMessageLib->SendSystemMessage(::common::OutOfBand("manf_station", "schematic_removed"), player);
+			gMessageLib->SendSystemMessage(::common::OutOfBand("manf_station", "schematic_removed",
+				0, "", "", L"",
+				0, factory->getSchematicFile().getAnsi(), factory->getSchematicName().getAnsi(), schematicCustomName), player);
 			
 		}
 		break;
@@ -1103,6 +1121,16 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 			if(!factory)	{
 				gMessageLib->SendSystemMessage(::common::OutOfBand("manf_station","schematic_not_added"),player);
 				DLOG(INFO) << "StructureManager::processVerification : No Factory (Structure_Command_AddSchem) ";
+				return;
+			}
+
+			// It can have left his datapad since the window was opened. The
+			// window only offers what fits; what comes back is only what the
+			// client says.
+			ManufacturingSchematic* offered = player->getDataPad()->getManufacturingSchematicById(command.SchematicId);
+			if(factory->getManSchemID() != command.SchematicId && (!offered || !fitsFactory(factory, offered)))
+			{
+				gMessageLib->SendSystemMessage(::common::OutOfBand("manf_station","schematic_not_added"),player);
 				return;
 			}
 
@@ -1130,21 +1158,6 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 			Datapad* datapad			= player->getDataPad();
 			
 			TangibleObject* tO = dynamic_cast<TangibleObject*>(datapad->getManufacturingSchematicById(command.SchematicId));
-			if(!tO->hasInternalAttribute("craft_tool_typemask"))
-			{
-				tO->addInternalAttribute("craft_tool_typemask","0xffffffff");
-			}
-
-			// Which factory a schematic fits isn't enforced yet; note a
-			// mismatch in the log (it was told to the player as debug text,
-			// and tested with && instead of &).
-			uint32 mask = tO->getInternalAttribute<uint32>("craft_tool_typemask");
-			if((mask & factory->getMask()) != mask)
-			{
-				DLOG(INFO) << "Schematic " << command.SchematicId << " (mask " << mask << ") doesn't match factory "
-				           << factory->getId() << " (mask " << factory->getMask() << "); not enforced yet";
-			}
-
 			factory->setManSchemID(command.SchematicId);
 
 			// The schematic's name, for the message below; read it before the
@@ -1238,6 +1251,9 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 		case Structure_Command_DepositPower:
 		{
 			PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(command.StructureId));
+			// generators have no power pool
+			if(!structure || !structure->getPowerConsumption())
+				return;
 
 			StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(Structure_UpdateAttributes,player->getClient());
 			asyncContainer->mStructureId	= command.StructureId;
@@ -1264,70 +1280,86 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 		}
 		break;
 
-		// callback for retrieving a variable amount of the selected resource
+		// a variable amount of one resource in the hopper
 		case Structure_Command_RetrieveResource:
-		{
-			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
-
-			StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(Structure_ResourceRetrieve,player->getClient());
-			asyncContainer->mStructureId	= command.StructureId;
-			asyncContainer->mPlayerId		= command.PlayerId;
-			asyncContainer->command 		= command;
-	
-			mDatabase->executeSqlAsync(harvester,asyncContainer,"SELECT %s.sf_DiscardResource(%" PRIu64 ",%" PRIu64 ",%u) ",mDatabase->galaxy(),harvester->getId(),command.ResourceId,command.Amount);
-
-		}
-		break;
-
-		// callback for discarding a variable amount of the selected resource
 		case Structure_Command_DiscardResource:
 		{
-			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
-
-			StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(Structure_ResourceDiscard,player->getClient());
-			asyncContainer->mStructureId	= command.StructureId;
-			asyncContainer->mPlayerId		= command.PlayerId;
-			asyncContainer->command 		= command;
-			
-			mDatabase->executeSqlAsync(harvester,asyncContainer,"SELECT %s.sf_DiscardResource(%" PRIu64 ",%" PRIu64 ",%u) ",mDatabase->galaxy(),harvester->getId(),command.ResourceId,command.Amount);
-
+			_emptyHopper(command);
 		}
 		break;
 
 		case Structure_Command_GetResourceData:
 		{
-			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
-
-			if(!harvester)
-				return;
-
-			StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(Structure_GetResourceData,player->getClient());
-			asyncContainer->mStructureId	= command.StructureId;
-			asyncContainer->mPlayerId		= command.PlayerId;
-			mDatabase->executeSqlAsync(harvester,asyncContainer,"SELECT hr.resourceID, hr.quantity FROM %s.harvester_resources hr WHERE hr.ID = '%" PRIu64 "' ",mDatabase->galaxy(),harvester->getId());
-
+			_loadHopper(command.StructureId, command.PlayerId, [] (HarvesterObject* harvester, PlayerObject* player) {
+				gMessageLib->sendHarvesterResourceData(harvester,player);
+				gMessageLib->sendBaselinesHINO_7(harvester,player);
+			});
 		}
 		break;
 
 		case Structure_Command_DiscardHopper:
 		{
-			//send the db update
-			StructureManagerAsyncContainer* asyncContainer;
+			if(!dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId)))
+				return;
 
-			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
-
-			asyncContainer = new StructureManagerAsyncContainer(Structure_HopperDiscard, 0);
-			asyncContainer->mStructureId	= command.StructureId;
-			asyncContainer->mPlayerId		= command.PlayerId;
-			mDatabase->executeSqlAsync(harvester,asyncContainer,"select %s.sf_DiscardHopper(%" PRIu64 ")",mDatabase->galaxy(),command.StructureId);
-
+			std::stringstream sql;
+			sql << "SELECT " << mDatabase->galaxy() << ".sf_DiscardHopper(" << command.StructureId << ")";
+			mDatabase->executeAsyncSql(sql, [this, command] (DatabaseResult*) {
+				_loadHopper(command.StructureId, command.PlayerId, [] (HarvesterObject* harvester, PlayerObject* player) {
+					gMessageLib->SendHarvesterHopperUpdate(harvester,player);
+				});
+			});
 		}
-		break;	 
+		break;
 
 		case Structure_Command_OperateHarvester:
 		{
-			PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(command.StructureId));
-			gMessageLib->sendOperateHarvester(structure,player);
+			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
+			if(harvester)
+				gMessageLib->sendOperateHarvester(harvester,player);
+		}
+		return;
+
+		case Structure_Command_SelectResource:
+		{
+			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
+			if(harvester)
+				_selectResource(harvester, command.ResourceId, player);
+		}
+		return;
+
+		case Structure_Command_StartHarvester:
+		{
+			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
+			if(!harvester)
+				return;
+
+			Resource* resource = gResourceManager->getResourceById(harvester->getCurrentResource());
+			if(!resource || !resource->getCurrent())
+			{
+				gMessageLib->SendSystemMessage(::common::OutOfBand("ui","res_activatedwithoutresource"),player);
+
+				// one that has run out: the client still shows it as chosen
+				if(harvester->getCurrentResource())
+				{
+					harvester->setCurrentResource(0);
+					harvester->setCurrentExtractionRate(0.0f);
+					gMessageLib->sendCurrentResourceUpdate(harvester,player);
+					gMessageLib->sendCurrentExtractionRate(harvester,player);
+				}
+				_switchHarvester(harvester, false);
+				return;
+			}
+
+			switchOn(harvester, player);
+		}
+		return;
+
+		case Structure_Command_StopHarvester:
+		{
+			HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(command.StructureId));
+			if(harvester)
+				_switchHarvester(harvester, false);
 		}
 		return;
 
@@ -1473,115 +1505,357 @@ void StructureManager::TransferStructureOwnership(StructureAsyncCommand command)
 
 }
 
+//=======================================================================================================================
+//
+// The energy resources in the player's inventory. Not what is in the trade
+// window, nor a resource this zone doesn't know.
+//
+static std::vector<ResourceContainer*> energyCratesOf(PlayerObject* player, common::EnergyCrates* crates)
+{
+    std::vector<ResourceContainer*> containers;
+
+    Inventory* inventory = dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+    if(!inventory)
+        return containers;
+
+    for(uint64 id : *inventory->getObjects())
+    {
+        ResourceContainer* container = dynamic_cast<ResourceContainer*>(gWorldManager->getObjectById(id));
+        if(!container || !container->getResource() || player->getTrade()->isOffered(container))
+            continue;
+
+        // radioactive and energy
+        const uint16 category = container->getResource()->getType()->getCategoryId();
+        if((category >= 475 && category <= 477) || (category >= 618 && category <= 651) || category == 903 || category == 904)
+        {
+            containers.push_back(container);
+            crates->push_back({container->getAmount(), container->getResource()->getAttribute(ResAttr_PE)});
+        }
+    }
+
+    return containers;
+}
+
 uint32 StructureManager::getCurrentPower(PlayerObject* player)
 {
-    ObjectIDList*			invObjects	= dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getObjects();
-    ObjectIDList::iterator	listIt		= invObjects->begin();
-
-    uint32 power = 0;
-
-    while(listIt != invObjects->end())
-    {
-        // we are looking for resource containers
-        ResourceContainer* resCont = dynamic_cast<ResourceContainer*>(gWorldManager->getObjectById((*listIt)));
-        if(resCont)
-        {
-            uint16 category = resCont->getResource()->getType()->getCategoryId();
-
-            if(category == 475 || category == 476||category == 477||((category >= 618)&&category <=651 )||category ==903||category == 904 )
-            {
-                float pe = (float) (resCont->getResource()->getAttribute(ResAttr_PE)/500);//7
-                if(pe < 1.0)
-                    pe = 1.0;
-
-                uint32 containerPower = 0;
-                if (pe > 500)
-                    containerPower = (uint32)(resCont->getAmount()* (pe/500));
-                else
-                    containerPower = (uint32)(resCont->getAmount());
-
-                power += containerPower;
-            }
-
-
-        }
-
-        ++listIt;
-    }
-
-    return power;
+    common::EnergyCrates crates;
+    energyCratesOf(player, &crates);
+    return common::PowerIn(crates);
 }
 
-uint32 StructureManager::deductPower(PlayerObject* player, uint32 amount)
+//=======================================================================================================================
+//
+// The answer of the deposit window. The amount is only what the client says,
+// and the crates can have changed since the window was opened.
+//
+void StructureManager::depositPower(PlayerObject* player, PlayerStructure* structure, int64 amount)
 {
-    ObjectIDList*			invObjects	= dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getObjects();
-    ObjectIDList::iterator	listIt		= invObjects->begin();
-
-    while(listIt != invObjects->end())
+    // generators have no power pool
+    if(amount <= 0 || !structure->getPowerConsumption())
     {
-        // we are looking for resource containers
-        ResourceContainer* resCont = dynamic_cast<ResourceContainer*>(gWorldManager->getObjectById((*listIt)));
-        if(resCont)
+        gMessageLib->SendSystemMessage(OutOfBand("player_structure", "error_power_deposit"), player);
+        return;
+    }
+
+    const int32 asked = static_cast<int32>(std::min<int64>(amount, std::numeric_limits<int32>::max()));
+
+    common::EnergyCrates crates;
+    common::PowerTaken taken;
+    const std::vector<ResourceContainer*> containers = energyCratesOf(player, &crates);
+    if(!common::TakePower(crates, asked, &taken))
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("player_structure", "not_enough_energy", 0, "", "", L"", 0, "", "", L"", 0, "", "", L"", asked), player);
+        return;
+    }
+
+    // The pool first, and wait for it: without it nothing is taken. The
+    // database adds to its own value, which the ChatServer charges every hour.
+    int64 pool = -1;
+    if(DatabaseResult* result = mDatabase->executeSynchSql("SELECT %s.sf_StructureDepositPower(%" PRIu64 ",%u)", mDatabase->galaxy(), structure->getId(), taken.power))
+    {
+        if(result->getResultSet() && result->getResultSet()->next() && !result->getResultSet()->isNull(1))
+            pool = result->getResultSet()->getInt64(1);
+        mDatabase->destroyResult(result);
+    }
+    if(pool < 0)
+    {
+        LOG(ERR) << "No power deposited in structure " << structure->getId() << " (has migration 138 run?)";
+        gMessageLib->SendSystemMessage(OutOfBand("player_structure", "power_deposit_failed"), player);
+        return;
+    }
+    structure->setCurrentPower(static_cast<uint32>(pool));
+
+    for(size_t i = 0; i < containers.size(); ++i)
+    {
+        const uint32 units = taken.units[i];
+        if(!units)
+            continue;
+
+        ResourceContainer* container = containers[i];
+        container->setAmount(container->getAmount() - units);
+        if(!container->getAmount())
         {
-            uint16 category = resCont->getResource()->getType()->getCategoryId();
-
-            if(category == 475 || category == 476||category == 477||((category >= 618)&&category <=651 )||category ==903||category == 904 )
-            {
-                float pe = resCont->getResource()->getAttribute(ResAttr_PE);//7
-
-                uint32 containerPower = 0;
-                if (pe > 500)
-                    containerPower = (uint32)(resCont->getAmount()* (pe/500));
-                else
-                    containerPower = (uint32)(resCont->getAmount());
-
-                uint32 tdAmount = amount;
-                if(tdAmount >containerPower)
-                    tdAmount = containerPower;
-                //default amount is how much to delete, unless pe > 500
-                uint32 todelete = tdAmount;
-                if (pe > 500)
-                    todelete /= (uint32)(pe/500);
-                uint32 newAmount = resCont->getAmount()-todelete;
-                if(newAmount <0)
-                {
-                    assert(false && "StructureManager::deductPower new amount cannot be negative");
-                }
-
-                resCont->setAmount(newAmount);
-                if (resCont->getAmount() == 0)
-                {
-                    // delete container at 0 amount
-					TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(resCont->getParentId()));
-					gContainerManager->deleteObject(resCont, container);
-
-                    amount -= tdAmount;
-                    break;
-                }
-                else
-                {
-                    gMessageLib->sendResourceContainerUpdateAmount(resCont,player);
-                    mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),newAmount,resCont->getId());
-
-                }
-
-
-                amount -= tdAmount;
-            }
-
-
+            gContainerManager->deleteObject(container, gWorldManager->getObjectById(container->getParentId()));
+            continue;
         }
 
-        ++listIt;
+        gMessageLib->sendResourceContainerUpdateAmount(container, player);
+        mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=amount-%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),units,container->getId());
     }
-
-    if(amount>0)
-    {
-        DLOG(INFO) << "StructureManager::deductPower() couldnt deduct the entire amount !!!!!";
-    }
-    return (!amount);
 }
 
+//=======================================================================================================================
+//
+// Turns a harvester or factory on, if it has power for an hour; generators
+// need none. The pool is read from the database: the ChatServer charges it
+// there, and stops what has run out, without the zone knowing at once.
+//
+void StructureManager::switchOn(PlayerStructure* structure, PlayerObject* player)
+{
+    const uint64 structureId = structure->getId();
+    const uint64 playerId = player->getId();
+
+    // for a factory also what its schematic makes (craft_tool_typemask)
+    const bool isFactory = dynamic_cast<FactoryObject*>(structure) != NULL;
+    std::stringstream sql;
+    sql << "SELECT x.active, (SELECT sa.value FROM " << mDatabase->galaxy() << ".structure_attributes sa"
+        << " WHERE sa.structure_id = x.ID AND sa.attribute_id = 384 LIMIT 1)";
+    if(isFactory)
+        sql << ", (SELECT ia.value FROM " << mDatabase->galaxy() << ".item_attributes ia"
+            << " WHERE ia.item_id = x.ManSchematicID AND ia.attribute_id = 19 LIMIT 1)";
+    sql << " FROM " << mDatabase->galaxy() << (isFactory ? ".factories" : ".harvesters") << " x WHERE x.ID = " << structureId;
+
+    mDatabase->executeAsyncSql(sql, [this, structureId, playerId] (DatabaseResult* result) {
+        // both can be gone by now
+        PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(structureId));
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+        if(!structure || !result || !result->getResultSet() || !result->getResultSet()->next())
+            return;
+
+        const bool running = result->getResultSet()->getInt(1) != 0;
+        // no pool, no power
+        const int64 pool = std::max<int64>(result->getResultSet()->getInt64(2), 0);
+        if(structure->getPowerConsumption())
+            structure->setCurrentPower(static_cast<uint32>(pool));
+
+        // one that is running already has paid for this hour
+        const bool enough = running || pool >= structure->getPowerConsumption();
+
+        if(HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(structure))
+        {
+            if(!enough)
+                gMessageLib->SendSystemMessage(OutOfBand("shared", "harvester_no_power"), player);
+            _switchHarvester(harvester, enough);
+        }
+        else if(FactoryObject* factory = dynamic_cast<FactoryObject*>(structure))
+        {
+            // the schematic can have been taken out meanwhile
+            if(!factory->getManSchemID())
+                return;
+
+            // put in before factories were particular about it
+            if(!running && !factory->makes(result->getResultSet()->getUInt(3)))
+            {
+                gMessageLib->SendSystemMessage(OutOfBand("manf_station", "no_valid_schematic"), player);
+                _switchFactory(factory, false);
+                return;
+            }
+
+            if(enough)
+            {
+                gMessageLib->SendSystemMessage(L"You start manufacturing items", player);
+            }
+            else
+            {
+                BString custom = factory->getCustomName();
+                custom.convert(BSTRType_Unicode16);
+                gMessageLib->SendSystemMessage(OutOfBand("system_msg", "manf_no_power", 0, "", "", L"", 0,
+                    factory->getNameFile().getAnsi(), factory->getName().getAnsi(),
+                    custom.getLength() ? std::wstring(custom.getUnicode16()) : std::wstring()), player);
+            }
+            _switchFactory(factory, enough);
+        }
+    });
+}
+
+//=======================================================================================================================
+//
+// The clients are told also when nothing has changed for the server: what they
+// show can be older than what the database says.
+//
+void StructureManager::_switchHarvester(HarvesterObject* harvester, bool on)
+{
+    harvester->setActive(on);
+    gMessageLib->sendHarvesterActive(harvester);
+
+    // The resource goes with it: the database forgets it when it runs out,
+    // and doesn't tell the zone.
+    if(on)
+    {
+        mDatabase->executeSqlAsync(0,0,"UPDATE %s.harvesters SET active = 1, ResourceID = %" PRIu64 ", rate = %f WHERE ID = %" PRIu64 "",
+            mDatabase->galaxy(),harvester->getCurrentResource(),harvester->getCurrentExtractionRate(),harvester->getId());
+    }
+    else
+    {
+        mDatabase->executeSqlAsync(0,0,"UPDATE %s.harvesters SET active = 0 WHERE ID = %" PRIu64 "",mDatabase->galaxy(),harvester->getId());
+    }
+}
+
+void StructureManager::_switchFactory(FactoryObject* factory, bool on)
+{
+    factory->setActive(on);
+    gMessageLib->SendUpdateFactoryWorkAnimation(factory);
+    mDatabase->executeSqlAsync(0,0,"UPDATE %s.factories SET active = %u WHERE ID = %" PRIu64 "",mDatabase->galaxy(),on ? 1 : 0,factory->getId());
+}
+
+//=======================================================================================================================
+//
+// Sets what the harvester digs for, with its rate at this place.
+//
+void StructureManager::_selectResource(HarvesterObject* harvester, uint64 resourceId, PlayerObject* player)
+{
+    Resource* resource = gResourceManager->getResourceById(resourceId);
+    if(!resource || !resource->getCurrent())
+    {
+        DLOG(INFO) << "StructureManager::_selectResource: no valid resource";
+        return;
+    }
+
+    // what is current was loaded as a CurrentResource
+    const float ratio = std::min(reinterpret_cast<CurrentResource*>(resource)->getDistribution(harvester->mPosition.x, harvester->mPosition.z), 1.0f);
+
+    harvester->setCurrentResource(resourceId);
+    harvester->setCurrentExtractionRate(harvester->getSpecExtraction() * ratio);
+
+    // It gets its place in the hopper. The list the zone has of it isn't added
+    // to, it comes from the database; so it can be old, and the row be there.
+    mDatabase->executeSqlAsync(0,0,"INSERT IGNORE INTO %s.harvester_resources VALUES(%" PRIu64 ",%" PRIu64 ",0,0)",mDatabase->galaxy(),harvester->getId(),resourceId);
+
+    // for sf_HarvestResource
+    mDatabase->executeSqlAsync(0,0,"UPDATE %s.harvesters SET ResourceID = %" PRIu64 ", rate = %f WHERE ID = %" PRIu64 "",
+        mDatabase->galaxy(),resourceId,harvester->getCurrentExtractionRate(),harvester->getId());
+
+    gMessageLib->sendCurrentResourceUpdate(harvester,player);
+    gMessageLib->sendCurrentExtractionRate(harvester,player);
+}
+
+//=======================================================================================================================
+//
+// Reads what is in the hopper: the ChatServer fills it in the database, and the
+// zone isn't told. Harvester and player can be gone when the answer comes.
+//
+void StructureManager::_loadHopper(uint64 harvesterId, uint64 playerId, std::function<void (HarvesterObject*, PlayerObject*)> show)
+{
+    std::stringstream sql;
+    sql << "SELECT hr.resourceID, hr.quantity FROM " << mDatabase->galaxy() << ".harvester_resources hr WHERE hr.ID = " << harvesterId;
+
+    mDatabase->executeAsyncSql(sql, [harvesterId, playerId, show] (DatabaseResult* result) {
+        HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(harvesterId));
+        if(!harvester || !result || !result->getResultSet())
+            return;
+
+        HResourceList* hopper = harvester->getResourceList();
+        hopper->clear();
+        while(result->getResultSet()->next())
+            hopper->push_back(std::make_pair(result->getResultSet()->getUInt64(1), static_cast<float>(result->getResultSet()->getDouble(2))));
+
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+        if(player && player->isConnected())
+            show(harvester, player);
+    });
+}
+
+//=======================================================================================================================
+//
+// Puts units of a resource into the player's inventory: into the crates of it
+// that have room, the rest into new ones (see handleObjectReady).
+//
+static void giveResource(PlayerObject* player, uint64 resourceId, uint32 amount)
+{
+    static const uint32 kCrateSize = 100000;
+
+    Inventory* inventory = dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+    Database* database = gWorldManager->getDatabase();
+
+    for(uint64 id : *inventory->getObjects())
+    {
+        ResourceContainer* container = dynamic_cast<ResourceContainer*>(gWorldManager->getObjectById(id));
+        if(!container || container->getResourceId() != resourceId || container->getAmount() >= container->getMaxAmount())
+            continue;
+
+        const uint32 units = std::min<uint32>(amount, container->getMaxAmount() - container->getAmount());
+        if(!units)
+            break;
+
+        container->setAmount(container->getAmount() + units);
+        gMessageLib->sendResourceContainerUpdateAmount(container, player);
+        database->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=amount+%u WHERE id=%" PRIu64 "",database->galaxy(),units,container->getId());
+        amount -= units;
+    }
+
+    for(; amount; amount -= std::min(amount, kCrateSize))
+    {
+        gObjectFactory->requestNewResourceContainer(gStructureManager, resourceId, inventory->getId(), 99, std::min(amount, kCrateSize));
+    }
+}
+
+//=======================================================================================================================
+//
+// Resource and amount are only what the client says; the window can also be
+// old, somebody else may have emptied the hopper meanwhile. The database knows.
+//
+void StructureManager::_emptyHopper(const StructureAsyncCommand& command)
+{
+    const uint64 harvesterId = command.StructureId;
+    const uint64 playerId = command.PlayerId;
+    const uint64 resourceId = command.ResourceId;
+    const uint32 amount = command.Amount;
+    const bool take = command.Command == Structure_Command_RetrieveResource;
+
+    if(!dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(harvesterId)))
+        return;
+
+    // 0 done, else refused; with what is really there, so an old window is right again
+    const uint8 b1 = command.b1, b2 = command.b2;
+    auto answer = [this, harvesterId, playerId, b1, b2] (uint32 error) {
+        _loadHopper(harvesterId, playerId, [error, b1, b2] (HarvesterObject* harvester, PlayerObject* player) {
+            gMessageLib->SendHarvesterHopperUpdate(harvester, player);
+            gMessageLib->sendResourceEmptyHopperResponse(harvester, player, error, error ? b1 : b2, b2);
+        });
+    };
+
+    // there are no crates of a resource the zone doesn't know
+    if(!amount || (take && !gResourceManager->getResourceById(resourceId)))
+    {
+        answer(1);
+        return;
+    }
+
+    std::stringstream sql;
+    sql << "SELECT " << mDatabase->galaxy() << ".sf_DiscardResource(" << harvesterId << "," << resourceId << "," << amount << ")";
+
+    mDatabase->executeAsyncSql(sql, [this, harvesterId, playerId, resourceId, amount, take, answer] (DatabaseResult* result) {
+        uint32 error = 1;
+        if(result && result->getResultSet() && result->getResultSet()->next() && !result->getResultSet()->isNull(1))
+            error = result->getResultSet()->getUInt(1);
+
+        if(!error && take)
+        {
+            if(PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId)))
+            {
+                giveResource(player, resourceId, amount);
+            }
+            // He has left the zone meanwhile: back into the hopper, if that is still there.
+            else if(gWorldManager->getObjectById(harvesterId))
+            {
+                mDatabase->executeSqlAsync(0,0,"INSERT INTO %s.harvester_resources (ID, resourceID, quantity, `update`) VALUES (%" PRIu64 ",%" PRIu64 ",%u,0)"
+                    " ON DUPLICATE KEY UPDATE quantity = quantity + %u",mDatabase->galaxy(),harvesterId,resourceId,amount,amount);
+            }
+        }
+
+        answer(error);
+    });
+}
 
 //======================================================================================================================
 //
@@ -1627,11 +1901,26 @@ void StructureManager::UpdateCharacterLots(uint64 charId)
 }
 
 //======================================================================================================================
+//
+// The player has clicked on a place for a deed's structure. The client showed
+// him whether it fits and only sends what does, so a refusal here is for what
+// it couldn't know (a building ban, a structure placed meanwhile) and for
+// clients that don't ask. Nothing is taken before everything is checked.
+//
+// How far from the player: the original's view may be moved 32 m from him
+// along each axis (45 m), and its picture, taken from 50 m above, reaches some
+// 110 m on level ground even on a screen twice as wide as usual, more where
+// the ground falls away.
+static const float kPlacementReach = 256.0f;
+
 bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* cmdProperties)
 {
     PlayerObject*	player	= dynamic_cast<PlayerObject*>(object);
 
-    if(!player)
+    // the command map binds this handler before the manager exists, so `this`
+    // is null here (#48); the tutorial has no manager at all
+    StructureManager* manager = gStructureManager;
+    if(!player || !manager)
     {
         return false;
     }
@@ -1646,32 +1935,114 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
     pVec.z = 0;
     uint64 deedId;
 
-    swscanf(dataStr.getUnicode16().c_str(),L"%" WidePRIu64 L" %f %f %f",&deedId, &pVec.x, &pVec.z, &dir);
+    if(swscanf(dataStr.getUnicode16().c_str(),L"%" WidePRIu64 L" %f %f %f",&deedId, &pVec.x, &pVec.z, &dir) != 4)
+    {
+        LOG(INFO) << "Placement refused: unreadable request from " << player->getId();
+        return false;
+    }
+
+    // The deed names the kind, the client the place: a quarter turn and a
+    // point it could have shown. (Not a number fails every comparison.)
+    const bool turned = dir == 0.0f || dir == 1.0f || dir == 2.0f || dir == 3.0f;
+    const float away = glm::distance(glm::vec2(pVec.x, pVec.z), glm::vec2(player->getWorldPosition().x, player->getWorldPosition().z));
+    if(!turned || !(away <= kPlacementReach))
+    {
+        LOG(INFO) << "Placement refused: " << player->getId() << " asked for " << pVec.x << ", " << pVec.z << " (" << away << " m away), turned " << dir;
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_permitted"), player);
+        return false;
+    }
+
+    Deed* deed = dynamic_cast<Deed*>(gWorldManager->getObjectById(deedId));
+
+    // The client names the deed itself. It has to be his own, still there, and
+    // not on its way to somebody else or into a structure already.
+    if(!deed || deed->isBeingPlaced() || !player->getTrade()->hasWithHim(deed))
+    {
+        LOG(INFO) << "Placement refused: " << player->getId() << " can't use deed " << deedId;
+        return false;
+    }
+
+    if(player->getTrade()->isOffered(deed))
+    {
+        LOG(INFO) << "Placement refused: deed " << deedId << " is being traded";
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), player);
+        return false;
+    }
+
+    // without the heights of the ground nothing can be placed
+    if(!gHeightmap || !gHeightmap->Open())
+    {
+        LOG(WARNING) << "Placement refused: no height map";
+        return false;
+    }
+
+    StructureDeedLink* lotsData = manager->getDeedData(deed->getItemType());
+    if(!lotsData)
+    {
+        LOG(WARNING) << "Placement refused: no structure for item type " << deed->getItemType();
+        return false;
+    }
+
+    // The deed checked these when it was used; the player may have gone
+    // somewhere else since.
+    if(player->getParentId())
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_inside"), player);
+        return false;
+    }
+    if(!manager->isForThisPlanet(lotsData))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "wrong_planet"), player);
+        return false;
+    }
+    switch(deed->getItemType())
+    {
+    case	ItemType_deed_cityhall_corellia:
+    case	ItemType_deed_cityhall_naboo:
+    case	ItemType_deed_cityhall_tatooine:
+        // TODO: Enum for skills
+        if(!player->checkSkill(623)) //novice Politician
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "place_cityhall"), player);
+            return false;
+        }
+        break;
+    default:
+        break;
+    }
 
     //check the region whether were allowed to build
-    if(checkNoBuildRegion(pVec) /*|| !checkCityRadius(player)*/)
+    if(manager->checkNoBuildRegion(pVec) /*|| !checkCityRadius(player)*/)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("faction_perk", "no_build_area"), player);
         return false;
     }
 
-    Deed* deed = dynamic_cast<Deed*>(gWorldManager->getObjectById(deedId));
-    if(!deed)
+    // Is there room? No other structure's lots, no water, no steep ground, off
+    // the no-build circles: one answer for all, as the client has no others.
+    const std::string model = lotsData->structureObjectString.getAnsi();
+    const int32 quarters = static_cast<int32>(dir);
+    const StructurePlaces::Room room = manager->places().room(model, pVec.x, pVec.z, quarters, player);
+    if(room != StructurePlaces::Room_Free)
     {
+        LOG(INFO) << "Placement refused: no room for " << model << " of " << player->getId() << " at " << pVec.x << ", " << pVec.z
+                  << ", turned " << quarters << ": " << StructurePlaces::describe(room);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "no_room"), player);
         return false;
     }
 
     // The lots are taken now that the structure is being placed (the deed
     // only checked them), and given back if placement fails below.
-    // Through gStructureManager: the command map binds this handler before
-    // the manager exists, so `this` is null here (#48).
-    StructureDeedLink* lotsData = gStructureManager->getDeedData(deed->getItemType());
-    const uint8 lots = lotsData ? static_cast<uint8>(lotsData->requiredLots) : 0;
+    const uint8 lots = static_cast<uint8>(lotsData->requiredLots);
     if(!player->useLots(lots))
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_enough_lots", 0, 0, 0, lots, 0.0f), player);
         return false;
     }
+
+    // until the database has made the structure
+    deed->setBeingPlaced(true);
+    manager->places().reserve(deed->getId(), model, pVec.x, pVec.z, quarters);
 
     switch(deed->getItemType())
     {
@@ -1701,12 +2072,14 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
 
         container->oCallback = gObjectFactory;
         container->ofCallback = gStructureManager;
-        container->deed = deed;
+        container->deedId = deed->getId();
+        container->deedType = deed->getItemType();
         container->dir = dir;
         container->x = pVec.x;
         container->z = pVec.z;
         container->customName = "";
-        container->player = player;
+        container->playerId = player->getId();
+        container->playerHeight = player->mPosition.y;
 
         container->addToBatch(pVec.x,pVec.z);
 
@@ -1723,12 +2096,14 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
 
         container->oCallback = gObjectFactory;
         container->ofCallback = gStructureManager;
-        container->deed = deed;
+        container->deedId = deed->getId();
+        container->deedType = deed->getItemType();
         container->dir = dir;
         container->x = pVec.x;
         container->z = pVec.z;
         container->customName = "";
-        container->player = player;
+        container->playerId = player->getId();
+        container->playerHeight = player->mPosition.y;
 
         container->addToBatch(pVec.x,pVec.z);
 
@@ -1739,25 +2114,6 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
     case	ItemType_deed_cityhall_corellia:
     case	ItemType_deed_cityhall_naboo:
     case	ItemType_deed_cityhall_tatooine:
-    {
-        //FOR CIVIC STRUCTURES
-        PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-        if(player)
-        {
-            // TODO: Enum for skills
-            if(!player->checkSkill(623)) //novice Politician
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "place_cityhall"), player);
-                player->regainLots(lots);
-                break;
-            }
-        }
-        else
-        {
-            break;
-        }
-        //NO BREAK!!!!
-    }
 
     case	ItemType_deed_guildhall_corellian:
     case	ItemType_deed_guildhall_generic:
@@ -1796,12 +2152,14 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
 
         container->oCallback = gObjectFactory;
         container->ofCallback = gStructureManager;
-        container->deed = deed;
+        container->deedId = deed->getId();
+        container->deedType = deed->getItemType();
         container->x = pVec.x;
         container->z = pVec.z;
         container->dir = dir;
         container->customName = "";
-        container->player = player;
+        container->playerId = player->getId();
+        container->playerHeight = player->mPosition.y;
 
         //We need to give the thing several points to grab (because we want the max height)
         StructureDeedLink* deedLink;
@@ -1838,24 +2196,69 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
         // listed, and its lots were lost).
         DLOG(INFO) << "StructureManager::HandlePlaceStructure: no placement for item type " << deed->getItemType();
         player->regainLots(lots);
+        deed->setBeingPlaced(false);
+        manager->places().release(deed->getId());
         break;
     }
     return true;
 }
-// Placement failed after the lots were taken (no height for the spot):
-// give them back.
-void StructureManager::_regainPlacementLots(StructureHeightmapAsyncContainer* container)
+
+//======================================================================================================================
+//
+// The structure is there, and the deed belongs to it: it gives the deed back
+// when it is packed up. Nobody else may keep it, whoever has it by now.
+//
+
+void StructureManager::deedPlaced(uint64 playerId, uint64 deedId, uint64 structureId)
 {
-    PlayerObject* player = dynamic_cast<PlayerObject*>(container->player);
-    if(!player || !container->deed)
-        return;
-    if(StructureDeedLink* data = getDeedData(container->deed->getItemType()))
-        player->regainLots(static_cast<uint8>(data->requiredLots));
+    mPlaces.reservedIs(deedId, structureId);
+
+    mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.items SET parent_id=%" PRIu64 " WHERE id=%" PRIu64 "",mDatabase->galaxy(),structureId,deedId);
+
+    if(Object* deed = gWorldManager->getObjectById(deedId))
+    {
+        if(Object* container = gWorldManager->getObjectById(deed->getParentId()))
+        {
+            gContainerManager->removeObject(deed,container);
+        }
+        gContainerManager->unRegisterWatchersFromObject(deed);
+        gWorldManager->destroyObject(deed);
+    }
+
+    UpdateCharacterLots(playerId);
 }
+
+//======================================================================================================================
+//
+// No structure: the lots that were taken go back, and the deed can be used again.
+//
+
+void StructureManager::placementFailed(uint64 playerId, uint64 deedId, uint32 deedType)
+{
+    mPlaces.release(deedId);
+
+    if(Deed* deed = dynamic_cast<Deed*>(gWorldManager->getObjectById(deedId)))
+    {
+        deed->setBeingPlaced(false);
+    }
+
+    PlayerObject*		player	= dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+    StructureDeedLink*	data	= getDeedData(deedType);
+    if(player && data)
+    {
+        player->regainLots(static_cast<uint8>(data->requiredLots));
+    }
+}
+
+//======================================================================================================================
+//
+// Runs in the height map's thread: it only passes on what the job knows.
+//
 
 void StructureManager::HeightmapStructureHandler(HeightmapAsyncContainer* ref)
 {
-    StructureHeightmapAsyncContainer* container = static_cast<StructureHeightmapAsyncContainer*>(ref);
+    // it is ours, the height map is done with it
+    const std::unique_ptr<StructureHeightmapAsyncContainer> container(static_cast<StructureHeightmapAsyncContainer*>(ref));
 
     switch(container->type)
     {
@@ -1877,24 +2280,18 @@ void StructureManager::HeightmapStructureHandler(HeightmapAsyncContainer* ref)
         }
 
         //TODO: Remove this patch when heightmaps are corrected!
-        PlayerObject*	player	= dynamic_cast<PlayerObject*>(container->player);
-        if(player) {
-            float hmapHighest = highest;
-            highest = gHeightmap->compensateForInvalidHeightmap(highest, player->mPosition.y, (float)10.0);
-            if(hmapHighest != highest) {
-                DLOG(INFO) << "StructureManager::HeightmapStructureHandler: PlayerID("<< player->getId() << ") placing structure...Heightmap found inconsistent, compensated height.";
-            }
-        }//end TODO
+        float hmapHighest = highest;
+        highest = gHeightmap->compensateForInvalidHeightmap(highest, container->playerHeight, (float)10.0);
+        if(hmapHighest != highest) {
+            DLOG(INFO) << "StructureManager::HeightmapStructureHandler: PlayerID("<< container->playerId << ") placing structure...Heightmap found inconsistent, compensated height.";
+        }
+        //end TODO
 
         if(worked)
         {
-            container->oCallback->requestnewHousebyDeed(container->ofCallback,container->deed,container->player->getClient(),
+            container->oCallback->requestnewHousebyDeed(container->ofCallback,container->deedId,container->deedType,
                     container->x,highest,container->z,container->dir,container->customName,
-                    container->player);
-        }
-        else
-        {
-            _regainPlacementLots(container);
+                    container->playerId);
         }
         break;
     }
@@ -1905,13 +2302,9 @@ void StructureManager::HeightmapStructureHandler(HeightmapAsyncContainer* ref)
         HeightResultMap::iterator it = mapping->begin();
         if(it != mapping->end() && it->second != NULL)
         {
-            container->oCallback->requestnewFactorybyDeed(container->ofCallback,container->deed,container->player->getClient(),
+            container->oCallback->requestnewFactorybyDeed(container->ofCallback,container->deedId,container->deedType,
                     it->first.first,it->second->height,it->first.second,container->dir,
-                    container->customName, container->player);
-        }
-        else
-        {
-            _regainPlacementLots(container);
+                    container->customName, container->playerId);
         }
         break;
     }
@@ -1921,13 +2314,9 @@ void StructureManager::HeightmapStructureHandler(HeightmapAsyncContainer* ref)
         HeightResultMap::iterator it = mapping->begin();
         if(it != mapping->end() && it->second != NULL)
         {
-            container->oCallback->requestnewHarvesterbyDeed(container->ofCallback,container->deed,container->player->getClient(),
+            container->oCallback->requestnewHarvesterbyDeed(container->ofCallback,container->deedId,container->deedType,
                     it->first.first,it->second->height,it->first.second,container->dir,container->customName,
-                    container->player);
-        }
-        else
-        {
-            _regainPlacementLots(container);
+                    container->playerId);
         }
         break;
     }

@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CurrentResource.h"
 #include "Datapad.h"
 #include "IntangibleObject.h"
+#include "FactoryCrate.h"
 #include "Inventory.h"
 #include "JunkManager.h"
 #include "Item.h"
@@ -57,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SurveyTool.h"
 #include "BuildingObject.h"
 #include "TravelMapHandler.h"
+#include "Trade.h"
 #include "TravelTerminal.h"
 #include "TreasuryManager.h"
 #include "Tutorial.h"
@@ -743,6 +745,22 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	//get our containers
 	Object* newContainer = gWorldManager->getObjectById(targetContainerId);
 	Object* oldContainer = gWorldManager->getObjectById(tangible->getParentId());
+
+	// The item in a factory crate is the pattern for what is taken out of the
+	// crate (_ExtractObject); it stays in there.
+	if(dynamic_cast<FactoryCrate*>(oldContainer))
+	{
+		LOG(INFO) << "Transfer of " << targetId << " refused: it belongs to a factory crate";
+		return;
+	}
+
+	// nothing goes into a bag that is just being handed over in a trade
+	if(playerObject->getTrade()->isHeld(newContainer))
+	{
+		LOG(INFO) << "Transfer of " << targetId << " refused: " << targetContainerId << " is being traded";
+		gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), playerObject);
+		return;
+	}
 	
 		// Linux builds do not define _DEBUG, so DLOG says nothing there: these
 	// lines use LOG, one per transfer (KNOWN_ISSUES #17).

@@ -160,6 +160,11 @@ public:
     float	mStunDuration = 0;
     float	mDizzyDuration = 0;
     float	mBlindDuration = 0;
+    // Holds up what the target does next (Panic Shot); only a target in cover,
+    // which loses it, with mDelayInCover (Strafe Shot). Migration 143.
+    float	mDelayChance = 0;
+    float	mDelayDuration = 0;
+    uint8	mDelayInCover = 0;
     // A special's reach (migration 012): "single", "area" (radius around the
     // attacker) or "cone" (towards the target); length 0 = the weapon's max
     // range; width = a cone's width at its far end. And the posture the

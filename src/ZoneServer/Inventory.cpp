@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/utils.h"
 
 #include <cassert>
+#include <limits>
 
 //=============================================================================
 
@@ -73,10 +74,16 @@ bool Inventory::checkSlots(uint8 amount)
 }
 
 //=============================================================================
+//
+// The database gets the change, not the new amount: a trade that is still being
+// written there changes the same row, and in no certain order. False if there
+// is not enough, or more than can be carried.
+//
 
 bool Inventory::updateCredits(int32 amount)
 {
-    if(mCredits + amount < 0)
+    const int64 credits = static_cast<int64>(mCredits) + amount;
+    if(credits < 0 || credits > std::numeric_limits<int32>::max())
         return(false);
 
     mCredits += amount;

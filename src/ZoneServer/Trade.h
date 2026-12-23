@@ -30,11 +30,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <cstdint>
 #include <map>
+#include <string>
 #include <vector>
 
 #include "DatabaseManager/Transaction.h"
 
 class Item;
+class Object;
 class PlayerObject;
 class Skill;
 class TangibleObject;
@@ -57,41 +59,22 @@ private:
 };
 
 
-class TradeContainer
+// Something in the trade window. It is kept by its id: the object can be used
+// up, split, destroyed or moved while it is in there.
+struct TradeItem
 {
-public:
-
-    TradeContainer() {}
-    ~TradeContainer() {}
-    void				setOldOwner(PlayerObject* oO) {
-        mOldOwner = oO;
-    }
-    PlayerObject*		getOldOwner() {
-        return mOldOwner;
-    }
-    void				setNewOwner(PlayerObject* nO) {
-        mNewOwner = nO;
-    }
-    PlayerObject*		getNewOwner() {
-        return mNewOwner;
-    }
-    void				setObject(TangibleObject* object) {
-        mObject = object;
-    }
-    TangibleObject*		getObject() {
-        return mObject;
-    }
-
-private:
-
-    PlayerObject*		mOldOwner;
-    PlayerObject*		mNewOwner;
-    TangibleObject*		mObject;
+    uint64_t		mId;
+    uint32_t		mGroup;		// its TangibleGroup
+    std::string		mState;		// what the partner agrees to: amounts, uses, contents
+    uint64_t		mTakenFrom;	// while it is being handed over: the container it was in
 };
 
-typedef std::vector<PlayerObject*> PlayerObjectList;
-typedef std::vector<TradeContainer*> ItemTradeList;
+typedef std::vector<TradeItem> ItemTradeList;
 
+// who asked for a trade, and until when he can be answered
+typedef std::map<uint64_t, uint64_t> TradeInvitationMap;
+
+// One player's side of a trade: what he offers, and whether he agrees.
 class Trade
 {
 
@@ -100,10 +83,13 @@ public:
     Trade(PlayerObject* playerobject);
     ~Trade();
 
+    void				beginTradeSession(PlayerObject* partner);
     void				cancelTradeSession();
     void				endTradeSession();
     void				updateCash(uint32_t amount);
     void				updateBank(uint32_t amount);
+
+    // the final OK
     bool				getTradeFinishedStatus() {
         return mTradingFin;
     }
@@ -116,23 +102,52 @@ public:
     void				setAcceptStatus(bool acceptStatus) {
         mAcceptTrade = acceptStatus;
     }
-    void				setTradeCredits(uint32_t credits) {
+
+    // Both have given their OK and the database is at work. Nothing can be
+    // changed or cancelled until it has answered.
+    bool				isCompleting() {
+        return mCompleting;
+    }
+    void				setCompleting(bool completing) {
+        mCompleting = completing;
+    }
+
+    void				setTradeCredits(int32_t credits) {
         mMoney = credits;   //sets the amount of credits we want to give
     }
-    uint32_t				getTradeCredits() {
+    int32_t				getTradeCredits() {
         return mMoney;
     }
+
+    // is just this one in the trade window?
     bool				ItemTradeCheck(uint64_t ItemId);
-    bool				checkEquipped(Item* addedItem);
-    void				ItemTradeAdd(TangibleObject* addedItem,PlayerObject* newOwner,PlayerObject* oldOwner);
-    void				TradeListDelete();
-    bool				checkTradeListtoInventory();
-    void				processTradeListPostTransaction();
-    void				processTradeListPreTransaction(Transaction* mTransaction);
+    // is it, or something it is in, or something in it?
+    bool				isOffered(Object* object);
+    // is it being handed over at the moment?
+    bool				isHeld(Object* object);
+    // false if it can't be traded
+    bool				ItemTradeAdd(TangibleObject* addedItem);
+    const ItemTradeList&	getItems() {
+        return mItemTradeList;
+    }
+
+    // does he have it with him: in the inventory, in a container in it or in a
+    // backpack he wears? Not what he wears itself.
+    bool				hasWithHim(Object* object);
+
+    // is all that was offered still there, unchanged?
+    bool				checkOffer();
+    // Out of the player's reach while it is being handed over: whatever goes
+    // through his inventory doesn't find it any more. Back again after that.
+    void				takeOffered();
+    void				putBackOffered();
+    // does what the partner offers fit into the inventory?
+    bool				checkTradeListtoInventory(Trade* partnerTrade);
+    void				processTradeListPreTransaction(Transaction* mTransaction, uint64_t inventoryId);
+
     void				deleteTradeInvitation(PlayerObject* player);
     void				tradeInvitationAdded(PlayerObject* player);
     bool				verifyInvitation(PlayerObject* player);
-    bool				_handleCancelTradeInvitation(uint64_t callTime, void* nix);
     PlayerObject*		getPlayerObject() {
         return mPlayerObject;
     }
@@ -145,14 +160,28 @@ public:
 
 private:
 
-    PlayerObjectList	mPlayerObjectList;
+    // where a player has something
+    enum Place
+    {
+        Place_Elsewhere,		// not with him: in the bank, a crafting slot, a house, somebody else's
+        Place_Inventory,		// in the inventory or in a container in it
+        Place_InWorn,			// in a backpack he wears
+        Place_Worn				// worn or in the hands
+    };
+
+    Place				_findPlace(Object* object);
+    bool				_mayBeTraded(Object* object);
+    bool				_takeOff(Item* item);
+    void				_reset();
+
+    TradeInvitationMap	mInvitations;
     bool				mTradingFin;
     bool				mAcceptTrade;
+    bool				mCompleting;
     PlayerObject*		mPlayerObject;
     PlayerObject*		mteacher;
     ItemTradeList		mItemTradeList;
-    TradeContainer*		mTradeList;
-    uint32_t			mMoney;
+    int32_t				mMoney;
 };
 
 //=============================================================================

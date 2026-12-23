@@ -327,7 +327,8 @@ void Datapad::handleObjectReady(Object* object,DispatchClient* client)
     }
     if(ManufacturingSchematic* ms = dynamic_cast<ManufacturingSchematic*>(object))
     {
-        if(addManufacturingSchematic(ms))
+        // back from a factory: the DatapadFactory has put it in the list already
+        if(getManufacturingSchematicById(ms->getId()) == ms || addManufacturingSchematic(ms))
             gMessageLib->sendCreateManufacturingSchematic(ms,mOwner,false);
         else
         {

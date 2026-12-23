@@ -68,6 +68,12 @@ void	ObjectController::_ExtractObject(uint64 targetId,Message* message,ObjectCon
         return;
     }
 
+    TangibleObject* content = crate->getLinkedObject();
+    if(!content)
+    {
+        return;
+    }
+
     //get the crates containing container  we can use the unified interface thks to virtual functions :)
     TangibleObject* tO = dynamic_cast<TangibleObject* >(gWorldManager->getObjectById(crate->getParentId()));
     if(!tO)
@@ -84,11 +90,11 @@ void	ObjectController::_ExtractObject(uint64 targetId,Message* message,ObjectCon
     }
 
     //create the new item
-    gObjectFactory->requestNewClonedItem(tO,crate->getLinkedObject()->getId(),tO->getId());
+    gObjectFactory->requestNewClonedItem(tO,content->getId(),tO->getId());
 
     //decrease crate content
-    int32 content = crate->decreaseContent(1);
-    if(!content)
+    int32 left = crate->decreaseContent(1);
+    if(!left)
     {
 		TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(crate->getParentId()));
 		gContainerManager->deleteObject(crate, container);
@@ -96,7 +102,7 @@ void	ObjectController::_ExtractObject(uint64 targetId,Message* message,ObjectCon
         return;
     }
 
-    if(content < 0)
+    if(left < 0)
     {
         assert(false && "ObjectController::_ExtractObject crate must not have negative content");
         return;

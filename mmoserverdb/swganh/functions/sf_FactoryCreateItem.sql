@@ -68,6 +68,7 @@ BEGIN
   DECLARE InHopper BIGINT(20);
 
   DECLARE itemcount INTEGER;
+  DECLARE remaining INTEGER DEFAULT 0;
 
 
 
@@ -85,6 +86,17 @@ BEGIN
   SELECT ManSchematicID FROM factories WHERE id = fID into manID;
   SELECT id FROM items WHERE parent_id = manID into templateID;
 
+
+--
+-- how many more this schematic may make, the limit its crafter gave it: with
+-- none left the factory stops (5)
+--
+
+  SELECT ms.amount FROM manufactureschematic ms WHERE ms.id = manID INTO remaining;
+  IF remaining < 1 THEN
+    UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
+    RETURN 5;
+  END IF;
 
 --
 -- the ingredients for one item must be in the input hopper (checked before
@@ -117,35 +129,36 @@ END IF;
 
 IF (crateID = 1) THEN
   SELECT sf_DefaultItemCreatebyTangibleTemplate(OutHopper,templateID) INTO dummy;
-  SELECT sf_FactoryIngredients(fID, 1) INTO dummy;
-  return 1;
+ELSE
+
+--
+-- one more in the crate
+--
+
+  SELECT ia.value FROM item_attributes ia WHERE ia.item_id = crateID AND ia.attribute_id = 400 INTO valuechar;
+  SELECT CAST(valuechar AS SIGNED) INTO quantity;
+  SELECT CAST(quantity+1 AS CHAR) INTO valuechar;
+  UPDATE item_attributes ia SET ia.VALUE = valuechar WHERE ia.item_id = crateID AND ia.attribute_id = 400;
+
 END IF;
 
+  SELECT sf_FactoryIngredients(fID, 1) INTO dummy;
 
 --
--- look up our counter uses remaining attribute and increment it attribute
+-- one less to make, also in what the schematic shows (manf_limit). It stays in
+-- the factory when it is used up.
 --
 
-SELECT ia.value FROM item_attributes ia WHERE ia.item_id = crateID AND ia.attribute_id = 400 INTO valuechar;
+  SET remaining = remaining - 1;
+  UPDATE manufactureschematic ms SET ms.amount = remaining WHERE ms.id = manID;
+  UPDATE item_attributes ia SET ia.value = CAST(remaining AS CHAR) WHERE ia.item_id = manID AND ia.attribute_id = 504;
 
-SELECT CAST(valuechar AS SIGNED) INTO quantity;
-SELECT CAST(quantity+1 AS CHAR) INTO valuechar;
-
-UPDATE item_attributes ia SET ia.VALUE = valuechar WHERE ia.item_id = crateID AND ia.attribute_id = 400;
-
-SELECT sf_FactoryIngredients(fID, 1) INTO dummy;
-
-
-
---
--- Return 1 for succesful cycle
---
+  IF remaining < 1 THEN
+    UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
+    RETURN 5;
+  END IF;
 
   RETURN 1;
-
---
--- Exit
---
 
 END $$
 

@@ -365,6 +365,17 @@ void UIManager::destroyUIWindow(uint32 id,bool sendForceClose)
 
 //======================================================================================================================
 
+void UIManager::forgetCallback(const UICallback* callback)
+{
+    for(UIWindowMap::iterator it = mUIWindows.begin(); it != mUIWindows.end(); ++it)
+    {
+        if((*it).second->getCallback() == callback)
+            (*it).second->setCallback(NULL);
+    }
+}
+
+//======================================================================================================================
+
 void UIManager::sendForceCloseWindow(UIWindow* window)
 {
     PlayerObject*	player = window->getOwner();

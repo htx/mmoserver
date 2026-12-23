@@ -105,6 +105,7 @@ void TangibleFactory::requestObject(ObjectFactoryCallback* ofCallback,uint64 id,
         break;
     case TanGroup_ManufacturingSchematic:
         gDatapadFactory->requestManufacturingSchematic(ofCallback,id);
+        break;
     case TanGroup_Hopper:
         mItemFactory->requestObject(ofCallback,id,subGroup,subType,client);
         break;

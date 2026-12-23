@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "HouseObject.h"
 #include "PlayerObject.h"
 #include "PlayerStructure.h"
+#include "ResourceContainer.h"
 #include "WorldManager.h"
 
 #include "Common/OutOfBand.h"
@@ -53,18 +54,31 @@ using ::common::OutOfBand;
 
 void StructureManager::handleObjectReady(Object* object,DispatchClient* client)
 {
+	// A crate taken out of a hopper. If the player has left the zone, or been
+	// loaded again with it, it is his already: the database has it.
+	if(ResourceContainer* container = dynamic_cast<ResourceContainer*>(object))
+	{
+		PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(container->getParentId() - INVENTORY_OFFSET));
+		if(player && !gWorldManager->getObjectById(container->getId()))
+			dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->handleObjectReady(container,client);
+		else
+			delete container;
+		return;
+	}
+
 	PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object);
 
 	if(!structure)	{
 			DLOG(INFO) << "StructureManager::handleObjectReady: No structure";
+			return;
 	}
 
-	if(gWorldManager->getWMState() == WMState_Running)
+	// whoever placed it may have left the zone by now, then it is just there
+	PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(structure->getOwner()));
+
+	if(gWorldManager->getWMState() == WMState_Running && player)
 	{
 		// set timer for deletion of building fence
-
-		uint32 account = client->getAccountId();
-		PlayerObject* player = gWorldManager->getPlayerByAccId(account);
 
 		PlayerStructure* fence =  gNonPersistantObjectFactory->requestBuildingFenceObject(structure->mPosition.x,structure->mPosition.y,structure->mPosition.z, player);
 		structure->getTTS()->todo = ttE_BuildingFence;
@@ -75,6 +89,7 @@ void StructureManager::handleObjectReady(Object* object,DispatchClient* client)
 		//add structure to the mainObjectMap, do not create yet
 		gWorldManager->addObject(structure,true);
 		gWorldManager->getStructureList()->push_back(structure->getId());
+		mPlaces.add(structure);
 
 		addStructureforConstruction(structure->getId());
 	}
@@ -836,16 +851,20 @@ void StructureManager::_HandleCheckPermission(StructureManagerAsyncContainer* as
 
 void StructureManager::_HandleUpdateAttributes(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
+
+    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(asynContainer->mStructureId));
+
+    // either can be gone by now
+    if(!player || !structure)
+        return;
+
     BString value;
     Type_QueryContainer container;
 
     DataBinding*	binding = mDatabase->createDataBinding(2);
     binding->addField(DFT_bstring,offsetof(Type_QueryContainer,mString),128,0);
     binding->addField(DFT_bstring,offsetof(Type_QueryContainer,mValue),128,1);
-
-    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(asynContainer->mStructureId));
 
     uint64 count;
     count = result->getRowCount();

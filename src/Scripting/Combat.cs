@@ -13,6 +13,7 @@ public enum Posture
     Standing,
     Kneeling,
     Prone,
+    KnockedDown,
     Other
 }
 
@@ -38,6 +39,29 @@ public enum Pool
     Mind
 }
 
+/// <summary>Where a hit lands, and what a piece of armour covers.</summary>
+public enum BodyPart
+{
+    Head,
+    Chest,
+    LeftBicep,
+    RightBicep,
+    LeftBracer,
+    RightBracer,
+    Hands,
+    Legs,
+    Feet
+}
+
+/// <summary>What the defender made of an attack that found its mark.</summary>
+public enum Defense
+{
+    None,
+    Block,
+    Dodge,
+    Counterattack
+}
+
 /// <summary>What a special can do to who it hits.</summary>
 public enum CombatEffect
 {
@@ -47,21 +71,47 @@ public enum CombatEffect
     Stun,
     Dizzy,
     Blind,
-    Intimidate
+    Intimidate,
+    /// <summary>Holds up whatever the target wants to do next; it can still walk.</summary>
+    Delay,
+    /// <summary>Drives a target out of its cover, and holds it up.</summary>
+    Strafe
 }
 
 public enum MoveKind
 {
     Intimidate,
-    Taunt
+    Taunt,
+    /// <summary>As <see cref="CombatEffect.Delay"/>, until the target takes damage.</summary>
+    Delay
 }
+
+/// <summary>A worn piece of armour: its rating (0-3) and its effectiveness in percent, by damage type.</summary>
+public sealed record ArmorPiece(int Rating, IReadOnlyDictionary<string, double> Effectiveness);
 
 public sealed class Combatant
 {
     private static readonly IReadOnlyDictionary<string, double> none = new Dictionary<string, double>();
+    private static readonly IReadOnlyDictionary<BodyPart, ArmorPiece> naked = new Dictionary<BodyPart, ArmorPiece>();
 
     public CombatantKind Kind { get; init; } = CombatantKind.Creature;
     public Posture Posture { get; init; }
+    public int Level { get; init; }
+
+    /// <summary>How fast it moves, in metres a second. Creatures: always 0.</summary>
+    public double Speed { get; init; }
+
+    /// <summary>What it holds, and <see cref="CombatWeapon.Skill"/> of that.</summary>
+    public WeaponGroup Weapon { get; init; } = WeaponGroup.Other;
+    public string WeaponSkill { get; init; } = "";
+
+    public double Strength { get; init; }
+    public double Quickness { get; init; }
+    public double Focus { get; init; }
+
+    /// <summary>The level of damage mitigation it has learned, 0-3.</summary>
+    public int MeleeMitigation { get; init; }
+    public int RangedMitigation { get; init; }
 
     /// <summary>A creature's own chance to hit in percent, if it has one.</summary>
     public double? ToHit { get; init; }
@@ -75,10 +125,13 @@ public sealed class Combatant
     /// <summary>The armour's effectiveness in percent, by damage type ("energy").</summary>
     public IReadOnlyDictionary<string, double> Armor { get; init; } = none;
 
+    /// <summary>The armour it wears. Empty until the zone reads worn armour.</summary>
+    public IReadOnlyDictionary<BodyPart, ArmorPiece> ArmorPieces { get; init; } = naked;
+
     /// <summary>Self buffs and their strength: "berserk", "center_of_being".</summary>
     public IReadOnlyDictionary<string, double> Buffs { get; init; } = none;
 
-    /// <summary>"intimidated", "stunned"...</summary>
+    /// <summary>"intimidated", "stunned", "blinded", "dizzy", "berserk", "aiming", "cover", "tumbling".</summary>
     public IReadOnlyCollection<string> States { get; init; } = [];
 
     public double SkillMod(string name) => SkillMods.GetValueOrDefault(name);
@@ -90,6 +143,13 @@ public sealed class Combatant
 public sealed record CombatWeapon
 {
     public WeaponGroup Group { get; init; }
+
+    /// <summary>
+    /// The name its skill mods begin with ("heavy_acid_beam", "onehandlightsaber"), where
+    /// a weapon has a skill of its own; empty: its group's.
+    /// </summary>
+    public string Skill { get; init; } = "";
+
     public string DamageType { get; init; } = "kinetic";
     public double MinDamage { get; init; } = 1;
     public double MaxDamage { get; init; } = 1;
@@ -128,7 +188,7 @@ public sealed record CombatAttack
     public Combatant Defender { get; init; } = new();
     public CombatWeapon Weapon { get; init; } = new();
 
-    /// <summary>Metres between the two.</summary>
+    /// <summary>Metres between the two, less what bodies larger than a person's reach.</summary>
     public double Distance { get; init; }
 
     /// <summary>A special move, not the default attack. The figures below are the special's.</summary>
@@ -143,8 +203,13 @@ public sealed record CombatAttack
     public double ActionCostMultiplier { get; init; }
     public double MindCostMultiplier { get; init; }
 
+    /// <summary>What the move costs by itself, whatever the weapon.</summary>
+    public double HealthCost { get; init; }
+    public double ActionCost { get; init; }
+    public double MindCost { get; init; }
+
     /// <summary>Where it lands, if the special says so.</summary>
-    public Pool? Pool { get; init; }
+    public IReadOnlyList<Pool> Pools { get; init; } = [];
 
     public IReadOnlyDictionary<CombatEffect, EffectChance> Effects { get; init; } = none;
 }
@@ -152,15 +217,24 @@ public sealed record CombatAttack
 /// <summary>The bleeding a wound causes: points for each tick, seconds between ticks and in all.</summary>
 public readonly record struct Bleeding(int Amount, double Interval, double Duration);
 
+/// <summary>What one body part took: the damage to each pool, and what the armour there kept out.</summary>
+public readonly record struct BodyHit(BodyPart Part, int Health, int Action, int Mind, int Absorbed);
+
 public sealed record AttackResult
 {
     public bool Hit { get; init; }
+
+    /// <summary>Of a hit: blocked, dodged or countered. The zone doesn't show it yet.</summary>
+    public Defense Defense { get; init; }
 
     /// <summary>The chance it had, in percent.</summary>
     public double Chance { get; init; }
 
     public int Damage { get; init; }
     public Pool Pool { get; init; }
+
+    /// <summary>The same damage by body parts, at most three. The zone doesn't use it yet.</summary>
+    public IReadOnlyList<BodyHit> BodyHits { get; init; } = [];
 
     /// <summary>Seconds until the next attack.</summary>
     public double Delay { get; init; }
@@ -174,6 +248,9 @@ public sealed record AttackResult
 
     /// <summary>The effects that landed, and their seconds. At most eight.</summary>
     public IReadOnlyList<(CombatEffect Effect, double Duration)> Effects { get; init; } = [];
+
+    /// <summary>The effects that were resisted, at most eight.</summary>
+    public IReadOnlyList<CombatEffect> Resisted { get; init; } = [];
 }
 
 /// <summary>A brawler move's range to its target, and its radius around who makes it, in metres.</summary>
@@ -226,6 +303,18 @@ public abstract class CombatRules
 
     /// <summary>For how many seconds incapacitations are counted.</summary>
     public abstract int IncapWindow { get; }
+
+    /// <summary>
+    /// Someone dizzy changes posture: whether it falls, and after how many
+    /// seconds on the ground a creature tries again.
+    /// </summary>
+    public abstract (bool Falls, double Seconds) DizzyFall();
+
+    /// <summary>
+    /// For how many seconds after a knockdown there is no other, and the same for
+    /// posture changes and for delays, each by itself.
+    /// </summary>
+    public abstract double EffectRest { get; }
 
     /// <summary>Null for a move that doesn't exist.</summary>
     public abstract MoveReach? ReachOf(string move);

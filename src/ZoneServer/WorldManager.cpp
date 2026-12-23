@@ -580,7 +580,14 @@ bool WorldManager::_handleCraftToolTimers(uint64 callTime,void* ref)
             continue;
         }
 
-        PlayerObject*	player	=	dynamic_cast<PlayerObject*>(getObjectById(tool->getParentId() - 1));
+        // whoever has it, in the inventory or in a backpack
+        PlayerObject*	player	=	NULL;
+        Object*			holder	=	tool;
+        for(int depth = 0; holder && !player && depth < 5; ++depth)
+        {
+            holder	= getObjectById(holder->getParentId());
+            player	= dynamic_cast<PlayerObject*>(holder);
+        }
         Item*			item	= tool->getCurrentItem();
 
         if(player)

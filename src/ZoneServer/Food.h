@@ -59,6 +59,7 @@ private:
 
 
     bool			toDelete;
+    bool			mUsedUp;	// only waits for its deletion
     uint32			mIcon;
     uint32			mDuration;
     Buff*			mBuff;

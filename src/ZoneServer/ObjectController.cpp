@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "EVPosture.h"
 #include "ObjectController.h"
 
+#include <set>
 #include <algorithm>
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
@@ -305,6 +306,31 @@ void ObjectController::removeMsgFromCommandQueue(uint32 opcode)
     }
 }
 
+//======================================================================================================================
+// Whether a command takes its turn (normal priority) or runs ahead of the
+// others. The client marks normal ones in the sequence (bit 0x40000000), but a
+// changed client could leave the mark out and fire every special at once: so of
+// the combat queue's commands only those its command table has as immediate or
+// front may run ahead.
+namespace {
+bool isNormalPriority(const ObjectControllerCmdProperties* properties, uint32 sequence)
+{
+    if (sequence & 0x40000000)
+    {
+        return true;
+    }
+    static const std::set<uint32> ahead = [] {
+        std::set<uint32> crcs;
+        for (const char* name : { "peace", "stand", "kneel", "prone", "counterattack", "combatescape", "volleyfireattack" })
+        {
+            crcs.insert(BString(name).getCrc());
+        }
+        return crcs;
+    }();
+    return properties && properties->mAddToCombatQueue && !ahead.count(properties->mCmdCrc);
+}
+}
+
 //=============================================================================
 //
 // process command queue
@@ -326,8 +352,23 @@ bool ObjectController::_processCommandQueue()
         return false;
     }
 
+    // What holds the whole queue up (a delay, a dizzy fall), its attacks and
+    // specials (a knockdown), and those that can't be done lying down until the
+    // player is up. They wait: nothing is refused for it.
+    bool delayed = false, recovering = false, lying = false;
+    auto lookWhatHolds = [&] () {
+        delayed = gCombatManager->isDelayed(player->getId(), currentTime);
+        recovering = gCombatManager->isRecovering(player->getId(), currentTime);
+        lying = player->states.checkPosture(CreaturePosture_KnockedDown);
+        if (delayed || recovering || lying)
+        {
+            mHeldAt = currentTime;
+        }
+    };
+    lookWhatHolds();
+
     // If queue empty and we are in combat, insert player initiated auto-attack when the previous command has run out it's cooldown.
-    if (mCommandQueue.empty() &&  player->autoAttackEnabled() && (mNextCommandExecution <= currentTime))
+    if (mCommandQueue.empty() &&  player->autoAttackEnabled() && (mNextCommandExecution <= currentTime) && !delayed && !recovering && !lying)
     {
         // Auto attack current target.
         uint64 autoTargetId = player->getCombatTargetId();
@@ -359,25 +400,30 @@ bool ObjectController::_processCommandQueue()
         // waited behind combat cooldowns before, and in a long fight the
         // queue overflowed ("Too many commands queued", KNOWN_ISSUES #5h).
         // What waits for the combat cooldown (and starts one): the combat queue's
-        // normal-priority commands. The client marks those in the sequence (bit
-        // 0x40000000, its command table's defaultPriority "normal"); immediate and
-        // front ones (kneel, stand, prone...) carry none and run at once — the
-        // database has no priority column. Auto-attack (sequence 0) is normal.
-        // Peace ends the fight at once whatever its priority.
+        // normal-priority commands (see isNormalPriority). Auto-attack (sequence
+        // 0) is normal. Peace ends the fight at once whatever its priority.
         auto isCombat = [] (ObjControllerCommandMessage* msg) {
             if (!msg->getCmdProperties() || !msg->getCmdProperties()->mAddToCombatQueue || msg->getOpcode() == opOCpeace)
             {
                 return false;
             }
-            uint32 sequence = msg->getSequence();
-            return sequence == 0 || (sequence & 0x40000000) != 0;
+            return msg->getSequence() == 0 || isNormalPriority(msg->getCmdProperties(), msg->getSequence());
         };
-        CommandQueue::iterator cmdIt = mCommandQueue.begin();
-        if (isCombat(*cmdIt) && mNextCommandExecution > currentTime)
-        {
-            cmdIt = std::find_if(mCommandQueue.begin(), mCommandQueue.end(),
-                                 [&isCombat] (ObjControllerCommandMessage* msg) { return !isCombat(msg); });
-        }
+        lookWhatHolds();
+        auto waits = [&] (ObjControllerCommandMessage* msg) {
+            if (isCombat(msg) && (mNextCommandExecution > currentTime || recovering))
+            {
+                return true;
+            }
+            const ObjectControllerCmdProperties* properties = msg->getCmdProperties();
+            if (!properties || !properties->mAddToCombatQueue || msg->getOpcode() == opOCpeace)
+            {
+                return false;
+            }
+            return delayed || waitsUntilUp(properties);
+        };
+        CommandQueue::iterator cmdIt = std::find_if(mCommandQueue.begin(), mCommandQueue.end(),
+                                                    [&waits] (ObjControllerCommandMessage* msg) { return !waits(msg); });
 
         if (cmdIt != mCommandQueue.end())
         {
@@ -386,7 +432,8 @@ bool ObjectController::_processCommandQueue()
             if (isCombat(cmdMsg))
             {
                 // Compensate combat command for any lag, i.e. command arriving late.
-                mUnderrunTime += (currentTime - mNextCommandExecution);
+                // Not for the time something held the queue up.
+                mUnderrunTime += (currentTime - std::max(mNextCommandExecution, std::min(mHeldAt, currentTime)));
             }
 
             // get the commands data
@@ -492,9 +539,13 @@ bool ObjectController::_processCommandQueue()
                         {
                             // An attack that happened starts (or keeps) the fight: the
                             // combat state, auto-attack. One refused (no valid target,
-                            // out of range) leaves the player as it was.
-                            gStateManager.setCurrentActionState(player, CreatureState_Combat);
-                            player->enableAutoAttack();
+                            // out of range) leaves the player as it was. One that ended
+                            // the fight (the last opponent fell) doesn't start it again.
+                            if (!player->getDefenders()->empty())
+                            {
+                                gStateManager.setCurrentActionState(player, CreatureState_Combat);
+                                player->enableAutoAttack();
+                            }
                         }
                         if (!cmdExecutedOk && failStatus == 4)
                         {
@@ -512,9 +563,18 @@ bool ObjectController::_processCommandQueue()
                         {
                             reply1 = failStatus;
                             reply2 = failDetail;
-                            // We have lost our target.
-                            player->setCombatTargetId(0);
-                            player->disableAutoAttack();
+                            // We have lost our target. A special that failed on
+                            // another leaves the fight as it is.
+                            if (!message || targetId == player->getCombatTargetId())
+                            {
+                                player->setCombatTargetId(0);
+                                player->disableAutoAttack();
+                            }
+                            // One that left the world doesn't keep us in combat.
+                            if (!gWorldManager->getObjectById(targetId))
+                            {
+                                player->stopFighting(targetId);
+                            }
                         }
                         else
                         {
@@ -542,10 +602,9 @@ bool ObjectController::_processCommandQueue()
                     }
                     else
                     {
-                        // nothing to attack (CEC_TargetType)
+                        // nothing to attack (CEC_TargetType); a running fight goes on
                         cmdExecutedOk = false;
                         reply1 = 3;
-                        player->setCombatTargetId(0);
                     }
                 }
                 break;
@@ -763,7 +822,7 @@ void ObjectController::enqueueCommandMessage(Message* message)
         // A full queue (more than 15 commands waiting) refuses a normal-priority command
         // (one the client numbered with the normal bit): the client is told it's gone, so
         // its combat queue window drops the row. Nothing already waiting is replaced.
-        if (sequence & 0x40000000)
+        if (isNormalPriority(cmdProperties, sequence))
         {
             uint32 waiting = 0;
             for (CommandQueue::iterator it = mCommandQueue.begin(); it != mCommandQueue.end(); ++it)
@@ -853,6 +912,11 @@ void ObjectController::enqueueAutoAttack(uint64 targetId)
         if (!creature)
         {
             assert(false && "ObjectController::enqueueAutoAttack mObject is not a CreatureObject");
+        }
+        // Nobody attacks lying on the ground; auto-attack stays on until it can.
+        else if (creature->states.checkPosture(CreaturePosture_KnockedDown))
+        {
+            return;
         }
 
         uint32	reply1 = 0;
@@ -1050,6 +1114,17 @@ bool ObjectController::_validateEnqueueCommand(uint32 &reply1,uint32 &reply2,uin
 
 bool ObjectController::_validateProcessCommand(uint32 &reply1,uint32 &reply2,uint64 targetId,uint32 opcode,ObjectControllerCmdProperties*& cmdProperties)
 {
+    // Something both sides of a trade have agreed on and that is being handed
+    // over: it can't be used, moved, split or destroyed any more.
+    PlayerObject* trader = dynamic_cast<PlayerObject*>(mObject);
+    if(targetId && trader && trader->getTrade()->isHeld(gWorldManager->getObjectById(targetId)))
+    {
+        LOG(INFO) << "Command 0x" << std::hex << opcode << std::dec << " from " << mObject->getId()
+                  << " on " << targetId << " refused: it is being traded";
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), trader);
+        return(false);
+    }
+
     ProcessValidators::iterator it = mProcessValidators.begin();
 
     while(it != mProcessValidators.end())
@@ -1170,16 +1245,22 @@ bool ObjectController::_consumeHam(ObjectControllerCmdProperties* cmdProperties)
     return(false);
 }
 //=============================================================================
+
+bool ObjectController::waitsUntilUp(const ObjectControllerCmdProperties* cmdProperties) const
+{
+    const PlayerObject* player = dynamic_cast<const PlayerObject*>(mObject);
+    return player && player->states.checkPosture(CreaturePosture_KnockedDown)
+        && cmdProperties->mAddToCombatQueue && cmdProperties->mCmdCrc != opOCpeace
+        && !(cmdProperties->mPostureMask & (1ull << CreaturePosture_KnockedDown));
+}
+
 uint32	ObjectController::getLowestCommonBit(uint64 playerMask, uint64 cmdPropertiesMask)
 {
-    // checks each bit and returns the value
-    bool bFound = false;
-    uint32 i = 0;
-    for (; i < 64 && !bFound; ++i) {
-        bFound = (playerMask & (cmdPropertiesMask << i)) != 0;
-    }
-    if (bFound) {
-        return i;
+    const uint64 common = playerMask & cmdPropertiesMask;
+    for (uint32 i = 0; i < 64; ++i) {
+        if ((common >> i) & 1) {
+            return i;
+        }
     }
     return 0;
 }
@@ -1228,6 +1309,7 @@ uint32 ObjectController::getPostureValidator(uint64 posture)
 		case CreaturePosture_Prone: postureValidator = kLocoValidProne; break;
 		case CreaturePosture_Crouched: postureValidator = kLocoValidKneeling; break;
 		case CreaturePosture_Upright: postureValidator = kLocoValidStanding; break;
+		case CreaturePosture_KnockedDown: postureValidator = kLocoValidKnockedDown; break;
 	}
 	return postureValidator;
 }

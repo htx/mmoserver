@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "ObjectController.h"
+#include "CombatManager.h"
 #include "EntertainerManager.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
@@ -47,6 +48,16 @@ static void stopPerformanceOnPostureChange(PlayerObject* player)
     if (player->getPerformingState() != PlayerPerformance_None &&
         player->states.getPosture() != CreaturePosture_SkillAnimating)
         gEntertainerManager->stopEntertaining(player);
+}
+
+// A dizzy player who changes posture may fall instead. It takes the time of the
+// command (2 s) before the next try. Reconstructed.
+static bool fallsInstead(PlayerObject* player, CreaturePosture posture, ObjectControllerCmdProperties* cmdProperties)
+{
+    if (player->states.checkPosture(posture) || !gCombatManager->dizzyFalls(player, cmdProperties ? cmdProperties->mDefaultTime : 0))
+        return false;
+    stopPerformanceOnPostureChange(player);
+    return true;
 }
 
 void ObjectController::_handleSitServer(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
@@ -152,7 +163,7 @@ void ObjectController::_handleStand(uint64 targetId,Message* message,ObjectContr
 {
     PlayerObject*	playerObject = dynamic_cast<PlayerObject*>(mObject);
 
-    if(playerObject)
+    if(playerObject && !fallsInstead(playerObject, CreaturePosture_Upright, cmdProperties))
     {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Upright);
         stopPerformanceOnPostureChange(playerObject);
@@ -168,7 +179,7 @@ void ObjectController::_handleProne(uint64 targetId,Message* message,ObjectContr
 {
     PlayerObject*	playerObject	= dynamic_cast<PlayerObject*>(mObject);
 
-    if(playerObject)
+    if(playerObject && !fallsInstead(playerObject, CreaturePosture_Prone, cmdProperties))
     {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Prone);
         stopPerformanceOnPostureChange(playerObject);
@@ -184,7 +195,7 @@ void ObjectController::_handleKneel(uint64 targetId,Message* message,ObjectContr
 {
     PlayerObject*	playerObject = dynamic_cast<PlayerObject*>(mObject);
 
-    if(playerObject)
+    if(playerObject && !fallsInstead(playerObject, CreaturePosture_Crouched, cmdProperties))
     {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Crouched);
         stopPerformanceOnPostureChange(playerObject);

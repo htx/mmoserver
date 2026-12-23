@@ -46,7 +46,18 @@ public:
     virtual void	handleObjectMenuSelect(uint8 messageType,Object* srcObject);
     void			sendAttributes(PlayerObject* playerObject);
 
+    // Its structure is being made. That takes a few database queries, and until
+    // they are through the deed must not get another owner or be used again.
+    bool			isBeingPlaced() const {
+        return mBeingPlaced;
+    }
+    void			setBeingPlaced(bool placed) {
+        mBeingPlaced = placed;
+    }
+
 private:
+
+    bool			mBeingPlaced;
 };
 
 //=============================================================================

@@ -39,15 +39,37 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 class DotNetScripts;
 
+// A worn piece of armour.
+struct CombatArmor
+{
+    CombatArmor() : rating(0) {}
+
+    int                             rating;         // 0-3
+    std::map<std::string, float>    effectiveness;  // damage type -> %
+};
+
 struct CombatSide
 {
-    CombatSide() : kind("creature"), posture("standing"), armorRating(0), toHit(-1.0f) {}
+    CombatSide() : kind("creature"), posture("standing"), level(0), speed(0), strength(0), quickness(0), focus(0)
+        , meleeMitigation(0), rangedMitigation(0), armorRating(0), toHit(-1.0f) {}
 
     std::string                     kind;       // "player", "creature", "object"
-    std::string                     posture;    // "standing", "kneeling", "prone", "other"
+    std::string                     posture;    // "standing", "kneeling", "prone", "knocked_down", "other"
+    int                             level;
+    float                           speed;      // metres a second; players only
+    std::string                     weapon;     // the group and the skill (CombatWeapon) of what it holds
+    std::string                     weaponSkill;
+    float                           strength;
+    float                           quickness;
+    float                           focus;
+    int                             meleeMitigation;    // the level learned, 0-3
+    int                             rangedMitigation;
     std::map<std::string, int>      skillMods;
     int                             armorRating; // 0-3
     std::map<std::string, float>    armor;      // damage type -> effectiveness %
+    // The armour worn, by body part ("head", "chest", "left_bicep"...). The
+    // zone doesn't fill it yet.
+    std::map<std::string, CombatArmor> armorPieces;
     float                           toHit;      // creature to-hit %, < 0 if unknown
     std::vector<std::string>        states;     // "intimidated", "stunned", ...
     std::map<std::string, float>    buffs;      // "berserk", "center_of_being" -> strength
@@ -61,9 +83,12 @@ struct CombatWeapon
         , healthCost(0), actionCost(0), mindCost(0), woundChance(0) {}
 
     std::string group;          // "pistol", "carbine", "rifle", "unarmed", ...
+    // What its skill mods begin with ("heavy_acid_beam", "onehandlightsaber")
+    // where it has a skill of its own; empty: its group's.
+    std::string skill;
     std::string damageType;     // "energy", "kinetic", ...
     float       minDamage;
-    float       maxDamage;
+    float       maxDamage;      // both 0 if unknown
     float       speed;          // seconds per attack, 0 if unknown
     float       zeroMod;
     float       midMod;
@@ -91,21 +116,36 @@ struct CombatAttack
 {
     CombatAttack()
         : distance(0), damageMultiplier(1), delayMultiplier(1), special(false), accuracyBonus(0)
-        , healthCostMultiplier(0), actionCostMultiplier(0), mindCostMultiplier(0) {}
+        , healthCostMultiplier(0), actionCostMultiplier(0), mindCostMultiplier(0)
+        , healthCost(0), actionCost(0), mindCost(0) {}
 
     CombatSide      attacker;
     CombatSide      defender;
     CombatWeapon    weapon;
-    float           distance;
+    float           distance;   // metres, less what bodies larger than a person's reach
     float           damageMultiplier;
     float           delayMultiplier;
-    std::string     pool;       // "" for the default attack
+    std::vector<std::string> pools; // none for the default attack
     bool            special;    // a special move, not the default attack
     float           accuracyBonus;
     float           healthCostMultiplier;
     float           actionCostMultiplier;
     float           mindCostMultiplier;
+    float           healthCost; // what the move costs by itself, whatever the weapon
+    float           actionCost;
+    float           mindCost;
     std::map<std::string, CombatEffect> effects;    // "knockdown", "stun"...
+};
+
+// What one body part took: the damage to each pool, and what the armour there
+// kept out.
+struct CombatBodyHit
+{
+    std::string part;           // "head", "chest", "left_bicep"...
+    int         health;
+    int         action;
+    int         mind;
+    int         absorbed;
 };
 
 struct CombatOutcome
@@ -126,6 +166,12 @@ struct CombatOutcome
     float       bleedDuration;  // ...for this many seconds
     // The effects that landed: name ("knockdown", "stun"...), seconds.
     std::vector<std::pair<std::string, float> > effects;
+    // The effects that were resisted.
+    std::vector<std::string>    resisted;
+    // The zone doesn't use these yet: "block", "dodge" or "counterattack" for a
+    // hit that was; the damage by body parts.
+    std::string                 defense;
+    std::vector<CombatBodyHit>  bodyHits;
 };
 
 class CombatRules
@@ -139,14 +185,19 @@ public:
     bool            inRange(const CombatWeapon& weapon, float distance);
     // The weapon's max range in metres (rules.ranges), for area specials.
     bool            maxRange(const CombatWeapon& weapon, float& range);
-    // What a special costs (rules.costs); false (and 0s) if no rules.
+    // What a move costs (rules.costs); false (and 0s) if no rules.
     bool            costs(const CombatAttack& attack, int& health, int& action, int& mind);
     // The count-th incap within the window (1 for the first): whether it
     // kills, else its length in seconds; and the window's length in seconds.
     bool            incap(int count, bool& dies, int& seconds);
     bool            incapWindow(int& seconds);
+    // Someone dizzy changes posture: whether it falls, and after how many
+    // seconds a creature tries again.
+    bool            dizzyFall(bool& falls, float& seconds);
+    // The seconds without a second knockdown, posture change or delay.
+    bool            effectRest(float& seconds);
     // A brawler move (Intimidate, Warcry, Taunt): its kind ("intimidate",
-    // "taunt") and reach in metres; and whether it lands on attack.defender,
+    // "delay", "taunt") and reach in metres; and whether it lands on attack.defender,
     // its chance in % and its state's duration in seconds.
     bool            moveReach(const std::string& name, std::string& kind, float& range, float& radius);
     bool            move(const std::string& name, const CombatAttack& attack, float baseChance,

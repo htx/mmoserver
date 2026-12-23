@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "ResourceContainer.h"
+#include "Trade.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
 #include "ContainerManager.h"
@@ -74,6 +75,13 @@ void ObjectController::_handleResourceContainerTransfer(uint64 targetId,Message*
         }
 
         ResourceContainer* targetContainer = dynamic_cast<ResourceContainer*>(gWorldManager->getObjectById(boost::lexical_cast<uint64>(dataElements[0].getAnsi())));
+
+        // a stack that is just being handed over in a trade takes nothing in
+        if(playerObject->getTrade()->isHeld(targetContainer))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), playerObject);
+            return;
+        }
 
         if(targetContainer && targetContainer->getResourceId() == selectedContainer->getResourceId())
         {

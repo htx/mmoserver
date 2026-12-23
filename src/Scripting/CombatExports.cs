@@ -16,26 +16,47 @@ internal unsafe struct PairData
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal unsafe struct ArmorPieceData
+{
+    public byte* Part;
+    public PairData* Effectiveness;
+    public int EffectivenessCount;
+    public int Rating;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal unsafe struct SideData
 {
     public byte* Kind;
     public byte* Posture;
+    public byte* Weapon;
+    public byte* WeaponSkill;
     public double ToHit;            // less than 0: none
+    public double Speed;
+    public double Strength;
+    public double Quickness;
+    public double Focus;
     public PairData* SkillMods;
     public PairData* Armor;
     public PairData* Buffs;
     public PairData* States;
+    public ArmorPieceData* ArmorPieces;
     public int SkillModCount;
     public int ArmorCount;
     public int BuffCount;
     public int StateCount;
+    public int ArmorPieceCount;
     public int ArmorRating;
+    public int Level;
+    public int MeleeMitigation;
+    public int RangedMitigation;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct WeaponData
 {
     public byte* Group;
+    public byte* Skill;
     public byte* DamageType;
     public double MinDamage;
     public double MaxDamage;
@@ -65,8 +86,12 @@ internal unsafe struct AttackData
     public double HealthCostMultiplier;
     public double ActionCostMultiplier;
     public double MindCostMultiplier;
-    public byte* Pool;              // null: any
+    public double HealthCost;
+    public double ActionCost;
+    public double MindCost;
+    public PairData* Pools;         // none: any
     public PairData* Effects;       // chance, duration
+    public int PoolCount;
     public int EffectCount;
     public int Special;
 }
@@ -75,6 +100,8 @@ internal unsafe struct AttackData
 internal unsafe struct OutcomeData
 {
     public const int MaxEffects = 8;
+    public const int MaxBodyHits = 3;
+    public const int BodyHitFields = 5;     // part, health, action, mind, absorbed
 
     public double Chance;
     public double Delay;
@@ -83,8 +110,13 @@ internal unsafe struct OutcomeData
     public double BleedDuration;
     public fixed double EffectDurations[MaxEffects];
     public fixed int Effects[MaxEffects];
+    public fixed int Resisted[MaxEffects];
+    public fixed int BodyHits[MaxBodyHits * BodyHitFields];
     public int EffectCount;
+    public int ResistedCount;
+    public int BodyHitCount;
     public int Hit;
+    public int Defense;
     public int Damage;
     public int Pool;
     public int Wound;
@@ -105,6 +137,8 @@ internal unsafe struct CombatApi
     public delegate* unmanaged<WeaponData*, byte*, double*, int> ClientRanges;
     public delegate* unmanaged<int, int*, int*, int> Incap;
     public delegate* unmanaged<int*, int> IncapWindow;
+    public delegate* unmanaged<int*, double*, int> DizzyFall;
+    public delegate* unmanaged<double*, int> EffectRest;
     public delegate* unmanaged<byte*, int*, double*, int> MoveReach;
     public delegate* unmanaged<byte*, AttackData*, double, int*, double*, int> Move;
     public delegate* unmanaged<byte*, AttackData*, byte*, double*, int> SelfBuff;
@@ -121,6 +155,7 @@ internal static unsafe class CombatHost
     private static readonly FrozenDictionary<string, CombatantKind> mKinds = NamesOf<CombatantKind>();
     private static readonly FrozenDictionary<string, Pool> mPools = NamesOf<Pool>();
     private static readonly FrozenDictionary<string, CombatEffect> mEffects = NamesOf<CombatEffect>();
+    private static readonly FrozenDictionary<string, BodyPart> mBodyParts = NamesOf<BodyPart>();
 
     private static double[] mRolls = [];
     private static int mRoll;
@@ -147,6 +182,8 @@ internal static unsafe class CombatHost
         api->ClientRanges = &ClientRanges;
         api->Incap = &Incap;
         api->IncapWindow = &IncapWindow;
+        api->DizzyFall = &DizzyFall;
+        api->EffectRest = &EffectRest;
         api->MoveReach = &MoveReach;
         api->Move = &Move;
         api->SelfBuff = &SelfBuff;
@@ -167,6 +204,7 @@ internal static unsafe class CombatHost
         {
             AttackResult result = rules.Attack(AttackOf(data));
             outcome->Hit = result.Hit ? 1 : 0;
+            outcome->Defense = (int)result.Defense;
             outcome->Chance = result.Chance;
             outcome->Damage = result.Damage;
             outcome->Pool = (int)result.Pool;
@@ -181,6 +219,18 @@ internal static unsafe class CombatHost
             {
                 outcome->Effects[i] = (int)result.Effects[i].Effect;
                 outcome->EffectDurations[i] = result.Effects[i].Duration;
+            }
+            outcome->ResistedCount = Math.Min(result.Resisted.Count, OutcomeData.MaxEffects);
+            for (int i = 0; i < outcome->ResistedCount; i++)
+            {
+                outcome->Resisted[i] = (int)result.Resisted[i];
+            }
+            outcome->BodyHitCount = Math.Min(result.BodyHits.Count, OutcomeData.MaxBodyHits);
+            for (int i = 0; i < outcome->BodyHitCount; i++)
+            {
+                BodyHit hit = result.BodyHits[i];
+                int* fields = outcome->BodyHits + i * OutcomeData.BodyHitFields;
+                (fields[0], fields[1], fields[2], fields[3], fields[4]) = ((int)hit.Part, hit.Health, hit.Action, hit.Mind, hit.Absorbed);
             }
             return 1;
         }
@@ -313,6 +363,43 @@ internal static unsafe class CombatHost
     }
 
     [UnmanagedCallersOnly]
+    private static int DizzyFall(int* falls, double* seconds)
+    {
+        if (Rules is not { } rules)
+        {
+            return -1;
+        }
+        try
+        {
+            (bool down, *seconds) = rules.DizzyFall();
+            *falls = down ? 1 : 0;
+            return 1;
+        }
+        catch (Exception e)
+        {
+            return Failed(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static int EffectRest(double* seconds)
+    {
+        if (Rules is not { } rules)
+        {
+            return -1;
+        }
+        try
+        {
+            *seconds = rules.EffectRest;
+            return 1;
+        }
+        catch (Exception e)
+        {
+            return Failed(e);
+        }
+    }
+
+    [UnmanagedCallersOnly]
     private static int MoveReach(byte* name, int* kind, double* reach)
     {
         if (Rules is not { } rules)
@@ -432,6 +519,14 @@ internal static unsafe class CombatHost
                 effects[which] = new EffectChance(effect.Value, effect.Second);
             }
         }
+        List<Pool> pools = new(data->PoolCount);
+        for (int i = 0; i < data->PoolCount; i++)
+        {
+            if (mPools.TryGetValue(TextOf(data->Pools[i].Name), out Pool pool))
+            {
+                pools.Add(pool);
+            }
+        }
         return new CombatAttack
         {
             Attacker = SideOf(data->Attacker),
@@ -445,7 +540,10 @@ internal static unsafe class CombatHost
             HealthCostMultiplier = data->HealthCostMultiplier,
             ActionCostMultiplier = data->ActionCostMultiplier,
             MindCostMultiplier = data->MindCostMultiplier,
-            Pool = data->Pool != null && mPools.TryGetValue(TextOf(data->Pool), out Pool pool) ? pool : null,
+            HealthCost = data->HealthCost,
+            ActionCost = data->ActionCost,
+            MindCost = data->MindCost,
+            Pools = pools,
             Effects = effects
         };
     }
@@ -454,10 +552,20 @@ internal static unsafe class CombatHost
     {
         Kind = mKinds.GetValueOrDefault(TextOf(data.Kind), CombatantKind.Creature),
         Posture = mPostures.GetValueOrDefault(TextOf(data.Posture), Posture.Other),
+        Level = data.Level,
+        Speed = data.Speed,
+        Weapon = mGroups.GetValueOrDefault(TextOf(data.Weapon), WeaponGroup.Other),
+        WeaponSkill = TextOf(data.WeaponSkill),
+        Strength = data.Strength,
+        Quickness = data.Quickness,
+        Focus = data.Focus,
+        MeleeMitigation = data.MeleeMitigation,
+        RangedMitigation = data.RangedMitigation,
         ToHit = data.ToHit >= 0 ? data.ToHit : null,
         ArmorRating = data.ArmorRating,
         SkillMods = PairsOf(data.SkillMods, data.SkillModCount),
         Armor = PairsOf(data.Armor, data.ArmorCount),
+        ArmorPieces = PiecesOf(data.ArmorPieces, data.ArmorPieceCount),
         Buffs = PairsOf(data.Buffs, data.BuffCount),
         States = PairsOf(data.States, data.StateCount).Keys
     };
@@ -465,6 +573,7 @@ internal static unsafe class CombatHost
     private static CombatWeapon WeaponOf(in WeaponData data) => new()
     {
         Group = mGroups.GetValueOrDefault(TextOf(data.Group), WeaponGroup.Other),
+        Skill = TextOf(data.Skill),
         DamageType = TextOf(data.DamageType),
         MinDamage = data.MinDamage,
         MaxDamage = data.MaxDamage,
@@ -480,6 +589,19 @@ internal static unsafe class CombatHost
         MindCost = data.MindCost,
         WoundChance = data.WoundChance
     };
+
+    private static Dictionary<BodyPart, ArmorPiece> PiecesOf(ArmorPieceData* pieces, int count)
+    {
+        Dictionary<BodyPart, ArmorPiece> worn = new(count);
+        for (int i = 0; i < count; i++)
+        {
+            if (mBodyParts.TryGetValue(TextOf(pieces[i].Part), out BodyPart part))
+            {
+                worn[part] = new ArmorPiece(pieces[i].Rating, PairsOf(pieces[i].Effectiveness, pieces[i].EffectivenessCount));
+            }
+        }
+        return worn;
+    }
 
     private static Dictionary<string, double> PairsOf(PairData* pairs, int count)
     {

@@ -46,6 +46,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 //#include "NetworkManager/DispatchClient.h"
 
 
+bool StructureManager::fitsFactory(FactoryObject* factory, TangibleObject* schematic)
+{
+    return !schematic->hasInternalAttribute("craft_tool_typemask")
+           || factory->makes(schematic->getInternalAttribute<uint32>("craft_tool_typemask"));
+}
+
 void StructureManager::createNewFactorySchematicBox(PlayerObject* player, FactoryObject* factory)
 {
 
@@ -87,7 +93,7 @@ void StructureManager::createNewFactorySchematicBox(PlayerObject* player, Factor
         }
 
         Item* item = man->getItem();
-        if(!item)
+        if(!item || !fitsFactory(factory, man))
         {
             mListIt++;
             continue;
@@ -111,6 +117,14 @@ void StructureManager::createNewFactorySchematicBox(PlayerObject* player, Factor
         asyncContainer->SortedList.push_back(man->getId());
 
         mListIt++;
+    }
+
+    // nothing to put in and nothing to take out
+    if(attributesMenu.empty() && !factory->getManSchemID())
+    {
+        delete(asyncContainer);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("manf_station", "no_valid_schematic"), player);
+        return;
     }
 
     uint8 LBType = SUI_LB_CANCEL_SCHEMATIC_USE;

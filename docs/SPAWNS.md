@@ -205,11 +205,51 @@ Clear ground, for wild lairs, mission lairs and the camps placed at random
 - 40 m or more from the client's placed objects (`static_objects`, without
   plants and effects): some 9,000 of them, ruins, fences and huts with no
   name, stand outside every no-build area;
-- 60 m from buildings and structures, 100 m from other lairs and camps.
+- 64 m or more from every structure, measured to the nearest of the 8 m lots
+  it stands on or keeps free, and from the middle of a town's building
+  ("Player structures" below); 100 m from other lairs and camps.
 
 Camps, points of interest and lairs with a position of their own (the krayt
 graveyard) are in the world from the zone's start, as before.
 `Lair_Wild_Per_Area` 0 puts the creature lairs there too, as before.
+
+### Player structures
+
+Nobody may build within 64 m of a lair or a camp: that is the no-build radius
+in the client's own templates of the lairs and nearly all camps (migration
+137, `structure_footprints`), and the client shows a structure there in red.
+So none appears within 64 m of what is built, either (`StructurePlaces`,
+Dec 2026; before, 60 m from a structure's middle, whatever its size, and only
+when the place was chosen).
+
+The zone knows all of its planet's houses, harvesters and factories: it reads
+their places before anything else at its start (their objects are loaded a
+little later). A new one counts from the moment it is placed, while it is
+still being built, and no longer once it is destroyed. The buildings of towns
+and ruins are not among them: a new spawn keeps clear of those when its place is
+chosen (above), but what has its place around one, like the Tuskens outside
+their bunker, isn't moved for it.
+
+A place is looked at when it is chosen and again when something is about to
+appear there. If somebody has built in between:
+
+- a wild lair doesn't come; the next one does elsewhere, a few seconds later;
+- a destroy mission's place, and a recon mission's spot (also not in water or
+  off the map now), is moved up to 128 m, and if there is no room, chosen
+  anew, 500 m to 1.5 km on (a recon's 50 to 500 m). The waypoint goes with it.
+  Looked at when the mission is accepted, when its owner comes within 128 m,
+  and when the lair appears;
+- a lair or camp placed at random in its area gets another place there;
+- one with a fixed place moves up to 128 m, and comes back to its own place
+  the next time. Without room it waits and looks again every minute;
+- a camp without a building (the Jawa warband) can't be seen, so nothing keeps
+  a builder away: it moves, within two minutes, when a structure goes up
+  beside it.
+
+What has its place in a no-build area (garrisons, points of interest, the krayt
+graveyard) stays there, however near somebody builds outside. So do lairs in
+caves and at a height of their own. The 128 m are reconstructed: enough to get
+past a structure.
 
 ### Attacked lairs
 

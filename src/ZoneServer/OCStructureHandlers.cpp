@@ -326,65 +326,40 @@ void	ObjectController::_handleNameStructure(uint64 targetId,Message* message,Obj
 
 //======================================================================================================================
 //
+// The harvester, or generator, of a command: the target can be any structure,
+// or nothing at all. NULL if it is something else or too far away.
+//
+static HarvesterObject* harvesterInReach(uint64 id, PlayerObject* player)
+{
+    HarvesterObject* harvester = player ? dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(id)) : NULL;
+
+    const float distance = gWorldConfig->getConfiguration<float>("Player_Structure_Operate_Distance",(float)10.0);
+    if(!harvester || glm::distance(player->mPosition, harvester->mPosition) > distance)
+    {
+        DLOG(INFO) << "Harvester command: " << id << " is no harvester in range";
+        return NULL;
+    }
+
+    return harvester;
+}
+
+//======================================================================================================================
+//
 // provides the harvester with the current resources
 //
 void	ObjectController::_handleHarvesterGetResourceData(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-
-    PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-    if(!player)    {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!harvesterInReach(targetId, player))
         return;
-    }
-
-    //do we have a valid structure ???
-    uint64 id = targetId;
-    Object* object = gWorldManager->getObjectById(id);
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object);
-
-    if(!structure)
-    {
-        //gMessageLib->sendSystemMessage(player,L"","player_structure","command_no_building");
-        return;
-    }
-
-    //is the structure in Range???
-    float fTransferDistance = gWorldConfig->getConfiguration<float>("Player_Structure_Operate_Distance",(float)10.0);
-    if(glm::distance(player->mPosition, structure->mPosition) > fTransferDistance)
-    {
-        DLOG(INFO) << " ObjectController::_handleHarvesterGetResourceData Structure not in Range";
-        return;
-    }
-
-    HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(structure);
 
     StructureAsyncCommand command;
-
     command.Command = Structure_Command_GetResourceData;
     command.PlayerId = player->getId();
-    command.StructureId = structure->getId();
+    command.StructureId = targetId;
 
-    gStructureManager->checkNameOnPermissionList(structure->getId(),player->getId(),player->getFirstName().getAnsi(),"ADMIN",command);
-
-    return;
-    gMessageLib->sendHarvesterResourceData(structure,player);
-
-    DLOG(INFO) << " ObjectController::_handleHarvesterGetResourceData :: hino 7 baseline";
-    gMessageLib->sendBaselinesHINO_7(harvester,player);
-
-    //add the structure to the timer so the resource amounts are updated while we look at the hopper
-    //harvester->getTTS()->todo		= ttE_UpdateHopper;
-    //harvester->getTTS()->playerId	= player->getId();
-    //structure->getTTS()->projectedTime = 5000 + Anh_Utils::Clock::getSingleton()->getLocalTime();
-    //gStructureManager->addStructureforHopperUpdate(harvester->getId());
-
-    // this needs to be handled zoneserverside - otherwise the addition of a res will trigger a racecondition
-    // between the sql write query and the sql read please note that the harvesting itself happens through stored procedures
-    // and we cant keep the updatecounters synchronized
-
-
+    gStructureManager->checkNameOnPermissionList(targetId,player->getId(),player->getFirstName().getAnsi(),"ADMIN",command);
 }
-
-
 
 //======================================================================================================================
 //
@@ -392,194 +367,60 @@ void	ObjectController::_handleHarvesterGetResourceData(uint64 targetId,Message* 
 //
 void	ObjectController::_handleHarvesterSelectResource(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!player)
-    {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!harvesterInReach(targetId, player))
         return;
-    }
 
-    //do we have a valid structure ???
-    uint64 id = targetId;
-    Object* object = gWorldManager->getObjectById(id);
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object);
-
-    if(!structure)
-    {
-        //gMessageLib->sendSystemMessage(player,L"","player_structure","command_no_building");
-        return;
-    }
-
-    //is the structure in Range???
-    float fTransferDistance = gWorldConfig->getConfiguration<float>("Player_Structure_Operate_Distance",(float)10.0);
-    if(glm::distance(player->mPosition, structure->mPosition) > fTransferDistance)
-    {
-        DLOG(INFO) << " ObjectController::_handleHarvesterSelectResource Structure not in Range";
-        return;
-    }
-
-    HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(structure);
-
-    //get the relevant Resource
     BString dataStr;
     message->getStringUnicode16(dataStr);
 
-    uint64 resourceId;
+    uint64 resourceId = 0;
     swscanf(dataStr.getUnicode16().c_str(),L"%" WidePRIu64,&resourceId);
 
-    Resource* tmpResource = gResourceManager->getResourceById(resourceId);
+    StructureAsyncCommand command;
+    command.Command = Structure_Command_SelectResource;
+    command.PlayerId = player->getId();
+    command.StructureId = targetId;
+    command.ResourceId = resourceId;
 
-    if((!tmpResource)||(!tmpResource->getCurrent()))
-    {
-        DLOG(INFO) << " ObjectController::_handleHarvesterSelectResource No valid resource!";
-        return;
-    }
-
-    harvester->setCurrentResource(resourceId);
-
-    // update the current resource in the db
-    mDatabase->executeSqlAsync(0,0,"UPDATE %s.harvesters SET ResourceID=%" PRIu64 " WHERE id=%" PRIu64 " ",mDatabase->galaxy(),resourceId,harvester->getId());
-
-    CurrentResource* cR = reinterpret_cast<CurrentResource*>(tmpResource);
-    //resource = reinterpret_cast<CurrentResource*>(gResourceManager->getResourceByNameCRC(resourceName.getCrc()));
-
-    float posX, posZ;
-    float ratio = 0.0;
-
-    posX	= harvester->mPosition.x;
-    posZ	= harvester->mPosition.z;
-
-
-    if(cR)
-    {
-        ratio	= cR->getDistribution(posX,posZ);
-        if(ratio > 1.0)
-        {
-            ratio = 1.0;
-        }
-    }
-
-    float ber = harvester->getSpecExtraction();
-
-    harvester->setCurrentExtractionRate(ber*ratio);
-
-    // now enter the new resource in the hoppers resource list if its isnt already in there
-    // TODO keep the list up to date by removing unnecessary resources
-    // to this end read the list anew and delete every resource with zero amount
-    // have a stored function do this
-
-    if(!harvester->checkResourceList(resourceId))
-    {
-        //do *not* add to list - otherwise we get a racecondition with the asynch update from db !!!
-        //harvester->getResourceList()->push_back(std::make_pair(resourceId,float(0.0)));
-        //add to db
-        mDatabase->executeSqlAsync(0,0,"INSERT INTO %s.harvester_resources VALUES(%" PRIu64 ",%" PRIu64 ",0,0)",mDatabase->galaxy(),harvester->getId(),resourceId);
-     
-    }
-
-    // update the current extractionrate in the db for the stored procedure handling the harvesting
-    mDatabase->executeSqlAsync(0,0,"UPDATE %s.harvesters SET rate=%f WHERE id=%" PRIu64 " ",mDatabase->galaxy(),(ber*ratio),harvester->getId());
-    
-
-    //now send the updates
-    gMessageLib->sendCurrentResourceUpdate(harvester,player);
-    gMessageLib->sendCurrentExtractionRate(harvester,player);
-
+    gStructureManager->checkNameOnPermissionList(targetId,player->getId(),player->getFirstName().getAnsi(),"HOPPER",command);
 }
-
 
 //======================================================================================================================
 //
 // Turns a harvester on
 //
-
 void	ObjectController::_handleHarvesterActivate(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-
-    PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!player)
-    {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!harvesterInReach(targetId, player))
         return;
-    }
 
-    //do we have a valid structure ???
-    uint64 id = targetId;
-    Object* object = gWorldManager->getObjectById(id);
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object);
+    StructureAsyncCommand command;
+    command.Command = Structure_Command_StartHarvester;
+    command.PlayerId = player->getId();
+    command.StructureId = targetId;
 
-    if(!structure)
-    {
-        //gMessageLib->sendSystemMessage(player,L"","player_structure","command_no_building");
-        return;
-    }
-
-    //is the structure in Range???
-    float fTransferDistance = gWorldConfig->getConfiguration<float>("Player_Structure_Operate_Distance",(float)10.0);
-    if(glm::distance(player->mPosition, structure->mPosition) > fTransferDistance)
-    {
-        return;
-    }
-
-    HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(structure);
-
-    harvester->setActive(true);
-
-    //send the respective delta
-    gMessageLib->sendHarvesterActive(harvester);
-
-    //send the db update
-    mDatabase->executeSqlAsync(0,0,"UPDATE %s.harvesters SET active= 1 WHERE id=%" PRIu64 " ",mDatabase->galaxy(),harvester->getId());
-    
-
+    gStructureManager->checkNameOnPermissionList(targetId,player->getId(),player->getFirstName().getAnsi(),"HOPPER",command);
 }
 
 //======================================================================================================================
 //
 // Turns a harvester off
 //
-
 void	ObjectController::_handleHarvesterDeActivate(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-
-    PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!player)
-    {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!harvesterInReach(targetId, player))
         return;
-    }
 
-    //do we have a valid structure ???
-    uint64 id = targetId;
-    Object* object = gWorldManager->getObjectById(id);
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object);
+    StructureAsyncCommand command;
+    command.Command = Structure_Command_StopHarvester;
+    command.PlayerId = player->getId();
+    command.StructureId = targetId;
 
-    if(!structure)
-    {
-        //gMessageLib->sendSystemMessage(player,L"","player_structure","command_no_building");
-        return;
-    }
-
-    //is the structure in Range???
-    float fTransferDistance = gWorldConfig->getConfiguration<float>("Player_Structure_Operate_Distance",(float)10.0);
-    if(glm::distance(player->mPosition, structure->mPosition) > fTransferDistance)
-    {
-        return;
-    }
-
-    HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(structure);
-
-    harvester->setActive(false);
-
-    //send the respective delta
-    gMessageLib->sendHarvesterActive(harvester);
-
-    //send the db update
-    mDatabase->executeSqlAsync(0,0,"UPDATE %s.harvesters SET active = 0 WHERE id=%" PRIu64 " ",mDatabase->galaxy(),harvester->getId());
-    
-
+    gStructureManager->checkNameOnPermissionList(targetId,player->getId(),player->getFirstName().getAnsi(),"HOPPER",command);
 }
-
 
 //======================================================================================================================
 //
@@ -587,46 +428,20 @@ void	ObjectController::_handleHarvesterDeActivate(uint64 targetId,Message* messa
 //
 void	ObjectController::_handleDiscardHopper(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-
-    PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-
-    if(!player)
-    {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!harvesterInReach(targetId, player))
         return;
-    }
-
-    //do we have a valid structure ???
-    uint64 id = targetId;
-    Object* object = gWorldManager->getObjectById(id);
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object);
-
-    if(!structure)
-    {
-        //gMessageLib->sendSystemMessage(player,L"","player_structure","command_no_building");
-        return;
-    }
-
-    //is the structure in Range???
-    float fTransferDistance = gWorldConfig->getConfiguration<float>("Player_Structure_Operate_Distance",(float)10.0);
-    if(glm::distance(player->mPosition, structure->mPosition) > fTransferDistance)
-    {
-        return;
-    }
 
     StructureAsyncCommand command;
-
     command.Command = Structure_Command_DiscardHopper;
     command.PlayerId = player->getId();
-    command.StructureId = structure->getId();
+    command.StructureId = targetId;
 
-    gStructureManager->checkNameOnPermissionList(structure->getId(),player->getId(),player->getFirstName().getAnsi(),"ADMIN",command);
-
-
+    gStructureManager->checkNameOnPermissionList(targetId,player->getId(),player->getFirstName().getAnsi(),"ADMIN",command);
 }
 
-
 //=============================================================================================================================
-// discards x amount of specified resource
+// takes x amount of specified resource out of the hopper, or discards it
 
 void	ObjectController::handleResourceEmptyHopper(Message* message)
 {
@@ -636,68 +451,26 @@ void	ObjectController::handleResourceEmptyHopper(Message* message)
     message->getUint64(playerId);
     message->getUint64(harvesterId);
 
-    PlayerObject*   player  = dynamic_cast<PlayerObject*>(mObject);
-
-    if(!player)
-    {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!harvesterInReach(harvesterId, player))
         return;
-    }
-
-    //do we have a valid structure ???
-    Object* object = gWorldManager->getObjectById(harvesterId);
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(object);
-
-    if(!structure)
-    {
-        //gMessageLib->sendSystemMessage(player,L"","player_structure","command_no_building");
-        return;
-    }
-
-    //is the structure in Range???
-    float fTransferDistance = gWorldConfig->getConfiguration<float>("Player_Structure_Operate_Distance",(float)10.0);
-    if(glm::distance(player->mPosition, structure->mPosition) > fTransferDistance)
-    {
-        return;
-    }
-
-    uint64 resourceId;
-    uint32 amount;
-    uint8 b1, b2;
-
-    message->getUint64(resourceId);
-    message->getUint32(amount);
-    message->getUint8(b1);
-    message->getUint8(b2);
 
     StructureAsyncCommand command;
+    command.PlayerId = player->getId();
+    command.StructureId = harvesterId;
 
-    if(b1 == 0)
-    {
-        command.Command		=	Structure_Command_RetrieveResource;
-        command.PlayerId	=	player->getId();
-        command.StructureId =	structure->getId();
-        command.ResourceId	=	resourceId;
-        command.Amount		=	amount;
-        command.b1 = b1;
-        command.b2 = b2;
-    }
-    if(b1 == 1)
-    {
-        command.Command		=	Structure_Command_DiscardResource;
-        command.PlayerId	=	player->getId();
-        command.StructureId =	structure->getId();
-        command.ResourceId	=	resourceId;
-        command.Amount		=	amount;
-        command.b1 = b1;
-        command.b2 = b2;
+    message->getUint64(command.ResourceId);
+    message->getUint32(command.Amount);
+    message->getUint8(command.b1);
+    message->getUint8(command.b2);
 
-    }
+    if(command.b1 > 1)
+        return;
 
-    gStructureManager->checkNameOnPermissionList(structure->getId(),player->getId(),player->getFirstName().getAnsi(),"HOPPER",command);
+    command.Command = command.b1 ? Structure_Command_DiscardResource : Structure_Command_RetrieveResource;
 
+    gStructureManager->checkNameOnPermissionList(harvesterId,player->getId(),player->getFirstName().getAnsi(),"HOPPER",command);
 }
-
-
 
 //======================================================================================================================
 //

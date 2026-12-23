@@ -41,6 +41,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
+
+#include <cstdlib>
 //=============================================================================
 
 PlayerStructure::PlayerStructure() : TangibleObject()
@@ -230,19 +232,10 @@ void PlayerStructure::handleUIEvent(BString strCharacterCash, BString strHarvest
     {
     case SUI_Window_Deposit_Power:
     {
-        strCharacterCash.convert(BSTRType_ANSI);
-        BString characterPower = strCharacterCash;
-
+        // what stays in the inventory is on the left, what goes on the right
         strHarvesterCash.convert(BSTRType_ANSI);
-        BString harvesterPower = strHarvesterCash;
-
-        int32 harvesterPowerDelta = atoi(harvesterPower.getAnsi());
-
-        gStructureManager->deductPower(player,harvesterPowerDelta);
-        this->setCurrentPower(getCurrentPower()+harvesterPowerDelta);
-
-        gWorldManager->getDatabase()->executeSqlAsync(0,0,"UPDATE %s.structure_attributes SET value='%u' WHERE structure_id=%" PRIu64 " AND attribute_id=384",gWorldManager->getDatabase()->galaxy(),getCurrentPower(),this->getId());
-        
+        const int8* amount = strHarvesterCash.getAnsi();
+        gStructureManager->depositPower(player, this, amount ? strtoll(amount, NULL, 10) : 0);
     }
     break;
 
@@ -293,14 +286,17 @@ void PlayerStructure::handleUIEvent(BString strCharacterCash, BString strHarvest
             return;
         }
 
+        // only the change of the cash is written, see Inventory::updateCredits
+        const int32 cashDelta = inventoryFunds - inventory->getCredits();
+        if(cashDelta && !inventory->updateCredits(cashDelta))
+        {
+            return;
+        }
         bank->credits(bankFunds);
-        inventory->setCredits(inventoryFunds);
 
         gWorldManager->getDatabase()->destroyResult(gWorldManager->getDatabase()->executeSynchSql("UPDATE %s.banks SET credits=%u WHERE id=%" PRIu64 "",gWorldManager->getDatabase()->galaxy(),bank->credits(),bank->getId()));
-        gWorldManager->getDatabase()->destroyResult(gWorldManager->getDatabase()->executeSynchSql("UPDATE %s.inventories SET credits=%u WHERE id=%" PRIu64 "",gWorldManager->getDatabase()->galaxy(),inventory->getCredits(),inventory->getId()));
 
         //send the appropriate deltas.
-        gMessageLib->sendInventoryCreditsUpdate(player);
         gMessageLib->sendBankCreditsUpdate(player);
 
         //get the structures conditiondamage and see whether it needs repair

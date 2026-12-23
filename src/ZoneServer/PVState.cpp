@@ -42,20 +42,12 @@ bool PVState::validate(uint32 &reply1, uint32 &reply2, uint64 targetId, uint32 o
     CreatureObject* creature = dynamic_cast<CreatureObject*>(mController->getObject());
 
     // if this command doesn't require state checks skip it, otherwise check our states
-    if(creature && cmdProperties && (cmdProperties->mStates != 0) && (creature->states.getAction() & cmdProperties->mStates) != 0)
+    // (any one of the denied states is enough)
+    if(creature && cmdProperties && creature->states.checkStatesEither(cmdProperties->mStates))
     {
-		if(creature->states.checkStates(cmdProperties->mStates))
-		{
-			reply1 = kCannotDoWhileState;
-			reply2 = mController->getLowestCommonBit(creature->states.getAction(), cmdProperties->mStates);
-			return false;
-		}
-		if (cmdProperties->mPostureMask !=0 && ((cmdProperties->mPostureMask & creature->states.getPosture()) != 0))
-		{
-			reply1 = kCannotDoWhileLocomotion;
-			reply2 = mController->getPostureValidator(creature->states.getLocomotion());
-			return false;
-		}
+		reply1 = kCannotDoWhileState;
+		reply2 = mController->getLowestCommonBit(creature->states.getAction(), cmdProperties->mStates);
+		return false;
     }
     return true;
 }

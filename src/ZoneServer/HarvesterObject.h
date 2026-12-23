@@ -46,7 +46,7 @@ struct HarvesterHopperItem
     float			Quantity;
 };
 
-class HarvesterObject :	public PlayerStructure, public DatabaseCallback
+class HarvesterObject :	public PlayerStructure
 {
     friend class HarvesterFactory;
 
@@ -54,8 +54,6 @@ public:
 
     HarvesterObject();
     ~HarvesterObject();
-
-    virtual void	handleDatabaseJobComplete(void* ref,DatabaseResult* result);
 
     HarvesterFamily	getHarvesterFamily() {
         return mHarvesterFamily;
@@ -104,8 +102,6 @@ public:
     void			setCurrentExtractionRate(float value) {
         mCurrentExtractionRate = value;
     }
-
-    void			createResourceContainer(uint64 id, PlayerObject* player, uint32 amount);
 
     void			prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
     void			handleObjectMenuSelect(uint8 messageType,Object* srcObject);

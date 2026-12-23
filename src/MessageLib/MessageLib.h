@@ -264,7 +264,7 @@ public:
     bool				sendCharacterMatchResults(const PlayerList* const matchedPlayers, const PlayerObject* const target) const;
 
     // objcontroller, objcontrollermessages.cpp
-    void				sendCombatAction(CreatureObject* attacker,Object* defender,uint32 animation,uint8 trail1 = 0,uint8 trail2 = 0,uint8 hit = 0);
+    void				sendCombatAction(CreatureObject* attacker,Object* defender,uint32 animation,uint8 trail1 = 0,uint8 trail2 = 0,uint8 hit = 0,int32 endPosture = -1);
     bool				sendCommandQueueRemove(uint32 sequence,float tickCounter,uint32 reply1,uint32 reply2,PlayerObject* playerObject);
     bool				sendManufactureSlots(ManufacturingSchematic* manSchem,CraftingTool* tool,TangibleObject* item,PlayerObject* playerObject);
     bool				sendDraftslotsResponse(DraftSchematic* schematic,PlayerObject* playerObject);
@@ -646,6 +646,7 @@ public:
 	bool				sendBeginTradeMessage(PlayerObject* targetObject,PlayerObject* srcObject);
 	bool				sendVerifyTradeMessage(PlayerObject* targetObject);
 	bool				sendAddItemMessage(PlayerObject* targetPlayer,TangibleObject* object);
+	bool				sendAddItemFailedMessage(PlayerObject* targetPlayer,uint64 itemId);
 	bool				sendTangibleTrade(TangibleObject* tangibleObject,PlayerObject* targetObject);
 	bool				sendBeginVerificationMessage(PlayerObject* playerObject);
 	bool				sendVerificationMessage(PlayerObject* playerObject);

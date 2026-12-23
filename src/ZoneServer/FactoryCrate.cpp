@@ -79,8 +79,12 @@ void FactoryCrate::sendAttributes(PlayerObject* playerObject)
     if(!(playerObject->isConnected()))
         return;
 
-    AttributeMap*				iAttributeMap		= this->getLinkedObject()->getAttributeMap();
-    AttributeOrderList*			iAttributeOrderList	= this->getLinkedObject()->getAttributeOrder();
+    // an empty crate shows its own attributes only
+    AttributeMap				noAttributes;
+    AttributeOrderList			noAttributeOrder;
+    TangibleObject*				linkedObject		= this->getLinkedObject();
+    AttributeMap*				iAttributeMap		= linkedObject ? linkedObject->getAttributeMap() : &noAttributes;
+    AttributeOrderList*			iAttributeOrderList	= linkedObject ? linkedObject->getAttributeOrder() : &noAttributeOrder;
 
     Message* newMessage;
 
@@ -158,22 +162,19 @@ void FactoryCrate::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
 }
 
 
+// NULL if the crate has lost it
 TangibleObject*	FactoryCrate::getLinkedObject()
 {
-    ObjectIDList*			ol = this->getObjects();
-    ObjectIDList::iterator	it = ol->begin();
+    ObjectIDList* ol = this->getObjects();
 
-    //just get the first linked object - crates only have the one
-
-    TangibleObject* tO = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById((*it)));
-    if(!tO)
+    if(ol->empty())
     {
-        assert(false && "FactoryCrate::getLinkedObject WorldManager did not return a valid TangibleObject");
+        LOG(WARNING) << "FactoryCrate::getLinkedObject: crate " << getId() << " is empty";
         return NULL;
     }
 
-    return tO;
-
+    //just get the first linked object - crates only have the one
+    return dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(ol->front()));
 }
 
 int32 FactoryCrate::decreaseContent(uint32 amount)

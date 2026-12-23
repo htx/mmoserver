@@ -1,0 +1,180 @@
+command,damage,delay,confidence,source,date,note
+rollShot,2.5,1.5,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+diveShot,2.5,1.8,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+kipUpShot,2.5,1.5,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + WEAPON-COMPARISON + PISTOLEER-FAQ,2004-03-04 to 2005-03; list 2004-09-21,2003-10 list has delay 1.55
+bodyShot1,1.5,1.2,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+bodyShot2,2.1,1.8,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + WEAPON-COMPARISON,2004-03-04 to 2005-03; list 2004-09-21,
+bodyShot3,2.5,2.4,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + WEAPON-COMPARISON,2004-03-04 to 2005-03; list 2004-09-21,
+healthShot1,2,1,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+healthShot2,3,1.9,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+doubleTap,2.8,2.1,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + WEAPON-COMPARISON + COMMANDO-GUIDE (damage),2004-03-04 to 2005-03; list 2004-09-21,
+fanShot,4,2.4,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + WEAPON-COMPARISON + TRIPLE-THREAT,2004-03-04 to 2005-03; list 2004-09-21,2005-02 PvP guide has delay 2.5
+stoppingShot,5,4,disputed,REM-CALC pistol table; reposted as PISTOL-LIST + PISTOLEER-FAQ + PISTOLEER-STATUS,2004-03-04 to 2005-03; list 2004-09-21,"damage 5.0 (calculator, Pistoleer FAQ, status thread) or 4.7 (2003-10 list, SPEED-SLICES 2005-01); delay agrees. 5.0 preferred: Pistoleer FAQ calls its older number wrong"
+pointBlankSingle2,2.9,1.8,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+pointBlankArea2,4.3,3,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+pistolMeleeDefense1,2.9,2.3,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+pistolMeleeDefense2,4.1,2.5,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+disarmingShot1,2,2.3,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,double damage against lairs is separate
+disarmingShot2,2.7,2.5,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,double damage against lairs is separate
+multiTargetPistolShot,4.2,3.5,one source,REM-CALC pistol table; reposted as PISTOL-LIST,2004-03-04 to 2005-03; list 2004-09-21,
+lastDitch,6,4,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + SMUGGLER-FAQ + TRIPLE-THREAT + WEAPON-COMPARISON,2004-03-04 to 2005-03; list 2004-09-21,damage raised in Publish 1 (no number given)
+panicShot,2,2.6,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + SMUGGLER-FAQ,2004-03-04 to 2005-03; list 2004-09-21,
+lowBlow,2,2.4,two sources,REM-CALC pistol table; reposted as PISTOL-LIST + SMUGGLER-FAQ,2004-03-04 to 2005-03; list 2004-09-21,
+bleedingShot,2,1.5,one source,BH-LIST; repeated in REM-CALC,2003-11-19,measured; delay is an upper bound (1.5 or less)
+eyeShot,3,2,two sources,BH-LIST + SPEED-SLICES; repeated in REM-CALC,2003-11-19; 2005-01-06,measured
+torsoShot,3,2.3,disputed,BH-LIST; repeated in REM-CALC,2003-11-19,"delay 2.3 (measured, defended by the tester) or 2.0 (a reply without test data)"
+overChargeShot1,3.3,2,disputed,CARBINE-TABLE (5.0 with the 1.5 inside),"2004-09-23, edited 2004-10-17","damage 3.3 (carbine testers) or 2.5 (REM-CALC pistol table 2004-03, also quoted by BloodMonk 2004-09); delay agrees"
+overChargeShot2,3.5,2,disputed,CARBINE-TABLE (5.3 with the 1.5 inside),"2004-09-23, edited 2004-10-17","damage 3.5 (carbine testers) or 2.5 (REM-CALC pistol table 2004-03); Publish 3 raised its damage, which fits 3.5; delay agrees"
+fullAutoSingle2,3.7,1.7,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 5.5 with the hidden 1.5 inside; repeated in REM-CALC carbine 2004-11-09 as 3.7
+burstShot1,4,2,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 6.0 with the hidden 1.5 inside
+burstShot2,4,2.5,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 6.0 with the hidden 1.5 inside; repeated in REM-CALC carbine 2004-11-09
+scatterShot1,3.3,2,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 5.0 with the hidden 1.5 inside; split over 2 random pools
+scatterShot2,5,2.5,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 7.5 with the hidden 1.5 inside; split over 3 random pools
+wildShot1,2.3,2,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 3.5 with the hidden 1.5 inside; REM-CALC prints 2.4
+wildShot2,3,2.5,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 4.5 with the hidden 1.5 inside; repeated in REM-CALC carbine 2004-11-09
+fullAutoArea1,2.3,2,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 3.5 with the hidden 1.5 inside; REM-CALC prints 2.4
+fullAutoArea2,3,2.5,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 4.5 with the hidden 1.5 inside; repeated in REM-CALC carbine 2004-11-09
+legShot2,2,1.5,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 3.0 with the hidden 1.5 inside; repeated in REM-CALC carbine 2004-11-09
+legShot3,2,1.5,two sources,CARBINE-TABLE + SPEED-SLICES (derived),"2004-09-23, edited 2004-10-17",table prints 3.0 with the hidden 1.5 inside; same values as legShot2
+chargeShot1,2,2.3,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 3.0 with the hidden 1.5 inside; repeated in REM-CALC carbine 2004-11-09
+chargeShot2,2.5,3,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 3.7 with the hidden 1.5 inside
+actionShot1,1,1.6,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 1.5 with the hidden 1.5 inside
+actionShot2,2,1.7,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 3.0 with the hidden 1.5 inside
+suppressionFire1,1.5,2,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 2.3 with the hidden 1.5 inside
+suppressionFire2,2.5,2.8,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 3.7 with the hidden 1.5 inside
+cripplingShot,5,2.5,disputed,CARBINE-TABLE + SPEED-SLICES (derived),"2004-09-23, edited 2004-10-17","table prints 7.5 with the hidden 1.5 inside; delay 2.5 (three later sources) or 4.0 (only the 2003-10 list, whose author says some may be wrong); damage agrees"
+confusionShot,3,2.3,two sources,CARBINE-TABLE + BH-LIST 2003-11-19,"2004-09-23, edited 2004-10-17",table prints 4.5 with the hidden 1.5 inside; measured by both
+knockdownFire,2.5,2,two sources,CARBINE-TABLE + BH-LIST 2003-11-19,"2004-09-23, edited 2004-10-17",table prints 3.8 with the hidden 1.5 inside; measured by both; BH-LIST has 2.5
+underHandShot,3,1.5,two sources,CARBINE-TABLE + BH-LIST 2003-11-19,"2004-09-23, edited 2004-10-17",table prints 4.5 with the hidden 1.5 inside; measured by both
+sprayShot,4,2.5,one source,CARBINE-TABLE,"2004-09-23, edited 2004-10-17",table prints 6.0 with the hidden 1.5 inside
+headShot1,1.5,1.5,two sources,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+headShot2,2.5,1.75,two sources,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+headShot3,3,2,two sources,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON + SPEED-SLICES,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+mindShot1,1.5,1.8,one source,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+mindShot2,2,2,one source,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+concealShot,2.5,3,one source,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+flurryShot1,2.5,2,one source,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+flurryShot2,2,2.3,one source,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",an earlier version of the FAQ said damage 4.0; a reader corrected it
+flushingShot1,2,2.1,two sources,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+flushingShot2,4,2.6,two sources,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",2003-10 list has delay 2.5
+startleShot1,2,2.1,two sources,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+startleShot2,4,2.6,two sources,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON + SPEED-SLICES,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",2003-10 list has delay 2.5
+strafeShot1,2,2,one source,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+strafeShot2,5,3.5,disputed,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC + WEAPON-COMPARISON + SPEED-SLICES,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",delay 3.5 (all 2004 and 2005 sources; fits the reported +97 for a T21) or 2.5 (only the 2003-10 list); damage agrees
+surpriseShot,3,3,one source,RIFLEMAN-FAQ; same in NOFUTURE and REM-CALC,"2004-07-07, edited 2004-08-14; calculator 2004-08-17",
+flameSingle1,5,4,one source,COMMANDO-SPECIALS,"2004-08-18, edited 2004-11-11",measured
+flameCone1,5,4,one source,COMMANDO-SPECIALS,"2004-08-18, edited 2004-11-11",measured
+flameCone2,6,4,one source,COMMANDO-SPECIALS,"2004-08-18, edited 2004-11-11",measured
+flameSingle2,8,4,disputed,COMMANDO-SPECIALS + COMMANDO-TOP5 (damage),"2004-08-18, edited 2004-11-11","8 and 4.0 (measured, damage confirmed) or 5.8 and 3.0 (MADDOGS 2004-04, rough test that ignores the 1.5 and mixes in skill speed)"
+fireAcidSingle2,4.8,4,disputed,COMMANDO-TOP5; delay only as same as the flamethrower,2004-08-24,"4.8 and 4.0 or 5.5 and 3.5 (MADDOGS 2004-04, rough test)"
+fireLightningSingle1,3,2,one source,BH-LIST,2003-11-19,measured
+fireLightningCone1,3,2,one source,BH-LIST,2003-11-19,measured
+fireLightningSingle2,5,2,one source,BH-LIST,2003-11-19,measured
+melee2hHit1,2,1.5,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hHit2,3,2.25,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hHit3,4,3.25,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks); slowest swordsman special; sets the +95 speed goal
+melee2hHeadHit1,1.5,1.6,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hHeadHit2,2.5,2.3,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hHeadHit3,3.5,2.5,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks); also quoted by the pikeman tester
+melee2hSweep1,1.5,1.7,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hSweep2,2,2.5,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hSpinAttack1,2,1.8,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hSpinAttack2,3,2.3,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hArea1,2,2.3,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hArea2,3,2.4,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hArea3,3,2.6,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hMindHit1,1,2.3,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hMindHit2,2,2.5,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hLunge1,1,1.5,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks)
+melee2hLunge2,1,1.5,one source,SWORDSMAN-TEST; repeated in REM-CALC,2004-04-22,measured (five highest hits and three runs of 100 attacks); same as Lunge1; players found it odd but the raw hits are listed
+polearmHit1,2,1.5,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmHit2,2.5,2,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmHit3,4,3,two sources,PIKEMAN-TEST; same author in PIKEMAN-CALC + PIKEMAN-ISSUES (damage),"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured; damage was 3 before about April 2004 (unannounced change); one reply felt the delay was shorter
+polearmLegHit1,1.5,1.5,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmLegHit2,2,2,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmLegHit3,2.5,3,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmArea1,2,2.2,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured; tester unsure of the delay
+polearmArea2,2.75,3,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured; one reply felt a shorter delay (about 2.2)
+polearmSpinAttack1,1.5,1.5,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmSpinAttack2,2.5,3,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmStun1,1.5,1.6,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured; tester unsure of the delay
+polearmStun2,2,2,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmSweep1,2,1.5,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmSweep2,2.5,3,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmActionHit1,1,2,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmActionHit2,2,3,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmLunge1,1,1.5,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+polearmLunge2,2,1.5,one source,PIKEMAN-TEST; same author in PIKEMAN-CALC,"2004-06-26, edited 2005-02-16; calculator 2005-01-25",measured
+unarmedHit1,2,1.5,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedHit2,3,2.5,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedHit3,4,3,one source,TKA-FAQ + PADAWAN-GUIDE (damage),2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedBodyHit1,2.5,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedHeadHit1,2.5,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedLegHit1,2.5,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedCombo1,2,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedCombo2,3,4,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedSpinAttack1,2,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedSpinAttack2,3,3,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedLunge1,1,1.5,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedLunge2,3,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedKnockdown1,1,1.5,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedKnockdown2,1.5,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedStun1,1.25,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedBlind1,1.5,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+unarmedDizzy1,1.5,2,one source,TKA-FAQ,2003-11-27,"not measured; author says some numbers may be old; Publish 1 changed unarmed damage modifiers, so damage may be launch-era"
+melee1hHit1,2,1.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hHit2,3,2,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hHit3,4,2.3,disputed,REM-CALC fencer table,2005-03-09,"delay printed to one decimal (2.25); weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hBodyHit1,2,1.5,disputed,REM-CALC fencer table,2005-03-09,"a 2003 player guide says it does half of Hit1; weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hBodyHit2,3,2,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hBodyHit3,4,2.3,disputed,REM-CALC fencer table,2005-03-09,"delay printed to one decimal (2.25); weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hBlindHit1,1.5,1.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hBlindHit2,2.5,2.3,disputed,REM-CALC fencer table,2005-03-09,"delay printed to one decimal (2.25); weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hDizzyHit1,1,1.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hDizzyHit2,1.5,2.3,disputed,REM-CALC fencer table,2005-03-09,"delay printed to one decimal (2.25); weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hHealthHit1,2.4,2,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hHealthHit2,3,2.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hScatterHit1,2,1.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hScatterHit2,3,2.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hSpinAttack1,2,1.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hSpinAttack2,3,2.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hLunge1,2,1.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+melee1hLunge2,3,2.5,disputed,REM-CALC fencer table,2005-03-09,"weak: no rival number for this special, but the table equals the 2003 launch guide except HealthHit1 and 2, tops out at delay 2.5 where the Fencer FAQ says 2.75, and Publish 1 raised one-handed special damage"
+saberSlash1,1,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberSlash2,2.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberThrow1,1.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberThrow2,2,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberThrow3,2,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hHit1,1.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hHit2,2,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hHit3,2.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hComboHit1,1.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hComboHit2,2.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hComboHit3,3,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hHeadHit1,1.25,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hHeadHit2,1.75,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hHeadHit3,2.25,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hFlurry,3.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber1hFlurry2,4.5,,disputed,JEDI-FAQ + JEDI-PUB9 (damage against players),"2004-07-24, edited 2005-01-15","4.5, but a tester found only 2.5 against creatures after Publish 9; delay unknown (? in the source); source says its list is old and needs updating"
+saber2hHit1,1.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hHit2,2,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hHit3,2.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hSweep1,1.25,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hSweep2,2.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hSweep3,3,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hBodyHit1,1.25,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hBodyHit2,1.75,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hBodyHit3,2.25,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hFrenzy,3.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saber2hPhantom,4.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmHit1,1.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmHit2,2,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmHit3,2.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmSpinAttack1,1.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmSpinAttack2,2.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmSpinAttack3,3,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmLegHit1,1.25,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmLegHit2,1.75,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmLegHit3,2.25,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmDervish,3.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating
+saberPolearmDervish2,4.5,,one source,JEDI-FAQ,"2004-07-24, edited 2005-01-15",delay unknown (? in the source); source says its list is old and needs updating

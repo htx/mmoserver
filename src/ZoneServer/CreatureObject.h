@@ -103,6 +103,9 @@ class CreatureObject : public MovingObject
         // The scale its model has in the client, where nothing else is set
         // (1): of a range always the same for the same creature.
         void				fitScale();
+        // Droids (1), vehicles and walkers (2), which have none of the states
+        // of the living (creature_bodies.machine).
+        uint8				getMachine() const { return mCreoGroup == CreoGroup_Vehicle ? 2 : mMachine; }
         uint16				getCL(){ return mCL; }
         void				setCL(uint16 cl){ mCL = cl; }
         uint8				getRaceId() const { return mRaceId; }
@@ -361,6 +364,7 @@ class CreatureObject : public MovingObject
         float				mScale;
         float				mScaleMin = 1.0f, mScaleMax = 1.0f;
         float				mBodyRadius = 0.5f, mBodyLength = 1.5f;	// at scale 1: a person's
+        uint8				mMachine = 0;
         uint32				mBuffAsyncCount;
         uint32				mLanguage;
         uint32				mLastMoveTick;

@@ -259,6 +259,10 @@ public:     // methods
     // had accepted, into the datapad, once their client has the scene.
     void	loadMissions(PlayerObject* player);
 
+    // Somebody has built where a mission's lair was to appear, and it doesn't:
+    // the mission gets another place and another lair.
+    void	missionLairHasNoRoom(uint64 missionId, uint64 ownerId, uint64 lairId);
+
     //Mission Generation Functions
     MissionObject* generateDestroyMission(MissionObject* mission, uint64 terminal);
     MissionObject* generateDeliverMission(MissionObject* mission, uint64 terminal = 0);
@@ -299,6 +303,10 @@ private:
     void	_forgetMission(PlayerObject* player, MissionObject* mission);
     // Credits and standing for a mission done, shared by the owner's group.
     void	_payReward(PlayerObject* owner, MissionObject* mission);
+    // Makes sure nobody has built at the mission's place (a destroy mission's
+    // lair, a recon's spot) since it was chosen, or gives it another, near if
+    // possible. False: there is none now. moved: it has another.
+    bool	_makeRoom(MissionObject* mission, bool* moved);
     // The mission's own waypoint, for the server and the client.
     void	_moveWaypoint(PlayerObject* player, MissionObject* mission, const glm::vec3& position, uint32 planet);
 

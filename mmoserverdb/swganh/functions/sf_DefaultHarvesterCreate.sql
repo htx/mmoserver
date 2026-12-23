@@ -45,14 +45,6 @@ DELIMITER $$
 CREATE FUNCTION `sf_DefaultHarvesterCreate`(type_id INT(11),parent_id BIGINT(20),privateowner_id BIGINT(20),inPlanet INT,oX FLOAT,oY FLOAT,oZ FLOAT, oW FLOAT,inX FLOAT,inY FLOAT,inZ FLOAT,custom_name CHAR(255),deed_id BIGINT(20)) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
         DECLARE tmpId BIGINT(20);
-        DECLARE att_id,att_order INT;
-        DECLARE att_value CHAR(255);
-        DECLARE t_value CHAR(255);
-        DECLARE loopEnd INT DEFAULT 0;
-        DECLARE cond INTEGER;
-        DECLARE cur_1 CURSOR FOR SELECT attribute_id,attribute_value,attribute_order FROM structure_attribute_defaults WHERE structure_attribute_defaults.structure_type=type_id;
-        DECLARE CONTINUE HANDLER FOR SQLSTATE '02000' SET loopEnd = 1;
-
 
 --
 -- the condition value represents damage to the structure
@@ -65,20 +57,18 @@ BEGIN
         INSERT INTO harvesters VALUES (tmpId,0,0, 0.0, 0);
 
         INSERT INTO structure_admin_data VALUES (NULL,tmpId,privateowner_id,'ADMIN');
-        OPEN cur_1;
-        REPEAT
-                FETCH cur_1 INTO att_id,att_value,att_order;
-                IF NOT loopEnd THEN
-                        INSERT INTO structure_attributes VALUES(tmpId,att_id,att_value,att_order,NULL);
-                        SELECT ia.value FROM item_attributes ia WHERE ia.item_id = deed_id AND ia.attribute_id = att_id INTO t_value;
 
-                        IF t_value IS NOT NULL THEN
-                            UPDATE structure_attributes sa SET sa.value = t_value WHERE sa.structure_id = tmpId AND sa.attribute_id = att_id;
-                        END IF;
-                END IF;
-        UNTIL loopEnd END REPEAT;
+--
+-- the deed's values (base extraction rate 362, hopper size 381, power and
+-- maintenance), the structure type's for what the deed doesn't say
+--
 
-        CLOSE cur_1;
+        INSERT INTO structure_attributes (structure_id, attribute_id, value, `order`)
+                SELECT tmpId, d.attribute_id,
+                        COALESCE((SELECT ia.value FROM item_attributes ia WHERE ia.item_id = deed_id AND ia.attribute_id = d.attribute_id ORDER BY ia.id DESC LIMIT 1), d.attribute_value),
+                        d.attribute_order
+                FROM structure_attribute_defaults d WHERE d.structure_type = type_id ORDER BY d.id;
+
         RETURN(tmpId);
 END $$
 /*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$

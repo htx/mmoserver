@@ -123,6 +123,7 @@ private:
     void				handleGlobalTickUpdate();
 
     void				handleCheckHarvesterPower();
+    void				chargePower(const char* table, const char* function, const char* subject);
     void				handleCheckHarvesterHopper();
     void				handleCheckHarvesterMaintenance();
 
@@ -157,13 +158,11 @@ enum STRMQueryType
     STRMQuery_NULL						=	0,
     STRMQuery_HopperUpdate				=	1,
     STRMQuery_DoneHarvestUpdate			=	2,
-    STRMQuery_DoneHarvesterUsePower		=	3,
     STRMQuery_DoneStructureMaintenance	=	4,
     STRMQuery_StructureMailOOFMaint		=	5,
     STRMQuery_StructureMailDamage		=	6,
     STRMQuery_StructureMailCondZero		=	7,
     STRMQuery_MaintenanceUpdate			=	8,
-    STRMQuery_PowerUpdate				=	9,
     STRMQuery_FactoryUpdate				=	10,
     STRMQuery_DoneFactoryUpdate			=	11
 };

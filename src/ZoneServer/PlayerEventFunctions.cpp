@@ -97,9 +97,11 @@ void PlayerObject::onItemDeleteEvent(const ItemDeleteEvent* event)
         return;
     }
 
-    TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(item->getParentId()));
-	gContainerManager->deleteObject(item, container);
-
+    // a cell of a house too, that is no tangible
+    if(Object* container = gWorldManager->getObjectById(item->getParentId()))
+    {
+        gContainerManager->deleteObject(item, container);
+    }
 }
 
 //=============================================================================

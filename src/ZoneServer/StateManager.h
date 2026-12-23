@@ -61,6 +61,10 @@ public:
     
     void removeActionState(CreatureObject* object, CreatureState);
 
+    // Combat to peace for a creature with nobody left to fight, whatever
+    // state it is in (setCurrentActionState refuses peace to a berserker).
+    void endCombat(CreatureObject* object);
+
     ActionStateMap		    mActionStateMap;
     PostureStateMap		    mPostureStateMap;
     LocomotionStateMap      mLocomotionStateMap;

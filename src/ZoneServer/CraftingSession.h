@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 class ExperimentationProperty;
 class CraftAttribute;
+class CraftingSession;
 class CraftingTool;
 class CraftingStation;
 class CraftSessionQueryContainer;
@@ -71,16 +72,53 @@ typedef std::map<uint64,uint32>				CheckResources;
 
 typedef std::list<uint64>					ObjectIDList;
 //=============================================================================
+//
+// Takes the answers a session waits for: its queries, and the objects it asked
+// for. A session can end while some are still on their way, and those who bring
+// them only have a plain pointer to whom to tell. So they tell this one, which
+// stays until the last one is in, and puts away what comes too late.
+//
 
-class CraftingSession : public DatabaseCallback, public ObjectFactoryCallback
+class CraftingSessionAnswers : public DatabaseCallback, public ObjectFactoryCallback
+{
+public:
+
+    CraftingSessionAnswers(CraftingSession* session,PlayerObject* owner);
+
+    // one more to come
+    CraftingSessionAnswers*	expect() {
+        ++mPending;
+        return this;
+    }
+    // stackAmount: units taken off a stack for a slot, and not there yet
+    void					sessionEnded(uint32 stackAmount);
+
+    virtual void			handleObjectReady(Object* object,DispatchClient* client);
+    virtual void			handleDatabaseJobComplete(void* ref,DatabaseResult* result);
+
+private:
+
+    void					_toInventory(Object* object);
+    void					_answered();
+
+    CraftingSession*		mSession;
+    uint64					mPlayerId;
+    uint64					mInventoryId;
+    uint32					mPending;
+    uint32					mStackAmount;
+};
+
+//=============================================================================
+
+class CraftingSession
 {
 public:
 
     CraftingSession(Anh_Utils::Clock* clock,Database* database,PlayerObject* player,CraftingTool* tool,CraftingStation* station,uint32 expFlag);
     ~CraftingSession();
 
-    virtual void			handleObjectReady(Object* object,DispatchClient* client);
-    virtual void			handleDatabaseJobComplete(void* ref,DatabaseResult* result);
+    void					handleObjectReady(Object* object,DispatchClient* client);
+    void					handleDatabaseJobComplete(void* ref,DatabaseResult* result);
 
     void					handleFillSlot(uint64 resContainerId,uint32 slotId,uint32 unknown,uint8 counter);
     void					handleFillSlotResource(uint64 resContainerId,uint32 slotId,uint32 unknown,uint8 counter);
@@ -102,8 +140,18 @@ public:
 
     void					updateResourceContainer(uint64 containerID, uint32 newAmount);
 
-    CraftingTool*			getTool() {
-        return mTool;
+    // NULL when it is gone: it can be destroyed or given away meanwhile
+    CraftingTool*			getTool();
+
+    // is it in the player's inventory, or in something he carries or wears?
+    static bool				isCarried(PlayerObject* player,Object* object);
+
+    // put together, and nothing made of it yet
+    bool					isAssembled() {
+        return mStage >= 3 && !mFinished && mItem && mManufacturingSchematic;
+    }
+    bool					isFinished() {
+        return mFinished;
     }
     CraftingStation*		getStation() {
         return mStation;
@@ -193,7 +241,7 @@ public:
     // gets the ExperimentationRoll and initializes the experimental properties
     // meaning an exp property which exists several times (with different resourceweights)
     // gets the same roll assigned
-    uint8					getExperimentationRoll(ExperimentationProperty* expProperty, uint8 expPoints);
+    uint8					getExperimentationRoll(ExperimentationProperty* expProperty, uint32 expPoints);
 
     uint32					getCounter() {
         return mCounter;
@@ -231,6 +279,10 @@ private:
     //===========================
     //gets the type of success failur assembly
     uint8					_assembleRoll();
+    // is it, or what it is in, in the player's trade window?
+    bool					_isTraded(Object* object);
+    // what keeps the schematic from being assembled, CraftError_None if nothing
+    CraftError				_assemblyError();
 
     //===========================
     //gets the average Malleability
@@ -243,7 +295,8 @@ private:
     ManufacturingSchematic*			mManufacturingSchematic;
     PlayerObject*					mOwner;
     CraftingStation*				mStation;
-    CraftingTool*					mTool;
+    uint64							mToolId;
+    CraftingSessionAnswers*			mAnswers;
     CheckResources					mCheckRes;
     float							mToolEffectivity;
     uint32							mAssSkillModId;
@@ -263,8 +316,14 @@ private:
     // makes it that we know that the next item we load is a component to be attached to a slot
     bool							mItemLoaded;
 
+    // the item or the factory schematic is made: once in a session
+    bool							mFinished;
+    // the item is becoming the player's in the database
+    bool							mPrototypePending;
+
     //dirty and ugly but we can do it as the crafting process stalls until the item is added to the slot
     //fact is we dont have asynccontainers with Objectcreates :(
+    // the amount still to come, 0 when nothing is on its way
     uint32							mAsyncComponentAmount;
     uint32							mAsyncStackSize;
     ManufactureSlot*				mAsyncManSlot;

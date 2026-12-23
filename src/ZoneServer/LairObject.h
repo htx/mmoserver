@@ -155,6 +155,16 @@ private:
     bool	playerInRange(float range);
     void	spawnInitialWave(void);
 
+    // A place at random in its spawn area by the rules of docs/SPAWNS.md;
+    // false if the tries ran out, the last one then stands.
+    bool	choosePlace(void);
+    bool	isAtPoi(void);
+    // About to appear: whether it can, with nothing built at its place since
+    // it was chosen. Moves a little if it must.
+    bool	makeRoom(void);
+    // The next one of its kind, after its respawn delay.
+    void	requestReplacement(void);
+
     // Waves (lair_wave_stages, e.g. "3,3,2"): the lair's kinds of creature,
     // in their group's order, split into stages. Each wave calls a full
     // wave of the current stage's kinds; when all of it is dead the next

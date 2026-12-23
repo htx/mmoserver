@@ -30,12 +30,12 @@ code, not the original.
    (`rules.attack`), below. A miss shows "miss"; block, dodge and counter
    are not rolled (no rule for them yet).
 5. **Damage** goes to the pool the rules chose (`CombatManager::applyDamage`).
-6. **Specials** pass their `damage_multiplier`, `delay_multiplier` and pool
+6. **Specials** pass their `damage_multiplier`, `delay_multiplier` and pools
    (`health_hit_chance` etc., used as on/off, not as a chance) to the
-   rules.
-7. **States.** If the command has a knockdown, dizzy, blind, stun,
-   intimidate or posture-down chance, the state is **always** applied: the
-   "chance" is never rolled.
+   rules. Of several pools the rules still use only the first.
+7. **States.** The rules roll a special's knockdown, dizzy, blind, stun,
+   intimidate, delay and posture chances on a hit; what lands ends after its
+   time (`CombatManager::_applyEffects`; "States" below).
 8. **Incapacitation and death.** When any pool reaches 0, the creature is
    incapacitated (`Ham::updatePropertyValue` → `CreatureObject::incap`);
    creatures die straight away, players are incapacitated (death after a
@@ -52,8 +52,8 @@ code, not the original.
 Creatures attack the same way (`NpcManager::handleAttack`): every
 `creature_attack` seconds, through the same rules, with their own damage
 range (`creature_damage_min/max`) and no weapon range modifiers. The to-hit
-figure the Prima tables give per creature (e.g. 28% for a womp rat) is not
-in the database yet; the rules take it as `to_hit` when it is.
+figure the Prima tables give per creature (`creature_tohit`, 28% for a womp
+rat) takes the place of the players' 66%.
 
 ## The combat rules
 
@@ -63,20 +63,36 @@ If the rules are missing or fail, attacks fall back to the old rules (two
 hits in three, the weapon's damage, `defaulttime`). Unit tests:
 `src/ScriptEngine/combat_rules_unittest.cc`.
 
-What it works out, from the guide where it gives the rule and with
-**reconstructed** numbers (ours, marked in the script, the ones to tune)
-where it does not:
+What it works out, from the guide where it gives the rule, from the swganh
+wiki where that has the number, and with **reconstructed** numbers (ours,
+marked in the script, the ones to tune) where neither does. The wiki's pages,
+by revision (`oldid`): Accuracy 51666, Unarmed Toughness 16839 (the order of
+the damage steps, with worked examples), Unarmed Damage 16735, Jedi Toughness
+17116, Hit Locations 51902, Attack Speed 53400, Stats 74805, Kneel 51148,
+Knockdown 51630; for the states, State Defenses 51629, Stun 51599, Blind 51601,
+Dizzy 78568, Intimidate 1 51176 and 2 51037, Delayed 51597. Players collected them from the live game; few say for which
+publish, and several call their numbers unconfirmed.
 
 | | Rule | Source |
 |---|---|---|
-| Accuracy modifier | the weapon's range curve (point blank at 0 m, ideal at its ideal range, max at its max range, straight lines between) + the weapon group's accuracy skill mods + postures - the defender's ranged or melee defence | p. 66, p. 73, p. 145 |
-| Postures | attacker kneeling +10, prone +20; a kneeling/prone target -10/-20 against ranged attacks, +10/+20 against melee | p. 73; sizes reconstructed |
-| Chance to hit | 50% + 1% per point of accuracy modifier, 5-95% | reconstructed |
-| Creatures | their own to-hit (`creature_tohit`, migration 011) replaces the 50% | 2004 guide pp. 172-207; An Empire Divided pp. 396-483 |
-| Damage | uniform in the weapon's range x the special's multiplier x armour rating (+25% per level the weapon is above the armour, -50% per level below) x (1 - armour effectiveness for the damage type) | p. 388, pp. 394-395 |
-| Pool | the special's, else health 50%, action 30%, mind 20% | reconstructed |
-| Attack time | the weapon's attack speed x (1 - 1% per point of speed mod) x the special's delay multiplier, at least 1 s | p. 389, p. 145; the 1% reconstructed |
-| Distance | centre to centre less 2 m for the bodies, as the client measures | target window |
+| Chance to hit | 66 + (skill + weapon - defence - target's posture) / 2 + attacker's posture + the special's bonus + states, 5-95%; lairs always 95% | wiki, Accuracy; the bounds reconstructed |
+| Skill | the weapon's own accuracy mod + `ranged_accuracy` or `melee_accuracy`; `*_hit_while_moving` when running, `pistol_accuracy_while_standing` when standing still | p. 145; wiki, Accuracy |
+| Weapon | the range curve: point blank at 0 m, ideal at its ideal range, max at its max range, straight lines between | p. 66 |
+| Defence | `ranged_defense` or `melee_defense`, at most 125; half of it left when intimidated | wiki, Accuracy, Intimidate 1 |
+| States | a blinded attacker -50, a stunned target +50, in full | wiki, Accuracy (unconfirmed there) |
+| Postures | attacker kneeling +15, prone +30, running -25 (in full); target kneeling 5 and prone 25 harder to shoot, as much easier to strike, running 25 harder (halved, as defence); knocked down is as prone | p. 73; sizes: wiki, Accuracy, Knockdown |
+| Running | a standing player faster than 2.5 m/s, by what the client last said, unless that is over 3 s old; creatures never | reconstructed |
+| Creatures | their own to-hit (`creature_tohit`, migration 011) replaces the 66 | 2004 guide pp. 172-207; An Empire Divided pp. 396-483; in place of the 66: reconstructed |
+| Damage, 1: the range | the weapon's; bare hands 10-20. `unarmed_damage` is added to both ends, with bare hands and vibroknucklers | wiki, Unarmed Damage |
+| 2: mitigation | the defender's melee or ranged damage mitigation 1 to 3 takes 20, 40 or 60% off the distance between least and most | wiki, Unarmed Toughness |
+| 3: the factors | a random point in the range x the special's multiplier x 1.5 for a player's attack x 0.25 between players; melee attacks x 1.25 on a kneeling target, x 1.5 on one that is prone or knocked down; a stunned attacker x 0.9, an intimidated one x 0.33 | wiki, Unarmed Toughness, Kneel, Knockdown, Stun, Intimidate 1 |
+| 4: toughness | x (1 - the mod of the weapon the defender holds, against melee attacks only) x (1 - `jedi_toughness`, not against lightsabers) | wiki, Unarmed Toughness, Jedi Toughness |
+| 5: armour | x 1.25 per level the weapon is rated above the armour, x 0.5 per level below, x (1 - effectiveness for the damage type). Without protection from that type neither counts | p. 388, pp. 394-395; wiki, Unarmed Toughness |
+| Pool | the special's, else health 55.3%, action 32.1%, mind 12.6% | wiki, Hit Locations |
+| Attack time | the weapon's attack speed (bare hands 4 s) x (1 - 1% per point of speed mod) x the special's delay multiplier, at least 1 s | p. 389, p. 145; wiki, Attack Speed, Unarmed Damage |
+| A special's cost | its cost modifiers x the weapon's costs x (1 - stat / 1400): Strength for health, Quickness for action, Focus for mind | p. 389; wiki, Stats |
+| Other combat moves' cost | Intimidate, Warcry, Taunt, Berserk and Center of Being: their flat costs (`command_table`) x the same (1 - stat / 1400). Other commands with flat costs (healing, sampling...) don't go through these rules and cost them in full | wiki, Stats |
+| Distance | centre to centre, less what bodies larger than a person's reach, less 2 m, as the client measures | target window |
 | Range | the weapon's max range + 2 m for the bodies | p. 390, target window |
 
 Weapons carry their ranges in metres as internal attributes
@@ -85,6 +101,84 @@ Weapons carry their ranges in metres as internal attributes
 their group's typical ranges. Players' worn armour is not read yet (no
 armour on the defender's side); creatures' `armor_rating` and
 `cat_armor_effectiveness.*` are.
+
+A novice marksman (+10) with the noob CDEF (-10 at point blank, +30 at 15 m)
+hits a standing target with 66 + (10 + 30) / 2 = 86% at 15 m and with
+66 + (10 - 10) / 2 = 66% at point blank.
+
+Heavy weapons and lightsabers have mods of their own (`heavy_acid_beam_accuracy`,
+`onehandlightsaber_speed`), which take the place of their group's:
+`CombatManager::buildWeapon` knows them by the weapon's model. The acid and the
+lightning rifle and the particle beam are in the rifles' weapon group, but use
+no rifle mods.
+
+The interface already carries what the next parts need, and the rules or the
+zone don't use yet: the target's level, the aiming and tumbling states, worn
+armour by body part, all the pools a special names; and as the outcome block,
+dodge and counterattack, and the damage by body part and pool.
+
+## States
+
+What a special or a brawler move can do to its target, and what it does then.
+Sources as above; "notes" are the publishes' notes on the wiki.
+
+| | What it does | How long |
+|---|---|---|
+| Stunned | does 10% less damage, is hit 50 more | the command table's |
+| Blinded | hits 50 less | the command table's |
+| Intimidated | does two thirds less damage; half of its melee, ranged and state defences are left | Intimidate 1 30 s, Intimidate 2 120 s |
+| Dizzy | falls with 60% (reconstructed) when it changes its posture itself: also getting up, and with Dive, Roll and Kip Up Shot | the command table's |
+| Knocked down | a player's attacks and specials wait 5 s, but it can stand up at once; a creature lies for 5 s | until it stands up |
+| Posture down, up | one posture lower or higher; a player can change it back at once, a creature gets up after 5 s | |
+| Delayed | nothing of the command queue is done, not even standing up; walking is. A creature doesn't strike | Warcry 1 10 s, Warcry 2 20 s, both until the target takes damage (notes, 17 March 2004); Panic Shot 10 s; Strafe Shot 10 s, only on a target in cover, which it loses |
+
+- **Landing one takes two rolls** (`rules.Lands`): it has to get past the
+  defence against it, 1% a point and at most 95, and then the attack's own
+  chance decides. There is no defence against delays. The wiki says that
+  targets of a higher level resist more, but not how much: not done.
+- **Rests:** 30 s without a second knockdown, without a second posture change
+  and without a second delay, each by itself (notes, 4 September 2003;
+  `rules.EffectRest`).
+- **Machines** (`creature_bodies.machine`, migration 143, from the species in
+  the client's templates): droids can't be stunned, blinded, dizzy, intimidated
+  or delayed, vehicles and walkers can't be brought to another posture either
+  (notes, 17 March 2004). Turrets, like lairs, are attackable objects, which
+  take none at all; Intimidate and Taunt on one tell the player it is immune.
+- **Creatures on the ground** (`CombatManager::waitsToStand`) don't run after
+  anyone or go home; knocked down they don't strike either. When their time
+  is up and they are dizzy, they may fall again and try once more 5 s later, till
+  the dizziness is over. The time to get up runs in `CombatManager`, whatever
+  the creature is doing meanwhile. If standing up is refused it tries again,
+  and one that is found lying without a time to get up gets one. Death and leaving the
+  world drop all times; a zone starts without any.
+- **A player's queue** (`ObjectController::_processCommandQueue`) waits for what
+  holds it up, and with a player on the ground for everything that can't be
+  done there, also what the player queues while lying
+  (`ObjectController::waitsUntilUp`); nothing is thrown out and auto-attack
+  stays on. The time spent waiting isn't made up for with faster attacks. After
+  a dizzy fall the next try waits for the command's own 2 s (reconstructed).
+- **Texts,** all the client's: `combat_effects` `go_*` and `no_*` over the head,
+  `cbt_spam` `go_*` and `no_*` in everyone's combat log and their `_single` ones for
+  the player, `posture_knocked_down`, `force_posture_change_0` to `2`,
+  `dizzy_fall_down`; for the attacker `knockdown_fail`,
+  `posture_change_fail`, `combat_delay_resist` and `immune_to_effect`.
+- **Refused commands:** a command is refused in any one of the states it denies
+  (`command_table.deny_in_states`, as in the client's own table), so no weapon
+  specials while berserk. Before, only being in all of them at once counted,
+  which never happened.
+
+How long a creature lasts against plain attacks that never stop (4,000 fights
+with the rules, Dec 2026; its regeneration, wounds and bleeding count, its
+attacks don't), before these rules and with them:
+
+| | lesser desert womp rat, level 5 (140-170 a pool) | mountain dewback, level 20 (1425-2375) |
+|---|---|---|
+| no training, bare hands | 14 s, now 127 s | 4 min, now 2 hours or never |
+| Novice Marksman, noob CDEF, 15 m | 17 s, now 9 s | 5.4 min, now 3 min |
+| the same at point blank | 35 s, now 13 s | 13 min, now 4.2 min |
+| Novice Brawler, bare hands | 11 s, now 35 s | 3.2 min, now 12 min |
+| Master Marksman, noob CDEF, 15 m | 12 s, now 6 s | 3.4 min, now 1.9 min |
+| Master Brawler, bare hands | 5 s, now 6 s | 1.3 min, now 1.9 min |
 
 ## Why a womp rat took 7 minutes
 
@@ -106,11 +200,10 @@ same way over the player's larger, faster-regenerating pools, roughly
 cancels out, so neither side wins quickly.
 
 With the rules and the noob CDEF (50-80, 4 s; new characters since
-migration 007), the same novice artisan at 10 m: modifier +17, 67% to
-hit, 10.8 damage a second, half of it on health: 900 / (5.4 - 1) = about
-3.5 minutes for the womp rat, a level 10 creature; about 35 s for a lesser
-desert womp rat (155). A novice marksman (+10 accuracy, +5 speed) at 15 m:
-90% to hit, about 2 minutes for the womp rat.
+migration 007), the same novice artisan at 10 m: 66 + 17 / 2 = 74% to hit,
+50-80 x 1.5 every 4 s, 18 damage a second, 55% of it on health:
+900 / (10 - 1) = about 100 s for the womp rat, a level 10 creature. A novice
+marksman (+10 accuracy, +5 speed) at 15 m: 86% to hit, about 80 s.
 
 What made it slow before the rules, in order of effect: damage spread over three pools
 instead of one; no skill or stat modifiers at all; creature regeneration
@@ -152,20 +245,19 @@ not used, so in that respect players attack faster than they should).
   the curing of wounds). Wounds never regenerate on their own (p. 86).
 - Intimidate, Warcry and Taunt (`rules.MOVES`, `rules.move`;
   `CombatManager::handleBrawlerMove`): each costs its flat HAM from the
-  command table and starts the fight as an attack would. Intimidate (15 m,
-  the command table's 25% and 40%) and Warcry (every attackable creature
-  within 15 m, 20 m for Warcry 2) leave the target Intimidated for 30 s;
-  Taunt (15 m) makes a creature fight the taunter. The chance adds the
-  brawler's `intimidate`, `warcry` or `taunt` mod and takes away the
-  defender's `intimidate_defense`, 5-95%. An intimidated defender is 10
-  easier to hit (`rules.DEFENDER_STATE_MODS`; "Intimidated: increases
-  chance of being hit", p. 47 of the 2004 guide). The guide describes none
-  of the three moves: Warcry's and Taunt's chances and reaches, and the
-  to-hit bonus, are reconstructed. Each roll is logged (`Brawler move ...`)
-  and the brawler told whether it succeeded.
+  command table, less for the stats (`rules.costs`), and starts the fight as an attack would. Intimidate (15 m,
+  the command table's 25% and 40%) intimidates its target, Warcry (everyone
+  the brawler may fight within 15 m, 20 m for Warcry 2) delays them, Taunt
+  (15 m) makes a creature fight the taunter ("States" above). The chance adds
+  the brawler's `intimidate`, `warcry` or `taunt` mod, 5-95%; intimidation has
+  to get past the `intimidate_defense` first. The guide describes none
+  of the three moves: Warcry's and Taunt's chances and reaches are
+  reconstructed (the wiki has a cone of 30 m for both warcries). Each roll is
+  logged (`Brawler move ...`), and the client's `intim_*`, `warcry_*` and
+  `taunt_*` texts tell everyone around.
 - Berserk and Center of Being (`rules.selfBuff`;
   `CombatManager::handleSelfBuff`): self buffs that cost their flat HAM
-  from the command table and run their course before they can be used
+  from the command table, less for the stats, and run their course before they can be used
   again. Berserk (strength 10, 20 for Berserk 2, plus the `berserk` mod;
   20 s, 30 s for Berserk 2) gives a point of to-hit, 1% more damage and 1%
   less attack time per point of strength, and attackers a point of to-hit
@@ -220,14 +312,25 @@ not used, so in that respect players attack faster than they should).
   in command group 2 (area attack), which the command queue dropped
   without a word, so no area or cone special ever ran. Group 2 now runs as
   an attack. Its commands without an area or cone in our data (Fan Shot,
-  the flamethrower and acid/lightning cones, the saber spins and Dervish,
-  Two-Hand Sweep 1, One-Hand Blind Hit 1) hit their one target until their
-  shapes are added.
+  the saber spins and Dervish, Two-Hand Sweep 1, One-Hand Blind Hit 1) hit
+  their one target until their shapes are added. The flamethrower, acid and
+  lightning cones have theirs since migration 142: 64 by 15 m like the
+  guide's ten (reconstructed). A cone ends at the weapon's range and is 15 m
+  wide there: at 20 m with a flamethrower, whose item is in the flamethrowers' weapon group since then
+  (it was a rifle, and the flame specials refused it).
 - The attacker's end posture (migration 012): Dive Shot leaves the attacker
-  prone, Kip Up Shot standing, Roll Shot kneeling (pp. 80-81).
+  prone, Kip Up Shot standing, Roll Shot kneeling (pp. 80-81). The combat
+  action carries it: the client picks the dive, the roll or the kip-up by it
+  (one action for all three, `fire_acrobatic`).
+- Every special plays its move (migration 142): `animationcrc` is the checksum
+  of an action's name in the client's `combat/combat_manager.iff`; with 0 or a
+  name that isn't in there nothing moves. Reconstructed: which of the client's
+  four lightsaber combos each saber move plays, Surprise Shot (Sniper Shot's)
+  and the acid cones (the acid rifle's stream: the client has no acid cone).
 - Specials' HAM costs: their cost modifiers x the weapon's attack costs
   (`rules.costs`), charged when the special is used; a special the
-  attacker cannot pay for is refused. (The flat `healthcost` etc. columns
+  attacker cannot pay for is refused. (A weapon
+  special's flat `healthcost` etc. columns, which only some unarmed ones have,
   were never charged: `ObjectController::_consumeHam` has no caller.)
 
 ## Where creatures stand
@@ -262,18 +365,52 @@ and two-handed melee, polearm, unarmed, pistol, carbine, rifle and ranged;
 
 | Table | `command_table` | Used as |
 |---|---|---|
-| time modifier | `delay_multiplier` | x the weapon's attack speed |
-| damage modifier | `damage_multiplier` | x the weapon's damage |
-| health, action, mind cost | `*cost_multiplier` (now FLOAT) | x the weapon's attack costs (`rules.costs`) |
-| to-hit modifier | `accuracy_bonus` | added to the accuracy modifier |
+| time modifier (now 2004's, below) | `delay_multiplier` | x the weapon's attack speed |
+| damage modifier (now 2004's, below) | `damage_multiplier` | x the weapon's damage |
+| health, action, mind cost | `*cost_multiplier` (now FLOAT) | x the weapon's attack costs, less for Strength, Quickness and Focus (`rules.costs`) |
+| to-hit modifier | `accuracy_bonus` | added to the chance to hit |
 | defender's end posture | `knockdown_chance`, `posture_down_chance`, `posture_up_chance` | 100 where given: down is standing to kneeling to prone, up the reverse |
-| effects, chance, duration | `stun/dizzy/blind_chance`, `*_duration` (new) | rolled on a hit, less the defender's `stun_defense` etc.; the state ends after its duration |
+| effects, chance, duration | `stun/dizzy/blind_chance`, `*_duration` (new) | rolled on a hit, after the defender's `stun_defense` etc.; the state ends after its duration |
+| "delays everyone in cone", "clears cover + adds delay" | `delay_chance`, `delay_duration`, `delay_in_cover` (migration 143) | Panic Shot, Strafe Shot 1 and 2 |
+
+**Damage and time of 2004.** The guide's multipliers are the launch's, and the
+game changed many of them. Since migration 144 (Dec 2026) 161 specials have those
+of the last patches before the Combat Upgrade, as players measured or listed them
+from October 2003 to March 2005: `mmoserverdb/reference/players_2004` (its README has
+every source by title, author and date, what is disputed and what is missing),
+written by `tools/reference/specials_2004_sql.py`. 124 changed. The largest:
+
+| | Damage | Time |
+|---|---|---|
+| Strafe Shot 2 | 0.75 to 5 | 2 to 3.5 |
+| Strafe Shot 1 | 0.5 to 2 | 2 |
+| Conceal Shot | 0.75 to 2.5 | 2 to 3 |
+| Startle Shot 2 | 1.25 to 4 | 2 to 2.6 |
+| Two-Hand Lunge 2 | 3 to 1 | 2.5 to 1.5 |
+
+- With the times the rules reach the cap of one second where players' guides put it:
+  Strafe Shot 2 with a T-21 (9 s) takes 3.15 s at +90, 1.58 s at +95 and 1 s at
+  +97 (Rifleman FAQ v1.93, Waste93, 7 July 2004), Two-Hand Hit 3 with a hammer of
+  6.1 s takes 4.96 s at +75, 3.97 s at +80 and 1 s at +95 ("SPEED CAP FAQ", Rawauh,
+  23 October 2004). The combat rules' test has both.
+- The lightsabers' damages have their fractions again (1.25, 1.75, 2.25...): the
+  base data had them rounded to whole numbers. Nobody gives their times; those are
+  still the base data's.
+- Kept from the guide: the one-handed moves (only one weak table), and for all
+  specials the costs, to-hit and effects.
+- What it does to a fight: a rifleman at the speed cap (+97) does about 1.7 times the
+  damage a second (Strafe Shot 2 and not Overcharge Shot 2), at +90 a tenth more. A master with only the
+  profession's speed: pistols half (Body Shot 3 took no extra time before), two-handed
+  weapons and polearms four fifths, lightsabers nine tenths, carbines a tenth more;
+  one-handed, unarmed and heavy weapons about as before.
+- Of a disputed number the README says which was taken. The acid rifle's and the
+  lightning cannon's moves nobody measured have the base data's.
 
 Bare hands, the server's default weapon, have no attack costs, so their
 specials would cost nothing: `rules.DEFAULT_ATTACK_COSTS` gives them the
 vibroknuckler's 15/25/15 (p. 390; reconstructed). A creature knocked down
-or brought down a posture gets up after `rules.POSTURE_EFFECT_DURATION`
-(5 s, reconstructed); players get up themselves. Lunge 1 brings the
+or brought down a posture gets up after `rules.PostureEffectDuration`
+(5 s); players get up themselves. Lunge 1 brings the
 defender down a posture, and only Lunge 2 knocks it down. Tested in a
 duel: two one-handed Lunge 1 hits put a player kneeling, then prone. A
 womp rat's posture changes on the server but shows nothing in the client
@@ -401,14 +538,13 @@ Jedi's limit of 40.
 ## What is not
 
 - **To-hit:** no block, dodge or counterattack (the skill mods exist),
-  certification penalty, moving penalty, states (aiming, blinded...),
-  the "no point blank attacks while prone" rule; creature to-hits are not
-  in the database yet.
-- **Damage modifiers:** no skill or stat bonuses, players' worn armour,
-  vulnerabilities. Bleeding only from wounds, not from
-  weapons that bleed on any hit (p. 85); no bleed resistance.
-- **States:** knockdown/dizzy interplay (a dizzy creature falling when it
-  changes posture), knockdowns and posture changes have no duration.
+  certification penalty, aiming, cover and tumbling, the "no point blank attacks while prone" rule, a group's defence mods.
+- **Damage:** players' worn armour, special protections, food and shields.
+  A hit lands on one pool.
+  Bleeding only from wounds, not from weapons that bleed on any hit (p. 85);
+  no bleed resistance.
+- **States:** nobody can take cover yet, so Strafe Shot delays no one; no cures
+  for states; a higher level doesn't help against them.
 - **Creatures:** no special moves (the tables name them: stun, blind,
   dizzy, intimidation, posture down, poison, disease, ranged spit), no
   stalking (stalkers should follow and attack later, p. 73), no herding,
@@ -521,16 +657,15 @@ skill box's mods and each species' starting attributes (Marksman,
 for pistol, carbine and rifle, p. 145; Brawler pp. 123-131). The database
 already has them (`skills_skillmods`): Novice Marksman and Novice Brawler
 match the guide for accuracy and speed (the Brawler's unarmed damage is
-unclear in the scan). A Novice Artisan has no combat mods. The combat code
-reads none of them, nor the `private_<weapon>_combat_difficulty` mods
-(100 per novice combat box) that look like the basis of the con colour.
+unclear in the scan). A Novice Artisan has no combat mods. The combat rules
+read them (`rules.cs`); the `private_<weapon>_combat_difficulty` mods give the
+combat level (above).
 
 **Not in this chapter:** the numbers behind accuracy (base chance, the
 size of the posture and state modifiers, how skill mods add in),
-regeneration rates, XP. Neither guide gives them. What remains: the
-client's own target window, which shows the accuracy modifier the client
-works out, measured against known inputs (range, postures, weapons, skill
-mods).
+regeneration rates, XP. Neither guide gives them. The accuracy numbers are
+from the swganh wiki ("The combat rules" above); the client's own target
+window shows the weapon's part of them.
 
 **Weapons and armour** (appendix, pp. 388-395; transcribed in
 `mmoserverdb/reference/prima_ed/`):
@@ -564,11 +699,11 @@ and the point blank modifier of most pistols (0 for -5 to -20).
 
 | Rule | Code today |
 |---|---|
-| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures (rules.cs); not certification or states |
+| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures, running (rules.cs); not certification, of the states not aiming, cover and tumbling |
 | Attack time from the weapon's attack speed | the weapon's speed and speed mods (rules.cs) |
 | Armour rating and effectiveness | creatures' (rules.cs); not players' worn armour |
-| Specials: time, damage, cost and to-hit from the weapon | 4 combat specials in `command_table`; costs fixed, not from the weapon |
-| Effects rolled per effect, with durations | always applied, no duration |
+| Specials: time, damage, cost and to-hit from the weapon | yes (rules.cs, `command_table`) |
+| Effects rolled per effect, with durations | yes (rules.cs) |
 | Bleeding, wounds, battle fatigue | wounds and bleeding from the combat rules; medics and entertainers heal them |
 | Three incaps in 10 minutes means death | `IncapResetTime` is configurable; to check against the 10 minutes |
 | Prone: no attacking at point blank | no |
@@ -581,7 +716,7 @@ and the point blank modifier of most pistols (0 for -5 to -20).
    (`KNOWN_ISSUES.md` 5h); not seen since the combat rework.
 2. Read the original rules: done (both guides' combat chapters, the
    Marksman and Brawler chapters). The numbers behind accuracy are in
-   neither guide: measure the client's accuracy display instead.
+   neither guide, but on the swganh wiki.
 3. To-hit and damage from those rules: done, in `combat/rules.cs`; the
    weapons' ranges and the noob CDEF: migration 007. Next: tune the
    reconstructed numbers in play.
@@ -589,6 +724,7 @@ and the point blank modifier of most pistols (0 for -5 to -20).
    tables: done for the spawned creatures (migration 011). Next: their
    special attacks and stalking, then regeneration.
 5. Specials as data: done for the 134 moves of the special moves table
-   (migration 010), with costs, to-hit, posture changes and timed effects
+   (migration 010; damage and time of 2004: migration 144), with costs,
+   to-hit, posture changes and timed effects
    in the rules. Next: attacker postures, areas and cones.
 6. Creature behaviour as `ai/` scripts.

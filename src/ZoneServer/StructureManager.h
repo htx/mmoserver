@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_STRUCTUREMANAGER_H
 #define ANH_ZONESERVER_STRUCTUREMANAGER_H
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -35,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "DatabaseManager/DatabaseCallback.h"
 #include "ObjectFactoryCallback.h"
+#include "StructurePlaces.h"
 #include "TangibleEnums.h"
 #include "WorldManager.h"
 #include "Utils/Scheduler.h"
@@ -47,6 +49,7 @@ class Database;
 class MessageDispatch;
 class PlayerObject;
 class FactoryObject;
+class HarvesterObject;
 class PlayerStructure;
 class UIWindow;
 class StructureManagerCommandMapClass;
@@ -78,12 +81,6 @@ enum Structure_QueryType
     Structure_Query_Check_Permission			=	7,
     Structure_StructureTransfer_Lots_Recipient	=	8,
     Structure_StructureTransfer_Lots_Donor		=	9,
-    Structure_HopperUpdate						=	10,
-    Structure_HopperDiscard						=	11,
-    Structure_GetResourceData					=	12,
-    Structure_ResourceDiscardUpdateHopper		=	13,
-    Structure_ResourceDiscard					=	14,
-    Structure_ResourceRetrieve					=	15,
 
     Structure_GetInactiveHarvesters	 			=	16,
     Structure_GetDestructionStructures			=	17,
@@ -128,8 +125,10 @@ enum Structure_Async_CommandEnum
     Structure_Command_PermissionEntry	=	25,
     Structure_Command_PermissionBan		=	26,
     Structure_Command_CellEnter			=	27,
-    Structure_Command_CellEnterDenial	=	28
-
+    Structure_Command_CellEnterDenial	=	28,
+    Structure_Command_SelectResource	=	29,
+    Structure_Command_StartHarvester	=	30,
+    Structure_Command_StopHarvester		=	31
 
 };
 
@@ -294,7 +293,9 @@ public:
         HeightmapStructureHandler(ref);
     }
     void					HeightmapStructureHandler(HeightmapAsyncContainer* ref);
-    void					_regainPlacementLots(StructureHeightmapAsyncContainer* container);
+    // the end of HandlePlaceStructure, when the database has answered
+    void					deedPlaced(uint64 playerId, uint64 deedId, uint64 structureId);
+    void					placementFailed(uint64 playerId, uint64 deedId, uint32 deedType);
 
     void					handleObjectReady(Object* object,DispatchClient* client);
 
@@ -302,6 +303,9 @@ public:
     void					createNewStructureStatusBox(PlayerObject* player, PlayerStructure* structure);
     void					createRenameStructureBox(PlayerObject* player, PlayerStructure* structure);
     void					createPowerTransferBox(PlayerObject* player, PlayerStructure* structure);
+    // whether the schematic is for this type of factory; one that doesn't say
+    // what it makes is for any
+    static bool				fitsFactory(FactoryObject* factory, TangibleObject* schematic);
     void					createPayMaintenanceTransferBox(PlayerObject* player, PlayerStructure* structure);
     void					createNewStructureDeleteConfirmBox(PlayerObject* player, PlayerStructure* structure);
     void					createNewStructureDestroyBox(PlayerObject* player, PlayerStructure* structure, bool redeed);
@@ -311,6 +315,13 @@ public:
     //=========================================================
 
     StructureDeedLink*		getDeedData(uint32 type);	//returns the data associated with a certain deed
+    // whether the structure may be built on this planet
+    bool					isForThisPlanet(const StructureDeedLink* data) const;
+
+    // where everything stands, and whether there is room (KNOWN_ISSUES #72)
+    StructurePlaces&		places() {
+        return mPlaces;
+    }
 
     StructureItemList*		getStructureItemList() {
         return(&mItemTemplate);
@@ -380,8 +391,11 @@ public:
     void					OpenStructureHopperList(uint64 structureId, uint64 playerId);
 
 
+    // what the energy resources in the inventory are worth
     uint32					getCurrentPower(PlayerObject* player);
-    uint32					deductPower(PlayerObject* player, uint32 amount);
+    // takes it from the energy resources in the inventory
+    void					depositPower(PlayerObject* player, PlayerStructure* structure, int64 amount);
+    void					switchOn(PlayerStructure* structure, PlayerObject* player);
 
     //asynchronously updates the lot count of a player
     void					UpdateCharacterLots(uint64 charId);
@@ -409,6 +423,14 @@ public:
     void					reloadHouseSign(HouseObject* house);
 
 private:
+    void					_switchHarvester(HarvesterObject* harvester, bool on);
+    void					_switchFactory(FactoryObject* factory, bool on);
+    void					_selectResource(HarvesterObject* harvester, uint64 resourceId, PlayerObject* player);
+    // takes something out of the hopper, for the player or to throw it away
+    void					_emptyHopper(const StructureAsyncCommand& command);
+    // reads the hopper from the database, then shows it if both are still there
+    void					_loadHopper(uint64 harvesterId, uint64 playerId, std::function<void (HarvesterObject*, PlayerObject*)> show);
+
     struct HouseSignPlacement
     {
         std::string	signTemplate;
@@ -455,6 +477,7 @@ private:
     uint32						mBuildingFenceInterval;
 
     NoBuildRegionList			mNoBuildList;
+    StructurePlaces				mPlaces;
 
 };
 

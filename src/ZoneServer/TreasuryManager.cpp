@@ -132,17 +132,9 @@ void TreasuryManager::bankDepositAll(PlayerObject* playerObject)
             {
                 // bank credits = bank + inventory.
                 // inventory = 0
+                inventory->updateCredits(-credits);
                 bank->credits(bank->credits() + credits);
-                inventory->setCredits(0);
-                // save to the db
-                mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.banks SET credits=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),bank->credits(),bank->getId()));
-
-                mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.inventories SET credits=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),inventory->getCredits(),inventory->getId()));
-
-
-                //send the appropriate deltas.
-                gMessageLib->sendInventoryCreditsUpdate(playerObject);
-                gMessageLib->sendBankCreditsUpdate(playerObject);
+                saveAndUpdateBankCredits(playerObject);
 
                 gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_deposit_success", 0, 0, 0, credits), playerObject);
             }
@@ -163,24 +155,16 @@ void TreasuryManager::bankWithdrawAll(PlayerObject* playerObject)
     {
         if(Inventory* inventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)))
         {
-            if(bank->credits() > 0)
+            const int32 credits = bank->credits();
+
+            // inventory credits = bank + inventory.
+            // bank = 0
+            if(credits > 0 && inventory->updateCredits(credits))
             {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_withdraw_success", 0, 0, 0, bank->credits()), playerObject);
+                gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_withdraw_success", 0, 0, 0, credits), playerObject);
 
-                // inventory credits = bank + inventory.
-                // bank = 0
-                inventory->setCredits(inventory->getCredits() + bank->credits());
                 bank->credits(0);
-
-                // save to the db
-                mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.banks SET credits=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),bank->credits(),bank->getId()));
-
-                mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.inventories SET credits=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),inventory->getCredits(),inventory->getId()));
-
-
-                //send the appropriate deltas.
-                gMessageLib->sendInventoryCreditsUpdate(playerObject);
-                gMessageLib->sendBankCreditsUpdate(playerObject);
+                saveAndUpdateBankCredits(playerObject);
             }
             else
             {
@@ -195,6 +179,14 @@ void TreasuryManager::bankWithdrawAll(PlayerObject* playerObject)
 
 void TreasuryManager::bankTransfer(int32 inventoryMoneyDelta, int32 bankMoneyDelta, PlayerObject* playerObject)
 {
+    Bank*		bank		= dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+    Inventory*	inventory	= dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+
+    if(!bank || !inventory)
+    {
+        return;
+    }
+
     // do we deposit or withdraw?
     if(bankMoneyDelta > 0)
     {
@@ -215,14 +207,11 @@ void TreasuryManager::bankTransfer(int32 inventoryMoneyDelta, int32 bankMoneyDel
         }
 
         // ok, update the treasury
-        if(Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank)))
+        if(!inventory->updateCredits(-bankMoneyDelta))
         {
-            if(Inventory* inventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)))
-            {
-                inventory->setCredits(inventory->getCredits() - bankMoneyDelta);
-                bank->credits(bank->credits() + bankMoneyDelta);
-            }
+            return;
         }
+        bank->credits(bank->credits() + bankMoneyDelta);
 
         // system message
         gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_deposit_success", 0, 0, 0, bankMoneyDelta), playerObject);
@@ -247,22 +236,17 @@ void TreasuryManager::bankTransfer(int32 inventoryMoneyDelta, int32 bankMoneyDel
         }
 
         // ok, update the treasury
-        if(Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank)))
+        if(inventoryMoneyDelta > bank->credits() || !inventory->updateCredits(inventoryMoneyDelta))
         {
-            if(Inventory* inventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)))
-            {
-                bank->credits(bank->credits() - inventoryMoneyDelta);
-                inventory->setCredits(inventory->getCredits() + inventoryMoneyDelta);
-
-            }
+            return;
         }
+        bank->credits(bank->credits() - inventoryMoneyDelta);
 
         // system message
         gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_withdraw_success", 0, 0, 0, inventoryMoneyDelta), playerObject);
     }
 
-    // save to the db
-    saveAndUpdateInventoryCredits(playerObject);
+    // save to the db (the cash has been, with its change only: see Inventory::updateCredits)
     saveAndUpdateBankCredits(playerObject);
 }
 
@@ -499,15 +483,6 @@ void TreasuryManager::bankJoin(PlayerObject* playerObject)
 
 //======================================================================================================================
 
-void TreasuryManager::saveAndUpdateInventoryCredits(PlayerObject* playerObject)
-{
-    mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.inventories SET credits=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getCredits(),playerObject->getId() + 1));
-
-    gMessageLib->sendInventoryCreditsUpdate(playerObject);
-}
-
-//======================================================================================================================
-
 void TreasuryManager::saveAndUpdateBankCredits(PlayerObject* playerObject)
 {
     mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.banks SET credits=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->credits(), playerObject->getId() + 4));
@@ -607,11 +582,13 @@ void TreasuryManager::inventoryTipOnline(int32 amount, PlayerObject* playerObjec
     Inventory* playerInventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
     Inventory* targetInventory = dynamic_cast<Inventory*>(targetObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
 
-    playerInventory->setCredits(playerInventory->getCredits() - amount);
-    targetInventory->setCredits(targetInventory->getCredits() + amount);
-
-    saveAndUpdateInventoryCredits(playerObject);
-    saveAndUpdateInventoryCredits(targetObject);
+    // more than he can carry
+    if(!targetInventory->updateCredits(amount))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "tip_error"), playerObject);
+        return;
+    }
+    playerInventory->updateCredits(-amount);
 
     gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_tip_pass_self", 0, targetObject->getId(), 0, amount), playerObject);
     gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_tip_pass_target", 0, playerObject->getId(), 0, amount), targetObject);

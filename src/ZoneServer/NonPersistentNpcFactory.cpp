@@ -644,7 +644,7 @@ NPCObject* NonPersistentNpcFactory::createNonPersistentNpc(DatabaseResult* resul
 
 void NonPersistentNpcFactory::_setupDatabindings()
 {
-    mNonPersistentNpcBinding = mDatabase->createDataBinding(15);
+    mNonPersistentNpcBinding = mDatabase->createDataBinding(16);
     mNonPersistentNpcBinding->addField(DFT_uint64,offsetof(NPCObject,mSpeciesId),8,0);
     mNonPersistentNpcBinding->addField(DFT_uint64,offsetof(NPCObject,mLootGroupId),8,1);
     mNonPersistentNpcBinding->addField(DFT_uint8,offsetof(NPCObject,mPosture),1,2);
@@ -660,6 +660,7 @@ void NonPersistentNpcFactory::_setupDatabindings()
     mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mScaleMax),4,13);
     mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mBodyRadius),4,14);
     mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mBodyLength),4,15);
+    mNonPersistentNpcBinding->addField(DFT_uint8,offsetof(NPCObject,mMachine),1,16);
 
     mNpcIdentifierBinding = mDatabase->createDataBinding(1);
     mNpcIdentifierBinding->addField(DFT_uint32,offsetof(NpcIdentifier,mFamilyId),4,11);}
@@ -710,7 +711,7 @@ void NonPersistentNpcFactory::requestNpcObject(ObjectFactoryCallback* ofCallback
                                "non_persistent_npcs.type, non_persistent_npcs.stf_variable_id, non_persistent_npcs.stf_file_id, "
                                "faction.name, "
                                "non_persistent_npcs.moodID, non_persistent_npcs.scale, non_persistent_npcs.family, "
-                               "COALESCE(b.scale_min, 1), COALESCE(b.scale_max, 1), COALESCE(b.radius, 0.5), COALESCE(b.length, 1.5) "
+                               "COALESCE(b.scale_min, 1), COALESCE(b.scale_max, 1), COALESCE(b.radius, 0.5), COALESCE(b.length, 1.5), COALESCE(b.machine, 0) "
                                "FROM %s.non_persistent_npcs "
                                "INNER JOIN %s.faction ON (non_persistent_npcs.faction = faction.id) "
                                "LEFT JOIN %s.creature_bodies b ON (b.model = non_persistent_npcs.type) "

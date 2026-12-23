@@ -43,11 +43,7 @@ using ::common::EventType;
 StateManager::StateManager()
 {}
 StateManager::~StateManager()
-{
-    mActionStateMap.empty();
-    mPostureStateMap.empty();
-    mLocomotionStateMap.empty();
-}
+{}
 
 void StateManager::loadActionStateMap()
 {
@@ -256,18 +252,33 @@ void StateManager::setCurrentLocomotionState(CreatureObject* object, CreatureLoc
 void StateManager::removeActionState(CreatureObject* obj, CreatureState stateToRemove)
 {
         auto action_update_event = std::make_shared<ActionStateUpdateEvent>(obj->getId(), obj->states.getAction(), stateToRemove);
-        // check if we can transition out of this action state
-        if (mActionStateMap[stateToRemove]->CanTransition(obj, stateToRemove))
+        // The transition rules are for entering a state. A state that is over
+        // always ends: asked here, they kept a stun that ran out while its
+        // player was crafting for good.
+        uint64 before = obj->states.getAction();
+        obj->states.toggleActionOff(stateToRemove);
+        // Clients see it end only through the state delta.
+        if (obj->states.getAction() != before)
         {
-            // Exit old State
-            obj->states.toggleActionOff(stateToRemove);
-        }
-        else
-        {
-            LOG(WARNING) << "Action state of " << obj->getId() << ": unable to remove " << static_cast<uint64_t>(stateToRemove) << " from " << obj->states.getAction();
-            gMessageLib->SendSystemMessage(L"You cannot remove this Action state", dynamic_cast<PlayerObject*>(obj));
+            gMessageLib->sendStateUpdate(obj);
         }
         gEventDispatcher.Notify(action_update_event);
+}
+void StateManager::endCombat(CreatureObject* object)
+{
+    // Incapacitation and death cleared the states already and lock them.
+    if (object->states.blockAction)
+    {
+        return;
+    }
+    auto action_update_event = std::make_shared<ActionStateUpdateEvent>(object->getId(), object->states.getAction(), CreatureState_Peace);
+    uint64 before = object->states.getAction();
+    mActionStateMap[CreatureState_Peace]->Enter(object);
+    if (object->states.getAction() != before)
+    {
+        gMessageLib->sendStateUpdate(object);
+    }
+    gEventDispatcher.Notify(action_update_event);
 }
 void StateManager::loadStateMaps()
 {

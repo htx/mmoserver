@@ -24,6 +24,8 @@ License along with this library; if not, write to the Free Software
 Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
+#include "CraftingSession.h"
+#include "CraftingSessionFactory.h"
 #include "CraftingTool.h"
 #include "BuildingObject.h"
 #include "Datapad.h"
@@ -119,6 +121,14 @@ void ObjectController::destroyObject(uint64 objectId)
 		TangibleObject* tangibleObject = dynamic_cast<TangibleObject*>(object);
 		Inventory* inventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
 
+		// a component in a slot of the crafting window: it has to come out of there first
+		CraftingSession* session = playerObject->getCraftingSession();
+		if(session && session->getManufacturingSchematic() && object->getParentId() == session->getManufacturingSchematic()->getId())
+		{
+			DLOG(INFO) << "ObjController::destroyObject: " << objectId << " is being used for crafting";
+			return;
+		}
+
 		// items
 		if(Item* item = dynamic_cast<Item*>(tangibleObject))
 		{
@@ -170,6 +180,13 @@ void ObjectController::_handleServerDestroyObject(uint64 targetId,Message* messa
 
 void ObjectController::_handleDestroyCraftingTool(CraftingTool* tool)
 {
+    // what is being made with it ends with it
+    CraftingSession* session = dynamic_cast<PlayerObject*>(mObject)->getCraftingSession();
+    if(session && session->getTool() == tool)
+    {
+        gCraftingSessionFactory->destroySession(session);
+    }
+
     // if the tool is currently busy, remove it from the processlist
     // and delete the item it contains
     // keeping items in tools, when logging out, is currently not supported

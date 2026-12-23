@@ -28,15 +28,81 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Trade.h"
 
 #include "Bank.h"
-#include "Inventory.h"
-#include "ObjectFactory.h"
-#include "PlayerObject.h"
-#include "TangibleEnums.h"
-#include "Wearable.h"
-#include "WorldManager.h"
+#include "CombatManager.h"
 #include "ContainerManager.h"
+#include "CraftingSession.h"
+#include "CraftingTool.h"
+#include "Deed.h"
+#include "FactoryCrate.h"
+#include "Inventory.h"
+#include "PlayerObject.h"
+#include "ResourceContainer.h"
+#include "SurveyTool.h"
+#include "TangibleEnums.h"
+#include "Weapon.h"
+#include "WorldManager.h"
+#include "DatabaseManager/Database.h"
 #include "MessageLib/MessageLib.h"
-#include "Utils/Scheduler.h"
+#include "Utils/clock.h"
+
+namespace
+{
+
+// how long a request to trade can be answered
+const uint64 kInvitationTime = 30000;
+
+// containers can't be put into each other deeper than this
+const int kMaxDepth = 10;
+
+Inventory* inventoryOf(PlayerObject* player)
+{
+    return dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+}
+
+bool isWorn(PlayerObject* player, Object* object)
+{
+    for(const auto& slot : *player->getEquipManager()->getSlotMap())
+    {
+        if(slot.second == object)
+            return true;
+    }
+
+    return false;
+}
+
+// the places it takes in an inventory, with what is in it
+uint32 sizeOf(Object* object)
+{
+    return 1 + object->getHeadCount();
+}
+
+// What of an object can change under the partner's eyes without the object
+// going away: a stack's amount, the uses left, what a crate or a bag holds.
+std::string stateOf(Object* object)
+{
+    static const char* const counters[] = { "counter_uses_remaining", "stacksize", "charges", "factory_count" };
+
+    std::string state = std::to_string(object->getId());
+
+    if(ResourceContainer* resource = dynamic_cast<ResourceContainer*>(object))
+        state += "*" + std::to_string(resource->getAmount());
+
+    for(const char* counter : counters)
+    {
+        if(object->hasAttribute(counter))
+            state += "/" + object->getAttribute<std::string>(counter);
+    }
+
+    state += "(";
+    for(uint64 id : *object->getObjects())
+    {
+        Object* content = gWorldManager->getObjectById(id);
+        state += content ? stateOf(content) : "-";
+    }
+    return state + ")";
+}
+
+}
 
 SkillTeachContainer::SkillTeachContainer()
 {}
@@ -74,147 +140,430 @@ Skill* SkillTeachContainer::getEntry(uint32 nr)
 }
 
 Trade::Trade(PlayerObject* playerobject)
+    : mTradingFin(false)
+    , mAcceptTrade(false)
+    , mCompleting(false)
+    , mPlayerObject(playerobject)
+    , mteacher(NULL)
+    , mMoney(0)
 {
-    mPlayerObject=playerobject;
-    mTradingFin=false;
-    mAcceptTrade=false;
-    mMoney=0;
-    mteacher=NULL;
 }
+
 Trade::~Trade()
 {
-    TradeListDelete();
 }
+
+//=============================================================================
+//
+// Has this player asked us for a trade, not too long ago? They are kept by the
+// id, whoever asked may have left since.
+//
 
 bool Trade::verifyInvitation(PlayerObject* player)
 {
-    PlayerObjectList::iterator it = mPlayerObjectList.begin();
-    while(it != mPlayerObjectList.end())
-    {
-        if ((*it)->getPlayerObjId() == player->getPlayerObjId()) {
-            return(true);
-        }
-        ++it;
-    }
-    return(false);
+    TradeInvitationMap::iterator it = mInvitations.find(player->getId());
+
+    return it != mInvitations.end() && Anh_Utils::Clock::getSingleton()->getLocalTime() < it->second;
 }
+
 //=============================================================================
+
 void Trade::tradeInvitationAdded(PlayerObject* inviter)
 {
     //gets called by the inviter -> We (this) are the invited
-    //check if already in
-    if (verifyInvitation(inviter) == false)
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+
+    for(TradeInvitationMap::iterator it = mInvitations.begin(); it != mInvitations.end();)
     {
-        mPlayerObjectList.push_back(inviter);
-        TimerAsyncContainer* asyncContainer = new TimerAsyncContainer(Timer_CancelTradeInvitation,this);
-        asyncContainer->mToBeRemoved = inviter;
-        asyncContainer->mPlayer = this;
-        //30 second timer
-        (gWorldManager->getPlayerScheduler())->addTask(fastdelegate::MakeDelegate(this,&Trade::_handleCancelTradeInvitation),7,30000,asyncContainer);
+        if(it->second <= now)
+            it = mInvitations.erase(it);
+        else
+            ++it;
     }
 
+    // asking again gives the full time again: the client shows a new request
+    mInvitations[inviter->getId()] = now + kInvitationTime;
 }
+
 //=============================================================================
+
 void Trade::deleteTradeInvitation(PlayerObject* player)
 {
-    //when we start trading - or the invitation expires
-    //we must delete the now obsolete invitation from the list
-    PlayerObjectList::iterator it = mPlayerObjectList.begin();
-    while(it != mPlayerObjectList.end())
-    {
-        if(!(*it))
-        {
-            mPlayerObjectList.erase(it);
-            it = mPlayerObjectList.begin();
-        }
-        else if ((*it)->getPlayerObjId()== player->getPlayerObjId()) {
-            mPlayerObjectList.erase(it);
-            break;
-        }
-        it++;
-    }
+    mInvitations.erase(player->getId());
 }
+
 //=============================================================================
-bool Trade::_handleCancelTradeInvitation(uint64 callTime, void* ref)
+
+void Trade::_reset()
 {
-    TimerAsyncContainer* asynContainer = (TimerAsyncContainer*)ref;
+    mItemTradeList.clear();
+    mMoney = 0;
+    mTradingFin = false;
+    mAcceptTrade = false;
+    mCompleting = false;
+}
 
-    //get the player who will be deleted from our invitation list
-    PlayerObject* inviter = (PlayerObject*)asynContainer->mToBeRemoved;
-    deleteTradeInvitation(inviter);
+//=============================================================================
 
-    return false;//the invitation is removed no need to execute this again
+void Trade::beginTradeSession(PlayerObject* partner)
+{
+    _reset();
+    deleteTradeInvitation(partner);
+    mPlayerObject->setTradePartner(partner->getId());
+    mPlayerObject->setTradeStatus(true);
 }
 
 //=============================================================================
 
 void Trade::cancelTradeSession()
 {
-    gMessageLib->sendAbortTradeMessage(getPlayerObject());
-    TradeListDelete();
-    getPlayerObject()->setTradePartner(0);
-    getPlayerObject()->setTradeStatus(false);
-    ItemTradeList::iterator it = mItemTradeList.begin();
-    while(it != mItemTradeList.end())
-    {
-        mItemTradeList.erase(it);
-        it = mItemTradeList.begin();
-    }
-    mMoney = 0;
-    mTradingFin = false;
-    mAcceptTrade = false;
-}
-
-//=============================================================================
-
-void Trade::updateCash(uint32 amount)
-{
-    Inventory* inventory = dynamic_cast<Inventory*>(getPlayerObject()->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-    inventory->setCredits(inventory->getCredits() + amount);
-
-    gMessageLib->sendInventoryCreditsUpdate(getPlayerObject());
-}
-
-//=============================================================================
-
-void Trade::updateBank(uint32 amount)
-{
-    Bank* bank = dynamic_cast<Bank*>(getPlayerObject()->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-
-    bank->credits(bank->credits() + amount);
-
-    gMessageLib->sendBankCreditsUpdate(getPlayerObject());
+    gMessageLib->sendAbortTradeMessage(mPlayerObject);
+    mPlayerObject->setTradePartner(0);
+    mPlayerObject->setTradeStatus(false);
+    _reset();
 }
 
 //=============================================================================
 
 void Trade::endTradeSession()
 {
-    gMessageLib->sendTradeCompleteMessage(getPlayerObject());
-    TradeListDelete();
-    getPlayerObject()->setTradePartner(0);
-    getPlayerObject()->setTradeStatus(false);
-    mMoney = 0;
-    mTradingFin = false;
-    mAcceptTrade = false;
+    gMessageLib->sendTradeCompleteMessage(mPlayerObject);
+    mPlayerObject->setTradePartner(0);
+    mPlayerObject->setTradeStatus(false);
+    _reset();
 }
 
 //=============================================================================
 
-bool Trade::checkTradeListtoInventory()
+void Trade::updateCash(uint32 amount)
 {
-    Inventory*				inventory	= dynamic_cast<Inventory*>(getPlayerObject()->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+    Inventory* inventory = inventoryOf(mPlayerObject);
+
+    inventory->setCredits(inventory->getCredits() + amount);
+
+    gMessageLib->sendInventoryCreditsUpdate(mPlayerObject);
+}
+
+//=============================================================================
+
+void Trade::updateBank(uint32 amount)
+{
+    Bank* bank = dynamic_cast<Bank*>(mPlayerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+
+    bank->credits(bank->credits() + amount);
+
+    gMessageLib->sendBankCreditsUpdate(mPlayerObject);
+}
+
+//=============================================================================
+//
+// Something can still name a container as its parent when that has let go of it:
+// food that has just been eaten. So the container has to know it too.
+//
+
+Trade::Place Trade::_findPlace(Object* object)
+{
+    Inventory* inventory = inventoryOf(mPlayerObject);
+    if(!inventory)
+        return Place_Elsewhere;
+
+    for(int depth = 0; object && depth < kMaxDepth; ++depth)
+    {
+        // what is in a factory crate is only the pattern for what comes out of it
+        if(depth && dynamic_cast<FactoryCrate*>(object))
+            return Place_Elsewhere;
+
+        if(object->getParentId() == inventory->getId())
+            return inventory->hasObject(object->getId()) ? Place_Inventory : Place_Elsewhere;
+
+        // The bank and the datapad belong to the player himself too, and so do
+        // his bare hands; only items are worn.
+        if(object->getParentId() == mPlayerObject->getId())
+        {
+            if(!dynamic_cast<Item*>(object) || object == mPlayerObject->getEquipManager()->getDefaultWeapon() || !isWorn(mPlayerObject,object))
+                return Place_Elsewhere;
+
+            return depth ? Place_InWorn : Place_Worn;
+        }
+
+        Object* container = gWorldManager->getObjectById(object->getParentId());
+        if(!container || !container->hasObject(object->getId()))
+            return Place_Elsewhere;
+
+        object = container;
+    }
+
+    return Place_Elsewhere;
+}
+
+//=============================================================================
+
+bool Trade::hasWithHim(Object* object)
+{
+    const Place place = _findPlace(object);
+
+    return place == Place_Inventory || place == Place_InWorn;
+}
+
+//=============================================================================
+//
+// What can't be handed over, however much it is the player's own. It goes for
+// what is in a container too.
+//
+
+bool Trade::_mayBeTraded(Object* object)
+{
+    // A crafting tool at work: the item it makes is already its maker's. It
+    // gets that item from the session, which may still wait for the database.
+    if(CraftingTool* tool = dynamic_cast<CraftingTool*>(object))
+    {
+        CraftingSession* session = mPlayerObject->getCraftingSession();
+        if(tool->getCurrentItem() || (session && session->getTool() == tool))
+            return false;
+    }
+
+    // its structure is on the way
+    Deed* deed = dynamic_cast<Deed*>(object);
+    if(deed && deed->isBeingPlaced())
+        return false;
+
+    // the next sample would be taken with it
+    if(dynamic_cast<SurveyTool*>(object) && (mPlayerObject->getSamplingState() || mPlayerObject->getSurveyState()))
+        return false;
+
+    // a resource this zone doesn't know yet can't be shown to the partner
+    ResourceContainer* resource = dynamic_cast<ResourceContainer*>(object);
+    if(resource && !resource->getResource())
+        return false;
+
+    for(uint64 id : *object->getObjects())
+    {
+        Object* content = gWorldManager->getObjectById(id);
+        if(content && !_mayBeTraded(content))
+            return false;
+    }
+
+    return true;
+}
+
+//=============================================================================
+//
+// What is worn goes to the inventory first. False if there is no room, which
+// the player is told.
+//
+
+bool Trade::_takeOff(Item* item)
+{
+    Inventory*		inventory		= inventoryOf(mPlayerObject);
+    EquipManager*	equipManager	= mPlayerObject->getEquipManager();
+
+    if(!inventory->checkCapacity(static_cast<uint8>(sizeOf(item)), mPlayerObject) || !equipManager->unEquipItem(item))
+        return false;
+
+    item->ResetRadialMenu();
+    item->setParentIdIncDB(inventory->getId());
+    inventory->addObjectSecure(item);
+    gContainerManager->updateObjectPlayerRegistrations(inventory, mPlayerObject, item, 0xffffffff);
+
+    // the weapon in hand may have changed
+    gCombatManager->sendWeaponRanges(mPlayerObject);
+
+    return true;
+}
+
+//=============================================================================
+
+bool Trade::ItemTradeCheck(uint64 ItemId)
+{
+    for(const TradeItem& item : mItemTradeList)
+    {
+        if(item.mId == ItemId)
+            return true;
+    }
+
+    return false;
+}
+
+//=============================================================================
+
+bool Trade::isOffered(Object* object)
+{
+    if(mItemTradeList.empty())
+        return false;
+
+    Object* holder = object;
+    for(int depth = 0; holder && depth < kMaxDepth; ++depth)
+    {
+        if(ItemTradeCheck(holder->getId()))
+            return true;
+
+        holder = gWorldManager->getObjectById(holder->getParentId());
+    }
+
+    // The bag something offered is in, and what that bag is in; not the
+    // inventory and the player himself, though.
+    Inventory* inventory = inventoryOf(mPlayerObject);
+    for(const TradeItem& item : mItemTradeList)
+    {
+        holder = gWorldManager->getObjectById(item.mId);
+        if(holder && item.mTakenFrom)
+            holder = gWorldManager->getObjectById(item.mTakenFrom);
+        else if(holder)
+            holder = gWorldManager->getObjectById(holder->getParentId());
+
+        for(int depth = 0; holder && holder != inventory && holder != mPlayerObject && depth < kMaxDepth; ++depth)
+        {
+            if(holder == object)
+                return true;
+
+            holder = gWorldManager->getObjectById(holder->getParentId());
+        }
+    }
+
+    return false;
+}
+
+//=============================================================================
+
+bool Trade::isHeld(Object* object)
+{
+    return mCompleting && object && isOffered(object);
+}
+
+//=============================================================================
+//
+// Only what the player has with him, and only once: not with something it is
+// in either, nor with something in it.
+//
+
+bool Trade::ItemTradeAdd(TangibleObject* addedItem)
+{
+    Item* item = dynamic_cast<Item*>(addedItem);
+
+    // other things have no row of their own that could be given to the partner
+    if(!(item && item->getTangibleGroup() == TanGroup_Item) && !dynamic_cast<ResourceContainer*>(addedItem))
+        return false;
+
+    const Place place = _findPlace(addedItem);
+    if(place == Place_Elsewhere || isOffered(addedItem) || !_mayBeTraded(addedItem))
+        return false;
+
+    if(place == Place_Worn && !_takeOff(item))
+        return false;
+
+    TradeItem offered;
+    offered.mId			= addedItem->getId();
+    offered.mGroup		= addedItem->getTangibleGroup();
+    offered.mState		= stateOf(addedItem);
+    offered.mTakenFrom	= 0;
+    mItemTradeList.push_back(offered);
+
+    return true;
+}
+
+//=============================================================================
+//
+// Between adding something and the end of the trade it can be eaten, split,
+// destroyed, put on, or left somewhere, also from within a bag.
+//
+
+bool Trade::checkOffer()
+{
+    for(const TradeItem& item : mItemTradeList)
+    {
+        Object* object = gWorldManager->getObjectById(item.mId);
+
+        if(!object || !hasWithHim(object) || stateOf(object) != item.mState || !_mayBeTraded(object))
+        {
+            LOG(INFO) << "Trade: " << item.mId << " offered by " << mPlayerObject->getId() << " is gone or has changed";
+            return false;
+        }
+    }
+
+    return true;
+}
+
+//=============================================================================
+//
+// From here until the database has answered nobody else may use the things up:
+// a junk dealer's window, a loot kit, a medic's search for the next stimpack.
+// They all look for things in the inventory or for things that belong to it.
+//
+
+void Trade::takeOffered()
+{
+    for(TradeItem& item : mItemTradeList)
+    {
+        Object* object		= gWorldManager->getObjectById(item.mId);
+        Object* container	= object ? gWorldManager->getObjectById(object->getParentId()) : NULL;
+        if(!container)
+            continue;
+
+        item.mTakenFrom = container->getId();
+        container->removeObject(object);
+        object->setParentId(0);
+    }
+}
+
+//=============================================================================
+
+void Trade::putBackOffered()
+{
+    for(TradeItem& item : mItemTradeList)
+    {
+        if(!item.mTakenFrom)
+            continue;
+
+        Object* object		= gWorldManager->getObjectById(item.mId);
+        Object* container	= gWorldManager->getObjectById(item.mTakenFrom);
+        item.mTakenFrom = 0;
+
+        if(!container)
+            container = inventoryOf(mPlayerObject);
+
+        if(!object || !container)
+            continue;
+
+        object->setParentId(container->getId());
+        container->addObjectSecure(object);
+    }
+}
+
+//=============================================================================
+//
+// What the player gives away makes room for what he gets. Whoever doesn't get
+// more than he gives never needs any.
+//
+
+bool Trade::checkTradeListtoInventory(Trade* partnerTrade)
+{
+    Inventory* inventory = inventoryOf(mPlayerObject);
 
     if(!inventory)
     {
-        DLOG(INFO) << "Trade::checkTradeListtoInventory():: No inventory for " << getPlayerObject()->getId();
+        DLOG(INFO) << "Trade::checkTradeListtoInventory():: No inventory for " << mPlayerObject->getId();
         return(false);
     }
 
-    if(!inventory->checkSlots(mItemTradeList.size()))
+    uint32 leaving	= 0;
+    uint32 coming	= 0;
+
+    for(const TradeItem& item : mItemTradeList)
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "inv_full"), getPlayerObject());
+        Object* object = gWorldManager->getObjectById(item.mId);
+        if(object && _findPlace(object) == Place_Inventory)
+            leaving += sizeOf(object);
+    }
+
+    for(const TradeItem& item : partnerTrade->getItems())
+    {
+        if(Object* object = gWorldManager->getObjectById(item.mId))
+            coming += sizeOf(object);
+    }
+
+    if(coming > leaving && inventory->getHeadCount() + coming > inventory->getCapacity() + leaving)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "inv_full"), mPlayerObject);
         return false;
     }
 
@@ -222,164 +571,20 @@ bool Trade::checkTradeListtoInventory()
 }
 
 //=============================================================================
-
-void  Trade::processTradeListPreTransaction(Transaction* mTransaction)
-{
-    //only process our list this will be called by both trade partners
-    ItemTradeList::iterator it = mItemTradeList.begin();
-    int8 sql[256];
-
-    while(it != mItemTradeList.end())
-    {
-
-        //change Owner in the db via transaction
-
-        switch((*it)->getObject()->getType())
-        {
-        case ObjType_Tangible:
-        {
-            TangibleObject* tangibleObject = ((*it)->getObject());
-
-            switch(tangibleObject->getTangibleGroup())
-            {
-            case TanGroup_Item:
-            {
-                sprintf(sql,"UPDATE items SET parent_id = %" PRIu64 " WHERE id = %" PRIu64 "",(*it)->getNewOwner()->getId()+1,(*it)->getObject()->getId());
-            }
-            break;
-
-            case TanGroup_ResourceContainer:
-            {
-                sprintf(sql,"UPDATE resource_containers SET parent_id = %" PRIu64 " WHERE id = %" PRIu64 "",(*it)->getNewOwner()->getId()+1,(*it)->getObject()->getId());
-            }
-            break;
-
-            default:
-                break;
-            }
-        }
-        break;
-
-        case ObjType_Waypoint:
-        {
-            sprintf(sql,"UPDATE waypoints SET parent_id = %" PRIu64 " WHERE id = %" PRIu64 "",(*it)->getNewOwner()->getId(),(*it)->getObject()->getId());
-        }
-        break;
-
-        default:
-            break;
-        }
-
-        mTransaction->addQuery(sql);
-
-
-        ++it;
-    }
-}
-
-//=============================================================================
-//the trade has been approved and we iterate now through the items to be traded.
-//they get removed out of their old owners inventory
-//and will be created newly (via db) in the receivers inventory
 //
-void  Trade::processTradeListPostTransaction()
+// the change of the owner in the db, for what this player gives
+//
+
+void  Trade::processTradeListPreTransaction(Transaction* mTransaction, uint64 inventoryId)
 {
-    //only process our list this will be called by both trade partners
-    //The transaction has now been approved so we can do all the other stuff
+    const char* galaxy = gWorldManager->getDatabase()->galaxy();
 
-    ItemTradeList::iterator it					= mItemTradeList.begin();
-
-    //Tradepartners Inventory
-    PlayerObject*			TradePartner		= dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(getPlayerObject()->getTradePartner()));
-    Inventory*				partnerInventory	= dynamic_cast<Inventory*>(TradePartner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-    while(it != mItemTradeList.end())
+    for(const TradeItem& item : mItemTradeList)
     {
-        uint64 itemId = (*it)->getObject()->getId();
-        TangibleGroup tanGroup = (*it)->getObject()->getTangibleGroup();
+        const char* table = (item.mGroup == TanGroup_ResourceContainer) ? "resource_containers" : "items";
 
-        //assign the Bazaar as the new owner to the item
-        gObjectFactory->GiveNewOwnerInDB((*it)->getObject(),partnerInventory->getId());
-
-        //get it out of its container
-        TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById((*it)->getObject()->getParentId()));
-        gContainerManager->removeObject((*it)->getObject(), container);
-
-        //create in our tradepartners Inventory
-        if((*it)->getNewOwner() && (*it)->getNewOwner()->isConnected())
-        {
-            //this currently creates the item newly from db
-            gObjectFactory->createIteminInventory(partnerInventory,itemId,tanGroup);
-        }
-
-        it = mItemTradeList.erase(it);
+        mTransaction->addQuery("UPDATE %s.%s SET parent_id = %" PRIu64 " WHERE id = %" PRIu64 "", galaxy, table, inventoryId, item.mId);
     }
-}
-
-//=======================================================================================================================
-
-bool Trade::checkEquipped(Item* addedItem)
-{
-    //only players can trade
-    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(addedItem->getParentId()));
-    if(player)
-    {
-        return false;
-    }
-    else
-    {
-        return true;
-    }
-}
-
-//=============================================================================
-
-bool Trade::ItemTradeCheck(uint64 ItemId)
-{
-    //returns false if the item which id is provided is not on the trade items list
-    //otherwise it will return true
-    ItemTradeList::iterator it = mItemTradeList.begin();
-
-    while(it != mItemTradeList.end())
-    {
-        if ((*it)->getObject()->getId() == ItemId)
-        {
-            DLOG(INFO) << "PlayerObject: Item already on the tradeList";
-            return(true);
-        }
-
-        ++it;
-    }
-
-    return(false);
-}
-
-
-//=============================================================================
-
-void Trade::TradeListDelete()
-{
-    //returns false if the item which id is provided is not on the trade items list
-    //otherwise it will return true
-    ItemTradeList::iterator it = mItemTradeList.begin();
-
-    while(it != mItemTradeList.end())
-    {
-        mItemTradeList.erase(it);
-        it = mItemTradeList.begin();
-    }
-}
-
-//=============================================================================
-
-void Trade::ItemTradeAdd( TangibleObject* addedItem,PlayerObject* newOwner,PlayerObject* oldOwner)
-{
-    //make sure that the item is not already in our list before calling me
-    TradeContainer* container = new TradeContainer();
-    container->setObject(addedItem);
-    container->setNewOwner(newOwner);
-    container->setOldOwner(oldOwner);
-    mItemTradeList.push_back(container);
 }
 
 //=============================================================================

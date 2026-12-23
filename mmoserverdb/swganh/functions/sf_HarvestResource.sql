@@ -46,99 +46,83 @@ CREATE FUNCTION `sf_HarvestResource`(hID BIGINT(20)) RETURNS int(11) SQL SECURIT
 BEGIN
 
 --
--- Declare Variables
--- it
-
-  DECLARE rate float;
-  DECLARE resID BIGINT(20);
-  DECLARE hoppersize INTEGER;
-  DECLARE quantity INTEGER;
-
-  DECLARE active INTEGER;
-
+-- One minute's harvest: harvesters.rate is units per minute (swganh wiki,
+-- "Harvester Operation", oldid 54941: output per minute = extraction rate *
+-- density). The ChatServer runs it every 60 seconds for what is running.
 --
--- set a proper exit handler in case we have a faulty resource ID
+-- Returns 0 harvested, 1 the hopper is full, 2 the resource isn't available
+-- any more, 3 there is no such resource, or no hopper. It stops for all but 0.
 --
 
-  DECLARE CONTINUE HANDLER FOR SQLSTATE '02000'
-  BEGIN
-    UPDATE harvesters h SET h.ResourceID = 0 WHERE h.ID = hID;
-    UPDATE harvesters h SET h.active = 0 WHERE h.ID = hID;
-    RETURN 3;
-  END;
+  DECLARE perMinute DOUBLE DEFAULT NULL;
+  DECLARE resID BIGINT(20) DEFAULT NULL;
+  DECLARE available INTEGER DEFAULT NULL;
+  DECLARE capacity DOUBLE DEFAULT NULL;
+  DECLARE held DOUBLE DEFAULT 0;
+  DECLARE room DOUBLE DEFAULT 0;
 
+  -- a missing row leaves the variable as it was
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
 --
 -- get the extraction rate and the relevant resource ID
 --
-  SELECT h.rate FROM harvesters h WHERE (h.ID = hID)  INTO rate;
-  SELECT h.ResourceID FROM harvesters h WHERE (h.ID = hID)  INTO resID;
 
+  SELECT h.rate, h.ResourceID INTO perMinute, resID FROM harvesters h WHERE h.ID = hID FOR UPDATE;
+
+--
+-- less than one unit of another resource is of no use to anybody, only whole
+-- ones can be taken out
+--
+
+  DELETE FROM harvester_resources WHERE ID = hID AND quantity < 1.0 AND resourceID != resID;
+
+--
+-- what is in the hopper, locked: a player can take something out just now
+--
+
+  SELECT COALESCE(SUM(hr.quantity), 0) INTO held FROM harvester_resources hr WHERE hr.ID = hID FOR UPDATE;
 
 --
 -- check whether our resource is still available
 --
-  SELECT r.active FROM resources r WHERE (r.id = resID)  INTO active;
-  IF (active =0) THEN
-    UPDATE harvesters h SET h.ResourceID = 0 WHERE h.ID = hID;
+
+  SELECT r.active INTO available FROM resources r WHERE r.id = resID;
+  SELECT FLOOR(CAST(sa.value AS DECIMAL(20,4))) INTO capacity FROM structure_attributes sa
+    WHERE sa.structure_id = hID AND sa.attribute_id = 381 LIMIT 1;
+
+  IF perMinute IS NULL OR available IS NULL OR available = 0 OR capacity IS NULL THEN
+    UPDATE harvesters h SET h.ResourceID = 0, h.active = 0 WHERE h.ID = hID;
+    IF available = 0 THEN
+      RETURN 2;
+    END IF;
+    RETURN 3;
+  END IF;
+
+--
+-- no more than there is room for
+--
+
+  SET room = GREATEST(capacity - held, 0);
+
+  INSERT INTO harvester_resources (ID, resourceID, quantity, `update`) VALUES (hID, resID, LEAST(perMinute, room), 0)
+    ON DUPLICATE KEY UPDATE quantity = quantity + LEAST(perMinute, room);
+
+--
+-- turn the harvester off when that filled the hopper
+--
+
+  IF perMinute >= room THEN
     UPDATE harvesters h SET h.active = 0 WHERE h.ID = hID;
-    RETURN 2;
+    RETURN 1;
   END IF;
-
-
-
---
--- get the hoppersize
---
-
-  SELECT sa.value FROM structure_attributes sa WHERE sa.structure_id =hID AND sa.attribute_id = 381 INTO hoppersize;
-
---
--- Now make sure the resource is still available and active
---
-
-
---
--- update the resources quantity
---
-
-  UPDATE harvester_resources hr SET hr.quantity = hr.quantity+(rate/60) WHERE hr.ID = hID AND hr.resourceID = resID;
-
---
--- now delete all the zero quantity entries
---
-
-  DELETE FROM harvester_resources WHERE ((hID = ID) AND (quantity < 1.0) AND (ResourceID != resID));
-
-
---
--- still have to make sure that our hopper isnt full - turn harvester off in this event
---
-  SELECT SUM(hr.quantity) FROM harvester_resources hr WHERE (hr.ID = hID)  INTO quantity;
-
-  IF(quantity>=hoppersize)THEN
-     UPDATE harvesters h SET h.active = 0 WHERE h.ID = hID;
-     RETURN 1;
-  END IF;
-
-
-
---
--- Return the Harvesters ID
---
 
   RETURN 0;
-
---
--- Exit
---
 
 END $$
 /*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
-
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;

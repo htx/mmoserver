@@ -25,9 +25,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "ActionState.h"
+#include "CombatManager.h"
 #include "StateManager.h"
-#include "Common/EventDispatcher.h"
-#include "Common/Event.h"
 
 
 
@@ -38,9 +37,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define actionMap mStateManager->mActionStateMap
 #define postureMap mStateManager->mPostureStateMap
 #define locomotionMap mStateManager->mLocomotionStateMap
-
-using ::common::SimpleEvent;
-using ::common::EventType;
 
 ActionState::ActionState(StateManager* const sm) : IState(),
     mStateManager(sm){}
@@ -63,7 +59,9 @@ bool ActionState::CanTransition(CreatureObject* obj, uint64 newState)
     transitionList::iterator itLocomotion = mTransitionList.find(State_Locomotion);
     // check each state type
     // transition list is based on which states we can't transition to.
-    while (itPosture != mTransitionList.end())
+    // (one entry of each kind; the loops ran on into the next kinds, whose
+    // numbers are other things: "dead" is also "crafting")
+    if (itPosture != mTransitionList.end())
     {
         // are we allowed to transition based on posture?
         CreaturePosture pos = (CreaturePosture)(*itPosture).second;
@@ -71,25 +69,22 @@ bool ActionState::CanTransition(CreatureObject* obj, uint64 newState)
         {
             return false;
         }
-        ++itPosture;
     }
-    while (itAction != mTransitionList.end())
+    if (itAction != mTransitionList.end())
     {
         uint64 state = (*itAction).second;
         if (obj->states.checkStates(state))
         {
             return false;
         }
-        ++itAction;
     }
-    while (itLocomotion != mTransitionList.end())
+    if (itLocomotion != mTransitionList.end())
     {
        uint32 locomotion = (*itLocomotion).second;
         if (obj->states.checkLocomotion(locomotion))
         {
             return false;
         }
-        ++itLocomotion;
     }
     return true;
 }
@@ -171,17 +166,19 @@ void StatePeace::Enter(CreatureObject* obj)
 {
 
     actionMap[CreatureState_Combat]->Exit(obj);
+    // How one fights goes with the fight: many commands (surveying, crafting...)
+    // are refused in these states too.
+    actionMap[CreatureState_CombatAttitudeEvasive]->Exit(obj);
+    actionMap[CreatureState_CombatAttitudeNormal]->Exit(obj);
+    actionMap[CreatureState_CombatAttitudeAggressive]->Exit(obj);
     
     obj->states.toggleActionOn(mStateID);
 
-    // turn it back off after 5 seconds
-    // yay for Lambdas
-    std::shared_ptr<SimpleEvent> start_peace_delay_event = std::make_shared<SimpleEvent>(EventType("start_peace"),0, 5000, [=] 
+    // turn it back off after 5 seconds, by id: the creature may be gone by then
+    if (gCombatManager)
     {
-         obj->states.toggleActionOff(CreatureState_Peace); 
-         gMessageLib->sendPostureAndStateUpdate(obj);
-    });
-    gEventDispatcher.Notify(start_peace_delay_event);
+        gCombatManager->timeState(obj->getId(), mStateID, 5000);
+    }
 }
 
 // State Aiming

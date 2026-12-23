@@ -43,8 +43,9 @@ bool EVPosture::validate(uint32 &reply1, uint32 &reply2, uint64 targetId, uint32
     {
         uint32 postureBit = 1 << creature->states.getPosture();
 
-        // check our posture
-        if(cmdProperties && ((cmdProperties->mPostureMask & postureBit) != postureBit))
+        // check our posture (what waits for a knocked down player to get up
+        // is checked again when it runs)
+        if(cmdProperties && ((cmdProperties->mPostureMask & postureBit) != postureBit) && !mController->waitsUntilUp(cmdProperties))
         {
             reply1 = kCannotDoWhileLocomotion;
 			reply2 = mController->getPostureValidator(creature->states.getPosture());

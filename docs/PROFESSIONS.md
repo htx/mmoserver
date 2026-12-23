@@ -62,5 +62,6 @@ range (the client's 0 means the weapon's range).
 ## Specials
 
 The 134 moves of the guide's special moves table (pp. 76-83) are in
-`command_table` from migration 010; `docs/COMBAT.md`, "Specials", has how
+`command_table` from migration 010, with the damage and time multipliers players
+measured in 2004 (migration 144); `docs/COMBAT.md`, "Specials", has how
 the server uses them.

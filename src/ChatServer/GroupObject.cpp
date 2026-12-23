@@ -259,9 +259,6 @@ void GroupObject::changeLeader(Player* player)
         ++listIt;
     }
 
-    // do i need this ? =0
-    mMembers.empty();
-
     // assign the new list
     mMembers = tempList;
 

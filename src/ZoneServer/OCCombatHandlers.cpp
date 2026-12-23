@@ -169,32 +169,9 @@ void ObjectController::_handleEndDuel(uint64 targetId,Message* message,ObjectCon
                 gMessageLib->SendSystemMessage(::common::OutOfBand("duel", "end_self", 0, targetId, 0), player);
                 gMessageLib->SendSystemMessage(::common::OutOfBand("duel", "end_target", 0, player->getId(), 0), targetPlayer);
 
-                // also clear the defender list and combat states
-                if (player->checkDefenderList(targetPlayer->getId()))
-                {
-                    // player->removeDefender(targetPlayer);
-                    // gMessageLib->sendDefenderUpdate(player,0,0,targetPlayer->getId());
-                    player->removeDefenderAndUpdateList(targetPlayer->getId());
-
-                    // no more defenders, end combat
-                    if(player->getDefenders()->empty())
-                    {
-                        gStateManager.setCurrentActionState(player, CreatureState_Peace);
-                    }
-                }
-
-                if (targetPlayer->checkDefenderList(player->getId()))
-                {
-                    // targetPlayer->removeDefender(player);
-                    // gMessageLib->sendDefenderUpdate(targetPlayer,0,0,player->getId());
-                    targetPlayer->removeDefenderAndUpdateList(player->getId());
-
-                    // no more defenders, end combat
-                    if(targetPlayer->getDefenders()->empty())
-                    {
-                        gStateManager.setCurrentActionState(player, CreatureState_Peace);
-                    }
-                }
+                // also clear the defender lists and combat states, of both
+                player->stopFighting(targetPlayer->getId());
+                targetPlayer->stopFighting(player->getId());
             }
         }
     }
@@ -214,6 +191,14 @@ void ObjectController::_handlePeace(uint64 targetId,Message* message,ObjectContr
     PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
     if (player)
     {
+        // Refused in the states the command table denies (berserk), before
+        // any of the fight is given up.
+        if (cmdProperties && player->states.checkStatesEither(cmdProperties->mStates))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), player);
+            return;
+        }
+
         // The defenders go, for everyone who sees the player (a clear-all
         // delta; the whole baseline went to the player alone before).
         player->mDefenders.clear();

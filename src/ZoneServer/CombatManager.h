@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/bstring.h"
 #include "Utils/typedefs.h"
 #include "DatabaseManager/DatabaseCallback.h"
+#include "Common/TimedStates.h"
 #include "ScriptEngine/CombatRules.h"
 
 #include <string>
@@ -80,8 +81,27 @@ public:
     bool					handleBrawlerMove(PlayerObject* attacker, uint64 targetId, ObjectControllerCmdProperties* cmdProperties);
     // Berserk and Center of Being: the rules decide (rules.selfBuff).
     bool					handleSelfBuff(PlayerObject* player, ObjectControllerCmdProperties* cmdProperties);
+    // What a command's flat HAM costs (command_table) come to for this
+    // creature: those of the moves above by the rules (rules.costs), those of
+    // others, which their own code charges, as they are.
+    void					flatCosts(CreatureObject* creature, const ObjectControllerCmdProperties* cmdProperties, int32& health, int32& action, int32& mind);
     // Ends the creature's self buffs at once, without messages (cloning).
     void					clearSelfBuffs(CreatureObject* creature);
+    // Takes the state off the creature again after this time.
+    void					timeState(uint64 creatureId, uint64 state, uint64 durationMs);
+    // Delayed (Warcry, Panic Shot, a dizzy fall): it can walk, but nothing of its
+    // command queue is done. Creatures don't strike.
+    bool					isDelayed(uint64 creatureId, uint64 now) const;
+    // Just knocked down: no attacks and specials yet, but it can stand up.
+    bool					isRecovering(uint64 creatureId, uint64 now) const;
+    // A dizzy creature changes its posture: it may fall instead (true), and is
+    // delayed for this long.
+    bool					dizzyFalls(CreatureObject* creature, uint64 delayMs);
+    // Whether a creature is on the ground or on its knees and will get up.
+    bool					waitsToStand(CreatureObject* creature);
+    // The creature's states were all cleared (incapacitation, death, login):
+    // forgets their timers, its bleeding and Berserk's bonuses.
+    void					statesCleared(uint64 creatureId);
 
     // The combat rules script, shared with NpcManager.
     CombatRules&			rules() { return mRules; }
@@ -89,6 +109,9 @@ public:
     // An attack as the rules see it, from the zone's objects.
     CombatSide				buildSide(CreatureObject* creature);
     CombatWeapon			buildWeapon(Weapon* weapon);
+    // The metres between two that are this far apart, from body to body: the
+    // middle of a krayt dragon is 11 m from its jaws.
+    static float			betweenBodies(float distance, const CreatureObject* one, const CreatureObject* other);
 
     // Tells the player's client the range data of the weapon in hand, for
     // the target window's accuracy display.
@@ -129,18 +152,22 @@ private:
     // Charges a special's HAM costs; false (nothing charged) if the attacker
     // cannot pay them.
     bool					_payCosts(CreatureObject* attacker, const CombatAttack& attack);
-    // Applies the effects that landed; timed states are removed again later.
-    void					_applyEffects(CreatureObject* defender, const CombatOutcome& outcome);
+    // Applies the effects that landed, and tells of those that didn't; timed
+    // states are removed again later.
+    void					_applyEffects(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome);
+    void					_knockDown(CreatureObject* attacker, CreatureObject* defender, uint64 durationMs);
+    void					_changePosture(CreatureObject* attacker, CreatureObject* defender, bool down, uint64 durationMs);
+    // Delays the defender; false if it was a short while ago. pseudoState says
+    // what ends it: kDelayed or kHeldUp.
+    bool					_delay(CreatureObject* attacker, CreatureObject* defender, uint64 durationMs, uint64 pseudoState);
+    // Whether it can't have this effect at all (droids, vehicles, walkers, lairs).
+    static bool				_isImmune(CreatureObject* defender, const std::string& effect);
+    // How long after a knockdown, a posture change or a delay there is no other.
+    uint64					_effectRest();
     // Scheduler callback: removes timed states whose time is up.
     bool					_expireStates(uint64 callTime, void* ref);
 
-    struct TimedState
-    {
-        uint64	creatureId;
-        uint64	state;
-        uint64	expires;	// ms, Clock local time
-    };
-    std::vector<TimedState>	mTimedStates;
+    common::TimedStates		mTimedStates;	// ms, Clock local time
     // Self buffs (berserk, Center of Being) and when they end.
     struct TimedBuff
     {
@@ -171,9 +198,20 @@ private:
     // creature cannot pay them.
     bool					_payFlatCosts(CreatureObject* creature, ObjectControllerCmdProperties* cmdProperties);
 
-    // A TimedState that stands a creature back up instead of ending a state.
+    // TimedStates that are no states of the creature: when it stands up again...
     static const uint64		kStandUp = 0;
+    // ...how long it is delayed, until it takes damage or whatever happens, or
+    // recovers from a knockdown...
+    static const uint64		kDelayed = 1ull << 56;
+    static const uint64		kHeldUp = 1ull << 57;
+    static const uint64		kRecovering = 1ull << 58;
+    // ...and how long it can't be knocked down, brought to another posture or
+    // delayed again.
+    static const uint64		kKnockdownRest = 1ull << 60;
+    static const uint64		kPostureRest = 1ull << 61;
+    static const uint64		kDelayRest = 1ull << 62;
     void					_timeStandUp(CreatureObject* creature, uint64 when);
+    void					_standUp(CreatureObject* creature);
 
     static bool				mInsFlag;
     static CombatManager*	mSingleton;

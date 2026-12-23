@@ -35,14 +35,16 @@ class ResourceType;
 
 //=============================================================================
 
+// Numbered as the crafting data's weights are (draft_lists_datatypes,
+// draft_craft_attribute_weights), and as the client numbers them.
 enum ResourceAttribute
 {
     ResAttr_ER	= 0,
     ResAttr_CR	= 1,
     ResAttr_CD	= 2,
     ResAttr_DR	= 3,
-    ResAttr_FL	= 4,
-    ResAttr_HR	= 5,
+    ResAttr_HR	= 4,
+    ResAttr_FL	= 5,
     ResAttr_MA	= 6,
     ResAttr_PE	= 7,
     ResAttr_OQ	= 8,
@@ -80,7 +82,8 @@ public:
         return mTypeId;
     }
     uint16			getAttribute(uint8 nr) {
-        return mAttributes[nr];
+        // the weights also name 11, bulk, which no resource has
+        return nr < 11 ? mAttributes[nr] : 0;
     }
     void			setAttribute(uint8 nr,uint16 value) {
         mAttributes[nr] = value;

@@ -133,6 +133,11 @@ public:
         mOutputHopper= value;
     }
 
+    // Whether it makes things of this kind (draft_schematics.subCategory, a
+    // schematic's craft_tool_typemask): one bit each, armour, food, weapons...
+    bool			makes(uint32 kind) {
+        return (kind & mSchematicMask) == kind;
+    }
     uint32			getMask() {
         return mSchematicMask;
     }

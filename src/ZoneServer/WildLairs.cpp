@@ -61,9 +61,16 @@ const float kFurthest = 300.0f;
 const float kOutOfSight = 140.0f;
 // Lair_Wild_Per_Area counts the lairs within this many metres of a player.
 const float kArea = 350.0f;
-// Lairs keep this far from each other, and from structures.
+// Lairs keep this far from each other.
 const float kApart = 100.0f;
-const float kFromStructures = 60.0f;
+// From structures, measured to the nearest of their lots: nobody may build
+// nearer than that to a lair or a camp (the no-build radius in the client's
+// templates for them), so none appears nearer than that to what is built. Its
+// creatures get no further from it than the 60 m below, either.
+const float kFromStructures = 64.0f;
+// How far something is moved when somebody has built at its place: past the
+// structure on its other side.
+const float kMoved = 128.0f;
 // From the areas where nothing may spawn: a lair's creatures appear up to
 // 30 m from it and wander 30 m from there.
 const float kFromAreas = 60.0f;
@@ -240,7 +247,7 @@ const WildLairs::Kind* WildLairs::missionKind(bool camp, int32 minLevel, int32 m
 
 //=============================================================================
 
-bool WildLairs::isClear(const glm::vec3& position) const
+bool WildLairs::isClear(const glm::vec3& position, const glm::vec3* own) const
 {
     if(std::fabs(position.x) > kMapEdge || std::fabs(position.z) > kMapEdge)
     {
@@ -255,8 +262,11 @@ bool WildLairs::isClear(const glm::vec3& position) const
     {
         return false;
     }
-    if(anyWithin(mFixed, position, kApart)
-        || std::any_of(mLairs.begin(), mLairs.end(), [&] (const Lair& lair) { return flatDistance(lair.position, position) < kApart; }))
+    auto tooClose = [&] (const glm::vec3& other) {
+        return flatDistance(other, position) < kApart && !(own && flatDistance(other, *own) < 1.0f);
+    };
+    if(std::any_of(mFixed.begin(), mFixed.end(), tooClose)
+        || std::any_of(mLairs.begin(), mLairs.end(), [&] (const Lair& lair) { return tooClose(lair.position); }))
     {
         return false;
     }
@@ -279,15 +289,33 @@ bool WildLairs::isClear(const glm::vec3& position) const
             return false;
         }
     }
-    for(uint64 id : *gWorldManager->getStructureList())
+    return !gStructureManager || !gStructureManager->places().isNear(position, kFromStructures, false);
+}
+
+bool WildLairs::isBuiltUp(const glm::vec3& position) const
+{
+    return gStructureManager && gStructureManager->places().isNear(position, kFromStructures, true)
+        && !gStructureManager->checkNoBuildRegion(position);
+}
+
+bool WildLairs::findClearNear(const glm::vec3& around, glm::vec3* spot) const
+{
+    // Rings outwards, each from a direction of its own.
+    for(float distance = 16.0f; distance <= kMoved; distance += 8.0f)
     {
-        Object* structure = gWorldManager->getObjectById(id);
-        if(structure && flatDistance(structure->mPosition, position) < kFromStructures)
+        const float first = random(0.0f, 6.2831853f);
+        for(int32 i = 0; i < 16; ++i)
         {
-            return false;
+            const float angle = first + i * 6.2831853f / 16.0f;
+            const glm::vec3 there(around.x + std::cos(angle) * distance, around.y, around.z + std::sin(angle) * distance);
+            if(isClear(there, &around))
+            {
+                *spot = there;
+                return true;
+            }
         }
     }
-    return true;
+    return false;
 }
 
 void WildLairs::addFixed(const glm::vec3& position)
@@ -296,6 +324,20 @@ void WildLairs::addFixed(const glm::vec3& position)
     {
         mFixed.push_back(position);
     }
+}
+
+void WildLairs::removeFixed(const glm::vec3& position)
+{
+    mFixed.erase(std::remove_if(mFixed.begin(), mFixed.end(),
+        [&] (const glm::vec3& place) { return flatDistance(place, position) < 1.0f; }), mFixed.end());
+}
+
+void WildLairs::takeAway(LairObject* lair)
+{
+    // A wild one's place is free for another at once.
+    const uint64 id = lair->getId();
+    mLairs.erase(std::remove_if(mLairs.begin(), mLairs.end(), [id] (const Lair& entry) { return entry.id == id && !entry.gone; }), mLairs.end());
+    mGoing.push_back(id);
 }
 
 //=============================================================================
@@ -325,6 +367,14 @@ void WildLairs::update(void)
     }
     mLastSeen.swap(seen);
 
+    for(uint64 id : mGoing)
+    {
+        if(LairObject* lair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(id)))
+        {
+            gWorldManager->destroyObject(lair);
+        }
+    }
+    mGoing.clear();
     _clearUp(players, now);
 
     if(mKinds.empty())

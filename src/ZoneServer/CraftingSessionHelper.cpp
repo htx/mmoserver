@@ -123,7 +123,7 @@ uint32 CraftingSession::AdjustFactoryCrate(FactoryCrate* crate, uint32 uses)
     uint32 stackSize = 1;
 
 
-    if(!crate->hasAttribute("factory_count"))
+    if(!crate->hasAttribute("factory_count") || !crate->getLinkedObject())
     {
         return 0;
     }
@@ -182,15 +182,15 @@ BString CraftingSession::ComponentGetSerial(Item* component)
     FactoryCrate* fC  = dynamic_cast<FactoryCrate*>(component);
     if(fC)
     {
-        if(fC->getLinkedObject()->hasAttribute("serial"))
-            componentSerial = fC->getLinkedObject()->getAttribute<std::string>("serial").c_str();
+        if(fC->getLinkedObject() && fC->getLinkedObject()->hasAttribute("serial_number"))
+            componentSerial = fC->getLinkedObject()->getAttribute<std::string>("serial_number").c_str();
 
 
         return	componentSerial;
     }
 
-    if(component->hasAttribute("serial"))
-        componentSerial = component->getAttribute<std::string>("serial").c_str();
+    if(component->hasAttribute("serial_number"))
+        componentSerial = component->getAttribute<std::string>("serial_number").c_str();
 
     return	componentSerial;
 
@@ -212,9 +212,9 @@ uint32 CraftingSession::getComponentOffer(Item* component, uint32 needed)
     FactoryCrate* fC  = dynamic_cast<FactoryCrate*>(component);
     if(fC)
     {
-        if(!fC->hasAttribute("factory_count"))
+        if(!fC->hasAttribute("factory_count") || !fC->getLinkedObject())
         {
-            DLOG(INFO) << "CraftingSession::prepareComponent crate without factory_count attribute";
+            DLOG(INFO) << "CraftingSession::prepareComponent crate without factory_count attribute or content";
             return 0;
         }
 
@@ -278,7 +278,7 @@ bool CraftingSession::prepareComponent(Item* component, uint32 needed, Manufactu
 
         //make sure we request the right amount of stacks
         for(uint8 i = 0; i<amount; i++)
-            gObjectFactory->requestNewClonedItem(this,fC->getLinkedObject()->getId(),mManufacturingSchematic->getId());
+            gObjectFactory->requestNewClonedItem(mAnswers->expect(),fC->getLinkedObject()->getId(),mManufacturingSchematic->getId());
 
 
         // if its now empty remove it out of the inventory so we cant use it several times
@@ -308,6 +308,9 @@ bool CraftingSession::prepareComponent(Item* component, uint32 needed, Manufactu
 
         tO->removeObject(component);
 
+        // others may have seen it in a backpack; the player goes on knowing it
+        gContainerManager->unRegisterWatchersFromObject(component,mOwner);
+
         //leave parent_id untouched - we might need to readd it to the container!
 		//please note that we can only use components out of our inventory or the crafting stations thingy
 		//so update containment for all watchers
@@ -326,7 +329,7 @@ bool CraftingSession::prepareComponent(Item* component, uint32 needed, Manufactu
     //create the new item - link it to the slot
     mAsyncComponentAmount = needed;
     mAsyncManSlot = manSlot;
-    gObjectFactory->requestNewClonedItem(this,component->getId(),mManufacturingSchematic->getId());
+    gObjectFactory->requestNewClonedItem(mAnswers->expect(),component->getId(),mManufacturingSchematic->getId());
 
     //delete the stack if empty
     uint32 stackSize = component->getAttribute<uint32>("stacksize");
@@ -343,7 +346,7 @@ bool CraftingSession::prepareComponent(Item* component, uint32 needed, Manufactu
         }
 
         //just delete it
-        tO->removeObject(component);
+        gContainerManager->removeObject(component,tO);
         gWorldManager->destroyObject(component);
 
     }
@@ -354,6 +357,44 @@ bool CraftingSession::prepareComponent(Item* component, uint32 needed, Manufactu
 }
 
 
+
+//=============================================================================
+//
+// is it in the player's inventory, or in something he carries or wears?
+//
+
+bool CraftingSession::isCarried(PlayerObject* player,Object* object)
+{
+    const uint64 inventory	= player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)->getId();
+    Object* const bank		= player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank);
+
+    for(int depth = 0; object && depth < 4; ++depth)
+    {
+        if(object->getParentId() == inventory)
+            return true;
+
+        // In something worn, a backpack: that belongs to the player himself.
+        // So does his bank, which he doesn't carry; and what he wears isn't
+        // an ingredient.
+        if(object->getParentId() == player->getId())
+            return depth > 0 && object != bank;
+
+        object = gWorldManager->getObjectById(object->getParentId());
+    }
+
+    return false;
+}
+
+//=============================================================================
+//
+// What is in the trade window must not be used up while it is in there, nor a
+// stack changed that the partner has seen.
+//
+
+bool CraftingSession::_isTraded(Object* object)
+{
+    return mOwner->getTrade()->isOffered(object);
+}
 
 //=============================================================================
 //
@@ -374,19 +415,30 @@ void CraftingSession::handleFillSlotComponent(uint64 componentId,uint32 slotId,u
     uint32				totalNeededAmount	= manSlot->mDraftSlot->getNecessaryAmount();
 
 
-    BString				componentSerial	= "";
-    BString				filledSerial	= "";
-
-
-    componentSerial = ComponentGetSerial(component);
-
-    mAsyncSmallUpdate = false;
-
-    if((!component) || (!manSlot))
+    if((!component) || (!manSlot) || !isCarried(mOwner,component))
     {
         gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Ingredient_Not_In_Inventory,counter,mOwner);
         return;
     }
+
+    // Things can't be taken out of a factory crate here yet, and no slot asks
+    // for a crafting tool, which may be the one at work.
+    if(dynamic_cast<FactoryCrate*>(component) || dynamic_cast<CraftingTool*>(component))
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Bad_Component_Chosen,counter,mOwner);
+        return;
+    }
+
+    // one at a time: the components of the last request are still on their way
+    if(_isTraded(component) || mAsyncComponentAmount)
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Internal_Cant_Transfer_Component,counter,mOwner);
+        return;
+    }
+
+    BString				componentSerial	= ComponentGetSerial(component);
+
+    mAsyncSmallUpdate = false;
 
     // get the amount of already filled components
     FilledResources::iterator filledResIt = manSlot->mFilledResources.begin();
@@ -416,20 +468,30 @@ void CraftingSession::handleFillSlotComponent(uint64 componentId,uint32 slotId,u
         return;
     }
 
+    // a slot for identical components: all of them from the same run
+    if(existingAmount && manSlot->mDraftSlot->getType() == DST_IdentComponent
+        && strcmp(componentSerial.getAnsi(),manSlot->getSerial().getAnsi()) != 0)
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Bad_Component_Chosen,counter,mOwner);
+        return;
+    }
+
     //ok we probably have a deal here - if its a crate we need to get a stack out - or more ?
 
     // see how much this component stack /crate has to offer
-    mAsyncComponentAmount = getComponentOffer(component,totalNeededAmount);
-    if(!mAsyncComponentAmount)
+    const uint32 offer = getComponentOffer(component,totalNeededAmount);
+    if(!offer)
     {
         gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Internal_Invalid_Ingredient_Size,counter,mOwner);
         return;
     }
 
+    manSlot->setSerial(componentSerial);
+
     //============================================================0
     // deal - get the new items
     // the callback will hit the handleObjectReady in craftingsession.cpp
-    if(!prepareComponent(component, mAsyncComponentAmount, manSlot))
+    if(!prepareComponent(component, offer, manSlot))
     {
         mAsyncSlotId = slotId;
         mAsyncCounter = counter;
@@ -442,11 +504,11 @@ void CraftingSession::handleFillSlotComponent(uint64 componentId,uint32 slotId,u
     //it wasnt a crate / stack - process right here
 
     //add the necessary information to the slot
-    manSlot->mUsedComponentStacks.push_back(std::make_pair(component,mAsyncComponentAmount));
-    manSlot->addComponenttoSlot(component->getId(),mAsyncComponentAmount,manSlot->mDraftSlot->getType());
+    manSlot->mUsedComponentStacks.push_back(std::make_pair(component->getId(),offer));
+    manSlot->addComponenttoSlot(component->getId(),offer,manSlot->mDraftSlot->getType());
 
     // update the slot total resource amount
-    manSlot->setFilledAmount(manSlot->getFilledAmount()+mAsyncComponentAmount);
+    manSlot->setFilledAmount(manSlot->getFilledAmount()+offer);
 
     if(manSlot->getFilledAmount() == manSlot->mDraftSlot->getNecessaryAmount())
     {
@@ -686,13 +748,35 @@ void CraftingSession::handleFillSlotResourceRewrite(uint64 resContainerId,uint32
     if(!resContainer)
     {
         gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Ingredient_Not_In_Inventory,counter,mOwner);
+        return;
     }
 
     if(!manSlot)
     {
         gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Invalid_Slot,counter,mOwner);
+        return;
     }
 
+
+    if(!isCarried(mOwner,resContainer))
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Ingredient_Not_In_Inventory,counter,mOwner);
+        return;
+    }
+
+    if(_isTraded(resContainer))
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Internal_Cant_Transfer_Component,counter,mOwner);
+        return;
+    }
+
+    BString wanted = manSlot->mDraftSlot->getResourceName();
+    wanted.convert(BSTRType_ANSI);
+    if(!gResourceManager->isResourceOfClass(resContainer->getResource(),wanted.getAnsi()))
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Bad_Resource_Chosen,counter,mOwner);
+        return;
+    }
 
     uint32	availableAmount		= resContainer->getAmount();
     uint32	totalNeededAmount	= manSlot->mDraftSlot->getNecessaryAmount();
@@ -792,16 +876,23 @@ void CraftingSession::bagComponents(ManufactureSlot* manSlot,uint64 containerId)
     FilledComponent::iterator compIt = manSlot->mUsedComponentStacks.begin();
     while(compIt != manSlot->mUsedComponentStacks.end())
     {
-        Item*	filledComponent	= dynamic_cast<Item*>((*compIt).first);
+        Item*	filledComponent	= dynamic_cast<Item*>(gWorldManager->getObjectById((*compIt).first));
 
+        // it was destroyed while it was in the slot
         if(!filledComponent)
         {
-            return;
+            compIt = manSlot->mUsedComponentStacks.erase(compIt);
+            continue;
         }
 
         inventory->addObject(filledComponent);
-        gMessageLib->sendContainmentMessage(filledComponent->getId(),inventory->getId(),0xffffffff,mOwner);
         filledComponent->setParentIdIncDB(inventory->getId());
+
+        // what was split off a stack is new to the client
+        if(filledComponent->hasAttribute("stacksize"))
+            gMessageLib->sendCreateTano(filledComponent,mOwner);
+        else
+            gMessageLib->sendContainmentMessage(filledComponent->getId(),inventory->getId(),0xffffffff,mOwner);
 
         compIt = manSlot->mUsedComponentStacks.erase(compIt);
         continue;
@@ -826,13 +917,16 @@ void CraftingSession::destroyComponents()
         FilledComponent::iterator compIt = manSlot->mUsedComponentStacks.begin();
         while(compIt != manSlot->mUsedComponentStacks.end())
         {
-            Item*	filledComponent	= dynamic_cast<Item*>((*compIt).first);
+            Item*	filledComponent	= dynamic_cast<Item*>(gWorldManager->getObjectById((*compIt).first));
 
+            // it was destroyed while it was in the slot
             if(!filledComponent)
             {
-                return;
+                compIt = manSlot->mUsedComponentStacks.erase(compIt);
+                continue;
             }
 
+            gContainerManager->unRegisterWatchersFromObject(filledComponent);
             gObjectFactory->deleteObjectFromDB(filledComponent);
             gMessageLib->sendDestroyObject(filledComponent->getId(),mOwner);
             gWorldManager->destroyObject(filledComponent);
@@ -860,6 +954,13 @@ void CraftingSession::bagResource(ManufactureSlot* manSlot,uint64 containerId)
 
     //TODO : what happens if the container is full ?
 
+    // The database gets what is added, not the new amount: several slots can
+    // go back to the same stack at once, and the updates may be carried out in
+    // another order.
+
+    // A stack in the trade window stays as the partner has seen it: what comes
+    // back goes to another one, or to a new one.
+
     FilledResources::iterator resIt = manSlot->mFilledResources.begin();
 
     manSlot->setFilledType(DST_Empty);
@@ -884,7 +985,7 @@ void CraftingSession::bagResource(ManufactureSlot* manSlot,uint64 containerId)
                 uint32 maxAmount	= resCont->getMaxAmount();
                 uint32 newAmount;
 
-                if((resCont->getResourceId() == (*resIt).first) && (targetAmount < maxAmount))
+                if((resCont->getResourceId() == (*resIt).first) && (targetAmount < maxAmount) && !_isTraded(resCont))
                 {
                     foundSameType = true;
 
@@ -897,7 +998,7 @@ void CraftingSession::bagResource(ManufactureSlot* manSlot,uint64 containerId)
 
                         gMessageLib->sendResourceContainerUpdateAmount(resCont,mOwner);
 
-                        gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),newAmount,resCont->getId());
+                        gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=amount+%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),amount,resCont->getId());
                         
                     }
                     // target container full, put in what fits, create a new one
@@ -908,10 +1009,10 @@ void CraftingSession::bagResource(ManufactureSlot* manSlot,uint64 containerId)
                         resCont->setAmount(maxAmount);
 
                         gMessageLib->sendResourceContainerUpdateAmount(resCont,mOwner);
-                        gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),maxAmount,resCont->getId());
+                        gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=amount+%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),maxAmount-targetAmount,resCont->getId());
                         
 
-                        gObjectFactory->requestNewResourceContainer(dynamic_cast<Inventory*>(mOwner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)),(*resIt).first,mOwner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)->getId(),99,selectedNewAmount);
+                        gObjectFactory->requestNewResourceContainer(mAnswers->expect(),(*resIt).first,mOwner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)->getId(),99,selectedNewAmount);
                     }
 
                     break;
@@ -924,7 +1025,7 @@ void CraftingSession::bagResource(ManufactureSlot* manSlot,uint64 containerId)
         // or need to create a new one
         if(!foundSameType)
         {
-            gObjectFactory->requestNewResourceContainer(dynamic_cast<Inventory*>(mOwner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)),(*resIt).first,mOwner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)->getId(),99,amount);
+            gObjectFactory->requestNewResourceContainer(mAnswers->expect(),(*resIt).first,mOwner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)->getId(),99,amount);
         }
 
         ++resIt;
@@ -1227,8 +1328,8 @@ void CraftingSession::collectResources()
     while(manIt != mManufacturingSchematic->getManufactureSlots()->end())
     {
 
-        //is it a resource??
-        if((*manIt)->mDraftSlot->getType() == DST_Resource)
+        //is it a resource?? an optional slot can be empty
+        if((*manIt)->mDraftSlot->getType() == DST_Resource && !(*manIt)->mFilledResources.empty())
         {
             //get resource name and amount
             //we only can enter one res type in a slot so dont care about the other entries
@@ -1261,7 +1362,13 @@ void CraftingSession::collectResources()
     while(checkResIt  != mCheckRes.end())
     {
         //build these attributes by hand the attribute wont be found in the attributes table its custom made
-        name = gResourceManager->getResourceById((*checkResIt).first)->getName();
+        Resource* resource = gResourceManager->getResourceById((*checkResIt).first);
+        if(!resource)
+        {
+            checkResIt  ++;
+            continue;
+        }
+        name = resource->getName();
         sprintf(attr,"cat_manf_schem_ing_resource.\"%s",name .getAnsi());
         BString attrName = BString(attr);
 
@@ -1321,13 +1428,10 @@ void CraftingSession::collectComponents()
             if(!tO)
             {
                 //item not found??? wth
-                assert(false && "CraftingSession::collectComponents No tangible object found in world manager");
+                LOG(WARNING) << "CraftingSession::collectComponents: component " << componentID << " not found";
+                manIt++;
+                continue;
             }
-
-            BString componentSerial = "";
-
-            if(tO->hasAttribute("serial"))
-                componentSerial = tO->getAttribute<std::string>("serial").c_str();
 
             checkResIt = mCheckRes.find(componentID);
             if(checkResIt == mCheckRes.end())
@@ -1356,11 +1460,10 @@ void CraftingSession::collectComponents()
         Item* tO = dynamic_cast<Item*>(gWorldManager->getObjectById((*checkResIt).first));
         if(!tO)
         {
+            checkResIt  ++;
             continue;
         }
-        BString componentSerial = "";
-        if(tO->hasAttribute("serial"))
-            componentSerial = tO->getAttribute<std::string>("serial").c_str();
+        BString componentSerial = ComponentGetSerial(tO);
 
         name = tO->getName();
         sprintf(attr,"cat_manf_schem_ing_component.\"%s",name .getAnsi());
@@ -1381,7 +1484,7 @@ void CraftingSession::collectComponents()
         
 
         //now enter it in the relevant manschem table so we can use it in factories
-        mDatabase->executeSqlAsync(0,0,"INSERT INTO %s.manschemcomponents VALUES (NULL,%" PRIu64 ",%u,%s,%u)",mDatabase->galaxy(),mManufacturingSchematic->getId(),tO->getItemType(),componentSerial.getAnsi(),(*checkResIt).second);
+        mDatabase->executeSqlAsync(0,0,"INSERT INTO %s.manschemcomponents VALUES (NULL,%" PRIu64 ",%u,'%s',%u)",mDatabase->galaxy(),mManufacturingSchematic->getId(),tO->getItemType(),mDatabase->escapeString(componentSerial.getAnsi()).c_str(),(*checkResIt).second);
         
 
         checkResIt  ++;
@@ -1410,9 +1513,12 @@ void CraftingSession::updateResourceContainer(uint64 containerID, uint32 newAmou
     {
         ResourceContainer*			resContainer	= dynamic_cast<ResourceContainer*>(gWorldManager->getObjectById(containerID));
 
+        // the difference, as in bagResource
+        const uint32 taken = resContainer->getAmount() - newAmount;
+
         resContainer->setAmount(newAmount);
         gMessageLib->sendResourceContainerUpdateAmount(resContainer,mOwner);
-        mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),newAmount,resContainer->getId());
+        mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=amount-%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),taken,resContainer->getId());
        
     }
 
@@ -1536,7 +1642,7 @@ float CraftingSession::getPercentage(uint8 roll)
 // meaning an exp property which exists several times (with different resourceweights)
 // gets the same roll assigned
 
-uint8 CraftingSession::getExperimentationRoll(ExperimentationProperty* expProperty, uint8 expPoints)
+uint8 CraftingSession::getExperimentationRoll(ExperimentationProperty* expProperty, uint32 expPoints)
 {
     ExperimentationProperties*			expAllProps = mManufacturingSchematic->getExperimentationProperties();
     ExperimentationProperties::iterator itAll		=	 expAllProps->begin();

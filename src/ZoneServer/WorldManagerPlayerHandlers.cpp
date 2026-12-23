@@ -78,6 +78,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
 #include "TicketCollector.h"
+#include "TradeManager.h"
 #include "TreasuryManager.h"
 #include "VehicleController.h"
 #include "WorldConfig.h"
@@ -306,6 +307,9 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
     removeCreatureStomachToProcess(playerObject->getStomach()->mFoodTaskId);
     removeEntertainerToProcess(playerObject->getEntertainerTaskId());
 
+    // a trade window doesn't outlive the connection, and neither does the partner's
+    gTradeManager->abortTrade(playerObject);
+
     gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
     playerObject->setCraftingSession(NULL);
     gStateManager.removeActionState(playerObject, CreatureState_Crafting);
@@ -371,6 +375,10 @@ void WorldManager::removePlayerFromDisconnectedList(PlayerObject* playerObject)
 
 void WorldManager::warpPlanet(PlayerObject* playerObject, const glm::vec3& destination, uint64 parentId, const glm::quat& direction)
 {
+    // the client starts anew, without its crafting window and its trade
+    gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
+    gTradeManager->abortTrade(playerObject);
+
     // remove from cell if we are in one / SI
 	gSpatialIndexManager->RemoveObjectFromWorld(playerObject);
 	

@@ -1247,6 +1247,26 @@ bool MessageLib::sendAddItemMessage(PlayerObject* targetPlayer,TangibleObject* o
 
 //======================================================================================================================
 //
+// trade, the item isn't taken: the client takes it out of the window again and tells the player
+//
+bool MessageLib::sendAddItemFailedMessage(PlayerObject* targetPlayer,uint64 itemId)
+{
+    if(!targetPlayer || !targetPlayer->isConnected())
+    {
+        return(false);
+    }
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opAddItemFailedMessage);
+    mMessageFactory->addUint64(itemId);
+
+    (targetPlayer->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetPlayer->getAccountId(), CR_Client, 5);
+
+    return(true);
+}
+
+//======================================================================================================================
+//
 // auction, item response
 //
 bool MessageLib::sendCreateAuctionItemResponseMessage(PlayerObject* targetPlayer,uint64 AuctionId,uint32 error)

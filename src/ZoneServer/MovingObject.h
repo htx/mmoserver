@@ -83,6 +83,9 @@ public:
 	//current speed is the speed of our current movement
 	float		getCurrentSpeed(){ return mCurrentSpeed; }
 	void		setCurrentSpeed(float speed){ mCurrentSpeed = speed; }
+	// when its client last told (ms, Clock local time): after a stop it may say nothing more
+	uint64		getSpeedTime() const { return mSpeedTime; }
+	void		setSpeedTime(uint64 time){ mSpeedTime = time; }
 
 	// terrain negotiation
 	float		getBaseTerrainNegotiation(){ return mBaseTerrainNegotiation; }
@@ -110,6 +113,7 @@ protected:
 	float		mCurrentTurnRate;
 	float		mCurrentSpeedMod;
 	float		mBaseSpeedMod;
+	uint64		mSpeedTime = 0;
 };
 
 //=============================================================================

@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 /*!40014 SET @OLD_UNIQUE_CHECKS=@@UNIQUE_CHECKS, UNIQUE_CHECKS=0 */;
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
+/*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 
 use swganh;
 
@@ -40,38 +41,55 @@ DROP FUNCTION IF EXISTS `swganh`.`sf_DiscardResource`;
 
 DELIMITER $$
 
-CREATE FUNCTION `sf_DiscardResource`(structure_id BIGINT(20), resource_id BIGINT(20), amount FLOAT) RETURNS int(11) SQL SECURITY INVOKER
+/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
+CREATE FUNCTION `sf_DiscardResource`(structure_id BIGINT(20), resource_id BIGINT(20), amount INT UNSIGNED) RETURNS int(11) SQL SECURITY INVOKER
 BEGIN
-        DECLARE RAmount FLOAT;
-        DECLARE Rres BIGINT(20);
 
-        SELECT quantity FROM harvester_resources WHERE structure_id = ID AND resource_id = resourceID INTO RAmount;
-        SELECT ResourceID FROM harvesters WHERE structure_id = ID INTO Rres;
+--
+-- Takes units of a resource out of a harvester's hopper, for a player or to
+-- throw them away. What was asked for is only what the client says.
+--
+-- Returns 0 done, 1 there isn't as much of it, or none was asked for: nothing
+-- has changed, and nobody may be given anything.
+--
 
-        IF RAmount > amount THEN
-           UPDATE harvester_resources set quantity = RAmount - amount WHERE structure_id = ID AND resource_id = resourceID;
-           RETURN(0);
-        END IF;
+  DECLARE digging BIGINT(20) DEFAULT NULL;
+  DECLARE held DOUBLE DEFAULT NULL;
 
-        IF RAmount < amount THEN
-           RETURN(1);
-        END IF;
+  -- a missing row leaves the variable as it was
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
+--
+-- Locked, in the order sf_HarvestResource does it: somebody else can take
+-- something out at the same moment, and the harvest goes on.
+--
 
-        IF Rres = resource_id THEN
+  SELECT h.ResourceID INTO digging FROM harvesters h WHERE h.ID = structure_id FOR UPDATE;
+  SELECT hr.quantity INTO held FROM harvester_resources hr
+    WHERE hr.ID = structure_id AND hr.resourceID = resource_id FOR UPDATE;
 
-           UPDATE harvester_resources set quantity = 0 WHERE structure_id = ID AND resource_id = resourceID;
-           RETURN(0);
-        END IF;
+  IF held IS NULL OR amount IS NULL OR amount < 1 OR held < amount THEN
+    RETURN 1;
+  END IF;
 
-        DELETE FROM harvester_resources WHERE structure_id = ID AND resource_id = resourceID;
+--
+-- the resource it digs for keeps its place in the hopper
+--
 
-        RETURN(0);
+  IF held = amount AND NOT (digging <=> resource_id) THEN
+    DELETE FROM harvester_resources WHERE ID = structure_id AND resourceID = resource_id;
+  ELSE
+    UPDATE harvester_resources SET quantity = quantity - amount WHERE ID = structure_id AND resourceID = resource_id;
+  END IF;
+
+  RETURN 0;
 
 END $$
+/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
 
+/*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

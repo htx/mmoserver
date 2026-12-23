@@ -86,10 +86,23 @@ public:
     // On land, inside the map, level enough, clear of the no-build areas
     // (cities, named places, badges), the no-spawn areas (lava), the client's
     // placed objects (ruins, fences, huts), structures and the other lairs.
-    bool	isClear(const glm::vec3& position) const;
+    // own: where the lair to be placed was so far, which doesn't count.
+    bool	isClear(const glm::vec3& position, const glm::vec3* own = NULL) const;
+
+    // Whether a player structure, finished or not, is too near this place for
+    // anything to appear there. Never inside a no-build area: what has its
+    // place there keeps it, whatever is built outside.
+    bool	isBuiltUp(const glm::vec3& position) const;
+
+    // A clear place a little way off, for what can't be where it was meant to.
+    bool	findClearNear(const glm::vec3& around, glm::vec3* spot) const;
 
     // A lair that is always there: others keep away from it.
     void	addFixed(const glm::vec3& position);
+    void	removeFixed(const glm::vec3& position);
+
+    // This lair goes at the next update: somebody has built where it is.
+    void	takeAway(LairObject* lair);
 
     // A lair was destroyed. Its place stays empty for the delay (ms); its
     // creatures that are left go when nobody is near.
@@ -123,6 +136,7 @@ private:
     std::vector<Kind>			mMissionKinds;
     std::vector<Lair>			mLairs;
     std::vector<glm::vec3>		mFixed;
+    std::vector<uint64>			mGoing;			// lairs to take away
     std::vector<glm::vec3>		mNoSpawn;		// x, z, and the radius in y
     // The client's placed objects, by the square of the map they are in.
     std::map<std::pair<int32, int32>, std::vector<glm::vec3> >	mStatics;

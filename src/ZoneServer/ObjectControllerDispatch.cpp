@@ -264,6 +264,13 @@ void ObjectControllerDispatch::_dispatchObjectMenuSelect(Message* message,Dispat
         uint8 menuId = message->getUint8();
         PlayerObject* player = gWorldManager->getPlayerByAccId(client->getAccountId());
 
+        // it is just being handed over in a trade (ObjectController::_validateProcessCommand)
+        if(player && player->getTrade()->isHeld(object))
+        {
+            message->setPendingDelete(true);
+            return;
+        }
+
         gScriptEngine->raiseEvent(ScriptEvent("object_used", objectId, player ? player->getId() : 0)
             .set("menu_id", static_cast<double>(menuId)));
 

@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <vector>
 #include "DatabaseManager/DatabaseCallback.h"
 #include "CharacterBuilderTerminal.h"
+#include "Trade.h"
 
 #define 	gTradeManager	TradeManager::getSingletonPtr()
 
@@ -221,6 +222,16 @@ public:
     uint32				price;
     BString				description;
     BString				tang;
+
+    // a trade between two players, by the id: either can be gone when the
+    // database has answered
+    struct Trader
+    {
+        uint64			id;
+        int32			credits;	// what he gives, already taken off his cash
+        ItemTradeList	items;
+    };
+    Trader				traders[2];
 };
 
 class Vendor
@@ -254,6 +265,9 @@ public:
 
     void				addTradeInvitation(PlayerObject* invitedPlayer, PlayerObject* invitingPlayer);
 
+    // closes the player's trade window, and his partner's
+    void				abortTrade(PlayerObject* playerObject);
+
     ItemFrogClass		mItemFrogClass;
 
 private:
@@ -279,7 +293,6 @@ private:
 
     //Trade
     void				_processAbortTradeMessage(Message* message,DispatchClient* client);
-    void				_processTradeCompleteMessage(Message* message,DispatchClient* client);
     void				_processAddItemMessage(Message* message,DispatchClient* client);
     void				informTradePartner(TangibleObject* Item,PlayerObject* TradePartner);
     void				_processRemoveItemMessage(Message* message,DispatchClient* client);
@@ -288,7 +301,15 @@ private:
     void				_processBeginVerificationMessage(Message* message,DispatchClient* client);
     void				_processVerificationMessage(Message* message,DispatchClient* client);
     void				_processGiveMoneyMessage(Message* message,DispatchClient* client);
-    void				TradeTransaction(DispatchClient* client,PlayerObject* player1,PlayerObject* player2);
+
+    // the two of an open trade; false if the client isn't in one that can still change
+    bool				_getTraders(DispatchClient* client, PlayerObject*& player, PlayerObject*& partner);
+    void				_offerChanged(PlayerObject* player, PlayerObject* partner);
+    void				_offerNotChanged(PlayerObject* player, PlayerObject* partner);
+    bool				_checkTrade(PlayerObject* player, PlayerObject* partner);
+    void				_completeTrade(PlayerObject* player, PlayerObject* partner);
+    void				_finishTrade(TradeManagerAsyncContainer* asyncContainer, bool done);
+    void				_takeItems(const TradeManagerAsyncContainer::Trader& trader, PlayerObject* giver, PlayerObject* receiver, std::vector<Object*>& received);
 
 
     static TradeManager*		mSingleton;

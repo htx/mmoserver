@@ -89,25 +89,45 @@ struct DotNetPair
     double      second;
 };
 
+struct DotNetArmorPiece
+{
+    const char*         part;
+    const DotNetPair*   effectiveness;
+    int32_t             effectivenessCount;
+    int32_t             rating;
+};
+
 struct DotNetSide
 {
-    const char*         kind;
-    const char*         posture;
-    double              toHit;          // less than 0: none
-    const DotNetPair*   skillMods;
-    const DotNetPair*   armor;
-    const DotNetPair*   buffs;
-    const DotNetPair*   states;
-    int32_t             skillModCount;
-    int32_t             armorCount;
-    int32_t             buffCount;
-    int32_t             stateCount;
-    int32_t             armorRating;
+    const char*             kind;
+    const char*             posture;
+    const char*             weapon;
+    const char*             weaponSkill;
+    double                  toHit;      // less than 0: none
+    double                  speed;
+    double                  strength;
+    double                  quickness;
+    double                  focus;
+    const DotNetPair*       skillMods;
+    const DotNetPair*       armor;
+    const DotNetPair*       buffs;
+    const DotNetPair*       states;
+    const DotNetArmorPiece* armorPieces;
+    int32_t                 skillModCount;
+    int32_t                 armorCount;
+    int32_t                 buffCount;
+    int32_t                 stateCount;
+    int32_t                 armorPieceCount;
+    int32_t                 armorRating;
+    int32_t                 level;
+    int32_t                 meleeMitigation;
+    int32_t                 rangedMitigation;
 };
 
 struct DotNetWeapon
 {
     const char* group;
+    const char* skill;
     const char* damageType;
     double      minDamage;
     double      maxDamage;
@@ -136,8 +156,12 @@ struct DotNetAttack
     double              healthCostMultiplier;
     double              actionCostMultiplier;
     double              mindCostMultiplier;
-    const char*         pool;           // NULL: any
+    double              healthCost;
+    double              actionCost;
+    double              mindCost;
+    const DotNetPair*   pools;          // none: any
     const DotNetPair*   effects;
+    int32_t             poolCount;
     int32_t             effectCount;
     int32_t             special;
 };
@@ -145,6 +169,8 @@ struct DotNetAttack
 struct DotNetOutcome
 {
     static const int kMaxEffects = 8;
+    static const int kMaxBodyHits = 3;
+    static const int kBodyHitFields = 5;    // part, health, action, mind, absorbed
 
     double      chance;
     double      delay;
@@ -153,8 +179,13 @@ struct DotNetOutcome
     double      bleedDuration;
     double      effectDurations[kMaxEffects];
     int32_t     effects[kMaxEffects];
+    int32_t     resisted[kMaxEffects];
+    int32_t     bodyHits[kMaxBodyHits * kBodyHitFields];
     int32_t     effectCount;
+    int32_t     resistedCount;
+    int32_t     bodyHitCount;
     int32_t     hit;
+    int32_t     defense;
     int32_t     damage;
     int32_t     pool;
     int32_t     wound;
@@ -174,6 +205,8 @@ struct DotNetCombatApi
     int32_t     (*clientRanges)(const DotNetWeapon* weapon, char* layout, double* values);
     int32_t     (*incap)(int32_t count, int32_t* dies, int32_t* seconds);
     int32_t     (*incapWindow)(int32_t* seconds);
+    int32_t     (*dizzyFall)(int32_t* falls, double* seconds);
+    int32_t     (*effectRest)(double* seconds);
     int32_t     (*moveReach)(const char* name, int32_t* kind, double* reach);
     int32_t     (*move)(const char* name, const DotNetAttack* attack, double baseChance, int32_t* landed, double* result);
     int32_t     (*selfBuff)(const char* name, const DotNetAttack* attack, char* text, double* result);

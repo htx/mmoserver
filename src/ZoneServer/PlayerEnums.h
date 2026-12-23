@@ -103,30 +103,6 @@ enum PlayerCustomFlag
 
 //=============================================================================
 
-enum TimerType
-{
-    Timer_CancelTradeInvitation = 0
-};
-
-//=============================================================================
-
-class TimerAsyncContainer
-{
-public:
-
-    TimerAsyncContainer(TimerType tT,void* player) {
-        mtT = tT;
-        mPlayer = player;
-    }
-    ~TimerAsyncContainer() {}
-
-    TimerType			mtT;
-
-    void*				mPlayer;			//playerobject we have work in
-    void*				mToBeRemoved;		//player to be removed
-
-};
-
 struct DenyServiceStruct2
 {
     BString			Name;

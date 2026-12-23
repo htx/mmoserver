@@ -265,9 +265,9 @@ class PlayerObject : public CreatureObject
         void				setHomeCoords(const glm::vec3& coords){ mHomeCoords = coords; }
 
         // Event handler
-        bool                handleActionStateUpdate(::common::IEventPtr triggered_event);
-        bool                handlePostureUpdate(::common::IEventPtr triggered_event);
-        bool                handleLocomotionUpdate(::common::IEventPtr triggered_event);
+        static bool         handleActionStateUpdate(::common::IEventPtr triggered_event);
+        static bool         handlePostureUpdate(::common::IEventPtr triggered_event);
+        static bool         handleLocomotionUpdate(::common::IEventPtr triggered_event);
         
         // UI Windows
         void				handleUIEvent(uint32 action,int32 element,BString inputStr,UIWindow* window);
@@ -414,6 +414,9 @@ class PlayerObject : public CreatureObject
         void				clearDuelList();
         void				addToDuelList(PlayerObject* player);
         void				removeFromDuelList(PlayerObject* player);
+        // The fight with this opponent is over: off the defender list, and out
+        // of combat if nobody is left on it.
+        void				stopFighting(uint64 opponentId);
         //PlayerList::iterator removeFromDuelList(PlayerList::iterator& it);
 
 

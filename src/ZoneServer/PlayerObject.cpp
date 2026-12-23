@@ -164,11 +164,12 @@ PlayerObject::PlayerObject()
     getSampleData()->mSampleNodeRecovery= false;
     getSampleData()->mNextSampleTime	= 0;
 
-    // register new event type functions
+    // register new event type functions. Connected once for the zone, by the first
+    // player it sees, who may be gone when they run: they belong to no player.
 
-    gEventDispatcher.Connect(PostureUpdateEvent::type, EventListener(EventListenerType("PostureUpdate::handlePostureUpdate"), std::bind(&PlayerObject::handlePostureUpdate, this, std::placeholders::_1)));
-    gEventDispatcher.Connect(LocomotionStateUpdateEvent::type, EventListener(EventListenerType("LocomotionStateUpdate::handleLocomotionUpdate"), std::bind(&PlayerObject::handleLocomotionUpdate, this, std::placeholders::_1)));
-    gEventDispatcher.Connect(ActionStateUpdateEvent::type, EventListener(EventListenerType("ActionStateUpdate::handleActionStateUpdate"), std::bind(&PlayerObject::handleActionStateUpdate, this, std::placeholders::_1)));
+    gEventDispatcher.Connect(PostureUpdateEvent::type, EventListener(EventListenerType("PostureUpdate::handlePostureUpdate"), &PlayerObject::handlePostureUpdate));
+    gEventDispatcher.Connect(LocomotionStateUpdateEvent::type, EventListener(EventListenerType("LocomotionStateUpdate::handleLocomotionUpdate"), &PlayerObject::handleLocomotionUpdate));
+    gEventDispatcher.Connect(ActionStateUpdateEvent::type, EventListener(EventListenerType("ActionStateUpdate::handleActionStateUpdate"), &PlayerObject::handleActionStateUpdate));
 }
 
 //=============================================================================
@@ -233,6 +234,8 @@ PlayerObject::~PlayerObject()
             PlayerObject* duelPlayer = (*duelIt);
 
             duelPlayer->removeFromDuelList(this);
+            // he may still fight us when we made peace and he isn't on our list
+            duelPlayer->stopFighting(mId);
 
             gMessageLib->sendUpdatePvpStatus(this,duelPlayer);
             gMessageLib->sendUpdatePvpStatus(duelPlayer,this);
@@ -261,10 +264,12 @@ PlayerObject::~PlayerObject()
             // if no more defenders, clear combat state
             if(!defenderCreature->getDefenders()->size())
             {
-                // TODO: replace
-                gStateManager.removeActionState(this, CreatureState_Combat);
-
-                gMessageLib->sendStateUpdate(defenderCreature);
+                if(PlayerObject* defenderPlayer = dynamic_cast<PlayerObject*>(defenderCreature))
+                {
+                    defenderPlayer->setCombatTargetId(0);
+                    defenderPlayer->disableAutoAttack();
+                }
+                gStateManager.endCombat(defenderCreature);
             }
         }
 
@@ -1568,6 +1573,9 @@ void PlayerObject::clearDuelList()
         if(duelPlayer && duelPlayer->checkDuelList(this))
         {
             duelPlayer->removeFromDuelList(this);
+            // the duel is over for both, also when only one had made peace
+            duelPlayer->stopFighting(mId);
+            stopFighting(duelPlayer->getId());
 
             gMessageLib->sendUpdatePvpStatus(this,duelPlayer);
             gMessageLib->sendUpdatePvpStatus(duelPlayer,this);
@@ -1616,6 +1624,26 @@ void PlayerObject::removeFromDuelList(PlayerObject* player)
         }
 
         ++it;
+    }
+}
+
+//=============================================================================
+
+void PlayerObject::stopFighting(uint64 opponentId)
+{
+    if(!checkDefenderList(opponentId))
+    {
+        return;
+    }
+    removeDefenderAndUpdateList(opponentId);
+
+    // no more defenders, end combat
+    if(mDefenders.empty())
+    {
+        setCombatTargetId(0);
+        disableAutoAttack();
+        mObjectController.clearCombatQueue();
+        gStateManager.endCombat(this);
     }
 }
 
@@ -1864,7 +1892,7 @@ void PlayerObject::clone(uint64 parentId, const glm::quat& dir, const glm::vec3&
             // if no more defenders, clear combat state
             if (!defenderCreature->getDefenders()->size())
             {
-                gStateManager.setCurrentActionState(defenderCreature, CreatureState_Peace);
+                gStateManager.endCombat(defenderCreature);
             }
         }
         // If we remove self from all defenders, then we should remove all defenders from self. Remember, we are dead.
@@ -2122,7 +2150,7 @@ bool PlayerObject::handlePostureUpdate(IEventPtr triggered_event)
     // Cast the IEvent to the PostureUpdateEvent.
     auto pre_event = std::dynamic_pointer_cast<PostureUpdateEvent>(triggered_event);
     if (!pre_event) {
-        gMessageLib->SendSystemMessage(L"Received an invalid event!", this);
+        LOG(WARNING) << "Received an invalid event!";
         return false;
     }
     if (CreatureObject* creo = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(pre_event->getCreatureObjectByID())))
@@ -2151,8 +2179,8 @@ bool PlayerObject::handlePostureUpdate(IEventPtr triggered_event)
                 break;
             }
             // update client
-            if(isConnected())
-                gMessageLib->sendHeartBeat(getClient());
+            if(player->isConnected())
+                gMessageLib->sendHeartBeat(player->getClient());
 
             gMessageLib->sendUpdateMovementProperties(player);
             gMessageLib->sendPostureAndStateUpdate(player);
@@ -2302,7 +2330,7 @@ bool PlayerObject::handleActionStateUpdate(::common::IEventPtr triggered_event)
     // Cast the IEvent to the ActionStateUpdateEvent.
     auto pre_event = std::dynamic_pointer_cast<ActionStateUpdateEvent>(triggered_event);
     if (!pre_event) {
-        gMessageLib->SendSystemMessage(L"Received an invalid event!", this);
+        LOG(WARNING) << "Received an invalid event!";
         return false;
     }
     if (CreatureObject* creo = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(pre_event->getCreatureObjectByID())))
@@ -2317,7 +2345,7 @@ bool PlayerObject::handleLocomotionUpdate(::common::IEventPtr triggered_event)
     // Cast the IEvent to the LocomotionUpdateEvent.
     auto pre_event = std::dynamic_pointer_cast<LocomotionStateUpdateEvent>(triggered_event);
     if (!pre_event) {
-        gMessageLib->SendSystemMessage(L"Received an invalid event!", this);
+        LOG(WARNING) << "Received an invalid event!";
         return false;
     }
     if (CreatureObject* creo = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(pre_event->getCreatureObjectByID())))

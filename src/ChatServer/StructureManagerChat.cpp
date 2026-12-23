@@ -57,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <boost/lexical_cast.hpp>
 
+#include <cctype>
 #include <cstring>
 #include <ctime>
 
@@ -454,42 +455,6 @@ void StructureManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseRe
     }
     break;
 
-    case STRMQuery_DoneHarvesterUsePower:
-    {
-        uint32 exitCode;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-
-        if (!result->getRowCount()) {
-           	return;
-        }
-
-        //return codes :
-        // 0 everything ok
-        // 1 structure is out of power
-        // 2
-        // 3 unspecified db error
-
-
-        result->getNextRow(binding,&exitCode);
-
-        // cant notify zone when no player is online
-        // zone will update harvesterstatus once per hour
-
-        // only reason for us tzo handle this event here  would be if we wanted to inform the player
-
-        if(exitCode == 3)
-        {
-            //unspecified db error
-            LOG(WARNING) << "StructureManagerChat::HarvesterPowerUsage "<< asynContainer->harvesterID <<" unspecified db error" ;
-        }
-
-
-        mDatabase->destroyDataBinding(binding);
-
-    }
-    break;
-
     case STRMQuery_DoneFactoryUpdate:
     {
         uint32 exitCode;
@@ -511,13 +476,15 @@ void StructureManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseRe
             result->getNextRow(binding,&exitCode);
 
             // sf_FactoryProduce / sf_FactoryCreateItem: 2 the output hopper
-            // is full, 4 the input hopper lacks an ingredient; either way
-            // the factory has stopped. Tell its owner (it stopped silently).
-            if(exitCode == 2 || exitCode == 4)
+            // is full, 4 the input hopper lacks an ingredient, 5 the
+            // schematic has made all it may; each time the factory has
+            // stopped. Tell its owner (it stopped silently).
+            if(exitCode == 2 || exitCode == 4 || exitCode == 5)
             {
                 const uint64 factoryId = asynContainer->harvesterID;
                 const std::string reason = (exitCode == 2)
                     ? "its output hopper is full"
+                    : (exitCode == 5) ? "the schematic has reached its manufacture limit"
                     : "its input hopper is out of an ingredient (use List Ingredients on the factory)";
                 std::stringstream sql;
                 sql << "SELECT owner FROM " << mDatabase->galaxy() << ".structures WHERE ID = " << factoryId;
@@ -610,41 +577,6 @@ void StructureManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseRe
         }
 
         mDatabase->destroyDataBinding(binding);
-    }
-    break;
-
-    case STRMQuery_PowerUpdate:
-    {
-        uint64 harvesterID;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint64,0,8);
-
-        uint64 count;
-        count = result->getRowCount();
-
-        for(uint64 i=0; i <count; i++)
-        {
-            result->getNextRow(binding,&harvesterID);
-
-            int8 sql[100];
-
-            //start by using power
-            sprintf(sql, "SELECT %s.sf_HarvesterUsePower(%" PRIu64 ")", mDatabase->galaxy(), harvesterID);
-            StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(STRMQuery_DoneHarvesterUsePower,0);
-            asyncContainer->harvesterID = harvesterID;
-
-            mDatabase->executeSqlAsync(this,asyncContainer,sql);
-
-            //return codes :
-            // 0 everything ok
-            // 1 hopper full harvester turned of
-            // 2 resource isnt active anymore
-            // 3 resource doesnt exist in the first place
-
-        }
-
-        mDatabase->destroyDataBinding(binding);
-
     }
     break;
 
@@ -793,54 +725,68 @@ void StructureManagerChatHandler::processTimerEvents()
 
 //=======================================================================================================================
 //
-// iterates through the list of hoppers we need to update on a regular basis
-// and reads the relevant resource data - then sends it to the client
+// Every hour, what is running pays its power (structure_type_data.power_used)
+// from its power pool.
 //
 void StructureManagerChatHandler::handleCheckHarvesterPower()
 {
+    chargePower("harvesters", "sf_HarvesterUsePower", "Harvester stopped");
+    chargePower("factories", "sf_FactoryUsePower", "Factory stopped");
+}
 
-    StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(STRMQuery_PowerUpdate,0);
-
-    int8 sql[100];
-    sprintf(sql,"SELECT h.ID FROM %s.harvesters h WHERE h.active > 0 ",mDatabase->galaxy());
-
-    mDatabase->executeSqlAsync(this,asyncContainer,sql);
-
-    // Running factories use power too (structure_type_data.power_used per
-    // hour, from the power pool): sf_FactoryUsePower existed but was never
-    // called (#39). Out of power, it stops the factory (1): mail the owner.
-    std::stringstream factories;
-    factories << "SELECT f.ID, s.owner FROM " << mDatabase->galaxy() << ".factories f INNER JOIN "
-              << mDatabase->galaxy() << ".structures s ON (s.ID = f.ID) WHERE f.active > 0";
+//=======================================================================================================================
+//
+// One that hasn't enough stops in the database, and its owner gets a mail. The
+// zone looks for stopped harvesters itself (Zone_structureCheckIntervall), and
+// for a stopped factory when somebody opens its menu.
+//
+void StructureManagerChatHandler::chargePower(const char* table, const char* function, const char* subject)
+{
+    const std::string use = std::string("SELECT ") + mDatabase->galaxy() + "." + function + "(";
+    std::stringstream sql;
+    sql << "SELECT r.ID, s.owner, st.name, s.name, p.name, s.x, s.z FROM " << mDatabase->galaxy() << "." << table << " r INNER JOIN "
+        << mDatabase->galaxy() << ".structures s ON (s.ID = r.ID) INNER JOIN "
+        << mDatabase->galaxy() << ".structure_type_data st ON (st.type = s.type) INNER JOIN "
+        << mDatabase->galaxy() << ".planet p ON (p.planet_id = s.zone) WHERE r.active > 0";
     Database* db = mDatabase;
-    mDatabase->executeAsyncSql(factories, [db] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql(sql, [db, use, subject] (DatabaseResult* result) {
         if(!result || !result->getResultSet())
             return;
         std::unique_ptr<sql::ResultSet>& rows = result->getResultSet();
         while(rows->next())
         {
-            const uint64 factoryId = rows->getUInt64(1);
             const uint64 owner = rows->getUInt64(2);
-            std::stringstream use;
-            use << "SELECT " << db->galaxy() << ".sf_FactoryUsePower(" << factoryId << ")";
-            db->executeAsyncSql(use, [owner] (DatabaseResult* used) {
+
+            // which one it is: he may have many
+            std::string text = "Your " + std::string(rows->getString(3));
+            const std::string name = rows->getString(4);
+            if(!name.empty())
+                text += " \"" + name + "\"";
+            std::string planet = rows->getString(5);
+            if(!planet.empty())
+                planet[0] = static_cast<char>(toupper(planet[0]));
+            text += " on " + planet + " (" + std::to_string(static_cast<int>(rows->getDouble(6))) + ", "
+                + std::to_string(static_cast<int>(rows->getDouble(7))) + ") has stopped: it is out of power. "
+                "Use Deposit Power on it, then start it again.";
+
+            db->executeAsyncSql(use + std::to_string(rows->getUInt64(1)) + ")", [owner, subject, text] (DatabaseResult* used) {
                 if(!used || !used->getResultSet() || !used->getResultSet()->next())
                     return;
-                // 1 out of power; 3 no power pool at all: stopped either way
+                // 1 out of power; 3 no power pool at all: stopped either way,
+                // and just now. One that is off is not charged, nor told again.
                 const int code = used->getResultSet()->getInt(1);
                 if(code != 1 && code != 3)
                     return;
                 Mail* mail = new Mail();
                 mail->setSender(BString("@player_structure:management"));
-                mail->setSubject(BString("Factory stopped"));
-                mail->setText(BString("Your factory has stopped manufacturing: it is out of power (use Deposit Power on the factory)."));
+                mail->setSubject(BString(subject));
+                mail->setText(BString::fromUtf8(text));
                 mail->setStatus(MailStatus_New);
                 mail->setTime(static_cast<uint32>(time(NULL)));
                 gChatManager->sendSystemMailMessage(mail, owner);
             });
         }
     });
-
 }
 
 
@@ -951,11 +897,11 @@ Harvesters
 when a harvester gets placed the relevant attributes of the deed are copied over to the harvester.
 these attributes are :
 
+362 examine_extractionrate
 381 examine_hoppersize
 382 examine_maintenance
 383 examine_maintenance_rate
 384 examine_power
-397 extractrate
 1004 harvester_efficiency
 1005 harvester_maintenance
 1006 harvester_speed

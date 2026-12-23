@@ -365,12 +365,12 @@ void ObjectFactory::requestNewResourceContainer(ObjectFactoryCallback* ofCallbac
 //
 // creates a harvester based on the supplied deed
 //
-void ObjectFactory::requestnewHarvesterbyDeed(ObjectFactoryCallback* ofCallback,Deed* deed,DispatchClient* client, float x, float y, float z, float dir, BString customName, PlayerObject* player)
+void ObjectFactory::requestnewHarvesterbyDeed(ObjectFactoryCallback* ofCallback,uint64 deedId,uint32 deedType, float x, float y, float z, float dir, BString customName, uint64 playerId)
 {
     //create a new Harvester Object with the attributes as specified by the deed
 
     StructureDeedLink* deedLink;
-    deedLink = gStructureManager->getDeedData(deed->getItemType());
+    deedLink = gStructureManager->getDeedData(deedType);
 
     float oX, oY, oZ, oW;
     if(dir== 0.0)
@@ -409,47 +409,31 @@ void ObjectFactory::requestnewHarvesterbyDeed(ObjectFactoryCallback* ofCallback,
     stringstream query_stream;
     query_stream << "SELECT "<<mDatabase->galaxy() << ".sf_DefaultHarvesterCreate("
                  << deedLink->structure_type << "," << 0 << ","
-                 << player->getId() << "," << gWorldManager->getZoneId() << "," 
+                 << playerId << "," << gWorldManager->getZoneId() << "," 
                  << oX << "," << oY << "," << oZ << "," << oW << "," << x 
-                 << "," << y << "," << z << ",'" << name << "'," << deed->getId() << ")";
+                 << "," << y << "," << z << ",'" << name << "'," << deedId << ")";
     mDatabase->executeAsyncSql(query_stream, [=] (DatabaseResult* result) {
-        if (!result) {
+        uint64 structureId = 0;
+        if (result && result->getResultSet()->next()) {
+            structureId = result->getResultSet()->getUInt64(1);
+        }
+
+        if (!structureId) {
+            LOG(WARNING) << "Unable to create a new harvester from deed " << deedId;
+            gStructureManager->placementFailed(playerId, deedId, deedType);
             return;
         }
 
-        std::unique_ptr<sql::ResultSet>& result_set = result->getResultSet();
+        gStructureManager->deedPlaced(playerId, deedId, structureId);
 
-        if (!result_set->next()) {
-            LOG(WARNING) << "Unable to create new default harvester, no result" ;
-            return;
-        }
+        // the owner is asked for by his id when it is there
+        mHarvesterFactory->requestObject(ofCallback,structureId,0,0,NULL);
 
-        uint64 requestId = result_set->getUInt64(1);
-        mHarvesterFactory->requestObject(ofCallback,requestId,0,0,client);
-
-        //now we need to update the Owners Lots
-
-        //case he might have logged out already - even if thats *very* unlikely (heck of a query that would have been)
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
         if(player)
         {
-            gStructureManager->UpdateCharacterLots(player->getId());
-				
-			Inventory* inventory = player->getInventory();				
-			gContainerManager->removeObject(deed, inventory);
-			Datapad* datapad	= player->getDataPad();
-
-            glm::vec3 coords;
-            coords.x = x;
-            coords.y = y;
-            coords.z = z;
-            datapad->requestNewWaypoint("Harvester",coords, gWorldManager->getPlanetIdByName(gWorldManager->getPlanetNameThis()),1);
+            player->getDataPad()->requestNewWaypoint("Harvester",glm::vec3(x,y,z),gWorldManager->getPlanetIdByName(gWorldManager->getPlanetNameThis()),1);
         }
-
-        // now we need to link the deed to the harvester in the db and remove it out of the inventory in the db
-        stringstream query_sql;
-        query_sql << "UPDATE "<<mDatabase->galaxy()<<".items SET parent_id = " << requestId 
-                  << " WHERE id = " << deed->getId();
-        mDatabase->executeAsyncSql(query_sql);
     });
 }
 
@@ -457,10 +441,10 @@ void ObjectFactory::requestnewHarvesterbyDeed(ObjectFactoryCallback* ofCallback,
 //
 // creates a fatory based on the supplied deed
 //
-void ObjectFactory::requestnewFactorybyDeed(ObjectFactoryCallback* ofCallback,Deed* deed,DispatchClient* client, float x, float y, float z, float dir, BString customName, PlayerObject* player)
+void ObjectFactory::requestnewFactorybyDeed(ObjectFactoryCallback* ofCallback,uint64 deedId,uint32 deedType, float x, float y, float z, float dir, BString customName, uint64 playerId)
 {
     StructureDeedLink* deedLink;
-    deedLink = gStructureManager->getDeedData(deed->getItemType());
+    deedLink = gStructureManager->getDeedData(deedType);
 
     float oX, oY, oZ, oW;
     if(dir== 0.0)
@@ -503,55 +487,40 @@ void ObjectFactory::requestnewFactorybyDeed(ObjectFactoryCallback* ofCallback,De
     stringstream query_stream;
     query_stream << "SELECT "<<mDatabase->galaxy() << ".sf_DefaultFactoryCreate("
                  << deedLink->structure_type << "," << 0 << ","
-                 << player->getId() << "," << gWorldManager->getZoneId() << "," 
+                 << playerId << "," << gWorldManager->getZoneId() << "," 
                  << oX << "," << oY << "," << oZ << "," << oW << "," << x 
-                 << "," << y << "," << z << ",'" << name << "'," << deed->getId() << ")";
+                 << "," << y << "," << z << ",'" << name << "'," << deedId << ")";
     mDatabase->executeAsyncSql(query_stream, [=] (DatabaseResult* result) {
-    if (!result) {
+        uint64 structureId = 0;
+        if (result && result->getResultSet()->next()) {
+            structureId = result->getResultSet()->getUInt64(1);
+        }
+
+        if (!structureId) {
+            LOG(WARNING) << "Unable to create a new factory from deed " << deedId;
+            gStructureManager->placementFailed(playerId, deedId, deedType);
             return;
         }
 
-        std::unique_ptr<sql::ResultSet>& result_set = result->getResultSet();
+        gStructureManager->deedPlaced(playerId, deedId, structureId);
 
-        if (!result_set->next()) {
-            LOG(WARNING) << "Unable to create new default factory, no result" ;
-            return;
-        }
+        // the owner is asked for by his id when it is there
+        mFactoryFactory->requestObject(ofCallback,structureId,0,0,NULL);
 
-        uint64 requestId = result_set->getUInt64(1);
-        mFactoryFactory->requestObject(ofCallback,requestId,0,0,client);
-
-        //now we need to update the Owners Lots
-        //case he might have logged out already - even if thats *very* unlikely (heck of a query that would have been)
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
         if(player)
-        {            
-            gStructureManager->UpdateCharacterLots(player->getId());
-				
-			Inventory* inventory = player->getInventory();				
-			gContainerManager->removeObject(deed, inventory);
-			Datapad* datapad	= player->getDataPad();
-
-            glm::vec3 coords;
-            coords.x = x;
-            coords.y = y;
-            coords.z = z;
-            datapad->requestNewWaypoint("Player Factory",coords,gWorldManager->getPlanetIdByName(gWorldManager->getPlanetNameThis()),1);
+        {
+            player->getDataPad()->requestNewWaypoint("Player Factory",glm::vec3(x,y,z),gWorldManager->getPlanetIdByName(gWorldManager->getPlanetNameThis()),1);
         }
-
-        // now we need to link the deed to the factory in the db and remove it out of the inventory in the db
-        stringstream query_sql;
-        query_sql << "UPDATE "<<mDatabase->galaxy()<<".items SET parent_id = " << requestId 
-                  << " WHERE id = " << deed->getId();
-        mDatabase->executeAsyncSql(query_sql);
     });
 }
 
-void ObjectFactory::requestnewHousebyDeed(ObjectFactoryCallback* ofCallback,Deed* deed,DispatchClient* client, float x, float y, float z, float dir, BString customName, PlayerObject* player)
+void ObjectFactory::requestnewHousebyDeed(ObjectFactoryCallback* ofCallback,uint64 deedId,uint32 deedType, float x, float y, float z, float dir, BString customName, uint64 playerId)
 {
     //create a new Harvester Object with the attributes as specified by the deed
 
     StructureDeedLink* deedLink;
-    deedLink = gStructureManager->getDeedData(deed->getItemType());
+    deedLink = gStructureManager->getDeedData(deedType);
 
     float oX, oY, oZ, oW;
     if(dir== 0.0)
@@ -594,53 +563,31 @@ void ObjectFactory::requestnewHousebyDeed(ObjectFactoryCallback* ofCallback,Deed
     stringstream query_stream;
     query_stream << "SELECT "<<mDatabase->galaxy() << ".sf_DefaultHouseCreate("
                  << deedLink->structure_type << "," << 0 << ","
-                 << player->getId() << "," << gWorldManager->getZoneId() << "," 
+                 << playerId << "," << gWorldManager->getZoneId() << "," 
                  << oX << "," << oY << "," << oZ << "," << oW << "," << x 
-                 << "," << y << "," << z << ",'" << name << "'," << deed->getId() << ")";
+                 << "," << y << "," << z << ",'" << name << "'," << deedId << ")";
     mDatabase->executeAsyncSql(query_stream, [=] (DatabaseResult* result) {
-        if (! client || !result) {
+        uint64 structureId = 0;
+        if (result && result->getResultSet()->next()) {
+            structureId = result->getResultSet()->getUInt64(1);
+        }
+
+        if (!structureId) {
+            LOG(WARNING) << "Unable to create a new house from deed " << deedId;
+            gStructureManager->placementFailed(playerId, deedId, deedType);
             return;
         }
 
-        std::unique_ptr<sql::ResultSet>& result_set = result->getResultSet();
+        gStructureManager->deedPlaced(playerId, deedId, structureId);
 
-        if (!result_set->next()) {
-            LOG(WARNING) << "Unable to create new default house, no result" ;
-            return;
-        }
+        // the owner is asked for by his id when it is there
+        mHouseFactory->requestObject(ofCallback,structureId,0,0,NULL);
 
-        uint64 requestId = result_set->getUInt64(1);
-
-        if(!requestId)
-        {
-            LOG(ERR) << "Create house failed : result is 0";
-        }
-
-        mHouseFactory->requestObject(ofCallback,requestId,0,0,client);
-
-        //now we need to update the Owners Lots
-        //cave he might have logged out already - even if thats *very* unlikely (heck of a query that would have been)
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
         if(player)
         {
-            gStructureManager->UpdateCharacterLots(player->getId());
-				
-			Inventory* inventory = player->getInventory();				
-			gContainerManager->removeObject(deed, inventory);
-			Datapad* datapad	= player->getDataPad();
-
-            glm::vec3 coords;
-            coords.x = x;
-            coords.y = y;
-            coords.z = z;
-
-            datapad->requestNewWaypoint("Player House",coords,gWorldManager->getPlanetIdByName(gWorldManager->getPlanetNameThis()),1);
+            player->getDataPad()->requestNewWaypoint("Player House",glm::vec3(x,y,z),gWorldManager->getPlanetIdByName(gWorldManager->getPlanetNameThis()),1);
         }
-
-        // now we need to link the deed to the factory in the db and remove it out of the inventory in the db
-        stringstream query_sql;
-        query_sql << "UPDATE "<<mDatabase->galaxy()<<".items SET parent_id = " << requestId 
-                  << " WHERE id = " << deed->getId();
-        mDatabase->executeAsyncSql(query_sql);
     });
 }
 

@@ -96,9 +96,26 @@ void ObjectController::handleSecureTradeInvitation(uint64 targetId,Message* mess
     }
     }
 
-    if(!invitedPlayer)
+    if(!invitedPlayer || invitedPlayer == invitingPlayer)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("ui_trade", "start_fail_target_not_player"), invitingPlayer);
+        return;
+    }
+
+    // One trade at a time. The one it is with may have been asked twice.
+    if(invitingPlayer->getTradeStatus())
+    {
+        if(invitingPlayer->getTradePartner() != invitedPlayer->getId())
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("ui_trade", "start_fail_target_other_prose", 0, invitedPlayer->getId(), invitingPlayer->getTradePartner()), invitingPlayer);
+        }
+        return;
+    }
+
+    // he is on his way out, or has lost the connection
+    if(!invitedPlayer->isConnected())
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("ui_trade", "request_player_unreachable_no_obj"), invitingPlayer);
         return;
     }
 

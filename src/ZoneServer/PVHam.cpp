@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "PVHam.h"
+#include "CombatManager.h"
 #include "CreatureObject.h"
 #include "Ham.h"
 #include "ObjectController.h"
@@ -50,7 +51,9 @@ bool PVHam::validate(uint32 &reply1, uint32 &reply2, uint64 targetId, uint32 opc
             {
                 // checkMainPools will return true is the 0 <= 0 so if a creature is incapacitated or dead
                 // this will return false, when it should not. IE: if the action costs no HAM.
-                if(!ham->checkMainPools(cmdProperties->mHealthCost, cmdProperties->mActionCost, cmdProperties->mMindCost))
+                int32 health = 0, action = 0, mind = 0;
+                gCombatManager->flatCosts(creature, cmdProperties, health, action, mind);
+                if(!ham->checkMainPools(health, action, mind))
                 {
                     reply1 = 0;
                     reply2 = 0;

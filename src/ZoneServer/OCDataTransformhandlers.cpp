@@ -147,6 +147,7 @@ void ObjectController::handleDataTransform(Message* message,bool inRangeUpdate)
 
     player->mDirection = dir;
     player->setCurrentSpeed(speed);
+    player->setSpeedTime(Anh_Utils::Clock::getSingleton()->getLocalTime());
     player->mPosition = pos;
 
     gSpatialIndexManager->UpdateObject(player);
@@ -324,6 +325,7 @@ void ObjectController::handleDataTransformWithParent(Message* message,bool inRan
     player->mDirection = dir;
     player->mPosition  = pos;
     player->setCurrentSpeed(speed);
+    player->setSpeedTime(Anh_Utils::Clock::getSingleton()->getLocalTime());
 
     gSpatialIndexManager->UpdateObject(player);
 

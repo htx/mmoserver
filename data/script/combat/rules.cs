@@ -11,10 +11,15 @@ namespace Scripts.Combat;
 /// </summary>
 /// <remarks>
 /// Sources (docs/SOURCES.md, docs/COMBAT.md): Prima's An Empire Divided
-/// (2003), ch. 5 and the weapons appendix. The guide gives the rules in words
-/// and the weapon and armour figures, but not the numbers behind accuracy.
-/// Numbers marked "reconstructed" are ours, chosen to fit the rules, and are
-/// the ones to tune.
+/// (2003), ch. 5 and the weapons appendix, has the rules in words and the
+/// weapon and armour figures. The numbers behind them are from the swganh
+/// wiki, by page and revision (oldid): Accuracy 51666, Unarmed Toughness 16839
+/// (the order of the damage steps), Unarmed Damage 16735, Hit Locations 51902,
+/// Attack Speed 53400, Stats 74805, Kneel 51148, Knockdown 51630, State
+/// Defenses 51629, Stun 51599, Blind 51601, Dizzy 78568, Intimidate 1 51176 and
+/// 2 51037, Delayed 51597. Players collected them from the live game; few say
+/// for which publish. Numbers marked "reconstructed" are ours, chosen to fit
+/// the rules, and are the ones to tune.
 ///
 /// combat_rules_unittest.cc checks them against the guide: a server that
 /// changes them on purpose will see it fail.
@@ -23,66 +28,67 @@ public sealed class Rules : CombatRules
 {
     // Accuracy -------------------------------------------------------------------
 
-    // Chance to hit with an accuracy modifier of 0, in percent. The target
-    // window shows the modifier; the guide: "the higher the number, the
-    // better" (p. 73). Reconstructed.
-    private const double BaseToHit = 50;
-    // Each point of accuracy modifier adds this much to the chance. Reconstructed.
-    private const double ToHitPerPoint = 1;
+    // The chance to hit, in percent (wiki, Accuracy):
+    //   66 + (skill + weapon at this range - defence - target's posture) / 2
+    //      + attacker's posture + the special's bonus + states
+    // A creature's own to-hit takes the place of the 66 (reconstructed).
+    private const double BaseToHit = 66;
+    private const double ToHitPerPoint = 0.5;
     // Bounds on the chance to hit. Reconstructed.
     private const double MinToHit = 5;
     private const double MaxToHit = 95;
+    // Skills give at most this much ranged or melee defence (wiki, Accuracy).
+    private const double MaxDefense = 125;
 
-    // Posture (p. 73): kneeling is a bonus to your accuracy, prone a
-    // significant one; against a kneeling or prone target, ranged attackers
-    // have a penalty, melee attackers a bonus. Sizes reconstructed.
-    private static double PostureBonus(Posture attacker) => attacker switch
+    // Postures (p. 73; sizes: wiki, Accuracy). The attacker's counts in full,
+    // the target's half, as a defence: against a kneeling or prone target
+    // ranged attackers have a penalty, melee attackers a bonus. On the ground
+    // after a knockdown is as prone (wiki, Knockdown: "probably").
+    private const double RunningPenalty = 25;
+    private const double RunningDefense = 25;
+
+    private static double PostureBonus(Combatant attacker) => attacker.Posture switch
     {
-        Posture.Kneeling => 10,
-        Posture.Prone => 20,
+        _ when Runs(attacker) => -RunningPenalty,
+        Posture.Kneeling => 15,
+        Posture.Prone => 30,
         _ => 0
     };
 
-    private static double PostureBonusAgainst(Posture defender, bool ranged) => defender switch
+    private static double PostureDefense(Combatant defender, bool ranged) => defender.Posture switch
     {
-        Posture.Kneeling => ranged ? -10 : 10,
-        Posture.Prone => ranged ? -20 : 20,
+        _ when Runs(defender) => RunningDefense,
+        Posture.Kneeling => ranged ? 5 : -5,
+        Posture.Prone or Posture.KnockedDown => ranged ? 25 : -25,
         _ => 0
     };
 
-    // Skill mods that add to accuracy, speed and defence, by weapon group. The
-    // names are the ones in skills_skillmods (Novice Marksman: +10
-    // pistol_accuracy, +5 pistol_speed; p. 145).
-    private static readonly Dictionary<WeaponGroup, string[]> AccuracyMods = new()
+    // Faster than this is running, in metres a second: people walk at 1.5 and
+    // run at 5.4 on level ground (the client's creature templates), slower
+    // uphill. Reconstructed.
+    private const double RunningSpeed = 2.5;
+
+    // Only who stands can run: the speed is the last the client told, which may
+    // be from before it knelt or fell.
+    private static bool Runs(Combatant who) => who.Posture == Posture.Standing && who.Speed > RunningSpeed;
+
+    // The skill mods for accuracy, speed, damage and toughness begin with the
+    // weapon's kind, as in skills_skillmods (Novice Marksman: +10
+    // pistol_accuracy, +5 pistol_speed; p. 145). Heavy weapons and lightsabers
+    // have a skill for each kind (CombatWeapon.Skill).
+    private static readonly Dictionary<WeaponGroup, string> GroupSkills = new()
     {
-        [Pistol] = ["pistol_accuracy", "ranged_accuracy"],
-        [Carbine] = ["carbine_accuracy", "ranged_accuracy"],
-        [Rifle] = ["rifle_accuracy", "ranged_accuracy"],
-        [Launcher] = ["ranged_accuracy"],
-        [Flamethrower] = ["ranged_accuracy"],
-        [Unarmed] = ["unarmed_accuracy", "melee_accuracy"],
-        [OneHandMelee] = ["onehandmelee_accuracy", "melee_accuracy"],
-        [TwoHandMelee] = ["twohandmelee_accuracy", "melee_accuracy"],
-        [Polearm] = ["polearm_accuracy", "melee_accuracy"],
-        [Saber] = ["melee_accuracy"]
+        [Pistol] = "pistol",
+        [Carbine] = "carbine",
+        [Rifle] = "rifle",
+        [Flamethrower] = "heavy_flame_thrower",
+        [Unarmed] = "unarmed",
+        [OneHandMelee] = "onehandmelee",
+        [TwoHandMelee] = "twohandmelee",
+        [Polearm] = "polearm"
     };
 
-    private static readonly Dictionary<WeaponGroup, string[]> SpeedMods = new()
-    {
-        [Pistol] = ["pistol_speed", "ranged_speed"],
-        [Carbine] = ["carbine_speed", "ranged_speed"],
-        [Rifle] = ["rifle_speed", "ranged_speed"],
-        [Launcher] = ["ranged_speed"],
-        [Flamethrower] = ["ranged_speed"],
-        [Unarmed] = ["unarmed_speed", "melee_speed"],
-        [OneHandMelee] = ["onehandmelee_speed", "melee_speed"],
-        [TwoHandMelee] = ["twohandmelee_speed", "melee_speed"],
-        [Polearm] = ["polearm_speed", "melee_speed"],
-        [Saber] = ["melee_speed"]
-    };
-
-    private const string RangedDefenseMod = "ranged_defense";
-    private const string MeleeDefenseMod = "melee_defense";
+    private static string SkillOf(WeaponGroup group, string skill) => skill != "" ? skill : GroupSkills.GetValueOrDefault(group, "");
 
     private static bool IsRanged(WeaponGroup group) => group is Pistol or Carbine or Rifle or Launcher or Flamethrower;
 
@@ -108,24 +114,76 @@ public sealed class Rules : CombatRules
 
     // Damage ---------------------------------------------------------------------
 
+    // In this order (wiki, Unarmed Toughness): the weapon's range and the
+    // unarmed damage mod; mitigation brings the top of the range down; the roll
+    // times the factors; the defender's toughness; the armour.
+
+    // The damage of a weapon without any: bare hands 10-20 (wiki, Unarmed
+    // Damage); others (items without weapon data) reconstructed.
+    private static (double Min, double Max) DefaultDamage(WeaponGroup group) => group == Unarmed ? (10, 20) : (50, 100);
+
+    // Every player's attack does this much more, no creature's: the wiki's
+    // "hidden modifier for the profession", the same for the three professions
+    // in its examples. For all of them: reconstructed.
+    private const double PlayerDamage = 1.5;
+    // Between players: "constant, currently 75%" less.
+    private const double PlayerVersusPlayer = 0.25;
+    // Melee attacks on a kneeling target, or one on the ground (wiki, Kneel
+    // and Knockdown).
+    private const double KneelingDamage = 1.25;
+    private const double DownDamage = 1.5;
+    // Each level of damage mitigation takes this off the range between the
+    // weapon's least and most damage.
+    private const double MitigationPerLevel = 0.2;
+
     // Armour rating (p. 388): a weapon rated above the armour does 25% more
     // damage per level, below it 50% less per level (100 becomes 156 for two
-    // levels above, 25 for two below).
+    // levels above, 25 for two below). The ratings only count against armour
+    // that protects from the damage type (wiki, Unarmed Toughness).
     private const double ArmorPierceBonus = 0.25;
     private const double ArmorPiercePenalty = 0.5;
 
-    // Where a default attack lands. The guide shows damage on one pool or more
-    // (p. 85) but not how often each; reconstructed.
-    private static readonly (Pool Pool, double Weight)[] PoolWeights = [(Pool.Health, 50), (Pool.Action, 30), (Pool.Mind, 20)];
+    // Where a default attack lands, in percent (wiki, Hit Locations): arms,
+    // hands and chest; legs and feet; the head.
+    private static readonly (Pool Pool, double Weight)[] PoolWeights = [(Pool.Health, 55.3), (Pool.Action, 32.1), (Pool.Mind, 12.6)];
+
+    // States ---------------------------------------------------------------------
+
+    // The blinded miss more, the stunned are hit more; in full, not halved like
+    // the skills. The wiki has both as unconfirmed (Accuracy, Blind).
+    private const double BlindedToHit = 50;
+    private const double StunnedToBeHit = 50;
+    // What the stunned and the intimidated do less in damage (wiki, Stun and
+    // Intimidate 1).
+    private const double StunnedDamageLoss = 0.1;
+    private const double IntimidatedDamageLoss = 2.0 / 3;
+    // What is left of an intimidated defender's melee, ranged and state defences
+    // (wiki, Intimidate 1).
+    private const double IntimidatedDefense = 0.5;
+
+    // Whether someone dizzy who changes posture falls, in percent. No source has
+    // the chance. Reconstructed.
+    private const double DizzyFallChance = 60;
+
+    // "Added 30 second posture change/knockdown timer" (the notes of 4 September
+    // 2003); delays have one too (wiki, Delayed).
+    public override double EffectRest => 30;
+
+    private static bool Is(Combatant who, string state) => who.States.Contains(state);
+
+    private static double DefenseLeft(Combatant defender) => Is(defender, "intimidated") ? IntimidatedDefense : 1;
 
     // Specials -------------------------------------------------------------------
 
-    // Each point of the defender's defence mod takes this much off the chance
-    // of the matching effect (Knockdown Defense, Stun Defense...). Reconstructed.
-    private const double EffectDefensePerPoint = 1;
+    // A state has to get past the defence against it first, 1% a point and at
+    // most this much, and then to take hold, by the attack's own chance (wiki,
+    // State Defenses). Higher levels resist more, but nobody says how much: not
+    // done.
+    private const double MaxStateDefense = 95;
 
     // The effects a hit can have, in the order they are tried in (the posture
-    // changes first), and the defence against each.
+    // changes first), and the defence against each; there is none against delays
+    // (wiki, Delayed).
     private static readonly (CombatEffect Effect, string Defense)[] EffectOrder =
     [
         (Knockdown, "knockdown_defense"),
@@ -134,16 +192,21 @@ public sealed class Rules : CombatRules
         (Stun, "stun_defense"),
         (Dizzy, "dizzy_defense"),
         (Blind, "blind_defense"),
-        (Intimidate, "intimidate_defense")
+        (Intimidate, "intimidate_defense"),
+        (Strafe, ""),
+        (CombatEffect.Delay, "")
     ];
 
     // An effect the table gives no duration for lasts this long, in seconds:
     // the table's usual duration.
     private const double DefaultEffectDuration = 30;
-    // A posture change the table gives no duration for: how long, in seconds,
-    // a creature stays down before it gets up. Players get up themselves.
-    // Reconstructed.
+    // How long a knockdown holds up the attacks and specials of a player, and
+    // keeps a creature on the ground, in seconds (wiki, Knockdown; the notes of
+    // 4 September 2003). Players get up themselves. The same for a creature brought
+    // down a posture: reconstructed.
     private const double PostureEffectDuration = 5;
+    // Panic Shot's and Strafe Shot's delay (wiki, Delayed).
+    private const double DelayDuration = 10;
 
     // What a special costs with a weapon that has no attack costs: bare hands
     // (the server's default weapon has no attributes). The guide's only
@@ -153,32 +216,31 @@ public sealed class Rules : CombatRules
         [Unarmed] = (15, 25, 15)
     };
 
-    // Brawler moves: Intimidate, Warcry, Taunt -------------------------------------
+    // Strength, Quickness and Focus make the health, action and mind costs
+    // smaller: by the stat's share of this (wiki, Stats).
+    private const double FreeSpecialsStat = 1400;
 
-    // An intimidated creature is easier to hit (p. 47 of the 2004 guide); how
-    // much easier is reconstructed. Added to the attacker's to-hit.
-    private static readonly Dictionary<string, double> DefenderStateMods = new() { ["intimidated"] = 10 };
+    // Brawler moves: Intimidate, Warcry, Taunt -------------------------------------
 
     // Each move: what it does, its chance in percent (Intimidate's is the
     // command table's intimidate_chance, 25 and 40), the attacker's skill mod
-    // that adds to it and the defender's that takes from it, and its reach:
-    // range to the target, or radius around the attacker for Warcry, which
-    // intimidates every enemy around. The guide describes none of the three
-    // moves; Warcry's and Taunt's chances and reaches are reconstructed,
-    // Intimidate's 15 m is the command table's.
-    private sealed record MoveRule(MoveKind Kind, double Chance, string Mod, string? Defense = null, double Range = 0, double Radius = 0);
+    // that adds to it and the defence against it, its reach (range to the target,
+    // or radius around the attacker for Warcry, which holds up every enemy
+    // around) and how many seconds it lasts. The guide describes none of the
+    // three moves. The durations are the wiki's (Intimidate 1 and 2, Delayed),
+    // Intimidate's 15 m the command table's; Warcry's and Taunt's chances and
+    // reaches are reconstructed.
+    private sealed record MoveRule(MoveKind Kind, double Chance, string Mod, string Defense = "", double Range = 0, double Radius = 0, double Duration = 0);
 
     private static readonly Dictionary<string, MoveRule> Moves = new()
     {
-        ["intimidate1"] = new(MoveKind.Intimidate, 25, "intimidate", "intimidate_defense", Range: 15),
-        ["intimidate2"] = new(MoveKind.Intimidate, 40, "intimidate", "intimidate_defense", Range: 15),
-        ["warcry1"] = new(MoveKind.Intimidate, 25, "warcry", "intimidate_defense", Radius: 15),
-        ["warcry2"] = new(MoveKind.Intimidate, 40, "warcry", "intimidate_defense", Radius: 20),
+        ["intimidate1"] = new(MoveKind.Intimidate, 25, "intimidate", "intimidate_defense", Range: 15, Duration: 30),
+        ["intimidate2"] = new(MoveKind.Intimidate, 40, "intimidate", "intimidate_defense", Range: 15, Duration: 120),
+        ["warcry1"] = new(MoveKind.Delay, 25, "warcry", Radius: 15, Duration: 10),
+        ["warcry2"] = new(MoveKind.Delay, 40, "warcry", Radius: 20, Duration: 20),
         ["taunt"] = new(MoveKind.Taunt, 50, "taunt", Range: 15)
     };
 
-    // How long an intimidation lasts, in seconds (the effects' usual duration).
-    private const double IntimidateDuration = 30;
     // No move is certain, nor hopeless. Reconstructed.
     private const double MinMoveChance = 5;
     private const double MaxMoveChance = 95;
@@ -259,12 +321,13 @@ public sealed class Rules : CombatRules
     // Attack time ------------------------------------------------------------------
 
     // Each point of speed mod takes this fraction off the weapon's attack
-    // time. Reconstructed.
+    // time, and no attack comes sooner than MinDelay seconds (wiki, Attack
+    // Speed).
     private const double SpeedPerPoint = 0.01;
-    // No attack comes sooner than this, in seconds. Reconstructed.
     private const double MinDelay = 1.0;
-    // Attack time for a weapon without one, in seconds.
-    private const double DefaultSpeed = 2.0;
+    // Attack time for a weapon without one, in seconds: bare hands 4 (wiki,
+    // Unarmed Damage), others reconstructed.
+    private static double DefaultSpeed(WeaponGroup group) => group == Unarmed ? 4.0 : 2.0;
 
     // Scout harvesting ---------------------------------------------------------------
 
@@ -288,7 +351,7 @@ public sealed class Rules : CombatRules
         }
         int damage = Damage(attack, Roll());
         Pool pool = PoolHit(attack, Roll());
-        var effects = Effects(attack);
+        var (effects, resisted) = Effects(attack);
         int wound = Wound(attack.Weapon, damage, Roll());
         return new AttackResult
         {
@@ -298,6 +361,7 @@ public sealed class Rules : CombatRules
             Damage = damage,
             Pool = pool,
             Effects = effects,
+            Resisted = resisted,
             Wound = wound,
             Bleeding = wound <= 0 ? default : new Bleeding(Math.Max(1, (int)(wound * BleedFraction)), BleedInterval, BleedDuration),
             Fatigue = FatiguePerHit * FatigueModifier
@@ -337,58 +401,118 @@ public sealed class Rules : CombatRules
         return weapon.MidMod + (weapon.MaxMod - weapon.MidMod) * (distance - mid) / (max - mid);
     }
 
-    // The attack's accuracy modifier: what the target window would show.
-    private double Accuracy(CombatAttack attack)
+    // What the attacker's skill adds with this weapon, the mods for running and
+    // for standing still included (Pistoleer, Carbineer, Rifleman).
+    private static double AccuracySkill(Combatant attacker, CombatWeapon weapon)
     {
-        (Combatant attacker, Combatant defender, CombatWeapon weapon) = (attack.Attacker, attack.Defender, attack.Weapon);
-        bool ranged = IsRanged(weapon.Group);
-        double total = RangeMod(weapon, Math.Max(attack.Distance - RangeAllowance, 0));
-        total += attacker.SkillMod(AccuracyMods.GetValueOrDefault(weapon.Group, []));
-        total += PostureBonus(attacker.Posture);
-        total += PostureBonusAgainst(defender.Posture, ranged);
-        total -= defender.SkillMod(ranged ? RangedDefenseMod : MeleeDefenseMod);
-        // A special's to-hit modifier (the special moves table, pp. 76-83).
-        total += attack.AccuracyBonus;
-        total += defender.States.Sum(state => DefenderStateMods.GetValueOrDefault(state));
-        total += attacker.Buff("berserk") * BerserkToHit;
-        total += defender.Buff("berserk") * BerserkDefensePenalty;
-        total -= defender.Buff("center_of_being") * CenterOfBeingDefense;
+        string skill = SkillOf(weapon.Group, weapon.Skill);
+        double total = attacker.SkillMod($"{skill}_accuracy");
+        total += attacker.SkillMod(IsRanged(weapon.Group) ? "ranged_accuracy" : "melee_accuracy");
+        if (Runs(attacker))
+        {
+            total += attacker.SkillMod($"{skill}_hit_while_moving");
+        }
+        else if (attacker.Speed <= 0 && attacker.Posture == Posture.Standing)
+        {
+            total += attacker.SkillMod($"{skill}_accuracy_while_standing");
+        }
         return total;
     }
 
     // Chance to hit in percent. Lairs and debris do not dodge.
-    private double HitChance(CombatAttack attack) => attack.Defender.Kind == CombatantKind.Object
-        ? MaxToHit
-        : Math.Clamp((attack.Attacker.ToHit ?? BaseToHit) + Accuracy(attack) * ToHitPerPoint, MinToHit, MaxToHit);
+    private double HitChance(CombatAttack attack)
+    {
+        (Combatant attacker, Combatant defender, CombatWeapon weapon) = (attack.Attacker, attack.Defender, attack.Weapon);
+        if (defender.Kind == CombatantKind.Object)
+        {
+            return MaxToHit;
+        }
+        bool ranged = IsRanged(weapon.Group);
+        double accuracy = AccuracySkill(attacker, weapon) + RangeMod(weapon, Math.Max(attack.Distance - RangeAllowance, 0));
+        double defense = Math.Min(defender.SkillMod(ranged ? "ranged_defense" : "melee_defense"), MaxDefense) * DefenseLeft(defender)
+            + PostureDefense(defender, ranged);
 
-    // Damage multiplier from the weapon's and the armour's ratings (p. 388).
-    private static double ArmorRatingFactor(int pierce, int armor) => pierce >= armor
-        ? Math.Pow(1 + ArmorPierceBonus, pierce - armor)
-        : Math.Pow(1 - ArmorPiercePenalty, armor - pierce);
+        double chance = (attacker.ToHit ?? BaseToHit) + (accuracy - defense) * ToHitPerPoint;
+        chance += PostureBonus(attacker);
+        // A special's to-hit modifier (the special moves table, pp. 76-83).
+        chance += attack.AccuracyBonus;
+        chance -= Is(attacker, "blinded") ? BlindedToHit : 0;
+        chance += Is(defender, "stunned") ? StunnedToBeHit : 0;
+        chance += attacker.Buff("berserk") * BerserkToHit;
+        chance += defender.Buff("berserk") * BerserkDefensePenalty;
+        chance -= defender.Buff("center_of_being") * CenterOfBeingDefense;
+        return Math.Clamp(chance, MinToHit, MaxToHit);
+    }
 
-    // The part of the damage the defender's armour lets through: its
-    // effectiveness for the damage type, in percent (pp. 394-395).
-    private static double ArmorPassThrough(Combatant defender, string damageType) =>
-        1 - Math.Clamp(defender.Armor.GetValueOrDefault(damageType), 0, 100) / 100;
+    // The part of the damage that gets through the defender's armour: the
+    // weapon's and the armour's ratings (p. 388), then its effectiveness for the
+    // damage type, in percent (pp. 394-395).
+    private static double ThroughArmor(Combatant defender, CombatWeapon weapon)
+    {
+        double effectiveness = Math.Clamp(defender.Armor.GetValueOrDefault(weapon.DamageType), 0, 100);
+        if (effectiveness <= 0)
+        {
+            return 1;
+        }
+        int above = weapon.ArmorPiercing - defender.ArmorRating;
+        return (above >= 0 ? Math.Pow(1 + ArmorPierceBonus, above) : Math.Pow(1 - ArmorPiercePenalty, -above)) * (1 - effectiveness / 100);
+    }
+
+    // The part of the damage the defender's toughness lets through. That of the
+    // weapon held works against melee attacks, a Jedi's own against all but
+    // lightsabers; they multiply (wiki, Jedi Toughness, oldid 17116).
+    private static double ThroughToughness(Combatant defender, CombatWeapon weapon)
+    {
+        static double Through(double toughness) => 1 - Math.Clamp(toughness, 0, 100) / 100;
+        double part = 1;
+        if (!IsRanged(weapon.Group))
+        {
+            part *= Through(defender.SkillMod($"{SkillOf(defender.Weapon, defender.WeaponSkill)}_toughness"));
+            part *= defender.Weapon == Saber ? Through(defender.SkillMod("lightsaber_toughness")) : 1;
+        }
+        return weapon.Group == Saber ? part : part * Through(defender.SkillMod("jedi_toughness"));
+    }
 
     // Damage of a hit; the roll picks it within the weapon's range.
     private static int Damage(CombatAttack attack, double roll)
     {
-        CombatWeapon weapon = attack.Weapon;
-        double damage = weapon.MinDamage + (Math.Max(weapon.MaxDamage, weapon.MinDamage) - weapon.MinDamage) * roll;
+        (Combatant attacker, Combatant defender, CombatWeapon weapon) = (attack.Attacker, attack.Defender, attack.Weapon);
+        bool ranged = IsRanged(weapon.Group);
+
+        (double min, double max) = weapon.MaxDamage > 0 ? (weapon.MinDamage, weapon.MaxDamage) : DefaultDamage(weapon.Group);
+        double range = Math.Max(max - min, 0) * (1 - Math.Clamp(ranged ? defender.RangedMitigation : defender.MeleeMitigation, 0, 3) * MitigationPerLevel);
+        min += weapon.Group == Unarmed ? attacker.SkillMod("unarmed_damage") : 0;
+
+        double damage = min + range * roll;
         damage *= attack.DamageMultiplier;
-        damage *= 1 + attack.Attacker.Buff("berserk") * BerserkDamage;
-        damage *= ArmorRatingFactor(weapon.ArmorPiercing, attack.Defender.ArmorRating);
-        damage *= ArmorPassThrough(attack.Defender, weapon.DamageType);
+        damage *= 1 + attacker.Buff("berserk") * BerserkDamage;
+        if (attacker.Kind == CombatantKind.Player)
+        {
+            damage *= PlayerDamage;
+            damage *= defender.Kind == CombatantKind.Player ? PlayerVersusPlayer : 1;
+        }
+        if (!ranged)
+        {
+            damage *= defender.Posture switch
+            {
+                Posture.Kneeling => KneelingDamage,
+                Posture.Prone or Posture.KnockedDown => DownDamage,
+                _ => 1
+            };
+        }
+        damage *= Is(attacker, "stunned") ? 1 - StunnedDamageLoss : 1;
+        damage *= Is(attacker, "intimidated") ? 1 - IntimidatedDamageLoss : 1;
+        damage *= ThroughToughness(defender, weapon);
+        damage *= ThroughArmor(defender, weapon);
         return Math.Max(1, (int)Math.Floor(damage + 0.5));
     }
 
     // The pool a hit lands on.
     private static Pool PoolHit(CombatAttack attack, double roll)
     {
-        if (attack.Pool is { } named)
+        if (attack.Pools.Count > 0)
         {
-            return named;
+            return attack.Pools[0];
         }
         double pick = roll * PoolWeights.Sum(p => p.Weight);
         foreach ((Pool pool, double weight) in PoolWeights)
@@ -407,8 +531,10 @@ public sealed class Rules : CombatRules
     private static double Delay(CombatAttack attack)
     {
         CombatWeapon weapon = attack.Weapon;
-        double speed = weapon.Speed > 0 ? weapon.Speed : DefaultSpeed;
-        speed *= 1 - attack.Attacker.SkillMod(SpeedMods.GetValueOrDefault(weapon.Group, [])) * SpeedPerPoint;
+        double speed = weapon.Speed > 0 ? weapon.Speed : DefaultSpeed(weapon.Group);
+        double skill = attack.Attacker.SkillMod($"{SkillOf(weapon.Group, weapon.Skill)}_speed")
+            + attack.Attacker.SkillMod(IsRanged(weapon.Group) ? "ranged_speed" : "melee_speed");
+        speed *= 1 - skill * SpeedPerPoint;
         speed *= attack.DelayMultiplier;
         speed *= 1 - attack.Attacker.Buff("berserk") * BerserkSpeed;
         return Math.Max(speed, MinDelay);
@@ -429,41 +555,69 @@ public sealed class Rules : CombatRules
         ];
     }
 
-    // What a special costs: its cost modifiers x the weapon's attack costs
-    // (p. 389). Default attacks cost nothing.
+    // What a move costs: its own costs (Intimidate, Berserk...), and for a
+    // special its cost modifiers x the weapon's attack costs (p. 389); less for
+    // a high Strength, Quickness and Focus. Default attacks cost nothing.
     public override (int Health, int Action, int Mind) Costs(CombatAttack attack)
     {
-        if (!attack.Special)
+        (double health, double action, double mind) = (attack.HealthCost, attack.ActionCost, attack.MindCost);
+        if (attack.Special)
         {
-            return (0, 0, 0);
+            CombatWeapon weapon = attack.Weapon;
+            var costs = (Health: weapon.HealthCost, Action: weapon.ActionCost, Mind: weapon.MindCost);
+            if (costs == (0, 0, 0))
+            {
+                costs = DefaultAttackCosts.GetValueOrDefault(weapon.Group);
+            }
+            health += costs.Health * attack.HealthCostMultiplier;
+            action += costs.Action * attack.ActionCostMultiplier;
+            mind += costs.Mind * attack.MindCostMultiplier;
         }
-        CombatWeapon weapon = attack.Weapon;
-        (double health, double action, double mind) = (weapon.HealthCost, weapon.ActionCost, weapon.MindCost);
-        if (health == 0 && action == 0 && mind == 0)
-        {
-            (health, action, mind) = DefaultAttackCosts.GetValueOrDefault(weapon.Group);
-        }
-        static int Cost(double cost, double multiplier) => (int)Math.Floor(cost * multiplier + 0.5);
-        return (Cost(health, attack.HealthCostMultiplier), Cost(action, attack.ActionCostMultiplier), Cost(mind, attack.MindCostMultiplier));
+        static int Cost(double cost, double stat) =>
+            (int)Math.Floor(cost * (1 - Math.Clamp(stat / FreeSpecialsStat, 0, 1)) + 0.5);
+        Combatant attacker = attack.Attacker;
+        return (Cost(health, attacker.Strength), Cost(action, attacker.Quickness), Cost(mind, attacker.Focus));
     }
 
-    // The effects a hit applies.
-    private static List<(CombatEffect, double)> Effects(CombatAttack attack)
+    // The part of the attacks with a state that the defence against it stops, in
+    // percent.
+    private static double StateDefense(Combatant defender, string defense) =>
+        Math.Clamp(defender.SkillMod(defense) * DefenseLeft(defender), 0, MaxStateDefense);
+
+    private static bool Lands(double defense, double chance) => Roll() * 100 >= defense && Roll() * 100 < chance;
+
+    public override (bool Falls, double Seconds) DizzyFall() => (Roll() * 100 < DizzyFallChance, PostureEffectDuration);
+
+    // The effects a hit applies, and those that were resisted.
+    private static (List<(CombatEffect, double)> Landed, List<CombatEffect> Resisted) Effects(CombatAttack attack)
     {
         List<(CombatEffect, double)> landed = [];
+        List<CombatEffect> resisted = [];
         foreach ((CombatEffect effect, string defense) in EffectOrder)
         {
             if (!attack.Effects.TryGetValue(effect, out EffectChance chance) || chance.Chance <= 0)
             {
                 continue;
             }
-            if (Roll() * 100 < Math.Clamp(chance.Chance - attack.Defender.SkillMod(defense) * EffectDefensePerPoint, 0, 100))
+            // Only who is in cover can be driven out of it.
+            if (effect == Strafe && !Is(attack.Defender, "cover"))
             {
-                double usual = effect is Knockdown or PostureDown or PostureUp ? PostureEffectDuration : DefaultEffectDuration;
-                landed.Add((effect, chance.Duration > 0 ? chance.Duration : usual));
+                continue;
             }
+            if (!Lands(StateDefense(attack.Defender, defense), chance.Chance))
+            {
+                resisted.Add(effect);
+                continue;
+            }
+            double usual = effect switch
+            {
+                Knockdown or PostureDown or PostureUp => PostureEffectDuration,
+                Strafe or CombatEffect.Delay => DelayDuration,
+                _ => DefaultEffectDuration
+            };
+            landed.Add((effect, chance.Duration > 0 ? chance.Duration : usual));
         }
-        return landed;
+        return (landed, resisted);
     }
 
     // The wound a hit for this much damage leaves.
@@ -480,16 +634,14 @@ public sealed class Rules : CombatRules
     // state lasts. The command table's chance replaces the move's own.
     public override MoveResult Move(string move, CombatAttack attack, double baseChance)
     {
-        double roll = Roll();
         if (!Moves.TryGetValue(move, out MoveRule? rule))
         {
             return default;
         }
         double chance = baseChance > 0 ? baseChance : rule.Chance;
-        chance += attack.Attacker.SkillMod(rule.Mod);
-        chance -= rule.Defense != null ? attack.Defender.SkillMod(rule.Defense) : 0;
-        chance = Math.Clamp(chance, MinMoveChance, MaxMoveChance);
-        return new MoveResult(roll * 100 < chance, chance, rule.Kind == MoveKind.Intimidate ? IntimidateDuration : 0);
+        chance = Math.Clamp(chance + attack.Attacker.SkillMod(rule.Mod), MinMoveChance, MaxMoveChance);
+        double defense = StateDefense(attack.Defender, rule.Defense);
+        return new MoveResult(Lands(defense, chance), chance * (1 - defense / 100), rule.Duration);
     }
 
     // A self buff for the attacker holding the weapon, or why not: Center of

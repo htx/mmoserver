@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CreatureObject.h"
 #include "Datapad.h"
 #include "GroupManager.h"
+#include "Heightmap.h"
 #include "MissionBag.h"
 #include "MissionObject.h"
 #include "NPCObject.h"
@@ -96,6 +97,45 @@ glm::vec3 randomGroundOffset(float min_distance, float max_distance)
     float distance = static_cast<float>(min_distance + (max_distance - min_distance) * (gRandom->getRand() / static_cast<double>(RAND_MAX)));
 
     return glm::vec3(std::cos(angle) * distance, 0.0f, std::sin(angle) * distance);
+}
+
+// A destroy mission's place: 500 m to 1.5 km away (reconstructed), where a
+// wild lair could be too (docs/SPAWNS.md).
+bool chooseLairSpot(const glm::vec3& from, glm::vec3* spot)
+{
+    for(int attempt = 0; attempt < 60; ++attempt)
+    {
+        const glm::vec3 there = from + randomGroundOffset(500.0f, 1500.0f);
+        if(NpcManager::Instance()->wildLairs().isClear(there))
+        {
+            *spot = glm::vec3(there.x, 0.0f, there.z);
+            return true;
+        }
+    }
+    return false;
+}
+
+// A recon mission's: somewhere to walk to, in town or out of it, on land and
+// not at anybody's house.
+bool chooseReconSpot(const glm::vec3& from, float nearest, float furthest, glm::vec3* spot)
+{
+    for(int attempt = 0; attempt < 60; ++attempt)
+    {
+        const glm::vec3 there = from + randomGroundOffset(nearest, furthest);
+        if(std::fabs(there.x) < 7600.0f && std::fabs(there.z) < 7600.0f && !NpcManager::Instance()->wildLairs().isBuiltUp(there)
+            && !(gHeightmap && gHeightmap->isWater(there.x, there.z)))
+        {
+            *spot = glm::vec3(there.x, gHeightmap ? gHeightmap->getHeight(there.x, there.z) : from.y, there.z);
+            return true;
+        }
+    }
+    return false;
+}
+
+// On the ground only: a place is chosen, and saved, without its height.
+float groundDistance(const glm::vec3& a, const glm::vec3& b)
+{
+    return glm::distance(glm::vec2(a.x, a.z), glm::vec2(b.x, b.z));
 }
 
 // Outdoor townsfolk (filler NPCs) within `range` of `from`. The spatial
@@ -626,6 +666,10 @@ void MissionManager::missionRequest(PlayerObject* player, uint64 mission_id)
     //Update the name and mission waypoint
     mission->setNameFile(mission->getTitleFile().getRawData());
     mission->setName(mission->getTitle().getRawData());
+    // It may have been offered a while ago. Without room now, the checks on
+    // the way there look again.
+    bool moved = false;
+    _makeRoom(mission, &moved);
     if(mission->getMissionType() == survey)
     {
         MissionObject updater;
@@ -1460,7 +1504,15 @@ bool MissionManager::checkReconMission(MissionObject* mission)
 {
     if (mission->getMissionType() != recon) return false;
 
-    if(glm::distance(mission->getOwner()->mPosition, mission->getDestination().Coordinates) < 20)
+    PlayerObject* owner = mission->getOwner();
+    bool moved = false;
+    if(groundDistance(owner->getWorldPosition(), mission->getDestination().Coordinates) < 128.0f && _makeRoom(mission, &moved) && moved)
+    {
+        _moveWaypoint(owner, mission, mission->getDestination().Coordinates, mission->getDestination().PlanetCRC);
+        _saveMission(owner, mission);
+    }
+
+    if(groundDistance(owner->getWorldPosition(), mission->getDestination().Coordinates) < 20)
     {
         Datapad* datapad			= mission->getOwner()->getDataPad();
         missionComplete(mission->getOwner(),mission);
@@ -1487,9 +1539,26 @@ bool MissionManager::checkDestroyMission(MissionObject* mission)
 
     // keep checking until the owner is close (outside, positions are world)
     if(owner->getParentId() != 0 ||
-       glm::distance(owner->mPosition, mission->getDestination().Coordinates) > 128.0f)
+       groundDistance(owner->mPosition, mission->getDestination().Coordinates) > 128.0f)
     {
         return true;
+    }
+
+    // Somebody has built there on the player's way: another place, where he
+    // may have to walk on to.
+    bool moved = false;
+    if(!_makeRoom(mission, &moved))
+    {
+        return true;	// no room now, try again next time
+    }
+    if(moved)
+    {
+        _moveWaypoint(owner, mission, mission->getDestination().Coordinates, mission->getDestination().PlanetCRC);
+        _saveMission(owner, mission);
+        if(groundDistance(owner->mPosition, mission->getDestination().Coordinates) > 128.0f)
+        {
+            return true;
+        }
     }
 
     uint64 lairId = gWorldManager->getRandomNpNpcIdSequence();
@@ -1558,6 +1627,61 @@ void MissionManager::handleObjectReady(Object* object)
     lair->mPosition.z = pending.position.z;
     lair->mPosition.y = lair->getHeightAt2DPosition(pending.position.x, pending.position.z, true);
     lair->respawn();
+}
+
+//======================================================================================================================
+
+bool MissionManager::_makeRoom(MissionObject* mission, bool* moved)
+{
+    *moved = false;
+    const bool lair = mission->getMissionType() == destroy && mission->getLairsTypeId() != 0;
+    const WildLairs& lairs = NpcManager::Instance()->wildLairs();
+    Location destination = mission->getDestination();
+    if((!lair && mission->getMissionType() != recon) || !mission->isHere() || !lairs.isBuiltUp(destination.Coordinates))
+    {
+        return true;
+    }
+
+    const glm::vec3 before = destination.Coordinates;
+    bool found = lair ? lairs.findClearNear(before, &destination.Coordinates) : chooseReconSpot(before, 32.0f, 128.0f, &destination.Coordinates);
+    if(!found && lair)
+    {
+        found = chooseLairSpot(before, &destination.Coordinates);
+    }
+    else if(!found)
+    {
+        found = chooseReconSpot(before, 50.0f, 500.0f, &destination.Coordinates);
+    }
+    if(!found)
+    {
+        LOG(INFO) << "Mission " << mission->getId() << ": built up at " << before.x << ", " << before.z << " and no room elsewhere now";
+        return false;
+    }
+    mission->setDestination(destination);
+    *moved = true;
+    LOG(INFO) << "Mission " << mission->getId() << ": built up at " << before.x << ", " << before.z << ", now at "
+              << destination.Coordinates.x << ", " << destination.Coordinates.z;
+    return true;
+}
+
+//======================================================================================================================
+
+void MissionManager::missionLairHasNoRoom(uint64 missionId, uint64 ownerId, uint64 lairId)
+{
+    for(auto it = mMissionLairs.begin(); it != mMissionLairs.end();)
+    {
+        it = it->second == lairId ? mMissionLairs.erase(it) : std::next(it);
+    }
+
+    // Logged off: at the next login the mission gets a new lair.
+    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(ownerId));
+    Datapad* datapad = player ? player->getDataPad() : NULL;
+    MissionObject* mission = datapad ? datapad->getMissionById(missionId) : NULL;
+    if(mission && mission->getMissionType() == destroy && mission->getLairId() == lairId)
+    {
+        mission->setLairId(0);
+        mission->setTaskId(gWorldManager->addMissionToProcess(mission));
+    }
 }
 
 //======================================================================================================================
@@ -1900,14 +2024,7 @@ MissionObject* MissionManager::generateDestroyMission(MissionObject* mission, ui
     Location destination;
     destination.CellID = 0;
     destination.PlanetCRC = BString(gWorldManager->getPlanetNameThis()).getCrc();
-    bool found = false;
-    for(int attempt = 0; attempt < 60 && !found; ++attempt)
-    {
-        destination.Coordinates = from + randomGroundOffset(500.0f, 1500.0f);
-        destination.Coordinates.y = 0.0f;
-        found = lairs.isClear(destination.Coordinates);
-    }
-    if(!found)
+    if(!chooseLairSpot(from, &destination.Coordinates))
     {
         return NULL;
     }
@@ -2441,9 +2558,10 @@ MissionObject* MissionManager::generateReconMission(MissionObject* mission)
     //int radius = 500; //500m radius
     Location destination;
 
-    glm::vec3 new_vector = randomGroundOffset(50.0f, 500.0f);
-
-    destination.Coordinates = mission->getOwner()->mPosition + new_vector;
+    if(!chooseReconSpot(mission->getOwner()->getWorldPosition(), 50.0f, 500.0f, &destination.Coordinates))
+    {
+        return NULL;
+    }
     destination.CellID = 0;
     destination.PlanetCRC = BString(gWorldManager->getPlanetNameThis()).getCrc();
     mission->setDestination(destination);

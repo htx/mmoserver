@@ -124,6 +124,36 @@ void ContainerManager::unRegisterPlayerFromContainer(Object* container, PlayerOb
 
 
 
+// For an object that is in no container the world knows, a component in a
+// crafting slot: nobody finds out over the container who knows it. It has to be
+// done before the object is freed, the players keep its address.
+void ContainerManager::unRegisterWatchersFromObject(Object* object, PlayerObject* const except) const {
+    // a copy, unregistering takes them off the list
+    const PlayerObjectSet watchers = *object->getRegisteredWatchers();
+
+    std::for_each(watchers.begin(), watchers.end(), [=] (PlayerObject* player) {
+        if(player != except) {
+            unRegisterPlayerFromContainer(object, player);
+        }
+    });
+}
+
+
+// The player's client has no longer what is in this container, though nobody
+// told it so by the container: what the container was in went out of sight. So
+// no messages; the next time he opens it, he is sent its content again.
+void ContainerManager::forgetContainer(Object* container, PlayerObject* const player) const {
+    container->unRegisterWatcher(player);
+    player->unRegisterWatcher(container);
+
+    for(uint64 id : *container->getObjects()) {
+        if(Object* object = gWorldManager->getObjectById(id)) {
+            forgetContainer(object, player);
+        }
+    }
+}
+
+
 void ContainerManager::SendDestroyEquippedObject(Object* object) {
     CreatureObject* owner = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(object->getParentId()));
     if(!owner) {
@@ -352,6 +382,13 @@ void ContainerManager::updateObjectPlayerRegistrations(Object* newContainer, Obj
 
 
 void ContainerManager::deleteObject(Object* object, Object* parent) {
+    // In no container: it is being handed over in a trade (Trade::takeOffered)
+    // and belongs to somebody else already.
+    if(!parent) {
+        LOG(WARNING) << "ContainerManager::deleteObject: " << object->getId() << " is in no container, not deleted";
+        return;
+    }
+
     destroyObjectToRegisteredPlayers(parent,object->getId());
     parent->removeObject(object);
     gObjectFactory->deleteObjectFromDB(object);

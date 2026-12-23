@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ResourceContainer.h"
+#include "ResourceManager.h"
 #include "PlayerObject.h"
 #include "Resource.h"
 #include "ResourceType.h"
@@ -67,8 +68,13 @@ void ResourceContainer::setResourceId(uint64 id)
 }
 
 
+// NULL while this zone doesn't know the resource: one that has spawned since
+// it last looked, brought from another planet.
 Resource* ResourceContainer::getResource()
 {
+    if(!mResource && (mResource = gResourceManager->getResourceById(mResourceId)))
+        setModelString(mResource->getType()->getContainerModel().getAnsi());
+
     return mResource;
 }
 
@@ -134,7 +140,7 @@ uint32 ResourceContainer::getCategoryBazaar()
 
 void ResourceContainer::sendAttributes(PlayerObject* playerObject)
 {
-    if(!(playerObject->isConnected()))
+    if(!(playerObject->isConnected()) || !getResource())
         return;
 
     Message*	newMessage;

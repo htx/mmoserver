@@ -28,19 +28,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactory.h"
 #include "HarvesterObject.h"
 #include "PlayerObject.h"
-#include "Inventory.h"
-
-#include "ResourceContainer.h"
 #include "StructureManager.h"
 #include "UIManager.h"
 
 #include "MessageLib/MessageLib.h"
-
-#include "DatabaseManager/Database.h"
-#include "DatabaseManager/DatabaseResult.h"
-#include "DatabaseManager/DataBinding.h"
-
-#include <cassert>
 
 //=============================================================================
 
@@ -80,33 +71,28 @@ bool HarvesterObject::checkResourceList(uint64 id)
 
 
 //=============================================================================
-// gets the spec extractionrate
+// gets the spec extractionrate: the structure's own, in units per minute at a
+// concentration of 100%. Generators have one too. The database harvests by what
+// _selectResource makes of it.
 
 float HarvesterObject::getSpecExtraction()
 {
+    if(this->hasInternalAttribute("examine_extractionrate"))
+        return this->getInternalAttribute<float>("examine_extractionrate");
 
-    if(!this->hasAttribute("examine_extractionrate"))
-    {
-        this->addAttribute("examine_extractionrate","3.0");
-    }
-
-    return this->getAttribute<float>("examine_extractionrate");
-
+    // only without migration 139: every structure has a rate since then
+    return 3.0f;
 }
 
 //=============================================================================
-// gets the spec hoppersize
+// gets the spec hoppersize: the structure's own, at which the database stops it
 
 float HarvesterObject::getHopperSize()
 {
+    if(this->hasInternalAttribute("examine_hoppersize"))
+        return this->getInternalAttribute<float>("examine_hoppersize");
 
-    if(!this->hasAttribute("examine_hoppersize"))
-    {
-        this->addAttribute("examine_hoppersize","3000.0");
-    }
-
-    return this->getAttribute<float>("examine_hoppersize");
-
+    return 3000.0f;
 }
 
 //=============================================================================
@@ -278,289 +264,4 @@ void HarvesterObject::prepareCustomRadialMenu(CreatureObject* creatureObject, ui
     RadialMenuPtr radialPtr(radial);
     mRadialMenu = radialPtr;
 }
-
-
-//=============================================================================
-// creates resource containers ín our inventory
-void HarvesterObject::createResourceContainer(uint64 resID, PlayerObject* player, uint32 amount)
-{
-    //now create the resource container
-
-    ObjectIDList*			invObjects	= dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getObjects();
-    ObjectIDList::iterator	listIt		= invObjects->begin();
-
-    uint32 rAmount = amount;
-
-    while(listIt != invObjects->end())
-    {
-        // we are looking for resource containers
-        ResourceContainer* resCont = dynamic_cast<ResourceContainer*>(gWorldManager->getObjectById((*listIt)));
-        if(resCont)
-        {
-            uint32 targetAmount	= resCont->getAmount();
-            uint32 maxAmount	= resCont->getMaxAmount();
-            uint32 newAmount;
-
-            if((resCont->getResourceId() == resID))
-            {
-                //find out how much we can add to the container
-                uint32 addAmount = maxAmount - targetAmount;
-
-                if(addAmount >rAmount)
-                {
-                    addAmount = rAmount;
-                    rAmount = 0;
-                }
-                else
-                    rAmount -= addAmount;
-
-                if(addAmount)
-                {
-                    // find out how big our container is now
-                    newAmount = targetAmount + addAmount;
-
-                    // update target container
-                    resCont->setAmount(newAmount);
-
-                    gMessageLib->sendResourceContainerUpdateAmount(resCont,player);
-
-                    gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=%u WHERE id=%" PRIu64 "",gWorldManager->getDatabase()->galaxy(),newAmount,resCont->getId());
-                    
-                }
-            }
-        }
-
-        ++listIt;
-    }
-
-    // or need to create a new one
-
-    while(rAmount)
-    {
-        uint32 a = 100000;
-
-        if( a > rAmount)
-            a = rAmount;
-
-        gObjectFactory->requestNewResourceContainer(dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)),resID,player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)->getId(),99,a);
-        rAmount -= a;
-
-    }
-
-
-}
-
-void HarvesterObject::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
-{
-    StructureManagerAsyncContainer* asynContainer = (StructureManagerAsyncContainer*)ref;
-
-    switch(asynContainer->mQueryType)
-    {
-
-    case Structure_ResourceRetrieve:
-    {
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-        HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-
-        DataBinding* binding = gWorldManager->getDatabase()->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-
-        uint64 count;
-        uint32 error;
-        count = result->getRowCount();
-
-        if(!count)
-        {
-            assert(false && "HarvesterObject::handleDatabaseJobComplete Structure_ResourceRetrieve did not find any resources");
-            return;
-        }
-
-        result->getNextRow(binding,&error);
-        if(error > 0)
-        {
-            //mmh there was something fishy ... no changes db side
-            gMessageLib->sendResourceEmptyHopperResponse(harvester,player,error, asynContainer->command.b1, asynContainer->command.b2);
-            return;
-        }
-
-        createResourceContainer(asynContainer->command.ResourceId, player, asynContainer->command.Amount);
-
-
-        StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(Structure_ResourceDiscardUpdateHopper,player->getClient());
-        asyncContainer->mStructureId	= asynContainer->mStructureId;
-        asyncContainer->mPlayerId		= asynContainer->mPlayerId;
-        asyncContainer->command			= asynContainer->command;
-
-        gWorldManager->getDatabase()->executeSqlAsync(harvester,asyncContainer,"SELECT hr.resourceID, hr.quantity FROM %s.harvester_resources hr WHERE hr.ID = '%" PRIu64 "' ",gWorldManager->getDatabase()->galaxy(), harvester->getId());
-        
-
-    }
-    break;
-
-    case Structure_ResourceDiscard:
-    {
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-        HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-
-        DataBinding* binding = gWorldManager->getDatabase()->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-
-        uint64 count;
-        uint32 error;
-        count = result->getRowCount();
-
-        if(!count)
-        {
-            assert(false && "HarvesterObject::handleDatabaseJobComplete Structure_ResourceDiscard did not find resource");
-            return;
-        }
-
-        result->getNextRow(binding,&error);
-        gWorldManager->getDatabase()->destroyDataBinding(binding);
-
-        if(error > 0)
-        {
-            //mmh there was something fishy ... no changes db side
-            gMessageLib->sendResourceEmptyHopperResponse(harvester,player,error, asynContainer->command.b1, asynContainer->command.b2);
-            return;
-        }
-
-        StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(Structure_ResourceDiscardUpdateHopper,player->getClient());
-        asyncContainer->mStructureId	= asynContainer->mStructureId;
-        asyncContainer->mPlayerId		= asynContainer->mPlayerId;
-        asyncContainer->command			= asynContainer->command;
-
-        gWorldManager->getDatabase()->executeSqlAsync(harvester,asyncContainer,"SELECT hr.resourceID, hr.quantity FROM %s.harvester_resources hr WHERE hr.ID = '%" PRIu64 "' ",gWorldManager->getDatabase()->galaxy(),harvester->getId());
-        
-    }
-    break;
-
-    case Structure_ResourceDiscardUpdateHopper:
-    {
-        uint64 count = result->getRowCount();
-
-        HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-
-        DataBinding* binding = gWorldManager->getDatabase()->createDataBinding(2);
-        binding->addField(DFT_uint64,offsetof(HarvesterHopperItem,ResourceID),8,0);
-        binding->addField(DFT_float,offsetof(HarvesterHopperItem,Quantity),4,1);
-
-        HResourceList*	hRList = harvester->getResourceList();
-
-        hRList->clear();
-
-        HarvesterHopperItem hopperTemp;
-        for(uint64 i=0; i <count; i++)
-        {
-            result->getNextRow(binding,&hopperTemp);
-            hRList->push_back(std::make_pair(hopperTemp.ResourceID,hopperTemp.Quantity));
-        }
-
-        //now send the update to the client
-        gMessageLib->SendHarvesterHopperUpdate(harvester,player);
-
-        gMessageLib->sendResourceEmptyHopperResponse(harvester,player,0, asynContainer->command.b2, asynContainer->command.b2);
-
-        gWorldManager->getDatabase()->destroyDataBinding(binding);
-
-    }
-    break;
-
-    case Structure_GetResourceData:
-    {
-        uint64 count = result->getRowCount();
-
-        HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-
-        DataBinding* binding = gWorldManager->getDatabase()->createDataBinding(2);
-        binding->addField(DFT_uint64,offsetof(HarvesterHopperItem,ResourceID),8,0);
-        binding->addField(DFT_float,offsetof(HarvesterHopperItem,Quantity),4,1);
-
-        HResourceList*	hRList = harvester->getResourceList();
-
-        hRList->clear();
-
-        HarvesterHopperItem hopperTemp;
-        for(uint64 i=0; i <count; i++)
-        {
-            result->getNextRow(binding,&hopperTemp);
-            hRList->push_back(std::make_pair(hopperTemp.ResourceID,hopperTemp.Quantity));
-        }
-
-        //now send the update to the client
-        gMessageLib->sendHarvesterResourceData(harvester,player);
-        gMessageLib->sendBaselinesHINO_7(harvester,player);
-
-        gWorldManager->getDatabase()->destroyDataBinding(binding);
-
-    }
-    break;
-
-    //read in the current resource hoppers contents
-    case Structure_HopperUpdate:
-    {
-        uint64 count = result->getRowCount();
-
-        HarvesterObject* harvester = dynamic_cast<HarvesterObject*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-
-        DataBinding* binding = gWorldManager->getDatabase()->createDataBinding(2);
-        binding->addField(DFT_uint64,offsetof(HarvesterHopperItem,ResourceID),8,0);
-        binding->addField(DFT_float,offsetof(HarvesterHopperItem,Quantity),4,1);
-
-        HResourceList*	hRList = harvester->getResourceList();
-
-        hRList->clear();
-
-        HarvesterHopperItem hopperTemp;
-        for(uint64 i=0; i <count; i++)
-        {
-            result->getNextRow(binding,&hopperTemp);
-            hRList->push_back(std::make_pair(hopperTemp.ResourceID,hopperTemp.Quantity));
-        }
-
-        //now send the update to the client
-        gMessageLib->SendHarvesterHopperUpdate(harvester,player);
-
-        gWorldManager->getDatabase()->destroyDataBinding(binding);
-    }
-    break;
-
-    case Structure_HopperDiscard:
-    {
-        //PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-        if(!player)
-        {
-            return;
-        }
-
-        StructureManagerAsyncContainer* asyncContainer = new StructureManagerAsyncContainer(Structure_HopperUpdate,player->getClient());
-
-        asyncContainer->mStructureId	= this->getId();
-        asyncContainer->mPlayerId		= player->getId();
-
-        int8 sql[250];
-        sprintf(sql,"SELECT hr.resourceID, hr.quantity FROM %s.harvester_resources hr WHERE hr.ID = '%" PRIu64 "' ",gWorldManager->getDatabase()->galaxy(),this->getId());
-
-        gWorldManager->getDatabase()->executeSqlAsync(this,asyncContainer,sql);
-        
-
-    }
-    break;
-
-
-    default:
-        break;
-
-    }
-
-    SAFE_DELETE(asynContainer);
-}
-
-
-
 

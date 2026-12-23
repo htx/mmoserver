@@ -678,6 +678,13 @@ bool MessageLib::sendCreateResourceContainer(ResourceContainer* resource_contain
         return false;
     }
 
+    // Unknown to this zone until it looks for new resources again: the player
+    // sees the container after that, the next time it is sent.
+    if(!resource_container->getResource()) {
+        LOG(WARNING) << "Resource container " << resource_container->getId() << " not shown: unknown resource " << resource_container->getResourceId();
+        return false;
+    }
+
     sendCreateObjectByCRC(resource_container, target, false);
 
     uint64_t parent_id = resource_container->getParentId();
@@ -793,11 +800,15 @@ bool MessageLib::sendCreateFactory(FactoryObject* factory, PlayerObject* target)
     sendBaselinesINSO_3(factory, target);
     sendBaselinesINSO_6(factory, target);
 
-    TangibleObject* ingredient_hopper = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(factory->getIngredientHopper()));
-    sendCreateTano(ingredient_hopper, target);
-
-    TangibleObject* output_hopper = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(factory->getOutputHopper()));
-    sendCreateTano(output_hopper, target);
+    // He sees the factory anew, after he was away or logged off: the hoppers
+    // come empty, and opening them has to send what is in them again.
+    for (uint64 hopper_id : {factory->getIngredientHopper(), factory->getOutputHopper()}) {
+        TangibleObject* hopper = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(hopper_id));
+        if (hopper) {
+            gContainerManager->forgetContainer(hopper, target);
+        }
+        sendCreateTano(hopper, target);
+    }
 
 
     sendEndBaselines(factory->getId(), target);

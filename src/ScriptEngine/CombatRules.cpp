@@ -37,6 +37,7 @@ DotNetWeapon weaponData(const CombatWeapon& weapon)
 {
     DotNetWeapon data = {};
     data.group = weapon.group.c_str();
+    data.skill = weapon.skill.c_str();
     data.damageType = weapon.damageType.c_str();
     data.minDamage = weapon.minDamage;
     data.maxDamage = weapon.maxDamage;
@@ -63,10 +64,25 @@ struct SideData
         {
             states.push_back({state.c_str(), 1, 0});
         }
+        for (const auto& piece : side.armorPieces)
+        {
+            effectiveness.push_back(pairs(piece.second.effectiveness));
+            pieces.push_back({piece.first.c_str(), effectiveness.back().data(),
+                              static_cast<int32_t>(effectiveness.back().size()), piece.second.rating});
+        }
         data.kind = side.kind.c_str();
         data.posture = side.posture.c_str();
+        data.weapon = side.weapon.c_str();
+        data.weaponSkill = side.weaponSkill.c_str();
         data.toHit = side.toHit;
+        data.speed = side.speed;
+        data.strength = side.strength;
+        data.quickness = side.quickness;
+        data.focus = side.focus;
         data.armorRating = side.armorRating;
+        data.level = side.level;
+        data.meleeMitigation = side.meleeMitigation;
+        data.rangedMitigation = side.rangedMitigation;
         data.skillMods = mods.data();
         data.skillModCount = static_cast<int32_t>(mods.size());
         data.armor = armor.data();
@@ -75,6 +91,8 @@ struct SideData
         data.buffCount = static_cast<int32_t>(buffs.size());
         data.states = states.data();
         data.stateCount = static_cast<int32_t>(states.size());
+        data.armorPieces = pieces.data();
+        data.armorPieceCount = static_cast<int32_t>(pieces.size());
     }
 
     template<typename Map>
@@ -90,6 +108,8 @@ struct SideData
     }
 
     std::vector<DotNetPair> mods, armor, buffs, states;
+    std::vector<std::vector<DotNetPair> > effectiveness;    // of each piece
+    std::vector<DotNetArmorPiece> pieces;
     DotNetSide data;
 };
 
@@ -101,6 +121,10 @@ struct AttackData
         {
             effects.push_back({effect.first.c_str(), effect.second.chance, effect.second.duration});
         }
+        for (const std::string& pool : attack.pools)
+        {
+            pools.push_back({pool.c_str(), 1, 0});
+        }
         data.attacker = attacker.data;
         data.defender = defender.data;
         data.weapon = weaponData(attack.weapon);
@@ -111,7 +135,11 @@ struct AttackData
         data.healthCostMultiplier = attack.healthCostMultiplier;
         data.actionCostMultiplier = attack.actionCostMultiplier;
         data.mindCostMultiplier = attack.mindCostMultiplier;
-        data.pool = attack.pool.empty() ? nullptr : attack.pool.c_str();
+        data.healthCost = attack.healthCost;
+        data.actionCost = attack.actionCost;
+        data.mindCost = attack.mindCost;
+        data.pools = pools.data();
+        data.poolCount = static_cast<int32_t>(pools.size());
         data.effects = effects.data();
         data.effectCount = static_cast<int32_t>(effects.size());
         data.special = attack.special ? 1 : 0;
@@ -121,14 +149,16 @@ struct AttackData
     AttackData& operator=(const AttackData&) = delete;
 
     SideData                attacker, defender;
-    std::vector<DotNetPair> effects;
+    std::vector<DotNetPair> effects, pools;
     DotNetAttack            data;
 };
 
 // By the numbers of the rules' enums (src/Scripting/Combat.cs).
 const char* const kPools[] = {"health", "action", "mind"};
-const char* const kEffects[] = {"knockdown", "posture_down", "posture_up", "stun", "dizzy", "blind", "intimidate"};
-const char* const kMoveKinds[] = {"intimidate", "taunt"};
+const char* const kEffects[] = {"knockdown", "posture_down", "posture_up", "stun", "dizzy", "blind", "intimidate", "delay", "strafe"};
+const char* const kMoveKinds[] = {"intimidate", "taunt", "delay"};
+const char* const kDefenses[] = {"", "block", "dodge", "counterattack"};
+const char* const kBodyParts[] = {"head", "chest", "left_bicep", "right_bicep", "left_bracer", "right_bracer", "hands", "legs", "feet"};
 
 template<size_t N>
 std::string named(const char* const (&names)[N], int32_t number)
@@ -167,6 +197,16 @@ CombatOutcome CombatRules::attack(const CombatAttack& attack)
             for (int32_t i = 0; i < result.effectCount; ++i)
             {
                 outcome.effects.push_back(std::make_pair(named(kEffects, result.effects[i]), static_cast<float>(result.effectDurations[i])));
+            }
+            for (int32_t i = 0; i < result.resistedCount; ++i)
+            {
+                outcome.resisted.push_back(named(kEffects, result.resisted[i]));
+            }
+            outcome.defense = named(kDefenses, result.defense);
+            for (int32_t i = 0; i < result.bodyHitCount; ++i)
+            {
+                const int32_t* fields = result.bodyHits + i * DotNetOutcome::kBodyHitFields;
+                outcome.bodyHits.push_back({named(kBodyParts, fields[0]), fields[1], fields[2], fields[3], fields[4]});
             }
             return outcome;
         }
@@ -296,6 +336,36 @@ bool CombatRules::incapWindow(int& seconds)
         if (combat->incapWindow(&window) > 0)
         {
             seconds = window;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool CombatRules::dizzyFall(bool& falls, float& seconds)
+{
+    if (const DotNetCombatApi* combat = api(mScripts))
+    {
+        int32_t down = 0;
+        double wait = 0;
+        if (combat->dizzyFall(&down, &wait) > 0)
+        {
+            falls = down != 0;
+            seconds = static_cast<float>(wait);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool CombatRules::effectRest(float& seconds)
+{
+    if (const DotNetCombatApi* combat = api(mScripts))
+    {
+        double rest = 0;
+        if (combat->effectRest(&rest) > 0)
+        {
+            seconds = static_cast<float>(rest);
             return true;
         }
     }

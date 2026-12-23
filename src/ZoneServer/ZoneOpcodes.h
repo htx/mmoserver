@@ -77,6 +77,7 @@ enum zone_opcodes
     opAcceptTransactionMessage			=   0xB131CA17,
     opRemoveItemMessage					=	0x4417AF8B,
     opAddItemMessage					=   0x1E8D1356,
+    opAddItemFailedMessage				=   0x69D3E1D2,
     opTradeCompleteMessage				=   0xC542038B,
     opAbortTradeMessage					=	0x9CA80F98,
     opBeginTradeMessage					=	0x325932D8,

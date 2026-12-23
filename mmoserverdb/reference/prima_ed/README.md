@@ -24,7 +24,8 @@ Reference data: migrations take their values from here and cite the page.
   "weapon" means the weapon's range. ActionShot2's name is missing from the
   page; it follows ActionShot1 with the same description. Polearm Sweep2's
   to-hit is printed 15 where the other polearm moves have 10; kept as
-  printed.
+  printed. `time_mod` and `damage_mod` are the launch's: `../players_2004/`
+  has later ones, which migration 144 sets for all but the one-handed moves.
 
 - `creatures.csv` (creature tables, pp. 396-483, each row across a page
   pair: `page` the names and stats, `facing` the to-hit, XP and flags):

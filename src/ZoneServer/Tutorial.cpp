@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "BuildingObject.h"
 #include "CharSheetManager.h"
 #include "Container.h"
+#include "CraftingSessionFactory.h"
 #include "Datapad.h"
 #include "Inventory.h"
 #include "PlayerObject.h"
@@ -129,6 +130,9 @@ Tutorial::~Tutorial()
 
 void Tutorial::warpToStartingLocation(BString startingLocation)
 {
+    // nobody leaves the planet while crafting (CharacterLoginHandler)
+    gCraftingSessionFactory->destroySession(mPlayerObject->getCraftingSession());
+
     TutorialQueryContainer* asContainer = new TutorialQueryContainer();
     asContainer->mQueryType = TutorialQuery_PlanetLocation;
     asContainer->mId = mPlayerObject->getId();

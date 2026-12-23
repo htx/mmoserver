@@ -102,6 +102,9 @@ public:
     // Replaces expired resources in the database, then loads the changes.
     void						rotateResources();
     // get map references
+    // Is it of the class ("metal", "steel_duranium"), or the resource of that name?
+    bool						isResourceOfClass(Resource* resource, const std::string& name);
+
     ResourceIdMap*				getResourceIdMap();
     ResourceCRCNameMap*			getResourceCRCNameMap();
     ResourceTypeMap*			getResourceTypeMap();

@@ -87,6 +87,10 @@ public:
 	void					registerPlayerToStaticContainer(Object* container, PlayerObject* const player, bool playerCreate = false) const;
 
 	void					unRegisterPlayerFromContainer(Object* container, PlayerObject* const player) const;
+	//all who know the object, except the one given
+	void					unRegisterWatchersFromObject(Object* object, PlayerObject* const except = NULL) const;
+	//the client has lost the container and its content by itself: no messages
+	void					forgetContainer(Object* container, PlayerObject* const player) const;
 	void					createObjectToRegisteredPlayers(Object* container,Object* object);
 
 

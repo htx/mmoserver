@@ -12,8 +12,9 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 */
 
 // The combat rules (data/script/combat/rules.cs), asked as the zone asks
-// them, against what the guide says (An Empire Divided, 2003). The dice are
-// fixed where a result depends on them. An attack rolls for the hit, the
+// them, against what the guide (An Empire Divided, 2003) and the swganh wiki
+// (pages and revisions: rules.cs) say, with examples worked out by hand. The
+// dice are fixed where a result depends on them. An attack rolls for the hit, the
 // damage, the pool, each effect that has a chance, and the wound, in this
 // order.
 
@@ -86,68 +87,164 @@ protected:
     CombatRules rules_;
 };
 
-// The base chance is 50; the weapon's modifier goes in straight lines from
-// point blank to ideal to longest range (p. 66).
+// 66 plus half the weapon's modifier, which goes in straight lines from point
+// blank to ideal to longest range (p. 66).
 TEST_F(CombatRulesTest, AccuracyFollowsTheWeaponsCurve) {
     CombatAttack a = cdefAttack();
-    a.accuracyBonus = 40;           // away from the bounds of 5 and 95
     a.weapon.midMod = 0;
     a.weapon.zeroMod = -40;
     a.weapon.maxMod = -80;
-    EXPECT_FLOAT_EQ(50, (a.distance = 0, chance(a)));
-    EXPECT_FLOAT_EQ(50, (a.distance = 2, chance(a)));
-    EXPECT_FLOAT_EQ(70, (a.distance = 9.5f, chance(a)));
-    EXPECT_FLOAT_EQ(90, (a.distance = 17, chance(a)));
-    EXPECT_FLOAT_EQ(50, (a.distance = 41.5f, chance(a)));
-    EXPECT_FLOAT_EQ(10, (a.distance = 66, chance(a)));
-    EXPECT_FLOAT_EQ(10, (a.distance = 100, chance(a)));
+    EXPECT_FLOAT_EQ(46, (a.distance = 0, chance(a)));
+    EXPECT_FLOAT_EQ(46, (a.distance = 2, chance(a)));
+    EXPECT_FLOAT_EQ(56, (a.distance = 9.5f, chance(a)));
+    EXPECT_FLOAT_EQ(66, (a.distance = 17, chance(a)));
+    EXPECT_FLOAT_EQ(46, (a.distance = 41.5f, chance(a)));
+    EXPECT_FLOAT_EQ(26, (a.distance = 66, chance(a)));
+    EXPECT_FLOAT_EQ(26, (a.distance = 100, chance(a)));
 }
 
 // The target window with the noob CDEF, standing against a womp rat
 // (docs/COMBAT.md): -15 at 2 m, +3 at 8, +23 at 16, -31 at 40, the client
 // adding its own -5.
 TEST_F(CombatRulesTest, AccuracyMatchesTheTargetWindow) {
-    EXPECT_NEAR(50 - 15 + 5, chance(cdefAttack(2)), 2);
-    EXPECT_NEAR(50 + 3 + 5, chance(cdefAttack(8)), 2);
-    EXPECT_NEAR(50 + 23 + 5, chance(cdefAttack(16)), 2);
-    EXPECT_NEAR(50 - 31 + 5, chance(cdefAttack(40)), 2);
+    EXPECT_NEAR(66 + (-15 + 5) / 2.0, chance(cdefAttack(2)), 1);
+    EXPECT_NEAR(66 + (3 + 5) / 2.0, chance(cdefAttack(8)), 1);
+    EXPECT_NEAR(66 + (23 + 5) / 2.0, chance(cdefAttack(16)), 1);
+    EXPECT_NEAR(66 + (-31 + 5) / 2.0, chance(cdefAttack(40)), 1);
 }
 
-TEST_F(CombatRulesTest, SkillModsAndPosturesCount) {
+// Novice Marksman, +10 pistol accuracy (p. 145), with the starter pistol.
+TEST_F(CombatRulesTest, ANoviceMarksmanHitsAsWorkedOut) {
+    CombatAttack a = cdefAttack();
+    a.attacker.skillMods["pistol_accuracy"] = 10;
+    EXPECT_FLOAT_EQ(86, chance(a));                         // 66 + (10 + 30) / 2
+    EXPECT_FLOAT_EQ(66, (a.distance = 1, chance(a)));       // 66 + (10 - 10) / 2
+    EXPECT_FLOAT_EQ(26, (a.distance = 66, chance(a)));      // 66 + (10 - 90) / 2
+}
+
+TEST_F(CombatRulesTest, PosturesCount) {
     CombatAttack a = cdefAttack();
     a.weapon.midMod = 0;
-    EXPECT_FLOAT_EQ(50, chance(a));
-    // Novice Marksman: +10 pistol accuracy (p. 145).
     a.attacker.skillMods["pistol_accuracy"] = 10;
-    EXPECT_FLOAT_EQ(60, chance(a));
+    EXPECT_FLOAT_EQ(71, chance(a));
+    // The attacker's counts in full, the target's half.
     a.attacker.posture = "kneeling";
-    EXPECT_FLOAT_EQ(70, chance(a));
-    // Against a prone target it is harder from afar, and easier close by (p. 73).
+    EXPECT_FLOAT_EQ(86, chance(a));
+    a.defender.posture = "kneeling";
+    EXPECT_FLOAT_EQ(83.5f, chance(a));
     a.defender.posture = "prone";
-    EXPECT_FLOAT_EQ(50, chance(a));
-    a.weapon = CombatWeapon();
+    EXPECT_FLOAT_EQ(73.5f, chance(a));
+    a.accuracyBonus = -30;
+    a.attacker.posture = "prone";
+    EXPECT_FLOAT_EQ(58.5f, chance(a));
+    // Melee attacks hit the kneeling and the lying more easily.
+    CombatAttack blow;
+    blow.weapon.group = "onehandmelee";
+    blow.distance = 1;
+    EXPECT_FLOAT_EQ(66, chance(blow));
+    blow.defender.posture = "kneeling";
+    EXPECT_FLOAT_EQ(68.5f, chance(blow));
+    blow.defender.posture = "prone";
+    EXPECT_FLOAT_EQ(78.5f, chance(blow));
+    blow.defender.posture = "knocked_down";
+    EXPECT_FLOAT_EQ(78.5f, chance(blow));
+}
+
+TEST_F(CombatRulesTest, RunningCostsAccuracy) {
+    CombatAttack a = cdefAttack();
+    a.weapon.midMod = 0;
+    a.attacker.speed = 1.5f;                    // walks
+    EXPECT_FLOAT_EQ(66, chance(a));
+    a.attacker.speed = 5.4f;
+    EXPECT_FLOAT_EQ(41, chance(a));
+    a.attacker.skillMods["pistol_hit_while_moving"] = 30;
+    EXPECT_FLOAT_EQ(56, chance(a));
+    a.attacker.speed = 0;
+    EXPECT_FLOAT_EQ(66, chance(a));
+    a.attacker.skillMods["pistol_accuracy_while_standing"] = 15;
+    EXPECT_FLOAT_EQ(73.5f, chance(a));
+    a.attacker.posture = "kneeling";
+    EXPECT_FLOAT_EQ(81, chance(a));
+    // A running target is hard to hit, by blows too.
+    CombatAttack blow;
+    blow.defender.speed = 5.4f;
+    EXPECT_FLOAT_EQ(53.5f, chance(blow));
+}
+
+// The speed told last may be from before someone lay down or fell.
+TEST_F(CombatRulesTest, OnlyWhoStandsRuns) {
+    CombatAttack a = cdefAttack();
+    a.weapon.midMod = 0;
+    a.attacker.speed = 5.4f;
+    a.attacker.skillMods["pistol_hit_while_moving"] = 40;
+    a.attacker.posture = "prone";
+    a.accuracyBonus = -10;
+    EXPECT_FLOAT_EQ(86, chance(a));                         // 66 + 30 - 10
+    a.attacker.posture = "kneeling";
+    EXPECT_FLOAT_EQ(71, chance(a));                         // 66 + 15 - 10
+    CombatAttack blow;
+    blow.defender.speed = 5.4f;
+    blow.defender.posture = "knocked_down";
+    EXPECT_FLOAT_EQ(78.5f, chance(blow));                   // 66 + 25 / 2
+    blow.defender.posture = "prone";
+    EXPECT_FLOAT_EQ(78.5f, chance(blow));
+}
+
+TEST_F(CombatRulesTest, DefenceCountsHalfAndUpTo125) {
+    CombatAttack a;
     a.weapon.group = "onehandmelee";
-    a.distance = 1;
-    a.attacker.posture = "standing";
-    EXPECT_FLOAT_EQ(70, chance(a));
-    // The defence against its kind only.
     a.defender.skillMods["melee_defense"] = 25;
     a.defender.skillMods["ranged_defense"] = 100;
-    EXPECT_FLOAT_EQ(45, chance(a));
+    EXPECT_FLOAT_EQ(53.5f, chance(a));
     a.accuracyBonus = 15;
-    EXPECT_FLOAT_EQ(60, chance(a));
+    EXPECT_FLOAT_EQ(68.5f, chance(a));
+    a.defender.skillMods["melee_defense"] = 125;
+    EXPECT_FLOAT_EQ(18.5f, chance(a));
+    a.defender.skillMods["melee_defense"] = 200;
+    EXPECT_FLOAT_EQ(18.5f, chance(a));
+}
+
+// Heavy weapons and lightsabers have skills of their own.
+TEST_F(CombatRulesTest, AWeaponsOwnSkillComesBeforeItsGroups) {
+    CombatAttack a;
+    a.weapon.group = "launcher";
+    a.weapon.skill = "heavy_rocket_launcher";
+    a.weapon.speed = 10;
+    a.attacker.skillMods["heavy_rocket_launcher_accuracy"] = 40;
+    a.attacker.skillMods["heavy_rocket_launcher_speed"] = 20;
+    a.attacker.skillMods["ranged_accuracy"] = 6;
+    a.attacker.skillMods["heavy_acid_beam_accuracy"] = 50;
+    EXPECT_FLOAT_EQ(89, chance(a));
+    EXPECT_FLOAT_EQ(8, attack(a).delay);
+    // The acid rifle is a rifle by its group only.
+    a.weapon.group = "rifle";
+    a.weapon.skill = "heavy_rifle_acid";
+    a.attacker.skillMods = {{"rifle_accuracy", 50}, {"heavy_rifle_acid_accuracy", 10}};
+    EXPECT_FLOAT_EQ(71, chance(a));
+    a.weapon.group = "flamethrower";
+    a.weapon.skill = "";
+    a.attacker.skillMods = {{"heavy_flame_thrower_accuracy", 10}};
+    EXPECT_FLOAT_EQ(71, chance(a));
+    a.weapon.group = "saber";
+    a.weapon.skill = "polearmlightsaber";
+    a.attacker.skillMods = {{"polearmlightsaber_accuracy", 20}, {"polearmlightsaber_speed", 30}, {"onehandlightsaber_accuracy", 50}};
+    EXPECT_FLOAT_EQ(76, chance(a));
+    EXPECT_FLOAT_EQ(7, attack(a).delay);
 }
 
 TEST_F(CombatRulesTest, NoAttackIsCertainNorHopeless) {
     CombatAttack a = cdefAttack(66);
+    a.defender.skillMods["ranged_defense"] = 125;
     EXPECT_FLOAT_EQ(5, chance(a));
     a.distance = 17;
     a.accuracyBonus = 200;
     EXPECT_FLOAT_EQ(95, chance(a));
-    // A creature's own to-hit takes the place of the base.
+    // A creature's own to-hit takes the place of the 66.
     CombatAttack bite;
     bite.attacker.toHit = 28;
     EXPECT_FLOAT_EQ(28, chance(bite));
+    bite.defender.skillMods["melee_defense"] = 10;
+    EXPECT_FLOAT_EQ(23, chance(bite));
     // Lairs do not dodge.
     bite.defender.kind = "object";
     EXPECT_FLOAT_EQ(95, chance(bite));
@@ -157,12 +254,12 @@ TEST_F(CombatRulesTest, TheChanceIsTheShareOfHits) {
     CombatAttack a;
     a.weapon.group = "polearm";
     a.attacker.skillMods["polearm_accuracy"] = 20;
-    EXPECT_TRUE(attack(a, {0.699}).hit);
-    EXPECT_FALSE(attack(a, {0.7}).hit);
+    EXPECT_TRUE(attack(a, {0.759}).hit);
+    EXPECT_FALSE(attack(a, {0.761}).hit);
     roll({});
     int hits = 0;
     for (int i = 0; i < 10000; ++i) hits += rules_.attack(a).hit;
-    EXPECT_NEAR(7000, hits, 250);
+    EXPECT_NEAR(7600, hits, 250);
 }
 
 TEST_F(CombatRulesTest, DamageSpansTheWeapon) {
@@ -175,20 +272,131 @@ TEST_F(CombatRulesTest, DamageSpansTheWeapon) {
     EXPECT_EQ(0, attack(a, {0.99}).damage);
 }
 
-// p. 388: 100 damage becomes 156 two levels above the armour, 25 two below.
+// Players do half as much more, a quarter of that to each other.
+TEST_F(CombatRulesTest, PlayersHitHarderButNotEachOther) {
+    CombatAttack a = cdefAttack();
+    a.attacker.kind = "player";
+    EXPECT_EQ(75, attack(a, {0}).damage);
+    EXPECT_EQ(120, attack(a, {0, 0.9999, 0.5, 0.9}).damage);
+    a.defender.kind = "object";
+    EXPECT_EQ(75, attack(a, {0}).damage);
+    a.weapon.minDamage = a.weapon.maxDamage = 100;
+    a.defender.kind = "player";
+    EXPECT_EQ(38, attack(a).damage);            // 100 x 1.5 x 0.25 = 37.5
+    a.attacker.kind = "creature";
+    EXPECT_EQ(100, attack(a).damage);
+}
+
+// 10-20 every 4 s; a Novice Brawler has +15 damage and +5 speed.
+TEST_F(CombatRulesTest, BareHandsAreWeakWithoutTraining) {
+    CombatAttack a;
+    a.attacker.kind = "player";
+    a.weapon.minDamage = a.weapon.maxDamage = 0;
+    EXPECT_EQ(15, attack(a, {0}).damage);
+    EXPECT_EQ(30, attack(a, {0, 0.9999, 0.5, 0.9}).damage);
+    EXPECT_FLOAT_EQ(4, attack(a).delay);
+    a.attacker.skillMods["unarmed_damage"] = 15;
+    a.attacker.skillMods["unarmed_speed"] = 5;
+    EXPECT_EQ(38, attack(a, {0}).damage);                       // 25 x 1.5 = 37.5
+    EXPECT_EQ(45, attack(a, {0, 0.5, 0.5, 0.9}).damage);        // 30 x 1.5
+    EXPECT_FLOAT_EQ(3.8f, attack(a).delay);
+    // Not with a blade.
+    a.weapon.group = "onehandmelee";
+    a.weapon.minDamage = a.weapon.maxDamage = 100;
+    EXPECT_EQ(150, attack(a).damage);
+}
+
+// The wiki's Master of Teras Kasi (250 unarmed damage) with a vibroknuckler,
+// 50-200 and light armour piercing, and Unarmed Hit 3 (x4) against medium
+// armour with 15%: 2700 at best, 1148 of it get through.
+TEST_F(CombatRulesTest, TheWikisVibroknucklerExample) {
+    CombatAttack a;
+    a.attacker.kind = "player";
+    a.attacker.skillMods["unarmed_damage"] = 250;
+    a.weapon.minDamage = 50;
+    a.weapon.maxDamage = 200;
+    a.weapon.armorPiercing = 1;
+    a.damageMultiplier = 4;
+    EXPECT_EQ(1800, attack(a, {0}).damage);
+    EXPECT_EQ(2700, attack(a, {0, 0.99999, 0.5, 0.9}).damage);
+    a.defender.armorRating = 2;
+    a.defender.armor["kinetic"] = 15;
+    EXPECT_EQ(1147, attack(a, {0, 0.99999, 0.5, 0.9}).damage);  // the roll is never quite 1
+}
+
+// The wiki's Dark Trooper, 720-830 and One-Hand Hit 3 (x4), against mitigation
+// 3, unarmed toughness 57 and Jedi toughness 45 (without its intimidation,
+// food and armour): mitigation leaves 720-764, x4 is 2880-3056, x 0.43 x 0.55.
+TEST_F(CombatRulesTest, MitigationNarrowsTheRangeBeforeToughness) {
+    CombatAttack a;
+    a.weapon.group = "onehandmelee";
+    a.weapon.minDamage = 720;
+    a.weapon.maxDamage = 830;
+    a.damageMultiplier = 4;
+    a.defender.kind = "player";
+    a.defender.meleeMitigation = 3;
+    EXPECT_EQ(2880, attack(a, {0}).damage);
+    EXPECT_EQ(3056, attack(a, {0, 0.99999, 0.5, 0.9}).damage);
+    a.defender.weapon = "unarmed";
+    a.defender.skillMods["unarmed_toughness"] = 57;
+    a.defender.skillMods["jedi_toughness"] = 45;
+    EXPECT_EQ(681, attack(a, {0}).damage);
+    EXPECT_EQ(723, attack(a, {0, 0.99999, 0.5, 0.9}).damage);
+    // Holding something else, only the Jedi's own is left; against a shot too.
+    a.defender.weapon = "polearm";
+    EXPECT_EQ(1584, attack(a, {0}).damage);
+    a.defender.weapon = "unarmed";
+    a.weapon.group = "rifle";
+    EXPECT_EQ(1584, attack(a, {0}).damage);
+    EXPECT_EQ(1826, attack(a, {0, 0.99999, 0.5, 0.9}).damage);  // 830 x 4 x 0.55: melee mitigation only
+    a.defender.meleeMitigation = 0;
+    a.defender.rangedMitigation = 1;
+    EXPECT_EQ(1778, attack(a, {0, 0.99999, 0.5, 0.9}).damage);  // 808 x 4 x 0.55 = 1777.6
+    // A lightsaber: nothing of the Jedi's own, all of the saber's.
+    a.weapon.group = "saber";
+    a.defender.rangedMitigation = 0;
+    a.defender.weapon = "saber";
+    a.defender.weaponSkill = "onehandlightsaber";
+    a.defender.skillMods["lightsaber_toughness"] = 55;
+    EXPECT_EQ(1296, attack(a, {0}).damage);                     // 2880 x 0.45
+}
+
+TEST_F(CombatRulesTest, BlowsHurtTheKneelingAndTheLyingMore) {
+    const auto damage = [this] (const char* group, const char* posture) {
+        CombatAttack a;
+        a.weapon.group = group;
+        a.weapon.minDamage = a.weapon.maxDamage = 100;
+        a.defender.posture = posture;
+        return attack(a).damage;
+    };
+    EXPECT_EQ(100, damage("polearm", "standing"));
+    EXPECT_EQ(125, damage("polearm", "kneeling"));
+    EXPECT_EQ(150, damage("polearm", "prone"));
+    EXPECT_EQ(150, damage("unarmed", "knocked_down"));
+    EXPECT_EQ(100, damage("rifle", "kneeling"));
+    EXPECT_EQ(100, damage("rifle", "knocked_down"));
+}
+
+// p. 388: 100 damage becomes 156 two levels above the armour, 25 two below;
+// half of that gets through 50%.
 TEST_F(CombatRulesTest, ArmourRatingFollowsTheGuide) {
-    const auto damage = [this] (int pierce, int armor) {
+    const auto damage = [this] (int pierce, int armor, float effectiveness) {
         CombatAttack a = cdefAttack();
         a.weapon.minDamage = a.weapon.maxDamage = 100;
         a.weapon.armorPiercing = pierce;
         a.defender.armorRating = armor;
+        a.defender.armor["energy"] = effectiveness;
         return attack(a).damage;
     };
-    EXPECT_EQ(156, damage(2, 0));
-    EXPECT_EQ(125, damage(3, 2));
-    EXPECT_EQ(100, damage(1, 1));
-    EXPECT_EQ(50, damage(0, 1));
-    EXPECT_EQ(25, damage(0, 2));
+    EXPECT_EQ(78, damage(2, 0, 50));
+    EXPECT_EQ(63, damage(3, 2, 50));            // 62.5
+    EXPECT_EQ(50, damage(1, 1, 50));
+    EXPECT_EQ(25, damage(0, 1, 50));
+    EXPECT_EQ(13, damage(0, 2, 50));            // 12.5
+    // No armour, or none against this damage: the ratings don't count.
+    EXPECT_EQ(100, damage(2, 0, 0));
+    EXPECT_EQ(100, damage(3, 1, 0));
+    EXPECT_EQ(100, damage(0, 2, 0));
 }
 
 TEST_F(CombatRulesTest, ArmourTakesItsShareOfTheDamageType) {
@@ -205,11 +413,13 @@ TEST_F(CombatRulesTest, ArmourTakesItsShareOfTheDamageType) {
 
 TEST_F(CombatRulesTest, PoolsFollowTheWeights) {
     CombatAttack a = cdefAttack();
-    EXPECT_EQ("health", attack(a, {0, 0, 0.49, 0.9}).pool);
-    EXPECT_EQ("action", attack(a, {0, 0, 0.5, 0.9}).pool);
-    EXPECT_EQ("mind", attack(a, {0, 0, 0.8, 0.9}).pool);
+    // 55.3% health, 32.1% action, 12.6% mind.
+    EXPECT_EQ("health", attack(a, {0, 0, 0.552, 0.9}).pool);
+    EXPECT_EQ("action", attack(a, {0, 0, 0.554, 0.9}).pool);
+    EXPECT_EQ("action", attack(a, {0, 0, 0.873, 0.9}).pool);
+    EXPECT_EQ("mind", attack(a, {0, 0, 0.875, 0.9}).pool);
     EXPECT_EQ("mind", attack(a, {0, 0, 0.9999, 0.9}).pool);
-    a.pool = "action";
+    a.pools = {"action", "mind"};
     EXPECT_EQ("action", attack(a, {0, 0, 0, 0.9}).pool);
 }
 
@@ -222,6 +432,34 @@ TEST_F(CombatRulesTest, DelayIsTheWeaponsSpeedLessSpeedMods) {
     a.delayMultiplier = 2;
     EXPECT_FLOAT_EQ(7.6f, attack(a).delay);
     a.delayMultiplier = 0.1f;
+    EXPECT_FLOAT_EQ(1, attack(a).delay);
+}
+
+// Where players' guides put the one second cap for the slowest specials
+// (mmoserverdb/reference/players_2004): Strafe Shot 2 (x3.5) with a T-21 (9 s) at
+// +97, not at +95 (Rifleman FAQ v1.93), Two-Hand Hit 3 (x3.25) with a hammer of
+// 6.1 s at +95 (Rawauh, 23 October 2004).
+TEST_F(CombatRulesTest, DelaysReachTheCapWherePlayersReportedIt) {
+    CombatAttack a = cdefAttack();
+    a.special = true;
+    a.weapon.group = "rifle";
+    a.weapon.speed = 9;
+    a.delayMultiplier = 3.5f;
+    a.attacker.skillMods["rifle_speed"] = 90;
+    EXPECT_NEAR(3.15, attack(a).delay, 0.001);
+    a.attacker.skillMods["rifle_speed"] = 95;
+    EXPECT_NEAR(1.575, attack(a).delay, 0.001);
+    a.attacker.skillMods["rifle_speed"] = 97;
+    EXPECT_FLOAT_EQ(1, attack(a).delay);
+
+    a.weapon.group = "twohandmelee";
+    a.weapon.speed = 6.1f;
+    a.delayMultiplier = 3.25f;
+    a.attacker.skillMods["twohandmelee_speed"] = 75;
+    EXPECT_NEAR(4.956, attack(a).delay, 0.001);
+    a.attacker.skillMods["twohandmelee_speed"] = 80;
+    EXPECT_NEAR(3.965, attack(a).delay, 0.001);
+    a.attacker.skillMods["twohandmelee_speed"] = 95;
     EXPECT_FLOAT_EQ(1, attack(a).delay);
 }
 
@@ -271,20 +509,148 @@ TEST_F(CombatRulesTest, SpecialsCostTheWeaponsCostsTimesTheirModifiers) {
     EXPECT_EQ(15, health);
     EXPECT_EQ(25, action);
     EXPECT_EQ(15, mind);
+    // The wiki's Unarmed Hit 2: 12/18/12, with 400 Strength, 350 Quickness and
+    // 450 Focus 9/14/8 (8.6, 13.5, 8.1).
+    a.weapon.healthCost = a.weapon.mindCost = 12;
+    a.weapon.actionCost = 18;
+    a.attacker.strength = 400;
+    a.attacker.quickness = 350;
+    a.attacker.focus = 450;
+    ASSERT_TRUE(rules_.costs(a, health, action, mind));
+    EXPECT_EQ(9, health);
+    EXPECT_EQ(14, action);
+    EXPECT_EQ(8, mind);
+    a.attacker.strength = 2000;
+    ASSERT_TRUE(rules_.costs(a, health, action, mind));
+    EXPECT_EQ(0, health);
 }
 
-TEST_F(CombatRulesTest, EffectsRollTheirChanceLessDefence) {
+// Moves with costs of their own, whatever the weapon: Warcry's 144/81/9.
+TEST_F(CombatRulesTest, AMovesOwnCostsFallWithTheStatsToo) {
+    CombatAttack a = cdefAttack();
+    a.weapon.healthCost = a.weapon.actionCost = a.weapon.mindCost = 10;
+    a.healthCost = 144;
+    a.actionCost = 81;
+    a.mindCost = 9;
+    int health = -1, action = -1, mind = -1;
+    ASSERT_TRUE(rules_.costs(a, health, action, mind));
+    EXPECT_EQ(144, health);
+    EXPECT_EQ(81, action);
+    EXPECT_EQ(9, mind);
+    // Half off at 700: 72, 40.5, 4.5.
+    a.attacker.strength = a.attacker.quickness = a.attacker.focus = 700;
+    ASSERT_TRUE(rules_.costs(a, health, action, mind));
+    EXPECT_EQ(72, health);
+    EXPECT_EQ(41, action);
+    EXPECT_EQ(5, mind);
+    // The wiki's example: 50 of its own and 1.5 x the weapon's 50 are 125.
+    a = CombatAttack();
+    a.special = true;
+    a.weapon.healthCost = a.healthCost = 50;
+    a.healthCostMultiplier = 1.5f;
+    ASSERT_TRUE(rules_.costs(a, health, action, mind));
+    EXPECT_EQ(125, health);
+}
+
+typedef std::vector<std::pair<std::string, float> > Effects;
+
+// Past the defence first, then the attack's own chance.
+TEST_F(CombatRulesTest, EffectsGetPastTheDefenceAndThenRollTheirChance) {
     CombatAttack a = cdefAttack();
     a.special = true;
-    a.effects["stun"] = CombatEffect(85, 45);
+    a.effects["stun"] = CombatEffect(30, 45);
+    a.defender.skillMods["stun_defense"] = 40;
+    // hit, damage, pool, defence, chance, wound
+    CombatOutcome outcome = attack(a, {0, 0, 0, 0.4, 0.29, 0.9});
+    EXPECT_EQ((Effects{{"stun", 45.0f}}), outcome.effects);
+    EXPECT_TRUE(outcome.resisted.empty());
+    outcome = attack(a, {0, 0, 0, 0.39, 0, 0.9});
+    EXPECT_TRUE(outcome.effects.empty());
+    EXPECT_EQ((std::vector<std::string>{"stun"}), outcome.resisted);
+    outcome = attack(a, {0, 0, 0, 0.4, 0.3, 0.9});
+    EXPECT_EQ((std::vector<std::string>{"stun"}), outcome.resisted);
+    // One in twenty gets past any defence.
+    a.defender.skillMods["stun_defense"] = 300;
+    EXPECT_EQ(1u, attack(a, {0, 0, 0, 0.95, 0, 0.9}).effects.size());
+    EXPECT_EQ(0u, attack(a, {0, 0, 0, 0.94, 0, 0.9}).effects.size());
+    // The intimidated have half of it.
+    a.defender.skillMods["stun_defense"] = 40;
+    a.defender.states.push_back("intimidated");
+    EXPECT_EQ(1u, attack(a, {0, 0, 0, 0.2, 0, 0.9}).effects.size());
+    EXPECT_EQ(0u, attack(a, {0, 0, 0, 0.19, 0, 0.9}).effects.size());
+    // A miss does nothing, and nothing is resisted.
+    outcome = attack(a, {0.99});
+    EXPECT_TRUE(outcome.effects.empty());
+    EXPECT_TRUE(outcome.resisted.empty());
+}
+
+TEST_F(CombatRulesTest, EffectsLastTheirTimeOrTheUsual) {
+    CombatAttack a = cdefAttack();
+    a.special = true;
+    a.effects["stun"] = CombatEffect(100, 45);
     a.effects["dizzy"] = CombatEffect(100, 0);
-    a.effects["posture_down"] = CombatEffect(100, 0);
-    a.defender.skillMods["stun_defense"] = 30;
-    typedef std::vector<std::pair<std::string, float> > Effects;
-    // A posture change lasts 5 s, others without a duration 30.
-    EXPECT_EQ((Effects{{"posture_down", 5.0f}, {"stun", 45.0f}, {"dizzy", 30.0f}}), attack(a, {0, 0, 0, 0.5, 0.54, 0.5, 0.9}).effects);
-    EXPECT_EQ((Effects{{"posture_down", 5.0f}, {"dizzy", 30.0f}}), attack(a, {0, 0, 0, 0.5, 0.55, 0.5, 0.9}).effects);
-    EXPECT_TRUE(attack(a, {0.99}).effects.empty());
+    a.effects["knockdown"] = CombatEffect(100, 0);
+    a.effects["delay"] = CombatEffect(100, 0);
+    EXPECT_EQ((Effects{{"knockdown", 5.0f}, {"stun", 45.0f}, {"dizzy", 30.0f}, {"delay", 10.0f}}), attack(a).effects);
+}
+
+// Strafe Shot: only who is in cover, and then surely (its chance is 100).
+TEST_F(CombatRulesTest, StrafingWorksOnTargetsInCover) {
+    CombatAttack a = cdefAttack();
+    a.special = true;
+    a.effects["strafe"] = CombatEffect(100, 10);
+    CombatOutcome outcome = attack(a);
+    EXPECT_TRUE(outcome.effects.empty());
+    EXPECT_TRUE(outcome.resisted.empty());
+    a.defender.states.push_back("cover");
+    EXPECT_EQ((Effects{{"strafe", 10.0f}}), attack(a, {0, 0, 0, 0.99, 0.99, 0.9}).effects);
+}
+
+TEST_F(CombatRulesTest, TheBlindMissAndTheStunnedAreHit) {
+    CombatAttack a = cdefAttack();
+    a.weapon.midMod = 0;
+    a.accuracyBonus = 14;
+    EXPECT_FLOAT_EQ(80, chance(a));
+    a.attacker.states.push_back("blinded");
+    EXPECT_FLOAT_EQ(30, chance(a));
+    a.defender.states.push_back("stunned");
+    EXPECT_FLOAT_EQ(80, chance(a));
+    // Being intimidated doesn't make one miss; it halves the defences.
+    a = cdefAttack();
+    a.weapon.midMod = 0;
+    a.attacker.states.push_back("intimidated");
+    a.defender.skillMods["ranged_defense"] = 200;
+    EXPECT_FLOAT_EQ(5, chance(a));                          // 66 - 125 / 2 = 3.5
+    a.defender.states.push_back("intimidated");
+    EXPECT_FLOAT_EQ(34.75f, chance(a));                     // 66 - 62.5 / 2
+}
+
+TEST_F(CombatRulesTest, TheStunnedAndTheIntimidatedDoLessDamage) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 300;
+    EXPECT_EQ(300, attack(a).damage);
+    a.defender.states = {"stunned", "intimidated", "dizzy"};
+    EXPECT_EQ(300, attack(a).damage);
+    a.attacker.states = {"stunned"};
+    EXPECT_EQ(270, attack(a).damage);
+    a.attacker.states = {"intimidated"};
+    EXPECT_EQ(100, attack(a).damage);
+    a.attacker.states = {"intimidated", "stunned"};
+    EXPECT_EQ(90, attack(a).damage);
+}
+
+TEST_F(CombatRulesTest, TheDizzyFallSixTimesInTen) {
+    bool falls = false;
+    float seconds = 0;
+    roll({0.59});
+    ASSERT_TRUE(rules_.dizzyFall(falls, seconds));
+    EXPECT_TRUE(falls);
+    EXPECT_FLOAT_EQ(5, seconds);
+    roll({0.6});
+    ASSERT_TRUE(rules_.dizzyFall(falls, seconds));
+    EXPECT_FALSE(falls);
+    ASSERT_TRUE(rules_.effectRest(seconds));
+    EXPECT_FLOAT_EQ(30, seconds);
 }
 
 // A wound with the weapon's chance (p. 389), a tenth of the damage; every
@@ -316,31 +682,41 @@ TEST_F(CombatRulesTest, BrawlerMovesRollTheirChance) {
     a.defender.skillMods["intimidate_defense"] = 5;
     bool landed = false;
     float chance = 0, duration = 0;
-    roll({0.39});
+    // The defence first (5%), then 25% and the skill's 20.
+    roll({0.05, 0.44});
     ASSERT_TRUE(rules_.move("intimidate1", a, 25, landed, chance, duration));
     EXPECT_TRUE(landed);
-    EXPECT_FLOAT_EQ(40, chance);
+    EXPECT_FLOAT_EQ(42.75f, chance);
     EXPECT_FLOAT_EQ(30, duration);
-    roll({0.41});
+    roll({0.05, 0.45});
     ASSERT_TRUE(rules_.move("intimidate1", a, 25, landed, chance, duration));
     EXPECT_FALSE(landed);
+    roll({0.04, 0});
+    ASSERT_TRUE(rules_.move("intimidate2", a, 40, landed, chance, duration));
+    EXPECT_FALSE(landed);
+    EXPECT_FLOAT_EQ(120, duration);
     // No move is certain, and Taunt has no state.
     a.attacker.skillMods["taunt"] = 100;
     ASSERT_TRUE(rules_.move("taunt", a, 0, landed, chance, duration));
     EXPECT_FLOAT_EQ(95, chance);
     EXPECT_FLOAT_EQ(0, duration);
+    // Warcry holds up, and no defence helps against it.
+    a.attacker.skillMods["warcry"] = 10;
+    ASSERT_TRUE(rules_.move("warcry1", a, 0, landed, chance, duration));
+    EXPECT_FLOAT_EQ(35, chance);
+    EXPECT_FLOAT_EQ(10, duration);
+    ASSERT_TRUE(rules_.move("warcry2", a, 0, landed, chance, duration));
+    EXPECT_FLOAT_EQ(50, chance);
+    EXPECT_FLOAT_EQ(20, duration);
 
     std::string kind;
     float range = 0, radius = 0;
     ASSERT_TRUE(rules_.moveReach("warcry1", kind, range, radius));
-    EXPECT_EQ("intimidate", kind);
+    EXPECT_EQ("delay", kind);
     EXPECT_FLOAT_EQ(15, radius);
+    ASSERT_TRUE(rules_.moveReach("intimidate1", kind, range, radius));
+    EXPECT_EQ("intimidate", kind);
     EXPECT_FALSE(rules_.moveReach("berserk1", kind, range, radius));
-
-    CombatAttack plain = cdefAttack();
-    const float before = this->chance(plain);
-    plain.defender.states.push_back("intimidated");
-    EXPECT_FLOAT_EQ(before + 10, this->chance(plain));
 }
 
 TEST_F(CombatRulesTest, SelfBuffsHelpAndHinder) {
@@ -367,17 +743,17 @@ TEST_F(CombatRulesTest, SelfBuffsHelpAndHinder) {
 
     CombatAttack fight = cdefAttack();
     fight.weapon.midMod = 0;
-    fight.attacker.buffs["berserk"] = 30;
+    fight.attacker.buffs["berserk"] = 20;
     CombatOutcome outcome = attack(fight, {0, 0.9999, 0, 0.9});
-    EXPECT_FLOAT_EQ(80, outcome.chance);
-    EXPECT_FLOAT_EQ(4 * 0.7f, outcome.delay);
-    EXPECT_EQ(104, outcome.damage);
+    EXPECT_FLOAT_EQ(86, outcome.chance);
+    EXPECT_FLOAT_EQ(4 * 0.8f, outcome.delay);
+    EXPECT_EQ(96, outcome.damage);
     fight.attacker.buffs.clear();
     fight.defender.buffs["berserk"] = 10;
-    EXPECT_FLOAT_EQ(60, chance(fight));
+    EXPECT_FLOAT_EQ(76, chance(fight));
     fight.defender.buffs.clear();
     fight.defender.buffs["center_of_being"] = 10;
-    EXPECT_FLOAT_EQ(40, chance(fight));
+    EXPECT_FLOAT_EQ(56, chance(fight));
 }
 
 TEST_F(CombatRulesTest, HarvestGivesTheTableQuantityPlusSkill) {
@@ -416,6 +792,11 @@ TEST(CombatRulesWithoutScriptsTest, SaysSo) {
     std::string layout;
     std::vector<double> values;
     EXPECT_FALSE(rules.clientRanges(pistol, layout, values));
+    bool falls = false;
+    float seconds = 7;
+    EXPECT_FALSE(rules.dizzyFall(falls, seconds));
+    EXPECT_FALSE(rules.effectRest(seconds));
+    EXPECT_FLOAT_EQ(7, seconds);
 }
 
 }

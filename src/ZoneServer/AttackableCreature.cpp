@@ -44,11 +44,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 #include "ZoneServer/ZoneOpcodes.h"
 
+#include "Utils/clock.h"
 #include "Utils/rand.h"
 
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/CellObject.h"
+#include "ZoneServer/CombatManager.h"
 #include "ZoneServer/ContainerManager.h"
 #include "ZoneServer/Heightmap.h"
 #include "ZoneServer/Inventory.h"
@@ -1007,7 +1009,7 @@ bool AttackableCreature::isMending(void) const
 bool AttackableCreature::mendLair(void)
 {
     if (mMended || isDead() || isIncapacitated() || !isSpawned() || getParentId() != 0 || mFixedInPlace
-            || states.getPosture() == CreaturePosture_KnockedDown
+            || gCombatManager->waitsToStand(this)
             || mCombatState == State_Mending || mCombatState == State_Unspawned || mCombatState == State_Halted || mCombatState == State_Dead)
     {
         return false;
@@ -1031,7 +1033,7 @@ void AttackableCreature::_mend(void)
         _mendingDone();
         return;
     }
-    if (states.getPosture() == CreaturePosture_KnockedDown)
+    if (gCombatManager->waitsToStand(this))
     {
         return;
     }
@@ -1734,8 +1736,8 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
         // Any player that we should give a last warning?
         this->showWarningInRange();
 
-        // Are we supposed to do any roaming?
-        if (this->isRoaming())
+        // Are we supposed to do any roaming? Not on the ground.
+        if (this->isRoaming() && !gCombatManager->waitsToStand(this))
         {
             // Yes, continue roaming
             int32 movementCounter = this->getRoamingSteps();
@@ -1820,7 +1822,11 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
             this->makePeaceWithDefender(untargetId);
         }
 
-        if (this->isHoming())
+        if (gCombatManager->waitsToStand(this))
+        {
+            // It goes on when it is up again.
+        }
+        else if (this->isHoming())
         {
             // We are moving home, may still have defenders, but current target was out of range when we hit our max stalking range.
             int32 movementCounter = this->getRoamingSteps();
@@ -1880,6 +1886,12 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
             break;
         }
 
+        // On the ground it doesn't run after anyone, and knocked down it doesn't
+        // strike either. One that is delayed (Warcry) only can't strike.
+        const bool down = gCombatManager->waitsToStand(this);
+        const bool strikes = !this->states.checkPosture(CreaturePosture_KnockedDown)
+                && !gCombatManager->isDelayed(this->getId(), Anh_Utils::Clock::getSingleton()->getLocalTime());
+
         int64 activation = this->getCombatTimer();
         if (activation < 0)
         {
@@ -1889,7 +1901,7 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
         {
             activation -= (int64)activeDefaultPeriodTime;		// The average period time.
         }
-        if (activation < 0)
+        if (activation < 0 && strikes)
         {
             // ask for assistance, somebody my show up and help.
             if (LairObject* lair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(this->getLairId())))
@@ -1912,7 +1924,10 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
         this->setCombatTimer(activation);
 
         // Every creature runs after its target (within its leash).
-        this->_chase();
+        if (!down)
+        {
+            this->_chase();
+        }
     }
     break;
 

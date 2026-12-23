@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 
 #include "Buff.h"
+#include "ContainerManager.h"
 #include "Inventory.h"
 #include "NPCObject.h"
 #include "ObjectFactory.h"
@@ -51,6 +52,7 @@ using ::common::OutOfBand;
 Food::Food() : Item()
 {
     toDelete = false;
+    mUsedUp = false;
     mDuration=0;
     mBuff = 0;
 }
@@ -126,6 +128,11 @@ void Food::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
 void Food::handleFoodUse(Object* srcObject)
 {
+    if(mUsedUp)
+    {
+        return;
+    }
+
     toDelete = true;
 
     PlayerObject* playerObject = dynamic_cast<PlayerObject*>(srcObject);
@@ -212,7 +219,14 @@ void Food::handleFoodUse(Object* srcObject)
         //destroy it in the client
         gMessageLib->sendDestroyObject(this->getId(),playerObject);
 
-        //delete it out of the inventory
+        // Out of its container at once, so that nothing finds it there any
+        // more. The object itself is still at work and goes a moment later.
+        mUsedUp = true;
+        if(Object* container = gWorldManager->getObjectById(this->getParentId()))
+        {
+            gContainerManager->removeObject(this,container);
+        }
+
         uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
         playerObject->getController()->addEvent(new ItemDeleteEvent(now+100,this->getId()),100);
         return;

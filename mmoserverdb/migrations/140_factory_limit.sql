@@ -1,0 +1,137 @@
+-- A factory counts down how many items its schematic may still make (KNOWN_ISSUES #5h).
+--
+-- The function is the one in swganh/functions; it is here for databases that
+-- only get their migrations. The ChatServer mails the owner when a schematic is
+-- used up; an older one runs with it too, without the mail.
+
+USE swganh;
+
+SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO';
+
+DROP FUNCTION IF EXISTS `sf_FactoryCreateItem`;
+
+DELIMITER $$
+
+CREATE FUNCTION `sf_FactoryCreateItem`(fID BIGINT(20)) RETURNS int(11) SQL SECURITY INVOKER
+BEGIN
+
+--
+-- Declare Variables
+-- it
+
+  DECLARE rate float;
+  DECLARE resID BIGINT(20);
+  DECLARE manID BIGINT(20);
+  DECLARE templateID BIGINT(20);
+  DECLARE hopperID BIGINT(20);
+  DECLARE crateID BIGINT(20);
+  DECLARE valuechar VARCHAR(128);
+  DECLARE quantity INTEGER;
+
+
+  DECLARE hoppersize INTEGER;
+
+
+  DECLARE active INTEGER;
+  DECLARE dummy INTEGER;
+  DECLARE OutHopper BIGINT(20);
+  DECLARE InHopper BIGINT(20);
+
+  DECLARE itemcount INTEGER;
+  DECLARE remaining INTEGER DEFAULT 0;
+
+
+
+--
+-- get the factories out/in put hopper
+--
+
+  SELECT id from items where item_type = 2774 AND parent_id = fID INTO OutHopper;
+  SELECT id from items where item_type = 2773 AND parent_id = fID INTO InHopper;
+
+--
+-- get the schematics ID
+--
+
+  SELECT ManSchematicID FROM factories WHERE id = fID into manID;
+  SELECT id FROM items WHERE parent_id = manID into templateID;
+
+
+--
+-- how many more this schematic may make, the limit its crafter gave it: with
+-- none left the factory stops (5)
+--
+
+  SELECT ms.amount FROM manufactureschematic ms WHERE ms.id = manID INTO remaining;
+  IF remaining < 1 THEN
+    UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
+    RETURN 5;
+  END IF;
+
+--
+-- the ingredients for one item must be in the input hopper (checked before
+-- a crate is made, taken after): without them the factory stops (4)
+--
+
+IF (sf_FactoryIngredients(fID, 0) = 0) THEN
+  UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
+  return 4;
+END IF;
+
+--
+-- returns with the id of a crate that isnt full yet, creates if necessary an empty crate
+-- returns 0 when the hopper is full or 1 if the item is not packaged in crates
+
+  SELECT sf_FactoryGetUnfinishedCrate(OutHopper,manID) INTO crateID;
+
+--
+-- check whether the output hopper is full
+--
+
+IF (crateID = 0) THEN
+  UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
+  return 2;
+END IF;
+
+--
+-- if createID is 1 we need to create our item without a crate
+--
+
+IF (crateID = 1) THEN
+  SELECT sf_DefaultItemCreatebyTangibleTemplate(OutHopper,templateID) INTO dummy;
+ELSE
+
+--
+-- one more in the crate
+--
+
+  SELECT ia.value FROM item_attributes ia WHERE ia.item_id = crateID AND ia.attribute_id = 400 INTO valuechar;
+  SELECT CAST(valuechar AS SIGNED) INTO quantity;
+  SELECT CAST(quantity+1 AS CHAR) INTO valuechar;
+  UPDATE item_attributes ia SET ia.VALUE = valuechar WHERE ia.item_id = crateID AND ia.attribute_id = 400;
+
+END IF;
+
+  SELECT sf_FactoryIngredients(fID, 1) INTO dummy;
+
+--
+-- one less to make, also in what the schematic shows (manf_limit). It stays in
+-- the factory when it is used up.
+--
+
+  SET remaining = remaining - 1;
+  UPDATE manufactureschematic ms SET ms.amount = remaining WHERE ms.id = manID;
+  UPDATE item_attributes ia SET ia.value = CAST(remaining AS CHAR) WHERE ia.item_id = manID AND ia.attribute_id = 504;
+
+  IF remaining < 1 THEN
+    UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
+    RETURN 5;
+  END IF;
+
+  RETURN 1;
+
+END $$
+
+DELIMITER ;
+
+SET SQL_MODE=@OLD_SQL_MODE;

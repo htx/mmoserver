@@ -228,6 +228,12 @@ MessageFactory is not thread-safe. Fixed: the main loop waits for the tick
 paused. To test: sit, stand, kneel and lie down often, survey and sample;
 no crash.
 
+A second cause, seen Dec 2026 (`MessageLib::sendHeartBeat` called from
+`handlePostureUpdate`): the posture, locomotion and state handlers were
+connected once, bound to the first player of the zone. After that player had
+left, every posture change used the freed object, and until then its heartbeat
+went to the wrong player. The handlers belong to no player now.
+
 ### 1. Client disconnects 20-30 seconds after entering the tutorial — not seen since #10 was fixed
 
 After loading into the tutorial and standing idle, the client is
@@ -624,6 +630,334 @@ gives the spawned ones new maps. Tested on Tatooine.
 rest below zero, which is about 4 billion units, and gave the asked amount
 on top. Now a split has to leave something and take something. Tested: 50
 of 2 is refused, 1 of 3 leaves 2 and 1.
+
+### 5h. Crafting sessions — fixed, second part to test
+
+Fixed and tested:
+
+- Experiment points went to the wrong attribute, or none: attribute and
+  points were read as two arguments of one call, in whatever order the
+  compiler chose.
+- An attribute could be experimented below 0; now it stays between 0 and
+  what the resources allow.
+- A schematic, slot or attribute number the session doesn't have could stop
+  the zone. More points than the player has were taken.
+- A slot took any resource, from anywhere. Now it has to be of the class the
+  slot asks for, and in the player's inventory (components too). Migration
+  135 gives the resource classes the names the client has: apply it with
+  the new server, or slots asking for a renamed class refuse everything.
+
+Fixed after a review of the code (23 Dec 2026), built but not tried in the
+game yet:
+
+- **A session that ends early.** Queries and new objects still on their way
+  reached the freed session and could stop the zone. They now go to a small
+  object that outlives it (`CraftingSessionAnswers`): it deletes a schematic
+  or item nobody waits for, and puts ingredients in the inventory, or leaves
+  them for the next login.
+- Ingredients come back whenever a session ends before the assembly, also
+  when the player is already gone, or starts a second session. After it the
+  components are used up like the resources (they came back at a later
+  login). A second schematic can't be chosen in the same session.
+- **Travel.** A trip to another planet is refused while crafting ("You cannot
+  travel while you are crafting."): the ingredients might not be back in the
+  database when the other zone loads the inventory. A move on the same planet
+  ends the session, and so does the choice of a city after the tutorial.
+- Destroying the tool ends its session. A tool that was destroyed or given
+  away meanwhile is no longer used. The tool has to be the player's own, in
+  the inventory or in a container he has with him; from a backpack it used to
+  stay "working" and never delivered.
+- Assembly needs every slot full that isn't optional (errors 22 and 23 of the
+  client). Naming, prototype and factory schematic need an assembled item,
+  and a session makes one thing: not a schematic and an item, and one
+  practice run.
+- Huge numbers of experiment points passed as few; the same attribute listed
+  several times got more for the same risk. Entries without points are
+  skipped.
+- Experimenting on a property that a schematic has several times (armour's
+  durability: integrity and the encumbrances) improved only the first of its
+  item attributes. Now all of them.
+- What is in a worn backpack can be used (the first part refused it); what is
+  worn itself, or in the bank, can't.
+- Refused as ingredients: factory crates, crafting tools, and what is in the
+  trade window (or in something that is). Resources that come back don't go
+  into a stack in the trade window either: the partner would have got them.
+- A component that was used up stayed on the player's list of known objects
+  by its freed address; an object created there later could stop the zone.
+- A component in a slot can't be destroyed from the client. If it goes some
+  other way, the session notices (the slots keep ids, not the objects).
+- A lost connection closes the trade window, the partner's too. It stayed open
+  on the server and kept what was in it from being used after a reconnect.
+- A full datapad stopped the zone when a factory schematic was made. Now the
+  player is told and can try again.
+- An optional resource slot left empty stopped the zone when a factory
+  schematic was made.
+- Returning several slots to one stack writes what is added, not the new
+  amount, so the order of the updates no longer matters.
+- Identical components are compared by their serial number, and the factory
+  schematic keeps it. (No schematic has such a slot at the moment.)
+- The production limit is kept between 1 and 1000, what the client's window
+  offers; a colour beyond the player's skill becomes the default.
+- A resource stack from another planet whose resource this zone doesn't know
+  yet stopped it on arrival. It is left out until it is sent again after the
+  zone has looked for new resources (every 10 minutes): after the next login.
+- Migration 136: ten slots nothing fitted into (a component's template in a
+  resource slot, or no class).
+- A factory made items without end from one schematic. Each item now counts
+  down the limit its crafter gave it (1 to 1,000; "Manufacture Limit" on the
+  schematic), and with none left the factory stops and mails its owner. The
+  used-up schematic stays in the factory (migration 140).
+- A factory's hoppers looked empty to a player who had been out of its sight or
+  logged off: the zone took him for still knowing what was in them.
+- "Use schematic" at a factory stopped the zone when the schematic had left the
+  datapad since the window was opened.
+- A schematic taken out of a factory was twice in the datapad until the next
+  login: it took two places, and deleted it could still be put into a factory.
+- Any factory took any schematic. Each only takes its own kinds now
+  (`structure_type_data.schematicMask` against the schematic's
+  `craft_tool_typemask`): the window lists those that fit, others are refused,
+  and one put in earlier doesn't start again; a factory already running goes on
+  until it stops. Clothing was in no factory's kinds (migration 141). No factory
+  makes the bio-engineers' creatures (256) or lightsabers (2048).
+- The name a crafter gives the items of a factory schematic wasn't saved: it was
+  gone after the next login, and the factory's items never had it.
+
+Open:
+
+- A component's kind isn't checked, only the client sorts them out.
+- Factory crates can't be used as ingredients. The code for stacks of
+  components is there but untried: no item has the attribute it needs.
+- Still nothing fits: slot 7167 (`analysis_tool`, "chemical_compound", a
+  class without resources) and component slots that ask for a resource or
+  for nothing: 213, 487, 6688-6695 (`awing`), 8788.
+- The first slot message of a session announces 11 fields and has 9; the
+  client reads on until the message ends, so it does no harm.
+- Critical failures look frequent for a novice (about a third of the tries),
+  no source for the rule found yet.
+
+### 73. Power for nothing: deposits, and switching on without any — fixed, to test
+
+Found 23 Dec 2026 by reading; not tried in the game. Needs migration 138 and
+the new ZoneServer and ChatServer together: without the migration the zone
+refuses every deposit ("Your power deposit failed for an unknown reason...")
+and takes nothing, and hoppers still give out what they don't hold.
+
+- **Deposits took too little.** The server stopped at the first energy crate
+  it used up and still gave the structure the full amount. It also believed
+  the amount the client sent: more than the player had, or a negative one.
+  Now it is checked when the window is answered, and taken from as many crates
+  as it needs. What is in the trade window doesn't count and isn't touched.
+- **Good energy is worth more now.** A unit gives its potential energy / 500,
+  and never less than 1 (swganh wiki, "Harvester Add Power (Game Mechanics)",
+  oldid 54912). The window counted 1 for all of them, and the deduction rounded
+  in whole steps. Both use `src/Common/StructurePower.h` now. Only whole units
+  can be taken: what the last one gives beyond the amount goes into the pool
+  too, but for a fraction of one power.
+- **The database adds a deposit to its own value** (`sf_StructureDepositPower`).
+  The zone wrote its copy back, so an hourly charge in between was undone. The
+  charge itself locks the pool now, and `structure_attributes` has an index:
+  every charge used to read the rows of all structures.
+- **Switching on takes power for an hour**, by the database's value; else "No
+  power available. Shutting down." (harvesters, `shared:harvester_no_power`)
+  or "Your manufacturing station ... has run out of power."
+  (`system_msg:manf_no_power`). Generators need none. A harvester without a
+  resource, or with one that has run out, is refused with "Please select a
+  resource before activating the machine."
+- **Who may:** choosing the resource, on and off were open to everybody within
+  10 m. They take the hopper or the admin list now, as taking things out does.
+- The harvester commands crashed the zone when they were sent for any other
+  structure. They are ignored for those now.
+- **The hopper gave out what it didn't hold.** Taking out a resource that had no
+  row in it worked, in any amount: with a modified client, or when two players
+  had the window open and one had taken everything. Two at the same moment got
+  it twice. `sf_DiscardResource` refuses that now and locks what it reads, and
+  the refused player's window shows what is really there.
+- **Answers that come too late** crashed the zone: the player had left it, or
+  the harvester was gone, while the database was asked for the hopper. Who
+  leaves before he gets what he took out finds it in the hopper again. A window
+  (deposit, status, name...) of a structure that has been destroyed meanwhile
+  does nothing.
+- **The owner gets a mail** when a harvester stops for want of power, once, as
+  for factories; both say which one and where. The zone finds out within 30
+  seconds (`Zone_structureCheckIntervall`) and tells the players around.
+
+Open:
+
+- The hour is paid at the full hour of the ChatServer, not from the moment of
+  switching on: who is off at that moment pays nothing.
+- A factory that has stopped by itself still looks as if it worked until
+  somebody opens its menu, and that menu can still offer Stop.
+- **A new factory has no power** and can't be started before the first deposit;
+  it used to run until the next full hour. The default is 2,000, as for
+  harvesters, but placing overwrites it with the deed's value, and the four
+  factory deeds (item types 1590-1593) say 0. Harvester deeds say 2,000, that of
+  the medium mineral harvester (1615) since migration 139: it said nothing, its
+  structure got 3,000, and redeeding lost what was left.
+- The wiki has the server take the energy that gives the most, and only of one
+  kind at a time. Here it goes through the inventory in its order, across
+  kinds.
+- Someone only on the hopper list opens the window, but gets no list of
+  resources: that asks for the admin list, as before.
+- `/addPower` does nothing.
+
+### 72. The server didn't check where a structure was placed — fixed, to test
+
+Found 23 Dec 2026 by reading: only the client knew whether a structure fits.
+The server looked at the no-build regions and the free lots, so a modified
+client could build into another house, into a lake, on a cliff or on the other
+side of the planet, with a rotation that left the direction unset. Built, not
+tried in the game yet; needs migration 137.
+
+- **The ground a structure takes** is known now: `structure_footprints`, from
+  the client's own templates and footprint files (written by
+  `tools/client/footprints_sql.py`), for 82 of the 88 structure types; the
+  other six are the scouts' camps. The arithmetic is the client's
+  (`src/Common/StructureLots.h`).
+- **Refused with "There is no room to place the structure here."** (`no_room`):
+  a lot, built on or kept free, that another structure has, finished or not;
+  water; ground steeper than the footprint allows; a lot whose middle is in the
+  no-build circle of a rock, a flagpole, a lair or a camp; off the map. The
+  client has no other text for any of these. The towns' and ruins' buildings
+  only have the lots of their own footprint, and nearly all have none: beside
+  a guard tower outside every no-build region a structure may stand, as in the
+  client.
+- Also refused, each with the client's text: inside a building, a deed for
+  another planet, a city hall without the skill (all of them were only checked
+  when the deed was used), no-build regions as before. More than 256 m from
+  the player, or another rotation than the four quarters: "Building is not
+  permitted here." No client shows either.
+- Nothing is taken before all of this is checked: the deed, the lots and the
+  money stay as they are, and the deed can be used again at once.
+- **In the player's favour:** 1 m more slope than the client allows (it may
+  see distant ground coarser than the server does), and water that only
+  touches a lot's edge.
+- Structures that already stand wrongly are loaded and work as before; only
+  new ones are checked against them.
+- Lairs, camps and missions keep clear of structures: docs/SPAWNS.md, "Player
+  structures".
+
+Fixed along the way: a destroy mission's place is kept without its height, and
+the distance to it was measured with the height. On ground above 128 m its lair
+never appeared. The same for a recon mission whose spot was more than 20 m
+higher or lower than where it was taken.
+
+Destroying a structure, also built and not tried yet:
+- One whose deed doesn't come back (damaged, or too little maintenance) was
+  freed, and its owner read from the freed memory afterwards, to give him his
+  lots back.
+- A player who left the zone in the second, or up to ten, between the code and
+  the destruction stopped the zone. Now the structure is destroyed if its deed
+  wouldn't have come back anyway; otherwise it stays, as there is no inventory
+  to put the deed in.
+- It also stays when the inventory is full, as before, but can be destroyed
+  afterwards. It was marked as being destroyed until the next restart.
+
+Open:
+- When the database finds too little maintenance for the deed at the last
+  moment, or a structure decays, the owner's lots come back at his next login
+  only.
+- A lair or camp the player hasn't been sent yet (further off than about
+  120 m) doesn't count: the client can't have shown it either.
+- `player_structure:cant_place_mounted` exists; nobody checks it.
+- A house placed from more than 10 m higher or lower still gets the player's
+  height (`Heightmap::compensateForInvalidHeightmap`), from the time when the
+  height maps were wrong.
+
+### 71. Trading between players — fixed, to test
+
+Seen 23 Dec 2026: Tavo gave Mira a pistol. The database was right, but the
+zone logged "already exists added several times" for everything that changed
+hands, and Mira could not wear it ("no access to its container", Tavo's
+inventory): the received things were loaded anew from the database while the
+giver's objects stayed in the zone, and the old ones won. Fixed, built but not
+tried in the game yet:
+
+- **Received things work at once.** The zone's object itself changes hands,
+  with what is in it. It is taken out of the giver's inventory and from
+  everybody who knew it, before the receiver sees it.
+- **What is offered is kept by its id**, with what the partner agrees to: the
+  amount of a stack, the uses left, what is in a bag. If at the end something
+  is gone, worn, somewhere else or not the same any more, the trade is
+  cancelled for both, and the giver is told. Before, the zone read freed memory
+  when an offered thing had been split or destroyed.
+- **Only one's own things**, from the inventory, from containers in it or from a
+  worn backpack, and worn things, which now go to the inventory properly (they
+  stayed on the player for the server, so a cancelled trade left them neither
+  worn nor in the inventory; it needs a free place there). Each once, also not
+  together with the bag it is in. Refused: what is in a crafting slot, in the
+  bank or in a house, a crafting tool at work (its item belongs to its maker in
+  the database) or in an open crafting session, a survey tool while sampling,
+  a resource this zone doesn't know, the item inside a factory crate by itself,
+  a deed whose structure is just being placed. The container has to list the
+  thing too: a deed that had been placed still named the inventory as its
+  parent and could be traded, the structure and a working deed for one. The
+  client takes it out of the window again ("You cannot trade ...",
+  AddItemFailedMessage, which the pre-CU client knows).
+- **A changed offer has to be accepted anew.** A new item or another amount
+  takes back both acceptances and both OKs on the server, and both clients are
+  told. An OK only counts while both have accepted; withdrawing the acceptance
+  takes back both OKs. Before, someone could lower the money and complete the
+  trade on the partner's older acceptance.
+- Messages outside an open trade are ignored; an acceptance or an amount sent
+  before used to count in the next trade. Every trade starts empty. A
+  TradeCompleteMessage from a client counts as its OK (it completed the trade
+  without one).
+- A negative amount, or more than the cash at hand, counts as no money.
+- The free places are counted for the one who receives, with what he gives
+  away taken off; whoever has none is told that his inventory is full. It was
+  counted for the giver.
+- Asking for an item back (no client does) cancels the trade. It was confirmed
+  to both while the item stayed in the trade.
+- **While the database is at work** (after both OKs) the credits are off the
+  cash, and what is handed over can't be moved, used, split or destroyed: it is
+  in nobody's inventory for that moment, so a junk dealer's window, a loot kit,
+  a stimpack search or a ticket collector doesn't find it either. If the
+  database refuses, both get an aborted trade and their credits back; that
+  used to leave both busy when the statement failed.
+- A trade ends with incapacitation, death, a move on the same planet (shuttle,
+  cloning), a trip to another planet, a change of character, and whenever the
+  player leaves the zone. The partner's window closes too. The server used to
+  keep them as "already trading".
+- One trade at a time, also for the one who asks, and not with oneself. A
+  request is kept by the id for 30 seconds, counted from the last one; its timer
+  could run after either player had left, into freed memory.
+- What is in the trade window can't be listed on the bazaar.
+- **Deeds:** placing a structure takes only a deed the player has with him, that
+  isn't in the trade window and isn't being placed already (two requests in a row
+  could make two structures). The deed's object leaves the zone when the
+  structure is there; it stayed, and was in the way when the structure was packed
+  up. If the database can't make the structure, the lots go back. The one who
+  places it may leave the zone meanwhile, which used to use freed memory, or
+  crash the zone when the building time was over.
+- Food and drink leave the inventory with the last use, not 100 ms later. In
+  that time they could be traded, and eaten again.
+- The item inside a factory crate can't be moved out of it by hand; that left a
+  crate that stopped the zone when it was looked at. An empty crate no longer
+  does.
+- Cash is written to the database as a change, not as the new amount: tips, bank
+  transfers, maintenance. During a trade they overwrote what the trade had
+  written, and somebody lost the credits at the next login. A tip or a withdrawal
+  that would go beyond what a player can carry is refused.
+
+Open:
+
+- The server doesn't check the distance, only the client does (12 m).
+- An acceptance and an OK that are already on their way when the partner
+  changes his offer count for the new one, if both arrive after it. That takes
+  a change at the right fraction of a second; the messages don't say which
+  offer they mean.
+- Listing on the bazaar takes a few queries. Something that is put into a trade
+  window right after the listing was sent isn't recognised as listed until they
+  are through.
+- The bank's credits are still written as the new amount. A trade never touches
+  them, but a bank tip from another zone at the same moment could.
+- If the database refuses a trade and the giver has moved on the same planet
+  (shuttle, cloning) in that instant, his client shows the things again only
+  after the next login.
+- Loot kits should not be tradeable (docs/JUNK_DEALERS.md); there is no such
+  mark on items yet.
+- The commands of the client are not checked for being about one's own things
+  everywhere: destroying one goes by the id alone.
 
 ### 5a. No harvestable resources on a fresh install — fix needs testing
 
@@ -1390,14 +1724,107 @@ generated by the faulty code.
 A mission that can't be generated is now left out of the list (an old
 refresh count) instead of showing stale text.
 
-### 31. Harvesters extract per hour, not per minute — to check
+### 31. Harvesters extracted per hour, not per minute — fixed, to test
 
 Found in the step 2 test pass (T29, Nov 2026): after about 20 minutes, a
 harvester with a rate of 1.87 held 0.65 units, so its hopper still looked
-empty. `sf_HarvestResource` adds `rate / 60` every minute, which makes the
-rate units per hour. Pre-CU harvesters' extraction rates were, as far as
-we remember, units per minute, which would make harvesting 60 times too
-slow. To check against a source before changing.
+empty. `sf_HarvestResource` added `rate / 60` every minute, which made the
+rate units per hour, 60 times too slow.
+
+The rate is per minute: the swganh wiki's "Harvester Operation (Game
+Mechanics)" (oldid 54941) has output per minute = extraction rate * density,
+and players' FAQs of the time on the official forums say the same (rate 4 on
+25% gives 1 unit a minute). Those were only read in a web search's excerpts,
+their pages didn't open; the printed guides were not at hand.
+
+Changed 23 Dec 2026 (migration 138): the whole rate every
+minute. The last minute only fills up what is left, so a hopper stops exactly
+at its size (it could go over by a minute's harvest). Fractions add up as
+before, and harvesters that were running go on with what they hold. Less than
+one unit of a resource that is no longer dug for is thrown away; that was
+always meant, but the statement compared the wrong thing and did nothing.
+
+The window shows the size of the structure's own hopper now, the one it stops
+at, not a fixed 3,000.
+
+**Rates and hoppers by size** (23 Dec 2026, migration 139 with the new
+ZoneServer; not tried in the game). Every harvester dug at 3 and held 3,000,
+small or heavy: all deeds said so, the zone didn't even read the rate, and what
+was crafted went into two other attributes (`extractrate`, `hoppersize`) that
+were shown on the deed beside the 3 and 3,000 and never used. Now crafting and
+experimenting set the deed's own `examine_extractionrate` and
+`examine_hoppersize` ("Base Extraction Rate", "Storage Capacity"), placing copies
+them to the structure, and redeeding back. The rate of the part it is made with
+(mining unit, pumping unit, harvesting mechanism) is added, as the swganh wiki
+says ("Heavy Harvester Crafting (Game Mechanics)", oldid 53309); two parts in
+one slot count once.
+
+| | Base rate, crafted | Hopper, crafted | Not crafted |
+|---|---|---|---|
+| Small harvester | 1-5 | 25,000-50,000 | 1 / 25,000 |
+| Medium | 2-6, part 1-5: to 11 | 50,000-75,000 | 3 / 50,000 |
+| Heavy | 3-7, part 2-7: to 14 | 100,000-150,000 | 5 / 100,000 |
+| Wind generator | 4-10 | 25,000-50,000 | 4 / 25,000 |
+| Solar generator | 6-15 | 50,000-75,000 | 6 / 50,000 |
+| Fusion generator | 6-12, part 2-7: to 19 | 100,000-150,000 | 8 / 100,000 |
+
+The ranges were in the crafting data all along. Their upper ends are the highest
+rates in SWGCraft's guides (5, 11, 14, 10, 15, 19; read only in a web search's
+excerpts). The archived architects' FAQ of the official forums has lower ones
+(4, 10, 13, wind 9, solar 8, fusion 14), as what is usually reached or from an
+earlier publish. "Not crafted" (character builder, tests) is our choice: the
+lowest value of the range, the part's included.
+
+- **Harvesters and deeds from before** go up, never down: to the "not crafted"
+  value of their size, or to what was crafted plus the part's lowest rate (what
+  the part really had isn't stored). Small ones keep their 3, though a new one
+  has 1. Only values of exactly 3 and 3,000 are touched, and what is running goes
+  on at the new rate.
+- The deeds of the **heavy and medium gas and chemical harvesters placed each
+  other's building**, so the heavy ones took the power, maintenance and lots of
+  a medium one. The two deeds of a kind changed rows in `structure_deed_data`:
+  the zone places the building whose type is the row's `id`, and shows and
+  charges the one in `StructureType`, so the two columns have to stay the same
+  for harvesters. Corrected for what is placed from now on; a structure that
+  stands keeps its building, and gets the better values of the two.
+- Two typing errors in the crafting data: the small gas harvester's hopper began
+  at 2,500 and the medium vaporator's ended at 70,000; the others of their size
+  have 25,000 and 75,000.
+- A value the deed lacks comes from the structure type now. Before, the structure
+  got the value read before it and lost those after it.
+- Two more in what experimenting on Storage depends on: the heavy mineral
+  harvester counted malleability twice and shock resistance once, the small
+  flora harvester malleability and unit toughness alike. Now it is one part
+  malleability and two parts unit toughness, as for all the others, on the wiki
+  and in what the client is told for these two.
+- `harvester_resources.quantity` is a DOUBLE: a FLOAT has steps of 1/64 at
+  131,072 units, too coarse for a slow harvester in a full hopper.
+- Heat resistance and flavor were mixed up in all crafting: the zone's
+  `ResourceAttribute` had 4 as flavor and 5 as heat resistance, the crafting
+  data (`draft_lists_datatypes`) and the client have them the other way round. A
+  quality a resource doesn't have is left out, so harvesters, weapons and ship
+  parts didn't count heat resistance, and food and the bio-engineers' tissues
+  didn't count flavor. Checked with a light ore mining unit and travel biscuits:
+  the best reachable values are now what the weights give.
+- Four schematics (the advanced chitin segment, the Ithorian guardian gloves,
+  the C12 grenade, a Hutt light chassis) also weigh 11, bulk, which resources
+  don't have: the zone read past the end of the resource's qualities. It is left
+  out now (not tried in the game).
+
+Open:
+
+- The crafting tool doesn't check a component's kind (#5h): with a modified
+  client a mining unit fits into any component slot, and each one adds its rate.
+- The client is told the wrong qualities for Storage in two schematics
+  (`draft_experiment_lists`): cold resistance for the small chemical harvester,
+  cold resistance and unit toughness for the heavy flora one. What counts is
+  right.
+- A factory's hopper size (1,500-4,000 when crafted) is shown on its deed and
+  used for nothing: its output hopper takes 100 things, whatever they are.
+- All harvester deeds say 30 an hour for maintenance. Medium ones are charged 60
+  and heavy ones 90 (`structure_type_data`), which the status window shows.
+- The server takes any current resource for a harvester, also of another kind
+  than it can dig for; only the client's list keeps to its kind.
 
 ### 29. Houses could not be renamed from their terminal — fixed
 
@@ -1589,6 +2016,9 @@ The structure mails (out of maintenance, damaged, condition zero) never
 went out: their 24-hour throttle read `lastMail < now + 24h`, always true.
 It reads the right way now.
 
+Since 23 Dec 2026 the owner of a harvester gets a mail too, and the mails say
+which structure it is and where (#73).
+
 Confirmed on the VM (build 3162f7e): a running factory's maintenance pool
 went from 18,665 to 18,615 and its power from 19,008 to 18,958 in the
 hour.
@@ -1659,7 +2089,8 @@ and the item's row): minimum and maximum damage, wound chance, attack
 speed, the range modifiers, the three attack costs, and unit integrity as
 the condition. Attack speed and the attack costs are lower-is-better:
 experimenting now moves them down their range (`modifyAttributeValue`).
-Other kinds of crafted item (armour, food, clothing...) keep their crafted
+Harvesters and generators write to their own attributes since migration 139
+(#31). Other kinds of crafted item (armour, food, clothing...) keep their crafted
 attributes as before; their mapping is still to do, kind by kind. Items
 crafted before this keep both sets.
 Confirmed on the VM (build b0ff0c5): an experimented CDEF carbine shows
@@ -1854,8 +2285,9 @@ with 5 lots free built nothing and left the character with 0 lots.
   planet, lost them.
 The generic guild hall is placed like the others now; the deed only checks
 the lots, and they are taken when the structure is placed and given back
-if placement fails there (no height for the spot, a deed with no
-placement, a city hall without the skill); pressing Escape out of a
+if placement fails there (the database can't make the structure, a deed with
+no placement, a city hall without the skill; without a height map none are
+taken); pressing Escape out of a
 placement now keeps them (confirmed). Lots are counted from the
 structures owned at login, so relogging gave back the lost ones anyway.
 The first retest crashed the zone on placement: the command map binds
@@ -1958,7 +2390,7 @@ Still open:
   check refuses an item whose capacity isn't below the container's as
   "too bulky". It starts at 0 now. Inserting a schematic also printed
   debug text about schematic and factory masks (tested with `&&` for
-  `&`); that is a log line now, and the match isn't enforced yet. The retest worked in the database: one large glass made, the
+  `&`); that is a log line now, and the match is enforced since migration 141 (#5h). The retest worked in the database: one large glass made, the
   100 Osheig taken (the container at 0), then the factory stopped and
   mailed its owner. The zone still showed 100 in the hopper:
   `ResourceContainer::upDateFactoryVolume` took a `BString` where
@@ -2054,6 +2486,61 @@ before the posture changes, at incapacitation and at death. To test: be
 killed; the combat icon goes and no "cannot transition" message shows.
 
 Confirmed on the VM (Nov 2026): no messages at death or cloning.
+
+### 74. States and fights that never end on screen — fixed, to test
+
+Found reading the code (Dec 2026), not seen in the game first:
+
+- A state that ran out (stunned, blinded, dizzy, intimidated, bleeding,
+  berserk) was switched off without telling any client, so its icon stayed.
+  One that ran out while the player was crafting was refused and stayed for
+  good. Now a state that is over always ends, and the player and everybody
+  around get the state delta.
+- All of them but Berserk were saved with the character and came back at the
+  next login, without a timer. They are cleared now when the character is
+  loaded. A player who reconnects while the character is still in the world
+  (`Zone_Player_Logout` seconds) keeps them, with their timers running.
+- A state given again keeps the later of the two ends (reconstructed).
+  Incapacitation, death and loading the character also end its timer, the
+  bleeding and Berserk's bonuses.
+- `/endduel` left the opponent in combat, and so did a player who logged out
+  in a fight, once the character was gone. The same after one of two
+  duellists made peace and then left the zone or travelled: the end of a duel
+  now takes both off each other's defender lists. An attack on an opponent
+  who left the world takes them off the list too.
+- A fight that ended while a player was berserk left them in combat, and so
+  did the blow that felled the last opponent: the command queue put the
+  attacker back into combat after it.
+- `/peace` while berserk gave the fight up and then stayed in combat. It is
+  refused at once now, as the command table says.
+- Peace ends by the creature's id: the timer kept a pointer to a creature
+  that could be gone.
+
+`ActionState::CanTransition` also read the denied postures and locomotions as
+if they were states, so a berserk player couldn't enter combat ("You cannot
+transition from this Action state" with each attack), and nobody could be
+stunned, blinded or made dizzy while crafting. Fixed with the states' effects
+(docs/COMBAT.md, "States"), to test.
+
+Still open: outside a
+duel (Special Forces), an opponent who makes peace and travels on the same
+planet stays on the other's defender list until that one uses `/peace`.
+
+### 75. Specials without any wait, and one for everybody — fixed
+
+Found while timing Strafe Shot 2 (Dec 2026). Whether a command waits for the
+attack before it was read from the client's sequence number alone (bit
+0x40000000, "normal priority"). A changed client that left the bit out fired
+six queued specials at once. The original client sets it for every attack
+(all 195 attack commands are "normal" in its command table), so now only
+peace, stand, kneel, prone and three commands without a handler may run ahead
+(`isNormalPriority`, ObjectController.cpp).
+
+Multi Target Shot asked for no ability and fits every weapon: anybody could
+use it at 2.5 times the damage. Migration 145 gives it an ability no skill
+grants. Tested with two scripted players: refused for a novice; six Strafe
+Shot 2 with a T-21 at 95 rifle speed come 1.5-1.65 s apart; kneeling still
+happens at once.
 
 ### 53. A krayt dragon gives up the chase quickly — fixed, to test
 

@@ -47,6 +47,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "BuffManager.h"
 #include "BuildingObject.h"
 #include "CellObject.h"
+#include "CombatManager.h"
 #include "Datapad.h"
 #include "HouseObject.h"
 #include "StructureManager.h"
@@ -78,7 +79,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SpawnPoint.h"
 #include "Terminal.h"
 #include "TicketCollector.h"
+#include "TradeManager.h"
 #include "TreasuryManager.h"
+#include "UIManager.h"
 #include "WorldConfig.h"
 #include "WaypointObject.h"
 #include "VehicleController.h"
@@ -188,6 +191,8 @@ bool WorldManager::addObject(Object* object,bool manual)
 		{
 	
 			mStructureList.push_back(object->getId());
+			if(gStructureManager)
+				gStructureManager->places().add(object);
 			
 			//create the building in the world
 			gSpatialIndexManager->createInWorld(object);
@@ -198,6 +203,8 @@ bool WorldManager::addObject(Object* object,bool manual)
 		case ObjType_Building:
 		{
 			mStructureList.push_back(object->getId());
+			if(gStructureManager)
+				gStructureManager->places().add(object);
 			BuildingObject* building = dynamic_cast<BuildingObject*>(object);
 			
 			//create the building in the world
@@ -309,6 +316,11 @@ void WorldManager::destroyObject(Object* object)
 		{
 			PlayerObject* player = dynamic_cast<PlayerObject*>(object);
 
+			// whatever the way out was, the partner of a trade must not wait for him
+			gTradeManager->abortTrade(player);
+			// what he is just handing over leaves with him, the database knows whose it is
+			player->getTrade()->putBackOffered();
+
 			// remove us from the player map
 			gWorldManager->removePlayerfromAccountMap(player->getId());
 			
@@ -383,6 +395,11 @@ void WorldManager::destroyObject(Object* object)
 
 			// remove any timers we got running
 			removeCreatureHamToProcess(creature->getHam()->getTaskId());
+			// and its states': another creature can get its id
+			if (gCombatManager)
+			{
+				gCombatManager->statesCleared(creature->getId());
+			}
 
 			// A corpse's unlooted items (temporary, LootManager) go with it:
 			// they are in the object map only, not the database.
@@ -426,6 +443,10 @@ void WorldManager::destroyObject(Object* object)
 
 		case ObjType_Structure:
 		{
+			if(gStructureManager)
+				gStructureManager->places().remove(object->getId());
+			// somebody may still have its windows open
+			gUIManager->forgetCallback(object);
 
 			//remove it out of the worldmanagers structurelist now that it is deleted
 			ObjectIDList::iterator itStruct = mStructureList.begin();
@@ -443,6 +464,11 @@ void WorldManager::destroyObject(Object* object)
 		// called when a structure gets destroyed - not on shutdown
 		case ObjType_Building:
 		{
+
+			if(gStructureManager)
+				gStructureManager->places().remove(object->getId());
+			// somebody may still have its windows open
+			gUIManager->forgetCallback(object);
 
 			BuildingObject* building = dynamic_cast<BuildingObject*>(object);
 			if(HouseObject* house = dynamic_cast<HouseObject*>(object))

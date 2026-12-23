@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MissionBag.h"
 #include "ObjectFactoryCallback.h"
 #include "PlayerObject.h"
+#include "CombatManager.h"
 #include "StateManager.h"
 #include "TangibleFactory.h"
 #include "Tutorial.h"
@@ -686,7 +687,17 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
             CreatureState_Crafting |
             CreatureState_RidingMount |
             CreatureState_MountedCreature |
-            CreatureState_Peace ));
+            CreatureState_Peace |
+            // timed ones, whose timers a login doesn't bring back
+            CreatureState_Stunned |
+            CreatureState_Blinded |
+            CreatureState_Dizzy |
+            CreatureState_Intimidated |
+            CreatureState_Bleeding ));
+    if (gCombatManager)
+    {
+        gCombatManager->statesCleared(playerObject->getId());
+    }
 
     playerObject->mHam.updateRegenRates();
     playerObject->mHam.checkForRegen();

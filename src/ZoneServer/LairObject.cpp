@@ -53,6 +53,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string>
 
 static const int64 dormantDefaultPeriodTime = 10000;
+// Looks again this often for a lair that has no room.
+static const uint64 kNoRoomPeriodTime = 60000;
 static const int64 readyDefaultPeriodTime = 1000;
 // How far a lair's creatures come from to mend it.
 static const float mendRange = 64.0f;
@@ -154,6 +156,24 @@ uint64 LairObject::handleState(uint64 timeOverdue)
         // world. Nothing did this before, so no lair ever spawned.
         if (this->mInitialSpawnDelay <= 0)
         {
+            if (!this->makeRoom())
+            {
+                if (mWild || this->isMissionLair())
+                {
+                    // Not here, then: another wild one comes elsewhere, the
+                    // mission gets another place.
+                    LOG(INFO) << "Lair " << this->getId() << ": built up at " << this->mPosition.x << ", " << this->mPosition.z << ", it doesn't appear";
+                    if (this->isMissionLair() && gMissionManager)
+                    {
+                        gMissionManager->missionLairHasNoRoom(mMissionId, mMissionOwnerId, this->getId());
+                    }
+                    NpcManager::Instance()->wildLairs().takeAway(this);
+                    mLairState = State_LairDead;
+                    return 0;
+                }
+                // Those with a place of their own wait until there is room.
+                return kNoRoomPeriodTime;
+            }
             this->spawn();
             this->spawnInitialWave();
             mLairState = State_LairIdle;
@@ -166,6 +186,22 @@ uint64 LairObject::handleState(uint64 timeOverdue)
     case State_LairIdle:
     {
         waitTime = (10*dormantDefaultPeriodTime); // overdue does not matter, we are just idling. // - timeOverdue;
+
+        // A camp without a building shows nothing that would keep a builder
+        // away, and it sends people without end: it moves to another place
+        // when a structure goes up beside it.
+        if (!mSpawnPositionFixed && !mCampBuildingId && this->isInvisible() && !this->isAtPoi()
+            && NpcManager::Instance()->wildLairs().isBuiltUp(this->mPosition))
+        {
+            LOG(INFO) << "Lair " << this->getId() << ": built up at " << this->mPosition.x << ", " << this->mPosition.z << ", the camp moves";
+            WildLairs& lairs = NpcManager::Instance()->wildLairs();
+            lairs.removeFixed(this->mPosition);
+            lairs.destroyed(this, 0);		// its people go when nobody is near
+            lairs.takeAway(this);
+            this->requestReplacement();
+            mLairState = State_LairDead;
+            return 0;
+        }
     }
     break;
 
@@ -772,7 +808,15 @@ void LairObject::killEvent(void)
         return;
     }
 
-    if (!mWild && this->getRespawnDelay() != 0)
+    if (!mWild)
+    {
+        this->requestReplacement();
+    }
+}
+
+void LairObject::requestReplacement(void)
+{
+    if (this->getRespawnDelay() != 0)
     {
         uint64 npcNewId = gWorldManager->getRandomNpNpcIdSequence();
         if (npcNewId != 0)
@@ -786,6 +830,95 @@ void LairObject::killEvent(void)
         }
     }
 }
+
+//=============================================================================
+
+bool LairObject::isAtPoi(void)
+{
+    return this->hasInternalAttribute("lair_at_poi") && this->getInternalAttribute<std::string>("lair_at_poi") != "0";
+}
+
+bool LairObject::choosePlace(void)
+{
+    // Rectangle(float lowX,float lowZ,float width,float height) : Shape(lowX,0.0f,lowZ),mWidth(width),mHeight(height){}
+    const glm::vec3& position = this->mSpawnArea.getPosition();
+
+    float xWidth = this->mSpawnArea.getHeight();
+    float zHeight = this->mSpawnArea.getWidth();
+
+    WildLairs& lairs = NpcManager::Instance()->wildLairs();
+
+    // Ge a random position withing given region.
+    // Note that creature can spawn outside the region, since thay have a radius from the lair where thet are allowed to spawn.
+    // Not in a city or other no-build area, and within the lair's
+    // distance band from the nearest city if it has one
+    // (lair_min_city_distance, lair_max_city_distance; docs/SPAWNS.md):
+    // try again, a number of times, before settling for the last spot.
+    float minCityDistance = this->hasInternalAttribute("lair_min_city_distance") ? this->getInternalAttribute<float>("lair_min_city_distance") : 0.0f;
+    float maxCityDistance = this->hasInternalAttribute("lair_max_city_distance") ? this->getInternalAttribute<float>("lair_max_city_distance") : 1.0e9f;
+    // A point of interest's spawn (lair_at_poi): anywhere in its own
+    // small area around the place, which is a no-build area itself
+    // (Fort Tusken, a stronghold): no no-build or band test.
+    const bool atPoi = this->isAtPoi();
+    // Not in water (KNOWN_ISSUES #59: a vynock lair in a Corellia lake),
+    // as the heightmap's water bit has it; a point of interest's spawn
+    // keeps no other test but for player structures, so it has fewer tries.
+    const int attempts = atPoi ? 20 : 2000;
+    for (int attempt = 0; attempt < attempts; ++attempt)
+    {
+        this->mPosition.x = position.x + (gRandom->getRand() % (int32)(xWidth+1));
+        this->mPosition.z = position.z + (gRandom->getRand() % (int32)(zHeight+1));
+        if (gHeightmap && gHeightmap->isWater(this->mPosition.x, this->mPosition.z) && attempt < attempts - 1)
+        {
+            continue;
+        }
+        bool allowed = atPoi ? !lairs.isBuiltUp(this->mPosition) : lairs.isClear(this->mPosition);
+        if (allowed && !atPoi && (minCityDistance > 0.0f || maxCityDistance < 1.0e9f))
+        {
+            float cityDistance = NpcManager::Instance()->distanceToNearestCity(this->mPosition);
+            allowed = cityDistance >= minCityDistance && cityDistance <= maxCityDistance;
+        }
+        if (allowed)
+        {
+            return true;
+        }
+    }
+    LOG(WARNING) << "Lair " << this->getId() << ": no spot in its distance band or outside the no-build areas";
+    return false;
+}
+
+bool LairObject::makeRoom(void)
+{
+    WildLairs& lairs = NpcManager::Instance()->wildLairs();
+    if (this->keepsHeight() || !lairs.isBuiltUp(this->mPosition))
+    {
+        return true;
+    }
+    if (mWild || this->isMissionLair())
+    {
+        return false;
+    }
+
+    const glm::vec3 before = this->mPosition;
+    glm::vec3 spot = before;
+    if (this->mSpawnPositionFixed ? !lairs.findClearNear(before, &spot) : !this->choosePlace())
+    {
+        LOG(INFO) << "Lair " << this->getId() << ": built up at " << before.x << ", " << before.z << " and no room elsewhere, it waits";
+        this->mPosition = before;
+        return false;
+    }
+    if (this->mSpawnPositionFixed)
+    {
+        this->mPosition = spot;
+    }
+    this->mPosition.y = this->getHeightAt2DPosition(this->mPosition.x, this->mPosition.z, true);
+    lairs.removeFixed(before);
+    lairs.addFixed(this->mPosition);
+    LOG(INFO) << "Lair " << this->getId() << ": built up at " << before.x << ", " << before.z << ", it appears at " << this->mPosition.x << ", " << this->mPosition.z;
+    return true;
+}
+
+//=============================================================================
 
 // This will become the standard create and spawn routine...
 
@@ -835,56 +968,7 @@ void LairObject::respawn(void)
         }
         else
         {
-            // Rectangle(float lowX,float lowZ,float width,float height) : Shape(lowX,0.0f,lowZ),mWidth(width),mHeight(height){}
-            const glm::vec3& position = this->mSpawnArea.getPosition();
-
-            float xWidth = this->mSpawnArea.getHeight();
-            float zHeight = this->mSpawnArea.getWidth();
-
-            // Ge a random position withing given region.
-            // Note that creature can spawn outside the region, since thay have a radius from the lair where thet are allowed to spawn.
-            // Not in a city or other no-build area, and within the lair's
-            // distance band from the nearest city if it has one
-            // (lair_min_city_distance, lair_max_city_distance; docs/SPAWNS.md):
-            // try again, a number of times, before settling for the last spot.
-            float minCityDistance = this->hasInternalAttribute("lair_min_city_distance") ? this->getInternalAttribute<float>("lair_min_city_distance") : 0.0f;
-            float maxCityDistance = this->hasInternalAttribute("lair_max_city_distance") ? this->getInternalAttribute<float>("lair_max_city_distance") : 1.0e9f;
-            // A point of interest's spawn (lair_at_poi): anywhere in its own
-            // small area around the place, which is a no-build area itself
-            // (Fort Tusken, a stronghold): no no-build or band test.
-            const bool atPoi = this->hasInternalAttribute("lair_at_poi")
-                && this->getInternalAttribute<std::string>("lair_at_poi") != "0";
-            // Not in water (KNOWN_ISSUES #59: a vynock lair in a Corellia lake),
-            // as the heightmap's water bit has it; a point of interest's spawn
-            // keeps no other test, so it has fewer tries.
-            const int attempts = atPoi ? 20 : 2000;
-            for (int attempt = 0; attempt < attempts; ++attempt)
-            {
-                this->mPosition.x = position.x + (gRandom->getRand() % (int32)(xWidth+1));
-                this->mPosition.z = position.z + (gRandom->getRand() % (int32)(zHeight+1));
-                if (gHeightmap && gHeightmap->isWater(this->mPosition.x, this->mPosition.z) && attempt < attempts - 1)
-                {
-                    continue;
-                }
-                if (atPoi)
-                {
-                    break;
-                }
-                bool allowed = NpcManager::Instance()->wildLairs().isClear(this->mPosition);
-                if (allowed && (minCityDistance > 0.0f || maxCityDistance < 1.0e9f))
-                {
-                    float cityDistance = NpcManager::Instance()->distanceToNearestCity(this->mPosition);
-                    allowed = cityDistance >= minCityDistance && cityDistance <= maxCityDistance;
-                }
-                if (allowed)
-                {
-                    break;
-                }
-                if (attempt == attempts - 1)
-                {
-                    LOG(WARNING) << "Lair " << this->getId() << ": no spot in its distance band or outside the no-build areas";
-                }
-            }
+            this->choosePlace();
             if (this->getParentId() == 0)
             {
                 // Heightmap only works outside.

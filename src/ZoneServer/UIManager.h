@@ -82,6 +82,9 @@ public:
 
     void				sendForceCloseWindow(UIWindow* window);
 
+    // It is about to be destroyed: whatever window it had opened, for anybody, does nothing now.
+    void				forgetCallback(const UICallback* callback);
+
     // generic
     void				createNewMessageBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* text,PlayerObject* playerObject,ui_window_types windowType = SUI_Window_MessageBox,uint8 mbType = SUI_MB_OK, void* container = NULL);
     void				createNewListBox(UICallback* callback,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,ui_window_types windowType = SUI_Window_ListBox,uint8 lbType = SUI_LB_OK,uint64 object = 0, float distance = 0, void* container = NULL);

@@ -41,88 +41,70 @@ DROP FUNCTION IF EXISTS `sf_FactoryUsePower`;
 
 DELIMITER $$
 
-DROP FUNCTION IF EXISTS `swganh`.`sf_FactoryUsePower` $$
+/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE FUNCTION `sf_FactoryUsePower`(fID BIGINT(20)) RETURNS int(11) SQL SECURITY INVOKER
 BEGIN
 
 --
--- Declare Variables
--- it
-
-  DECLARE power INTEGER;
-  DECLARE powerchar VARCHAR(128);
-  DECLARE rate INTEGER;
-  DECLARE quantity INTEGER;
-
-  DECLARE active INTEGER;
-
+-- One hour's power for a running factory (structure_type_data.power_used),
+-- from its power pool. The ChatServer runs it every hour.
 --
--- set a proper exit handler in case we have a faulty resource ID
+-- Returns 0 paid, or nothing to pay (it needs none, or is switched off),
+-- 1 not enough left: it has been stopped just now,
+-- 3 it has no power pool, or isn't known: stopped too.
 --
 
-  DECLARE CONTINUE HANDLER FOR SQLSTATE '02000'
-  BEGIN
-    UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
-    RETURN 3;
-  END;
+  DECLARE pool INTEGER DEFAULT NULL;
+  DECLARE hourly INTEGER DEFAULT NULL;
+  DECLARE running INTEGER DEFAULT NULL;
 
-
---
--- get the power reserves
---
-
-  SELECT sa.value FROM structure_attributes sa WHERE sa.structure_id =fID AND sa.attribute_id = 384 INTO powerchar;
-  SELECT CAST(powerchar AS SIGNED) INTO power;
+  -- a missing row leaves the variable as it was
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
 --
--- get the power rate
+-- Locked, and read before anything else: a player can deposit power at the
+-- same moment (sf_StructureDepositPower), neither may overwrite the other.
 --
 
-  SELECT st.power_used FROM structures s INNER JOIN structure_type_data st ON (s.type = st.type) WHERE s.ID =fID  INTO rate;
-
+  SELECT CAST(sa.value AS SIGNED) INTO pool FROM structure_attributes sa
+    WHERE sa.structure_id = fID AND sa.attribute_id = 384 LIMIT 1 FOR UPDATE;
 
 --
--- generators dont need power
+-- switched off since the ChatServer made its list
 --
 
-  IF(rate <= 0) THEN
+  SELECT x.active INTO running FROM factories x WHERE x.ID = fID FOR UPDATE;
+  IF running = 0 THEN
     RETURN 0;
   END IF;
---
--- do we have power in the first place ?
---
-
-  IF((power <= 0) OR (power < (rate))) THEN
-    UPDATE factories f SET f.active = 0 WHERE f.ID = fID;
 
 --
--- Return 1 for structure out of power
+-- generators don't need power
 --
 
-    return 1;
+  SELECT st.power_used INTO hourly FROM structures s INNER JOIN structure_type_data st ON (s.type = st.type)
+    WHERE s.ID = fID;
+  IF hourly <= 0 THEN
+    RETURN 0;
   END IF;
 
+  IF pool >= hourly THEN
+    UPDATE structure_attributes sa SET sa.value = CAST(pool - hourly AS CHAR(128))
+      WHERE sa.structure_id = fID AND sa.attribute_id = 384;
+    RETURN 0;
+  END IF;
 
+  UPDATE factories x SET x.active = 0 WHERE x.ID = fID;
 
-  SELECT CAST((power - (rate)) AS CHAR(128)) INTO powerchar;
-  UPDATE structure_attributes sa SET sa.VALUE = powerchar WHERE sa.structure_id =fID AND sa.attribute_id = 384;
-
-
-
---
--- Return 0 for uneventful cycle
---
-
-  RETURN 0;
-
---
--- Exit
---
+  IF pool IS NULL OR hourly IS NULL THEN
+    RETURN 3;
+  END IF;
+  RETURN 1;
 
 END $$
+/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;

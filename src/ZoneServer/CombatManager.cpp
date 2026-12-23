@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AttackableCreature.h"
 #include "CMWeaponGroup.h"
 #include "ObjectControllerCommandMap.h"
+#include "ObjectControllerOpcodes.h"
 #include "PlayerObject.h"
 #include "SkillManager.h"
 #include "SpatialIndexManager.h"
@@ -381,9 +382,7 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
 
     // if we are out of range, skip this attack: the client tells the player
     // (cmd_err target_range_prose) from the queue's status.
-    // From body to body: the middle of a krayt dragon is 11 m from its jaws.
-    const float between = glm::distance(attacker->mPosition, defender->mPosition) - attacker->getBodyReach() - defender->getBodyReach();
-    if (!mRules.inRange(buildWeapon(weapon), std::max(between, 0.0f)))
+    if (!mRules.inRange(buildWeapon(weapon), betweenBodies(glm::distance(attacker->mPosition, defender->mPosition), attacker, defender)))
     {
         return fail(4, 0);
     }
@@ -412,6 +411,17 @@ std::string lowerCase(std::string text)
 {
     std::transform(text.begin(), text.end(), text.begin(), ::tolower);
     return text;
+}
+
+// The posture a special leaves the attacker in (command_table.attacker_end_posture),
+// -1 if it stays as it is.
+int32 attackerEndPosture(ObjectControllerCmdProperties* cmdProperties)
+{
+    std::string posture = lowerCase(cmdProperties->mAttackerEndPosture.getAnsi());
+    if (posture == "prone") return CreaturePosture_Prone;
+    if (posture == "kneeling") return CreaturePosture_Crouched;
+    if (posture == "standing") return CreaturePosture_Upright;
+    return -1;
 }
 
 // A weapon's damage type ("Energy", "Heat", "Electricity"...) as the armour
@@ -486,6 +496,51 @@ const char* weaponGroupName(uint32 group)
     }
 }
 
+// The name a heavy weapon's or a lightsaber's own skill mods begin with
+// (skillmods), from its model; empty for the others, whose group has the skill.
+const char* weaponSkillName(const std::string& model)
+{
+    static const struct { const char* part; const char* skill; } kSkills[] = {
+        { "heavy_acid_beam", "heavy_acid_beam" }, { "heavy_lightning_beam", "heavy_lightning_beam" },
+        { "heavy_particle_beam", "heavy_particle_beam" }, { "heavy_rocket_launcher", "heavy_rocket_launcher" },
+        { "rifle_acid_beam", "heavy_rifle_acid" }, { "rifle_lightning", "heavy_rifle_lightning" },
+        { "rifle_flame_thrower", "heavy_flame_thrower" },
+    };
+    for (const auto& entry : kSkills)
+    {
+        if (model.find(entry.part) != std::string::npos)
+        {
+            return entry.skill;
+        }
+    }
+    if (model.find("lightsaber") != std::string::npos)
+    {
+        return model.find("/2h_sword/") != std::string::npos ? "twohandlightsaber"
+             : model.find("/polearm/") != std::string::npos ? "polearmlightsaber" : "onehandlightsaber";
+    }
+    return "";
+}
+
+std::string weaponSkill(Weapon* weapon)
+{
+    return weaponSkillName(weapon->getModelString().getAnsi());
+}
+
+// The level of melee or ranged damage mitigation the creature has learned
+// ("melee_damage_mitigation_1" to 3), 0 for none.
+int mitigationLevel(CreatureObject* creature, const char* kind)
+{
+    for (int level = 3; level > 0; --level)
+    {
+        const std::string name = std::string(kind) + "_damage_mitigation_" + std::to_string(level);
+        if (creature->verifyAbility(BString(name.c_str()).getCrc()))
+        {
+            return level;
+        }
+    }
+    return 0;
+}
+
 const char* postureName(uint64 posture)
 {
     switch (posture)
@@ -493,11 +548,17 @@ const char* postureName(uint64 posture)
     case CreaturePosture_Upright:	return "standing";
     case CreaturePosture_Crouched:	return "kneeling";
     case CreaturePosture_Prone:		return "prone";
+    case CreaturePosture_KnockedDown:	return "knocked_down";
     default:						return "other";
     }
 }
 
 } // namespace
+
+float CombatManager::betweenBodies(float distance, const CreatureObject* one, const CreatureObject* other)
+{
+    return std::max(distance - one->getBodyReach() - other->getBodyReach(), 0.0f);
+}
 
 CombatSide CombatManager::buildSide(CreatureObject* creature)
 {
@@ -506,6 +567,15 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
     if (dynamic_cast<PlayerObject*>(creature))
     {
         side.kind = "player";
+        side.meleeMitigation = mitigationLevel(creature, "melee");
+        side.rangedMitigation = mitigationLevel(creature, "ranged");
+        // Clients tell their speed several times a second while they move, but
+        // not always that they stopped. Reconstructed.
+        const uint64 kSpeedIsOld = 3000;
+        if (Anh_Utils::Clock::getSingleton()->getLocalTime() - creature->getSpeedTime() < kSpeedIsOld)
+        {
+            side.speed = creature->getCurrentSpeed();
+        }
     }
     else if (creature->getCreoGroup() == CreoGroup_AttackableObject)
     {
@@ -516,10 +586,21 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
         side.kind = "creature";
     }
     side.posture = postureName(creature->states.getPosture());
+    side.level = creature->getCL();
+    if (Weapon* weapon = dynamic_cast<Weapon*>(creature->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left)))
+    {
+        side.weapon = weaponGroupName(weapon->getGroup());
+        side.weaponSkill = weaponSkill(weapon);
+    }
+    Ham* ham = creature->getHam();
+    side.strength = static_cast<float>(ham->getPropertyValue(HamBar_Strength, HamProperty_CurrentHitpoints));
+    side.quickness = static_cast<float>(ham->getPropertyValue(HamBar_Quickness, HamProperty_CurrentHitpoints));
+    side.focus = static_cast<float>(ham->getPropertyValue(HamBar_Focus, HamProperty_CurrentHitpoints));
     struct { CreatureState state; const char* name; } kStates[] = {
         { CreatureState_Intimidated, "intimidated" }, { CreatureState_Stunned, "stunned" },
         { CreatureState_Blinded, "blinded" }, { CreatureState_Dizzy, "dizzy" },
-        { CreatureState_Berserk, "berserk" },
+        { CreatureState_Berserk, "berserk" }, { CreatureState_Aiming, "aiming" },
+        { CreatureState_Cover, "cover" }, { CreatureState_Tumbling, "tumbling" },
     };
     for (size_t i = 0; i < sizeof(kStates) / sizeof(kStates[0]); ++i)
     {
@@ -575,8 +656,9 @@ CombatWeapon CombatManager::buildWeapon(Weapon* weapon)
 {
     CombatWeapon w;
     w.group = weaponGroupName(weapon->getGroup());
-    w.minDamage = numberAttribute(weapon, "cat_wpn_damage.wpn_damage_min", 50);
-    w.maxDamage = numberAttribute(weapon, "cat_wpn_damage.wpn_damage_max", 100);
+    w.skill = weaponSkill(weapon);
+    w.minDamage = numberAttribute(weapon, "cat_wpn_damage.wpn_damage_min", 0);
+    w.maxDamage = numberAttribute(weapon, "cat_wpn_damage.wpn_damage_max", 0);
     if (weapon->hasAttribute("cat_wpn_damage.wpn_damage_type"))
     {
         w.damageType = damageTypeName(weapon->getAttribute<std::string>("cat_wpn_damage.wpn_damage_type"));
@@ -617,6 +699,56 @@ void CombatManager::sendWeaponRanges(PlayerObject* player)
 }
 
 namespace {
+// The states with a time, their names in the rules and the client's texts for
+// them: over the head (combat_effects go_*, no_*) and, for three of them, in the
+// combat log (cbt_spam).
+struct TimedState
+{
+    CreatureState	state;
+    const char*		effect;
+    const char*		text;
+    bool			logged;
+};
+const TimedState kTimedStates[] = {
+    { CreatureState_Stunned, "stun", "stunned", true },
+    { CreatureState_Dizzy, "dizzy", "dizzy", true },
+    { CreatureState_Blinded, "blind", "blind", true },
+    { CreatureState_Intimidated, "intimidate", "intimidated", false },
+};
+
+void tell(CreatureObject* creature, const char* file, const char* text, bool logOnly = false)
+{
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand(file, text), player, logOnly);
+    }
+}
+
+// Over the head: yellow for what comes, white for what goes or fails. The
+// original's colours are not known: reconstructed.
+void flyText(CreatureObject* creature, const std::string& text, bool comes)
+{
+    gMessageLib->sendFlyText(creature, "combat_effects", text, 255, 255, comes ? 0 : 255);
+}
+
+// What happens to one creature, in everyone's combat log ("You feel dizzy!",
+// "... looks dizzy!") and, for a player, on the screen.
+void logForAll(CreatureObject* creature, const std::string& text)
+{
+    gMessageLib->sendCombatSpam(creature, NULL, 0, "cbt_spam", text.c_str());
+    tell(creature, "cbt_spam", (text + "_single").c_str());
+}
+
+void showState(CreatureObject* creature, const TimedState& state, bool comes)
+{
+    const std::string text = std::string(comes ? "go_" : "no_") + state.text;
+    flyText(creature, text, comes);
+    if (state.logged)
+    {
+        logForAll(creature, text);
+    }
+}
+
 // A CSR in god mode (/setGodMode) takes no harm.
 bool isGodPlayer(CreatureObject* creature)
 {
@@ -635,6 +767,10 @@ void CombatManager::applyDamage(CreatureObject* defender, const std::string& poo
     {
         defender->getHam()->updateSingleHam(-damage, true);
         return;
+    }
+    if (damage > 0)
+    {
+        mTimedStates.End(defender->getId(), kDelayed);
     }
 
     uint8 bar = HamBar_Health;
@@ -669,19 +805,18 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
     if (radius > 0)
     {
         ObjectSet around;
-        gSpatialIndexManager->getObjectsInRange(attacker, &around, ObjType_Creature | ObjType_NPC, radius, true);
+        gSpatialIndexManager->getObjectsInRange(attacker, &around, ObjType_Creature | ObjType_NPC | ObjType_Player, radius, true);
         for (ObjectSet::iterator it = around.begin(); it != around.end(); ++it)
         {
-            AttackableCreature* creature = dynamic_cast<AttackableCreature*>(*it);
-            if (creature && !creature->isDead() && !creature->isIncapacitated()
-                    && (creature->getPvPStatus() & CreaturePvPStatus_Attackable))
+            CreatureObject* creature = dynamic_cast<CreatureObject*>(*it);
+            if (creature && creature->getCreoGroup() != CreoGroup_AttackableObject && _canFight(attacker, creature))
             {
                 targets.push_back(creature);
             }
         }
         if (targets.empty())
         {
-            gMessageLib->SendSystemMessage(L"There is no one around to hear your warcry.", attacker);
+            tell(attacker, "combat_effects", "effect_not_hold");
             return false;
         }
     }
@@ -702,6 +837,11 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
                 (target && target->isDead()) ? "target_already_dead" : "target_not_attackable"), attacker);
             return false;
         }
+        if (kind == "taunt" && targetPlayer)
+        {
+            tell(attacker, "combat_effects", "taunt_no_player");
+            return false;
+        }
         if (glm::distance(attacker->mPosition, target->mPosition) > range)
         {
             gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), attacker);
@@ -716,7 +856,6 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
         return false;
     }
 
-    int landedCount = 0;
     for (size_t i = 0; i < targets.size(); ++i)
     {
         CreatureObject* defender = targets[i];
@@ -728,6 +867,12 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
         if (cmdProperties->mAnimationCrc)
         {
             gMessageLib->sendCombatAction(attacker, defender, cmdProperties->mAnimationCrc);
+        }
+
+        if (isGodPlayer(defender) || _isImmune(defender, kind))
+        {
+            tell(attacker, "combat_effects", "immune_to_effect", true);
+            continue;
         }
 
         CombatAttack attack;
@@ -742,37 +887,48 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
         }
         LOG(INFO) << "Brawler move " << name << " by " << attacker->getId() << " on " << defender->getId()
                   << ": " << chance << "% " << (landed ? "landed" : "failed");
-        if (!landed)
-        {
-            continue;
-        }
-        ++landedCount;
 
         if (kind == "intimidate")
         {
-            CombatOutcome outcome;
-            outcome.effects.push_back(std::make_pair(std::string("intimidate"), duration));
-            _applyEffects(defender, outcome);
+            if (landed)
+            {
+                CombatOutcome outcome;
+                outcome.effects.push_back(std::make_pair(std::string("intimidate"), duration));
+                _applyEffects(attacker, defender, outcome);
+            }
+            else
+            {
+                flyText(defender, "intimidated_miss", false);
+                gMessageLib->sendCombatSpam(attacker, defender, 0, "cbt_spam", "intim_miss");
+            }
+        }
+        else if (kind == "delay")
+        {
+            if (!landed)
+            {
+                flyText(defender, "warcry_miss", false);
+                gMessageLib->sendCombatSpam(attacker, defender, 0, "cbt_spam", "warcry_miss");
+                tell(attacker, "combat_effects", "combat_delay_resist", true);
+            }
+            // It ends when the target takes damage (the notes of 17 March 2004).
+            else if (_delay(attacker, defender, static_cast<uint64>(duration * 1000.0f), kDelayed))
+            {
+                gMessageLib->sendCombatSpam(attacker, defender, 0, "cbt_spam", "warcry_hit");
+                if (PlayerObject* player = dynamic_cast<PlayerObject*>(defender))
+                {
+                    gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "delay_applied_self", 0, 0, 0, static_cast<int32>(duration)), player);
+                }
+            }
         }
         else if (kind == "taunt")
         {
-            if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(defender))
+            AttackableCreature* creature = dynamic_cast<AttackableCreature*>(defender);
+            if (landed && creature)
             {
                 creature->taunt(attacker->getId());
             }
+            logForAll(attacker, landed ? "taunt_success" : "taunt_fail");
         }
-    }
-
-    // What happened, for the brawler.
-    std::wstring move(name.begin(), name.end());
-    if (landedCount)
-    {
-        gMessageLib->SendSystemMessage(L"Your " + move + L" succeeds" +
-            (targets.size() > 1 ? L" on " + std::to_wstring(landedCount) + L" of " + std::to_wstring(targets.size()) : L"") + L".", attacker);
-    }
-    else
-    {
-        gMessageLib->SendSystemMessage(L"Your " + move + L" fails.", attacker);
     }
     return true;
 }
@@ -791,10 +947,60 @@ void CombatManager::clearSelfBuffs(CreatureObject* creature)
     }
 }
 
+void CombatManager::timeState(uint64 creatureId, uint64 state, uint64 durationMs)
+{
+    mTimedStates.Set(creatureId, state, Anh_Utils::Clock::getSingleton()->getLocalTime() + durationMs);
+}
+
+void CombatManager::statesCleared(uint64 creatureId)
+{
+    mTimedStates.Drop(creatureId);
+    mBleeds.erase(std::remove_if(mBleeds.begin(), mBleeds.end(),
+        [creatureId] (const Bleed& bleed) { return bleed.creatureId == creatureId; }), mBleeds.end());
+    mBuffs.erase(std::remove_if(mBuffs.begin(), mBuffs.end(),
+        [creatureId] (const TimedBuff& buff) { return buff.creatureId == creatureId && buff.name == "berserk"; }), mBuffs.end());
+}
+
+void CombatManager::flatCosts(CreatureObject* creature, const ObjectControllerCmdProperties* cmdProperties, int32& health, int32& action, int32& mind)
+{
+    health = cmdProperties->mHealthCost;
+    action = cmdProperties->mActionCost;
+    mind = cmdProperties->mMindCost;
+    switch (cmdProperties->mCmdCrc)
+    {
+    case opOCintimidate1:
+    case opOCintimidate2:
+    case opOCwarcry1:
+    case opOCwarcry2:
+    case opOCtaunt:
+    case opOCberserk1:
+    case opOCberserk2:
+    case opOCcenterofbeing:
+        break;
+    default:
+        return;
+    }
+
+    CombatAttack attack;
+    attack.attacker = buildSide(creature);
+    attack.healthCost = static_cast<float>(health);
+    attack.actionCost = static_cast<float>(action);
+    attack.mindCost = static_cast<float>(mind);
+    int less[3] = {};
+    if (mRules.costs(attack, less[0], less[1], less[2]))
+    {
+        health = less[0];
+        action = less[1];
+        mind = less[2];
+    }
+}
+
 bool CombatManager::_payFlatCosts(CreatureObject* creature, ObjectControllerCmdProperties* cmdProperties)
 {
+    int32 health = 0, action = 0, mind = 0;
+    flatCosts(creature, cmdProperties, health, action, mind);
     Ham* ham = creature->getHam();
-    if (!ham->checkMainPools(cmdProperties->mHealthCost, cmdProperties->mActionCost, cmdProperties->mMindCost))
+    if (!ham->checkMainPools(health, action, mind))
     {
         if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
         {
@@ -802,9 +1008,9 @@ bool CombatManager::_payFlatCosts(CreatureObject* creature, ObjectControllerCmdP
         }
         return false;
     }
-    if (cmdProperties->mHealthCost) ham->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, -cmdProperties->mHealthCost);
-    if (cmdProperties->mActionCost) ham->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -cmdProperties->mActionCost);
-    if (cmdProperties->mMindCost) ham->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -cmdProperties->mMindCost);
+    if (health) ham->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, -health);
+    if (action) ham->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -action);
+    if (mind) ham->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -mind);
     return true;
 }
 
@@ -832,13 +1038,9 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
     float strength = 0, duration = 0;
     if (!mRules.selfBuff(name, attack, buff, strength, duration, reason))
     {
-        if (reason == "melee")
+        if (reason == "melee" || reason == "skill")
         {
-            gMessageLib->SendSystemMessage(L"You must be unarmed or wielding a melee weapon to center your being.", player);
-        }
-        else if (reason == "skill")
-        {
-            gMessageLib->SendSystemMessage(L"You lack the skill to center your being with this weapon.", player);
+            tell(player, "cbt_spam", "no_ability");
         }
         else
         {
@@ -852,7 +1054,14 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
     {
         if (mBuffs[i].creatureId == player->getId() && mBuffs[i].name == buff)
         {
-            gMessageLib->SendSystemMessage(buff == "berserk" ? L"You are already berserk." : L"Your being is already centered.", player);
+            if (buff == "berserk")
+            {
+                tell(player, "cbt_spam", "berserk_fail_single");
+            }
+            else
+            {
+                tell(player, "combat_effects", "already_centered");
+            }
             return false;
         }
     }
@@ -868,11 +1077,13 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
     if (buff == "berserk")
     {
         gStateManager.setCurrentActionState(player, CreatureState_Berserk);
-        gMessageLib->SendSystemMessage(L"You go berserk!", player);
+        flyText(player, "go_berserk", true);
+        logForAll(player, "berserk_success");
     }
     else
     {
-        gMessageLib->SendSystemMessage(L"You center your being.", player);
+        flyText(player, "center_start_fly", true);
+        tell(player, "combat_effects", "center_start");
     }
     LOG(INFO) << "Self buff " << name << " on " << player->getId() << ": " << buff << " " << strength
               << " for " << duration << " s";
@@ -982,9 +1193,17 @@ void CombatManager::_tickBleeding(uint64 now)
         if (!over && bleed.nextTick <= now)
         {
             bleed.nextTick += bleed.interval;
-            creature->getHam()->updatePropertyValue(bleed.bar, HamProperty_CurrentHitpoints, -bleed.perTick, true);
-            // The drain may have incapacitated or killed it; look it up again.
-            creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(mBleeds[i].creatureId));
+            const uint64 id = bleed.creatureId;
+            const uint8 bar = bleed.bar;
+            mTimedStates.End(id, kDelayed);
+            creature->getHam()->updatePropertyValue(bar, HamProperty_CurrentHitpoints, -bleed.perTick, true);
+            // The drain may have incapacitated or killed it, which ends its
+            // bleeds (statesCleared): another one is in this place then.
+            if (i >= mBleeds.size() || mBleeds[i].creatureId != id || mBleeds[i].bar != bar)
+            {
+                continue;
+            }
+            creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(id));
             over = !creature || creature->isIncapacitated() || creature->isDead();
         }
         if (!over)
@@ -992,7 +1211,7 @@ void CombatManager::_tickBleeding(uint64 now)
             ++i;
             continue;
         }
-        uint64 creatureId = bleed.creatureId;
+        uint64 creatureId = mBleeds[i].creatureId;
         mBleeds[i] = mBleeds.back();
         mBleeds.pop_back();
         _bleedingEnded(creatureId);
@@ -1054,7 +1273,7 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 	attack.attacker = buildSide(attacker);
 	attack.defender = buildSide(defender);
 	attack.weapon = buildWeapon(weapon);
-	attack.distance = glm::distance(attacker->mPosition, defender->mPosition);
+	attack.distance = betweenBodies(glm::distance(attacker->mPosition, defender->mPosition), attacker, defender);
 	if (cmdProperties->mDamageMultiplier)
 	{
 		attack.damageMultiplier = cmdProperties->mDamageMultiplier;
@@ -1065,15 +1284,15 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 	}
 	if (cmdProperties->mHealthHitChance)
 	{
-		attack.pool = "health";
+		attack.pools.push_back("health");
 	}
-	else if (cmdProperties->mActionHitChance)
+	if (cmdProperties->mActionHitChance)
 	{
-		attack.pool = "action";
+		attack.pools.push_back("action");
 	}
-	else if (cmdProperties->mMindHitChance)
+	if (cmdProperties->mMindHitChance)
 	{
-		attack.pool = "mind";
+		attack.pools.push_back("mind");
 	}
 
 	// A special (anything but the default attack, 0xa8fef90a): its to-hit
@@ -1091,6 +1310,7 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 		{ "dizzy", cmdProperties->mDizzyChance, cmdProperties->mDizzyDuration },
 		{ "blind", cmdProperties->mBlindChance, cmdProperties->mBlindDuration },
 		{ "intimidate", cmdProperties->mIntimidateChance, 0 },
+		{ cmdProperties->mDelayInCover ? "strafe" : "delay", cmdProperties->mDelayChance, cmdProperties->mDelayDuration },
 	};
 	for (size_t i = 0; i < sizeof(effects) / sizeof(effects[0]); ++i)
 	{
@@ -1147,8 +1367,16 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
         return;
     }
 
+    // A cone ends where the weapon's range does (a flamethrower's is short).
+    float farthest = reach;
+    float weaponRange = 0;
+    if (shape == "cone" && mRules.maxRange(buildWeapon(weapon), weaponRange) && weaponRange < farthest)
+    {
+        farthest = weaponRange;
+    }
+
     // A cone points from the attacker at the main target and widens to its
-    // width at its far end.
+    // width at its far end, wherever that is. Reconstructed.
     glm::vec3 forward = defender->mPosition - attacker->mPosition;
     forward.y = 0;
     if (glm::length(forward) > 0.001f)
@@ -1157,7 +1385,7 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
     }
 
     ObjectSet around;
-    gSpatialIndexManager->getObjectsInRange(attacker, &around, ObjType_Creature | ObjType_NPC | ObjType_Player, reach, true);
+    gSpatialIndexManager->getObjectsInRange(attacker, &around, ObjType_Creature | ObjType_NPC | ObjType_Player, farthest, true);
     int hits = 0;
     for (ObjectSet::iterator it = around.begin(); it != around.end(); ++it)
     {
@@ -1168,14 +1396,14 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
         }
         glm::vec3 offset = other->mPosition - attacker->mPosition;
         offset.y = 0;
-        if (glm::length(offset) > reach)
+        if (glm::length(offset) > farthest)
         {
             continue;
         }
         if (shape == "cone")
         {
             float along = glm::dot(offset, forward);
-            float halfWidth = cmdProperties->mAreaWidth * 0.5f * along / reach;
+            float halfWidth = cmdProperties->mAreaWidth * 0.5f * along / farthest;
             if (along <= 0 || glm::length(offset - forward * along) > halfWidth)
             {
                 continue;
@@ -1187,28 +1415,32 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
             ++hits;
         }
     }
-    LOG(INFO) << "Special " << cmdProperties->mCommandStr.getAnsi() << " (" << shape << ", " << reach
+    LOG(INFO) << "Special " << cmdProperties->mCommandStr.getAnsi() << " (" << shape << ", " << farthest
               << " m) by " << attacker->getId() << " also hit " << hits;
 }
 
 void CombatManager::_setAttackerEndPosture(CreatureObject* attacker, ObjectControllerCmdProperties* cmdProperties)
 {
-    std::string posture = lowerCase(cmdProperties->mAttackerEndPosture.getAnsi());
-    if (posture.empty() || attacker->isDead() || attacker->isIncapacitated())
+    const int32 posture = attackerEndPosture(cmdProperties);
+    if (posture < 0 || attacker->isDead() || attacker->isIncapacitated())
     {
         return;
     }
-    if (posture == "prone")
+    if (!attacker->states.checkPosture(static_cast<uint32>(posture)) && dizzyFalls(attacker, 0))
+    {
+        return;
+    }
+    if (posture == CreaturePosture_Prone)
     {
         gStateManager.setCurrentPostureState(attacker, CreaturePosture_Prone);
         gStateManager.setCurrentLocomotionState(attacker, CreatureLocomotion_Prone);
     }
-    else if (posture == "kneeling")
+    else if (posture == CreaturePosture_Crouched)
     {
         gStateManager.setCurrentPostureState(attacker, CreaturePosture_Crouched);
         gStateManager.setCurrentLocomotionState(attacker, CreatureLocomotion_Kneeling);
     }
-    else if (posture == "standing")
+    else if (posture == CreaturePosture_Upright)
     {
         gStateManager.setCurrentPostureState(attacker, CreaturePosture_Upright);
         gStateManager.setCurrentLocomotionState(attacker, CreatureLocomotion_Standing);
@@ -1243,10 +1475,15 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 	{
 		// No rules: the old ones, two hits in three for the weapon's damage.
 		outcome.hit = (gRandom->getRand() % 3) != 0;
+		if (attack.weapon.maxDamage <= 0)
+		{
+			attack.weapon.minDamage = 10;
+			attack.weapon.maxDamage = 20;
+		}
 		int32 range = static_cast<int32>(attack.weapon.maxDamage - attack.weapon.minDamage) + 1;
 		outcome.damage = static_cast<int32>(attack.weapon.minDamage) + gRandom->getRand() % (range > 0 ? range : 1);
 		static const char* kPools[] = { "health", "action", "mind" };
-		outcome.pool = attack.pool.empty() ? kPools[gRandom->getRand() % 3] : attack.pool;
+		outcome.pool = attack.pools.empty() ? kPools[gRandom->getRand() % 3] : attack.pools.front();
 		// The client's attack has no default time (0): the old 2 s then.
 		outcome.delay = cmdProperties->mDefaultTime ? cmdProperties->mDefaultTime / 1000.0f : 2.0f;
 	}
@@ -1272,8 +1509,7 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 		multipliedDamage = -outcome.damage;
 
 		// states: the effects that landed (rules.effects)
-		_applyEffects(defender, outcome);
-
+		_applyEffects(attacker, defender, outcome);
 
 		// Here is the deal. When a player makes damage to a npc, we have to register the player, its group, damage done and what (kind of) weapon used.
 		NPCObject* npc = dynamic_cast<NPCObject*>(defender);
@@ -1341,6 +1577,9 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
     // special attack
     else
     {
+        // The client picks the dive, the roll or the kip-up by it; the posture
+        // itself is changed after the attack (_setAttackerEndPosture).
+        const int32 endPosture = attackerEndPosture(cmdProperties);
         switch(attackResult)
         {
             // hit
@@ -1349,14 +1588,14 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
         case 3:
         case 4:
         {
-            gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2,1);
+            gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2,1,endPosture);
         }
         break;
 
         //miss
         case 1:
         {
-            gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2);
+            gMessageLib->sendCombatAction(attacker,defender,cmdProperties->mAnimationCrc,cmdProperties->mTrail1,cmdProperties->mTrail2,0,endPosture);
         }
         break;
         }
@@ -1442,9 +1681,9 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 
 //======================================================================================================================
 
-void CombatManager::_applyEffects(CreatureObject* defender, const CombatOutcome& outcome)
+void CombatManager::_applyEffects(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome)
 {
-	// Lairs and other attackable objects (debris) have no postures or
+	// Lairs and other attackable objects (debris, turrets) have no postures or
 	// states: they can't be knocked down, stunned, blinded or intimidated.
 	if (defender->getCreoGroup() == CreoGroup_AttackableObject || isGodPlayer(defender))
 	{
@@ -1452,6 +1691,7 @@ void CombatManager::_applyEffects(CreatureObject* defender, const CombatOutcome&
 	}
 
 	uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+	bool immune = false;
 
 	for (size_t i = 0; i < outcome.effects.size(); ++i)
 	{
@@ -1461,73 +1701,230 @@ void CombatManager::_applyEffects(CreatureObject* defender, const CombatOutcome&
 		LOG(INFO) << "Combat effect " << name << " on " << defender->getId() << " for " << outcome.effects[i].second
 		          << " s, posture " << static_cast<uint32>(defender->states.getPosture());
 
+		if (_isImmune(defender, name))
+		{
+			immune = true;
+			continue;
+		}
 		if (name == "knockdown")
 		{
-			gStateManager.setCurrentPostureState(defender, CreaturePosture_KnockedDown);
-			gStateManager.setCurrentLocomotionState(defender, CreatureLocomotion_KnockedDown);
-			_timeStandUp(defender, now + durationMs);
-
-			if(PlayerObject* player = dynamic_cast<PlayerObject*>(defender))
+			_knockDown(attacker, defender, durationMs);
+			continue;
+		}
+		if (name == "posture_down" || name == "posture_up")
+		{
+			_changePosture(attacker, defender, name == "posture_down", durationMs);
+			continue;
+		}
+		if (name == "delay")
+		{
+			if (_delay(attacker, defender, durationMs, kHeldUp))
 			{
-				//See if our player is mounted -- if so dismount him
-				if(player->checkIfMounted())
+				if (PlayerObject* player = dynamic_cast<PlayerObject*>(defender))
 				{
-					//Get the player's mount
-					if(VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(player->getMount()->controller())))
-					{
-						//Now dismount
-						vehicle->DismountPlayer();
-					}
+					gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "delay_notify", 0, attacker->getId(), 0,
+						static_cast<int32>(durationMs / 1000)), player);
 				}
 			}
 			continue;
 		}
-		// Down: standing to kneeling, kneeling to prone. Up: the other way.
-		if (name == "posture_down" || name == "posture_up")
+		if (name == "strafe")
 		{
-			uint64 posture = defender->states.getPosture();
-			bool down = (name == "posture_down");
-			if (down && posture == CreaturePosture_Upright)
-				gStateManager.setCurrentPostureState(defender, CreaturePosture_Crouched);
-			else if (down && posture == CreaturePosture_Crouched)
-				gStateManager.setCurrentPostureState(defender, CreaturePosture_Prone);
-			else if (!down && posture == CreaturePosture_Prone)
-				gStateManager.setCurrentPostureState(defender, CreaturePosture_Crouched);
-			else if (!down && posture == CreaturePosture_Crouched)
-				gStateManager.setCurrentPostureState(defender, CreaturePosture_Upright);
-			if (down)
-				_timeStandUp(defender, now + durationMs);
-			LOG(INFO) << "Combat effect " << name << " on " << defender->getId() << ": posture now "
-			          << static_cast<uint32>(defender->states.getPosture());
+			gStateManager.removeActionState(defender, CreatureState_Cover);
+			flyText(defender, "no_cover", false);
+			flyText(defender, "strafe", true);
+			if (_delay(attacker, defender, durationMs, kHeldUp))
+			{
+				tell(defender, "combat_effects", "strafe_system");
+			}
 			continue;
 		}
 
-		CreatureState state;
-		if (name == "stun") state = CreatureState_Stunned;
-		else if (name == "dizzy") state = CreatureState_Dizzy;
-		else if (name == "blind") state = CreatureState_Blinded;
-		else if (name == "intimidate") state = CreatureState_Intimidated;
-		else continue;
-
-		gStateManager.setCurrentActionState(defender, state);
-
-		// The state ends after its duration; a new one restarts the time.
-		bool found = false;
-		for (size_t j = 0; j < mTimedStates.size(); ++j)
+		for (const TimedState& timed : kTimedStates)
 		{
-			if (mTimedStates[j].creatureId == defender->getId() && mTimedStates[j].state == static_cast<uint64>(state))
+			if (name != timed.effect)
 			{
-				mTimedStates[j].expires = now + durationMs;
-				found = true;
+				continue;
+			}
+			gStateManager.setCurrentActionState(defender, timed.state);
+			if (!defender->states.checkState(timed.state))
+			{
 				break;
 			}
-		}
-		if (!found)
-		{
-			TimedState timed = { defender->getId(), static_cast<uint64>(state), now + durationMs };
-			mTimedStates.push_back(timed);
+			// The state ends after its duration.
+			mTimedStates.Set(defender->getId(), timed.state, now + durationMs);
+			showState(defender, timed, true);
+			if (timed.state == CreatureState_Intimidated)
+			{
+				gMessageLib->sendCombatSpam(attacker, defender, 0, "cbt_spam", "intim_hit");
+			}
 		}
 	}
+
+	if (immune)
+	{
+		tell(attacker, "combat_effects", "immune_to_effect", true);
+	}
+	for (const std::string& name : outcome.resisted)
+	{
+		if (name == "knockdown")
+		{
+			tell(attacker, "cbt_spam", "knockdown_fail", true);
+		}
+		else if (name == "posture_down" || name == "posture_up")
+		{
+			tell(attacker, "cbt_spam", "posture_change_fail", true);
+		}
+		else if (name == "delay" || name == "strafe")
+		{
+			tell(attacker, "combat_effects", "combat_delay_resist", true);
+		}
+	}
+}
+
+bool CombatManager::_isImmune(CreatureObject* defender, const std::string& effect)
+{
+	// "Made droids, vehicles and turrets immune to dizzy, blind and stun", and to
+	// intimidation and the delays; walkers and vehicles to all posture changes too
+	// (the notes of 17 March 2004). Lairs and other attackable objects take
+	// nothing, not even a taunt.
+	if (defender->getCreoGroup() == CreoGroup_AttackableObject)
+	{
+		return true;
+	}
+	const uint8 machine = defender->getMachine();
+	const bool posture = effect == "knockdown" || effect == "posture_down" || effect == "posture_up";
+	return effect != "taunt" && (machine > 1 || (machine == 1 && !posture));
+}
+
+uint64 CombatManager::_effectRest()
+{
+	float seconds = 30;
+	mRules.effectRest(seconds);
+	return static_cast<uint64>(seconds * 1000.0f);
+}
+
+void CombatManager::_knockDown(CreatureObject* attacker, CreatureObject* defender, uint64 durationMs)
+{
+	const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+	if (mTimedStates.Ends(defender->getId(), kKnockdownRest) > now)
+	{
+		tell(attacker, "cbt_spam", "knockdown_fail", true);
+		return;
+	}
+	// A rider comes off the mount first.
+	PlayerObject* player = dynamic_cast<PlayerObject*>(defender);
+	if (player && player->checkIfMounted())
+	{
+		if (VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(player->getMount()->controller())))
+		{
+			vehicle->DismountPlayer();
+		}
+	}
+	gStateManager.setCurrentPostureState(defender, CreaturePosture_KnockedDown);
+	if (!defender->states.checkPosture(CreaturePosture_KnockedDown))
+	{
+		return;
+	}
+	gStateManager.setCurrentLocomotionState(defender, CreatureLocomotion_KnockedDown);
+	mTimedStates.Set(defender->getId(), kKnockdownRest, now + _effectRest());
+	mTimedStates.Set(defender->getId(), kRecovering, now + durationMs);
+	_timeStandUp(defender, now + durationMs);
+	tell(defender, "cbt_spam", "posture_knocked_down");
+}
+
+void CombatManager::_changePosture(CreatureObject* attacker, CreatureObject* defender, bool down, uint64 durationMs)
+{
+	// Down: standing to kneeling, kneeling to prone. Up: the other way.
+	static const struct { CreaturePosture posture; CreatureLocomotion locomotion; const char* text; } kPostures[] = {
+		{ CreaturePosture_Upright, CreatureLocomotion_Standing, "force_posture_change_0" },
+		{ CreaturePosture_Crouched, CreatureLocomotion_Kneeling, "force_posture_change_1" },
+		{ CreaturePosture_Prone, CreatureLocomotion_Prone, "force_posture_change_2" },
+	};
+	const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+	int to = -1;
+	for (int i = 0; i < 3; ++i)
+	{
+		if (defender->states.checkPosture(kPostures[i].posture))
+		{
+			to = down ? i + 1 : i - 1;
+		}
+	}
+	if (to < 0 || to > 2 || mTimedStates.Ends(defender->getId(), kPostureRest) > now)
+	{
+		tell(attacker, "cbt_spam", "posture_change_fail", true);
+		return;
+	}
+	gStateManager.setCurrentPostureState(defender, kPostures[to].posture);
+	if (!defender->states.checkPosture(kPostures[to].posture))
+	{
+		return;
+	}
+	gStateManager.setCurrentLocomotionState(defender, kPostures[to].locomotion);
+	mTimedStates.Set(defender->getId(), kPostureRest, now + _effectRest());
+	if (to > 0)
+	{
+		_timeStandUp(defender, now + durationMs);
+	}
+	tell(defender, "cbt_spam", kPostures[to].text);
+}
+
+bool CombatManager::_delay(CreatureObject* attacker, CreatureObject* defender, uint64 durationMs, uint64 pseudoState)
+{
+	const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+	PlayerObject* player = dynamic_cast<PlayerObject*>(attacker);
+	if (mTimedStates.Ends(defender->getId(), kDelayRest) > now)
+	{
+		tell(attacker, "combat_effects", "immune_to_effect", true);
+		return false;
+	}
+	mTimedStates.Set(defender->getId(), pseudoState, now + durationMs);
+	mTimedStates.Set(defender->getId(), kDelayRest, now + _effectRest());
+	flyText(defender, "warcry_hit", true);
+	if (player)
+	{
+		gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "delay_applied_other", 0, defender->getId(), 0,
+			static_cast<int32>(durationMs / 1000)), player, true);
+	}
+	return true;
+}
+
+bool CombatManager::isDelayed(uint64 creatureId, uint64 now) const
+{
+	return mTimedStates.Ends(creatureId, kDelayed) > now || mTimedStates.Ends(creatureId, kHeldUp) > now;
+}
+
+bool CombatManager::isRecovering(uint64 creatureId, uint64 now) const
+{
+	return mTimedStates.Ends(creatureId, kRecovering) > now;
+}
+
+bool CombatManager::dizzyFalls(CreatureObject* creature, uint64 delayMs)
+{
+	bool falls = false;
+	float seconds = 0;
+	if (!creature->states.checkState(CreatureState_Dizzy) || !mRules.dizzyFall(falls, seconds) || !falls)
+	{
+		return false;
+	}
+	if (!creature->states.checkPosture(CreaturePosture_KnockedDown))
+	{
+		gStateManager.setCurrentPostureState(creature, CreaturePosture_KnockedDown);
+		if (!creature->states.checkPosture(CreaturePosture_KnockedDown))
+		{
+			return false;
+		}
+		gStateManager.setCurrentLocomotionState(creature, CreatureLocomotion_KnockedDown);
+	}
+	const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+	if (delayMs)
+	{
+		mTimedStates.Set(creature->getId(), kHeldUp, now + delayMs);
+	}
+	_timeStandUp(creature, now + static_cast<uint64>(std::max(seconds, 1.0f) * 1000.0f));
+	logForAll(creature, "dizzy_fall_down");
+	LOG(INFO) << "Dizzy " << creature->getId() << " falls";
+	return true;
 }
 
 void CombatManager::_timeStandUp(CreatureObject* creature, uint64 when)
@@ -1537,46 +1934,75 @@ void CombatManager::_timeStandUp(CreatureObject* creature, uint64 when)
 	{
 		return;
 	}
-	for (size_t j = 0; j < mTimedStates.size(); ++j)
+	mTimedStates.Set(creature->getId(), kStandUp, when);
+}
+
+// A creature that was knocked down or brought to its knees gets up again, or
+// falls if it is dizzy, and tries once more later.
+void CombatManager::_standUp(CreatureObject* creature)
+{
+	const uint32 posture = creature->states.getPosture();
+	if (posture != CreaturePosture_KnockedDown && posture != CreaturePosture_Crouched && posture != CreaturePosture_Prone)
 	{
-		if (mTimedStates[j].creatureId == creature->getId() && mTimedStates[j].state == kStandUp)
-		{
-			mTimedStates[j].expires = when;
-			return;
-		}
+		return;
 	}
-	TimedState timed = { creature->getId(), kStandUp, when };
-	mTimedStates.push_back(timed);
+	if (dizzyFalls(creature, 0))
+	{
+		return;
+	}
+	gStateManager.setCurrentPostureState(creature, CreaturePosture_Upright);
+	if (!creature->states.checkPosture(CreaturePosture_Upright))
+	{
+		// Not now, then: it must not stay on the ground for good.
+		_timeStandUp(creature, Anh_Utils::Clock::getSingleton()->getLocalTime() + 5000);
+		return;
+	}
+	gStateManager.setCurrentLocomotionState(creature, CreatureLocomotion_Standing);
+}
+
+bool CombatManager::waitsToStand(CreatureObject* creature)
+{
+	const uint32 posture = creature->states.getPosture();
+	if (posture != CreaturePosture_KnockedDown && posture != CreaturePosture_Crouched && posture != CreaturePosture_Prone)
+	{
+		return false;
+	}
+	if (mTimedStates.Ends(creature->getId(), kStandUp))
+	{
+		return true;
+	}
+	// One that kneels by itself doesn't wait for anything. Knocked down without
+	// a time to get up shouldn't be; it gets one.
+	if (posture != CreaturePosture_KnockedDown)
+	{
+		return false;
+	}
+	_timeStandUp(creature, Anh_Utils::Clock::getSingleton()->getLocalTime() + 5000);
+	return true;
 }
 
 bool CombatManager::_expireStates(uint64 callTime, void* ref)
 {
 	uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-	for (size_t i = 0; i < mTimedStates.size(); )
+	for (const common::TimedStates::Entry& expired : mTimedStates.TakeExpired(now))
 	{
-		if (mTimedStates[i].expires > now)
+		CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(expired.creatureId));
+		if (creature && expired.state == kStandUp)
 		{
-			++i;
-			continue;
+			_standUp(creature);
 		}
-		CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(mTimedStates[i].creatureId));
-		if (creature && mTimedStates[i].state == kStandUp)
+		else if (creature && expired.state < kDelayed && creature->states.checkState(static_cast<CreatureState>(expired.state)))
 		{
-			// A creature knocked down or kneeling gets up again.
-			uint64 posture = creature->states.getPosture();
-			if (!creature->isDead() && !creature->isIncapacitated()
-			    && (posture == CreaturePosture_KnockedDown || posture == CreaturePosture_Crouched || posture == CreaturePosture_Prone))
+			gStateManager.removeActionState(creature, static_cast<CreatureState>(expired.state));
+			LOG(INFO) << "State " << expired.state << " on " << expired.creatureId << " ended";
+			for (const TimedState& timed : kTimedStates)
 			{
-				gStateManager.setCurrentPostureState(creature, CreaturePosture_Upright);
-				gStateManager.setCurrentLocomotionState(creature, CreatureLocomotion_Standing);
+				if (timed.state == expired.state)
+				{
+					showState(creature, timed, false);
+				}
 			}
 		}
-		else if (creature && creature->states.checkState(static_cast<CreatureState>(mTimedStates[i].state)))
-		{
-			gStateManager.removeActionState(creature, static_cast<CreatureState>(mTimedStates[i].state));
-		}
-		mTimedStates[i] = mTimedStates.back();
-		mTimedStates.pop_back();
 	}
 
 	_tickBleeding(now);
@@ -1596,9 +2022,10 @@ bool CombatManager::_expireStates(uint64 callTime, void* ref)
 			{
 				gStateManager.removeActionState(creature, CreatureState_Berserk);
 			}
-			if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
+			flyText(creature, berserk ? "no_berserk" : "center_stop_fly", false);
+			if (!berserk)
 			{
-				gMessageLib->SendSystemMessage(berserk ? L"You are no longer berserk." : L"Your being is no longer centered.", player);
+				tell(creature, "combat_effects", "center_stop");
 			}
 			LOG(INFO) << "Self buff " << mBuffs[i].name << " on " << mBuffs[i].creatureId << " ended";
 		}

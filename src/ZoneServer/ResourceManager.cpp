@@ -486,6 +486,26 @@ ResourceCategory* ResourceManager::getResourceCategoryById(uint32 id)
 
 //======================================================================================================================
 
+bool ResourceManager::isResourceOfClass(Resource* resource, const std::string& name)
+{
+    if(!resource || !resource->getType())
+        return false;
+
+    if(name == resource->getName().getAnsi() || name == resource->getType()->getDescriptor().getAnsi())
+        return true;
+
+    for(ResourceCategory* category = getResourceCategoryById(resource->getType()->getCategoryId()); category;
+        category = getResourceCategoryById(category->getParentId()))
+    {
+        if(name == category->getDescriptor().getAnsi())
+            return true;
+    }
+
+    return false;
+}
+
+//======================================================================================================================
+
 
 ResourceIdMap* ResourceManager::getResourceIdMap()
 {

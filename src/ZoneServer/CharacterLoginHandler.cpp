@@ -56,8 +56,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/StateManager.h"
+#include "ZoneServer/TradeManager.h"
 #include "ZoneServer/TravelMapHandler.h"
 #include "ZoneServer/TravelTicket.h"
+#include "ZoneServer/CraftingSession.h"
 #include "ZoneServer/Tutorial.h"
 #include "ZoneServer/WorldConfig.h"
 #include "ZoneServer/WorldManager.h"
@@ -91,6 +93,32 @@ void loadLearnedCommands(Database* database, uint64 id)
             gMessageLib->sendSkillCmdDeltasPLAY_9(player);
         }
     });
+}
+
+// What is in the slots of a crafting session has been taken from the stacks,
+// and giving it back takes a few queries in no certain order. The zone he goes
+// to could load his inventory before they are through, so he has to finish or
+// cancel first.
+// It is the same with a trade both have given their OK to, for the moment the
+// database needs. Any other open trade ends here.
+bool mayLeaveZone(PlayerObject* player)
+{
+    if(player->getCraftingSession() && !player->getCraftingSession()->isFinished())
+    {
+        LOG(INFO) << "Transfer refused: player " << player->getId() << " is crafting";
+        gMessageLib->SendSystemMessage(L"You cannot travel while you are crafting.", player);
+        return false;
+    }
+
+    if(player->getTrade()->isCompleting())
+    {
+        LOG(INFO) << "Transfer refused: player " << player->getId() << " is completing a trade";
+        gMessageLib->SendSystemMessage(L"You cannot travel until your trade is completed.", player);
+        return false;
+    }
+
+    gTradeManager->abortTrade(player);
+    return true;
 }
 
 }
@@ -298,6 +326,9 @@ void	CharacterLoginHandler::_processSelectCharacter(Message* message, DispatchCl
             return;
         }
 
+        // his partner would have to wait until he is gone
+        gTradeManager->abortTrade(playerObject);
+
         //the old character mustnt be necessarily on the disconnect list
         gWorldManager->removePlayerFromDisconnectedList(playerObject);
 
@@ -462,7 +493,7 @@ void CharacterLoginHandler::_processClusterZoneTransferApprovedByTicket(Message*
     uint64 ticketId = message->getUint64();
 
     // put it to the disconnected list
-    if((playerObject = gWorldManager->getPlayerByAccId(message->getAccountId())) != NULL)
+    if((playerObject = gWorldManager->getPlayerByAccId(message->getAccountId())) != NULL && mayLeaveZone(playerObject))
     {
         // remove the ticket from the DB so they can't use it again.
         TravelTicket* ticket	= dynamic_cast<TravelTicket*>(dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getObjectById(ticketId));
@@ -516,7 +547,7 @@ void CharacterLoginHandler::_processClusterZoneTransferApprovedByPosition(Messag
     float			x				= message->getFloat();
     float			z				= message->getFloat();
 
-    if((playerObject = gWorldManager->getPlayerByAccId(message->getAccountId())) != NULL)
+    if((playerObject = gWorldManager->getPlayerByAccId(message->getAccountId())) != NULL && mayLeaveZone(playerObject))
     {
         // reset to standing
         //playerObject->states.setPosture(CreaturePosture_Upright);

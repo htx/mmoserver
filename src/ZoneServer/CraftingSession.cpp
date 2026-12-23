@@ -56,7 +56,103 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/clock.h"
 
+#include <algorithm>
+#include <map>
 #include <boost/lexical_cast.hpp>
+
+//=============================================================================
+
+CraftingSessionAnswers::CraftingSessionAnswers(CraftingSession* session,PlayerObject* owner)
+    : mSession(session)
+    , mPlayerId(owner->getId())
+    , mInventoryId(owner->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)->getId())
+    , mPending(0)
+    , mStackAmount(0)
+{
+}
+
+//=============================================================================
+//
+// An object whose creation failed in the database is never reported: then this
+// small object stays, rather than being gone when an answer does come.
+//
+
+void CraftingSessionAnswers::sessionEnded(uint32 stackAmount)
+{
+    mSession		= NULL;
+    mStackAmount	= stackAmount;
+
+    if(!mPending)
+        delete(this);
+}
+
+//=============================================================================
+
+void CraftingSessionAnswers::_answered()
+{
+    --mPending;
+
+    if(!mSession && !mPending)
+        delete(this);
+}
+
+//=============================================================================
+
+void CraftingSessionAnswers::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
+{
+    if(mSession)
+        mSession->handleDatabaseJobComplete(ref,result);
+    else
+        delete(reinterpret_cast<CraftSessionQueryContainer*>(ref));
+
+    _answered();
+}
+
+//=============================================================================
+
+void CraftingSessionAnswers::handleObjectReady(Object* object,DispatchClient* client)
+{
+    if(dynamic_cast<ResourceContainer*>(object))
+    {
+        // resources out of a slot, on their way back
+        _toInventory(object);
+    }
+    else if(mSession)
+    {
+        mSession->handleObjectReady(object,client);
+    }
+    else if(mStackAmount)
+    {
+        // components that were on their way into a slot
+        object->setAttributeIncDB("stacksize",boost::lexical_cast<std::string>(mStackAmount));
+        dynamic_cast<TangibleObject*>(object)->setParentIdIncDB(mInventoryId);
+        _toInventory(object);
+    }
+    else
+    {
+        // the session's schematic, or the item it would have made
+        gObjectFactory->deleteObjectFromDB(object);
+        delete(object);
+    }
+
+    _answered();
+}
+
+//=============================================================================
+//
+// It has the inventory as its parent in the database already: if the player
+// has left the zone, it is there when he is loaded again.
+//
+
+void CraftingSessionAnswers::_toInventory(Object* object)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mPlayerId));
+
+    if(player && !gWorldManager->getObjectById(object->getId()))
+        dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->handleObjectReady(object,NULL);
+    else
+        delete(object);
+}
 
 //=============================================================================
 //
@@ -70,13 +166,20 @@ CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,Play
     , mManufacturingSchematic(NULL)
     , mOwner(player)
     , mStation(station)
-    , mTool(tool)
+    , mToolId(tool->getId())
+    , mAnswers(new CraftingSessionAnswers(this,player))
     , mCriticalCount(0)
     , mExpFlag(expFlag)
+    , mOwnerAssSkillMod(0)
+    , mOwnerExpSkillMod(0)
+    , mProductionAmount(1)
     , mStage(1)
 	, mFirstFill(false)
     , mCounter(2)
     , mItemLoaded(false)
+    , mFinished(false)
+    , mPrototypePending(false)
+    , mAsyncComponentAmount(0)
 {
 	// update player variables
 	mOwner->setCraftingStage(mStage);
@@ -99,8 +202,8 @@ CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,Play
 	gMessageLib->sendUpdateExperimentationFlag(mOwner);
 	gMessageLib->sendUpdateNearestCraftingStation(mOwner);
 	gMessageLib->sendUpdateExperimentationPoints(mOwner);
-	gMessageLib->sendDraftSchematicsList(mTool,mOwner);
-	mToolEffectivity = mTool->getAttribute<float>("craft_tool_effectiveness");
+	gMessageLib->sendDraftSchematicsList(tool,mOwner);
+	mToolEffectivity = tool->getAttribute<float>("craft_tool_effectiveness");
 }
 
 //=============================================================================
@@ -110,6 +213,7 @@ CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,Play
 CraftingSession::~CraftingSession()
 {
 	_cleanUp();
+	mAnswers->sessionEnded(mAsyncComponentAmount);
 
 	// reset player variables
 	mOwner->setCraftingSession(NULL);
@@ -133,6 +237,13 @@ CraftingSession::~CraftingSession()
 
 //=============================================================================
 
+CraftingTool* CraftingSession::getTool()
+{
+    return dynamic_cast<CraftingTool*>(gWorldManager->getObjectById(mToolId));
+}
+
+//=============================================================================
+
 void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
 {
     CraftSessionQueryContainer* qContainer = reinterpret_cast<CraftSessionQueryContainer*>(ref);
@@ -140,7 +251,16 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
     // A statement that failed (logged) has no result.
     if (!result)
     {
+        const bool prototype = qContainer->mQType == CraftSessionQuery_Prototype;
+        const uint8 counter = qContainer->mCounter;
         delete(qContainer);
+
+        if(prototype)
+        {
+            mPrototypePending = false;
+            gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Failure,counter,mOwner);
+            gCraftingSessionFactory->destroySession(this);
+        }
         return;
     }
 
@@ -192,7 +312,7 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
                     mDatabase->galaxy(),mDatabase->galaxy(),
                     mDatabase->galaxy(),mDatabase->galaxy(),
                     groupId,"'%%asse%%'");
-        mDatabase->executeSqlAsyncNoArguments(this,container,sql);
+        mDatabase->executeSqlAsyncNoArguments(mAnswers->expect(),container,sql);
 
     }
     break;
@@ -247,7 +367,7 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
         int8 sql[550];
         sprintf(sql,"SELECT dsc.attribute, dsc.cust_attribute, dsc.palette_size, dsc.default_value FROM "
                     "%s.draft_schematic_customization dsc WHERE dsc.batchId = %u",mDatabase->galaxy(),groupId);
-        mDatabase->executeSqlAsync(this,container,sql);
+        mDatabase->executeSqlAsync(mAnswers->expect(),container,sql);
 
 
     }
@@ -275,11 +395,17 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
         mDatabase->destroyDataBinding(binding);
 
         // lets move on to stage 2, send the updates
-
+        CraftingTool* tool = getTool();
+        if(!tool)
+        {
+            delete(qContainer);
+            gCraftingSessionFactory->destroySession(this);
+            return;
+        }
 
         gMessageLib->sendCreateManufacturingSchematic(mManufacturingSchematic,mOwner);
         gMessageLib->sendCreateTano(mItem,mOwner);
-        gMessageLib->sendManufactureSlots(mManufacturingSchematic,mTool,mItem,mOwner);
+        gMessageLib->sendManufactureSlots(mManufacturingSchematic,tool,mItem,mOwner);
         gMessageLib->sendUpdateCraftingStage(mOwner);
         gMessageLib->sendBaselinesMSCO_7(mManufacturingSchematic,mOwner);
 
@@ -295,6 +421,21 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
 
         result->getNextRow(binding,&resultId);
 
+        CraftingTool* tool = getTool();
+        if(!resultId && !tool)
+        {
+            // The tool went before it could make the item: that is in the
+            // inventory at the next login (mPrototypePending).
+            mDatabase->destroyDataBinding(binding);
+            delete(qContainer);
+
+            gCraftingSessionFactory->destroySession(this);
+
+            return;
+        }
+
+        mPrototypePending = false;
+
         // all went well
         if(!resultId)
         {
@@ -302,16 +443,16 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
             gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Success,qContainer->mCounter,mOwner);
 
             // schedule item for creation and update the tool timer
-            mTool->initTimer((int32)(mManufacturingSchematic->getComplexity() * 3.0f),3000,mClock->getStoredTime());
+            tool->initTimer((int32)(mManufacturingSchematic->getComplexity() * 3.0f),3000,mClock->getStoredTime());
 
-            mTool->setAttributeIncDB("craft_tool_status","@crafting:tool_status_working");
+            tool->setAttributeIncDB("craft_tool_status","@crafting:tool_status_working");
 
 
-            gMessageLib->sendUpdateTimer(mTool,mOwner);
-            gWorldManager->addBusyCraftTool(mTool);
+            gMessageLib->sendUpdateTimer(tool,mOwner);
+            gWorldManager->addBusyCraftTool(tool);
 
             // make sure we don't delete it on session destroy
-            mTool->setCurrentItem(mItem);
+            tool->setCurrentItem(mItem);
             mItem = NULL;
             mManufacturingSchematic->setItem(NULL);
 
@@ -366,7 +507,6 @@ void CraftingSession::handleObjectReady(Object* object,DispatchClient* client)
     if(!item)
     {   //Manufacturingschematic couldnt be created!!! Crashbug patch for: http://paste.swganh.org/viewp.php?id=20100627064849-3d026388be3dc63f7d9706f737e6d510
         LOG(WARNING) << "CraftingSession::handleObjectReady: Couldnt Cast item.";
-        mManufacturingSchematic = NULL;
 
         gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Failure,this->getCounter(),mOwner);
         // end the session
@@ -398,7 +538,7 @@ void CraftingSession::handleObjectReady(Object* object,DispatchClient* client)
         mManufacturingSchematic->setComplexity((float)mDraftSchematic->getComplexity());
 
         // now request the (temporary) item, based on the draft schematic defaults
-        gObjectFactory->requestNewDefaultItem(this, (mDraftSchematic->getId() >> 32), mTool->getId(), 99, glm::vec3());
+        gObjectFactory->requestNewDefaultItem(mAnswers->expect(), (mDraftSchematic->getId() >> 32), mToolId, 99, glm::vec3());
     }
     // its the item we load
     else if(!mItemLoaded)
@@ -431,7 +571,7 @@ void CraftingSession::handleObjectReady(Object* object,DispatchClient* client)
                     mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),groupId,"'%%exper%%'");
 
         //% just upsets the standard query
-        mDatabase->executeSqlAsyncNoArguments(this,container,sql);
+        mDatabase->executeSqlAsyncNoArguments(mAnswers->expect(),container,sql);
         
         
         return;
@@ -441,20 +581,15 @@ void CraftingSession::handleObjectReady(Object* object,DispatchClient* client)
     {
         uint32 maxsize = mAsyncStackSize;
 
+        // the slots' contents are looked up in the world by their id
+        gWorldManager->addObject(item,true);
+
         //make sure we have the proper stacksizes
         if(item->hasAttribute("stacksize"))
         {
-
-            if(maxsize > mAsyncComponentAmount)
-            {
-                item->setAttribute("stacksize",boost::lexical_cast<std::string>(mAsyncComponentAmount));
-                maxsize = mAsyncComponentAmount;
-            }
-            else
-            {
-                item->setAttribute("stacksize",boost::lexical_cast<std::string>(maxsize));
-                mAsyncComponentAmount -= maxsize;
-            }
+            maxsize = std::min(maxsize,mAsyncComponentAmount);
+            item->setAttributeIncDB("stacksize",boost::lexical_cast<std::string>(maxsize));
+            mAsyncComponentAmount -= maxsize;
         }
         else
         {
@@ -467,7 +602,6 @@ void CraftingSession::handleObjectReady(Object* object,DispatchClient* client)
         {
             LOG(WARNING) << "CraftingSession::handleObjectReady: Couldnt find Slot!!!.";
 
-            mManufacturingSchematic = NULL;
             gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Failure,this->getCounter(),mOwner);
             // end the session
             gCraftingSessionFactory->destroySession(this);
@@ -476,7 +610,7 @@ void CraftingSession::handleObjectReady(Object* object,DispatchClient* client)
         }
 
         //add the necessary information to the slot
-        mAsyncManSlot->mUsedComponentStacks.push_back(std::make_pair(item,maxsize));
+        mAsyncManSlot->mUsedComponentStacks.push_back(std::make_pair(item->getId(),maxsize));
         mAsyncManSlot->addComponenttoSlot(item->getId(),maxsize,mAsyncManSlot->mDraftSlot->getType());
 
         // update the slot total resource amount
@@ -526,11 +660,17 @@ void CraftingSession::handleObjectReady(Object* object,DispatchClient* client)
 
 bool CraftingSession::selectDraftSchematic(uint32 schematicIndex)
 {
+    // one is chosen already, and its slots may be filled
+    if(mStage != 1)
+    {
+        return(true);
+    }
+
     // get the selected draft schematic
     SchematicsIdList*	filteredPlayerSchematics = mOwner->getFilteredSchematicsIdList();
 
     // invalid index
-    if(filteredPlayerSchematics->empty() || filteredPlayerSchematics->size() < schematicIndex)
+    if(filteredPlayerSchematics->empty() || filteredPlayerSchematics->size() <= schematicIndex)
     {
         return(false);
     }
@@ -561,7 +701,7 @@ bool CraftingSession::selectDraftSchematic(uint32 schematicIndex)
     mOwner->setCraftingStage(mStage);
 
     // create the (temporary) manufacturing schematic
-    gObjectFactory->requestNewDefaultManufactureSchematic(this,schemCrc,mTool->getId());
+    gObjectFactory->requestNewDefaultManufactureSchematic(mAnswers->expect(),schemCrc,mToolId);
 
     mSubCategory = mDraftSchematic->getSubCategory();
 
@@ -581,8 +721,11 @@ bool CraftingSession::selectDraftSchematic(uint32 schematicIndex)
 //
 void CraftingSession::_cleanUp()
 {
+    // a factory schematic was made: it is in the datapad, and the item belongs to it
+    const bool keep = mManufacturingSchematic && mManufacturingSchematic->mDataPadId;
+
     // if we are in stage 2, recreate the resources that have been filled
-    if(mStage == 2 && mOwner->isConnected() && mManufacturingSchematic)
+    if(mStage == 2 && mManufacturingSchematic)
     {
         FilledResources::iterator	resIt;
         ManufactureSlots::iterator	manSlotIt = mManufacturingSchematic->getManufactureSlots()->begin();
@@ -599,29 +742,31 @@ void CraftingSession::_cleanUp()
             ++manSlotIt;
         }
     }
+    // once assembled, the components are used up like the resources
+    else if(mManufacturingSchematic)
+    {
+        destroyComponents();
+    }
 
     // delete the manufacture schematic
     // hark!!! only delete if we didnt create a man schematic!!!!
-    if(mManufacturingSchematic)
+    if(mManufacturingSchematic && !keep)
     {
-        if(!mManufacturingSchematic->mDataPadId)
-        {
-            gObjectFactory->deleteObjectFromDB(mManufacturingSchematic);
-            gMessageLib->sendDestroyObject(mManufacturingSchematic->getId(),mOwner);
-            delete(mManufacturingSchematic);
-        }
+        gObjectFactory->deleteObjectFromDB(mManufacturingSchematic);
+        gMessageLib->sendDestroyObject(mManufacturingSchematic->getId(),mOwner);
+        delete(mManufacturingSchematic);
     }
 
     // delete the item
     // please note that we need to retain the item in case we have created a manufacturing schematic!!!
-    if(mItem)
+    if(mItem && !keep)
     {
-        if(!mManufacturingSchematic->mDataPadId)
-        {
+        // a prototype on its way into the inventory stays there in the database
+        if(!mPrototypePending)
             gObjectFactory->deleteObjectFromDB(mItem);
-            gMessageLib->sendDestroyObject(mItem->getId(),mOwner);
-            delete(mItem);
-        }
+
+        gMessageLib->sendDestroyObject(mItem->getId(),mOwner);
+        delete(mItem);
     }
 }
 
@@ -632,6 +777,12 @@ void CraftingSession::_cleanUp()
 
 void CraftingSession::handleFillSlot(uint64 resContainerId,uint32 slotId,uint32 unknown,uint8 counter)
 {
+    if(!mManufacturingSchematic || slotId >= mManufacturingSchematic->getManufactureSlots()->size())
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Invalid_Slot,counter,mOwner);
+        return;
+    }
+
     //check whether we are dealing with a resource or a component slot
     ManufactureSlot*	manSlot			= mManufacturingSchematic->getManufactureSlots()->at(slotId);
 
@@ -649,7 +800,9 @@ void CraftingSession::handleFillSlot(uint64 resContainerId,uint32 slotId,uint32 
 
 void CraftingSession::handleEmptySlot(uint32 slotId,uint64 containerId,uint8 counter)
 {
-    ManufactureSlot* manSlot = mManufacturingSchematic->getManufactureSlots()->at(slotId);
+    ManufactureSlot* manSlot = NULL;
+    if(mManufacturingSchematic && slotId < mManufacturingSchematic->getManufactureSlots()->size())
+        manSlot = mManufacturingSchematic->getManufactureSlots()->at(slotId);
 
     if(manSlot)
     {
@@ -783,11 +936,46 @@ void CraftingSession::addComponentAttribute()
 
 //=============================================================================
 //
+// every slot has to be full, or empty if it is optional
+//
+
+CraftError CraftingSession::_assemblyError()
+{
+    // still being loaded
+    if(!mManufacturingSchematic || !mItem)
+        return CraftError_Internal_No_Manufacture_Schematic;
+
+    // components are on their way into a slot
+    if(mAsyncComponentAmount)
+        return CraftError_Trying_Assemble_With_Partial_Full_Slot;
+
+    ManufactureSlots* manSlots = mManufacturingSchematic->getManufactureSlots();
+    for(ManufactureSlots::iterator it = manSlots->begin(); it != manSlots->end(); ++it)
+    {
+        const uint32 filled = (*it)->getFilledAmount();
+
+        if(filled == (*it)->mDraftSlot->getNecessaryAmount() || (!filled && (*it)->mDraftSlot->getOptional()))
+            continue;
+
+        return filled ? CraftError_Trying_Assemble_With_Partial_Full_Slot : CraftError_Trying_Assemble_With_Empty_Slot;
+    }
+
+    return CraftError_None;
+}
+
+//=============================================================================
+//
 // assemble the item(s)
 //
 
 void CraftingSession::assemble(uint32 counter)
 {
+    // an error is told as a result below 0
+    if(const CraftError error = _assemblyError())
+    {
+        gMessageLib->sendGenericIntResponse(static_cast<uint32>(-static_cast<int32>(error)),static_cast<uint8>(counter),mOwner);
+        return;
+    }
 
     ExperimentationProperties*			expPropertiesList	= mManufacturingSchematic->getExperimentationProperties();
     ExperimentationProperties::iterator	expIt				= expPropertiesList->begin();
@@ -946,9 +1134,21 @@ void CraftingSession::customize(const int8* itemName)
 
 void CraftingSession::createPrototype(uint32 noPractice,uint32 counter)
 {
+    CraftingTool* tool = getTool();
+
+    if(!isAssembled() || !isCarried(mOwner,tool))
+    {
+        gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Failure,static_cast<uint8>(counter),mOwner);
+        return;
+    }
+
+    mFinished = true;
+
     if(noPractice)
     {
-        Transaction* t = mDatabase->startTransaction(this,new CraftSessionQueryContainer(CraftSessionQuery_Prototype,static_cast<uint8>(counter)));
+        mPrototypePending = true;
+
+        Transaction* t = mDatabase->startTransaction(mAnswers->expect(),new CraftSessionQueryContainer(CraftSessionQuery_Prototype,static_cast<uint8>(counter)));
 
         // we need to alter / add attributes affected by attributes of components
 
@@ -991,12 +1191,12 @@ void CraftingSession::createPrototype(uint32 noPractice,uint32 counter)
             xpType = mManufacturingSchematic->getInternalAttribute<float>("xp_type");
 
         // add some cooldown time
-        mTool->initTimer((int32)(mManufacturingSchematic->getComplexity() * 2.0f),3000,mClock->getLocalTime());
+        tool->initTimer((int32)(mManufacturingSchematic->getComplexity() * 2.0f),3000,mClock->getLocalTime());
 
-        mTool->setAttributeIncDB("craft_tool_status","@crafting:tool_status_working");
+        tool->setAttributeIncDB("craft_tool_status","@crafting:tool_status_working");
 
-        gMessageLib->sendUpdateTimer(mTool,mOwner);
-        gWorldManager->addBusyCraftTool(mTool);
+        gMessageLib->sendUpdateTimer(tool,mOwner);
+        gWorldManager->addBusyCraftTool(tool);
 
         // just ack
         gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Success,static_cast<uint8>(counter),mOwner);
@@ -1030,19 +1230,36 @@ void CraftingSession::experiment(uint8 counter,std::vector<std::pair<uint32,uint
     uint8				roll = 0;				//thats the experimentation roll
     uint8				rollCount = 0;		//thats the amount of rolls made
     uint32				expPoints = 0;
+    const uint32		available = mOwner->getExperimentationPoints();
 
-    //this is the list containing the assigned experimentation points
-    std::vector<std::pair<uint32,uint32> >::iterator it = properties.begin();
+    // The points put on each attribute, one entry for each. Only what the
+    // player has, on attributes there are; those without points don't count.
+    std::map<uint32,uint32>	assigned;
+    bool				valid = true;
 
-    // collect the total of spend exp points
-    while(it != properties.end())
+    for(size_t i = 0; i < properties.size() && valid; ++i)
     {
-        expPoints +=(*it).first;
+        const uint32 points		= properties[i].first;
+        const uint32 attribute	= properties[i].second;
 
-        ++it;
+        if(!points)
+            continue;
+
+        valid = attribute < expPropList->size() && points <= available - expPoints;
+        if(valid)
+        {
+            expPoints			+= points;
+            assigned[attribute]	+= points;
+        }
     }
+    if(!valid || !expPoints)
+    {
+        gMessageLib->sendCraftExperimentResponse(opCraftExperiment,static_cast<uint32>(-1),counter,mOwner);
+        return;
+    }
+
     // update left exp points
-    mOwner->setExperimentationPoints(mOwner->getExperimentationPoints() - expPoints);
+    mOwner->setExperimentationPoints(available - expPoints);
 
     //items complexity increases per experimentation
     mManufacturingSchematic->incComplexity();
@@ -1061,17 +1278,13 @@ void CraftingSession::experiment(uint8 counter,std::vector<std::pair<uint32,uint
 
 
     // update expAttributes
-    it			= properties.begin();
-    expPoints	= 0;
-
-
-    while(it != properties.end())
+    for(std::map<uint32,uint32>::iterator it = assigned.begin(); it != assigned.end(); ++it)
     {
-        expPoints = (*it).first;
-        ExperimentationProperty* expProperty = expPropList->at((*it).second).second;
+        expPoints = (*it).second;
+        ExperimentationProperty* chosen = expPropList->at((*it).first).second;
 
         // make sure that we only experiment once for exp properties that might be entered twice in our list !!!!
-        roll = getExperimentationRoll(expProperty,expPoints);
+        roll = getExperimentationRoll(chosen,expPoints);
 
         //get the mean roll for our status message
         rollCount++;
@@ -1080,43 +1293,53 @@ void CraftingSession::experiment(uint8 counter,std::vector<std::pair<uint32,uint
         //the percentage gets added to / deducted from our attributes value
         float modifier	= getPercentage(roll);
 
-        //the bluebar gives the max amount of experimentation we can do
-        float malus = 1.0f + modifier;
-        expProperty->mBlueBarSize = (expProperty->mBlueBarSize * malus);
-
-        expProperty->mExpAttributeValue += modifier * (*it).first;
-
-        // update item attributes
-        CraftAttributes::iterator caIt = expProperty->mAttributes->begin();
-
-        //one exp attribute can have several item attributes!!!
-        while(caIt != expProperty->mAttributes->end())
+        // The property can be there several times, each with item attributes
+        // that go by other qualities of the resources: all of them move.
+        for(itAll = expAllProps->begin(); itAll != expAllProps->end(); ++itAll)
         {
-            CraftAttribute* att = (*caIt);
+            ExperimentationProperty* expProperty = (*itAll);
 
-            float attValue;
-            if(att->getMin() > att->getMax())
+            if(expProperty->mExpAttributeName.getCrc() != chosen->mExpAttributeName.getCrc())
+                continue;
+
+            //the bluebar gives the max amount of experimentation we can do
+            float malus = 1.0f + modifier;
+            expProperty->mBlueBarSize = (expProperty->mBlueBarSize * malus);
+
+            // Between nothing and what the resources allow.
+            expProperty->mExpAttributeValue += modifier * expPoints;
+            expProperty->mExpAttributeValue = std::max(0.0f,std::min(expProperty->mExpAttributeValue,expProperty->mMaxExpValue));
+
+            // update item attributes
+            CraftAttributes::iterator caIt = expProperty->mAttributes->begin();
+
+            //one exp attribute can have several item attributes!!!
+            while(caIt != expProperty->mAttributes->end())
             {
-                attValue	= att->getMin() - ((att->getMin() - att->getMax()) * expProperty->mExpAttributeValue);
+                CraftAttribute* att = (*caIt);
 
-                if(attValue > att->getMin())
-                    attValue = att->getMin();
+                float attValue;
+                if(att->getMin() > att->getMax())
+                {
+                    attValue	= att->getMin() - ((att->getMin() - att->getMax()) * expProperty->mExpAttributeValue);
 
+                    if(attValue > att->getMin())
+                        attValue = att->getMin();
+
+                }
+                else
+                {
+                    attValue	= att->getMin() + ((att->getMax() - att->getMin()) * expProperty->mExpAttributeValue);
+
+                    if(attValue > att->getMax())
+                        attValue = att->getMax();
+                }
+
+                //modify the attributes value in memory and db depending on float or integer value
+                modifyAttributeValue((*caIt),attValue);
+                ++caIt;
             }
-            else
-            {
-                attValue	= att->getMin() + ((att->getMax() - att->getMin()) * expProperty->mExpAttributeValue);
-
-                if(attValue > att->getMax())
-                    attValue = att->getMax();
-            }
-
-            //modify the attributes value in memory and db depending on float or integer value
-            modifyAttributeValue((*caIt),attValue);
-            ++caIt;
         }
-
-        ++it;
     }
 
 
@@ -1185,7 +1408,6 @@ float CraftingSession::_calcWeightedResourceValue(CraftWeights* weights)
             {
                 DLOG(INFO) << "CraftingSession::_calcWeightedResourceValue: SLOT WAS OPTIONAL:";
             }
-            assert(false&&"CraftingSession::_calcWeightedResourceValue: NO RESSOURCE IN RESOURCE SLOT ");
             ++manIt;
             continue;
         }
@@ -1239,31 +1461,23 @@ void CraftingSession::createManufactureSchematic(uint32 counter)
     //as long as we make sure that the message lib will not send those attributes in the MSCO3 when
     //we have a datapad associated man schematic
 
+    // No room in the datapad (it tells the player): the session stays as it
+    // is, and he can try again.
+    Datapad* datapad = mOwner->getDataPad();
+    if(!isAssembled() || !datapad->addManufacturingSchematic(mManufacturingSchematic))
+    {
+        gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Failure,static_cast<uint8>(counter),mOwner);
+        return;
+    }
+
+    mFinished = true;
+
     // the template item factories copy gets the item's own stats too
     applyCraftedStats();
 
     //set the datapad Id of the man schematic so it wont get deleted
-    Datapad* datapad = mOwner->getDataPad();
     mManufacturingSchematic->setParentId(datapad->getId());
     mManufacturingSchematic->mDataPadId = datapad->getId();
-
-    if(!datapad->addManufacturingSchematic(mManufacturingSchematic))
-    {
-        //TODO
-        //delete the man schem from the objectlist and the db
-        gObjectFactory->deleteObjectFromDB(mItem);
-        gObjectFactory->deleteObjectFromDB(mManufacturingSchematic);
-
-        gWorldManager->destroyObject(mManufacturingSchematic);
-        SAFE_DELETE(mManufacturingSchematic);
-        mManufacturingSchematic = NULL;
-
-        gWorldManager->destroyObject(mItem);
-        SAFE_DELETE(mItem);
-        mItem= NULL;
-
-        return;
-    }
 
     mManufacturingSchematic->setCustomName(mItem->getCustomName().getAnsi());
 
@@ -1292,6 +1506,8 @@ void CraftingSession::createManufactureSchematic(uint32 counter)
 
     //set the schematic as parent id for our item - we need it as dummy!!!
     mItem->setParentIdIncDB(mManufacturingSchematic->getId());
+    // the factory copies it, name and all
+    mItem->setCustomNameIncDB(mItem->getCustomName().getAnsi());
 
     mManufacturingSchematic->setItem(mItem);
 
@@ -1324,7 +1540,7 @@ void CraftingSession::createManufactureSchematic(uint32 counter)
         {
             if(!manSlot->mUsedComponentStacks.empty())
             {
-                if(Item* component = dynamic_cast<Item*>(manSlot->mUsedComponentStacks.front().first))
+                if(Item* component = dynamic_cast<Item*>(gWorldManager->getObjectById(manSlot->mUsedComponentStacks.front().first)))
                     itemType = component->getItemType();
             }
             if(manSlot->getFilledType() == DST_IdentComponent)

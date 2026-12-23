@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "StateManager.h"
 #include "SpawnPoint.h"
+#include "TradeManager.h"
 #include "UIManager.h"
 #include "VehicleController.h"
 #include "WorldManager.h"
@@ -792,6 +793,7 @@ void CreatureObject::incap()
             player->disableAutoAttack();
             player->setCombatTargetId(0);
             player->getController()->clearCombatQueue();
+            gTradeManager->abortTrade(player);
         }
         //See if our player is mounted -- if so dismount him
         if(player->checkIfMounted())
@@ -821,6 +823,10 @@ void CreatureObject::incap()
             // Clear the states before the posture blocks changes (as at death).
             states.unblock();
             states.clearAllStates();
+            if (gCombatManager)
+            {
+                gCombatManager->statesCleared(getId());
+            }
             gMessageLib->sendStateUpdate(this);
             gStateManager.setCurrentPostureState(this, CreaturePosture_Incapacitated);
             // out of the fight: off its attackers' lists, its own emptied (the
@@ -888,6 +894,7 @@ void CreatureObject::die(uint64 killerId)
         gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "victim_dead"), player);
         player->disableAutoAttack();
         player->getController()->clearCombatQueue();
+        gTradeManager->abortTrade(player);
     }
 
     // reset ham regeneration
@@ -903,6 +910,10 @@ void CreatureObject::die(uint64 killerId)
     // and the corpse stayed in combat, unable to /peace.
     states.unblock();
     states.clearAllStates();
+    if (gCombatManager)
+    {
+        gCombatManager->statesCleared(getId());
+    }
     gMessageLib->sendStateUpdate(this);
     gStateManager.setCurrentPostureState(this, CreaturePosture_Dead);
 
@@ -1042,7 +1053,7 @@ void CreatureObject::die(uint64 killerId)
             {
                 opponent->setCombatTargetId(0);
                 opponent->disableAutoAttack();
-                gStateManager.setCurrentActionState(opponent, CreatureState_Peace);
+                gStateManager.endCombat(opponent);
                 if (opponent->isConnected())
                 {
                     gMessageLib->sendBaselinesCREO_6(opponent, opponent);
@@ -1170,7 +1181,7 @@ void CreatureObject::leaveCombat(bool updatePvp)
                     defenderPlayer->setCombatTargetId(0);
                     defenderPlayer->disableAutoAttack();
                 }
-                gStateManager.setCurrentActionState(defenderCreature, CreatureState_Peace);
+                gStateManager.endCombat(defenderCreature);
             }
         }
         defenderIt = mDefenders.erase(defenderIt);
@@ -1530,7 +1541,7 @@ void CreatureObject::makePeaceWithDefender(uint64 defenderId)
             // Inform npc about this event.
             this->inPeace();
         }
-        gStateManager.setCurrentActionState(this, CreatureState_Peace);
+        gStateManager.endCombat(this);
     }
     else
     {
@@ -1567,7 +1578,7 @@ void CreatureObject::makePeaceWithDefender(uint64 defenderId)
                 // Inform npc about this event.
                 defenderCreature->inPeace();
             }
-            gStateManager.setCurrentActionState(defenderCreature, CreatureState_Peace);
+            gStateManager.endCombat(defenderCreature);
         }
         else
         {

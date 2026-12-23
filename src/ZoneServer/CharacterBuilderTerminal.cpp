@@ -814,12 +814,12 @@ void CharacterBuilderTerminal::_handleMainMenu(PlayerObject* playerObject, uint3
 }
 void CharacterBuilderTerminal::_handleMainCsrMenu(PlayerObject* playerObject, uint32 action,int32 element,BString inputStr,UIWindow* window)
 {
+    if(!playerObject->isConnected())
+    {
+        return;
+    }
     switch(element)
     {
-        if(!playerObject->isConnected())
-        {
-            return;
-        }
     case 0: // personal blue frog
         _handleBlueFrogMenu(playerObject, action, element, inputStr, window);
         break;
@@ -1021,9 +1021,8 @@ void CharacterBuilderTerminal::_handleCreditMenu(PlayerObject* player, uint32 ac
         // bank or inv?
         if(window->getWindowType() == SUI_Window_CharacterBuilderCreditsMenuInventory_InputBox)
         {
-            dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->setCredits(mInputBoxAmount);
-            gTreasuryManager->saveAndUpdateInventoryCredits(player);
-
+            Inventory* inventory = dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+            inventory->updateCredits(mInputBoxAmount - inventory->getCredits());
         }
         else
         {
