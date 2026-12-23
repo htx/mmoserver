@@ -44,77 +44,18 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldConfig.h"
 #include "WorldManager.h"
 
-#include "DatabaseManager/Database.h"
-#include "DatabaseManager/DatabaseResult.h"
-#include "DatabaseManager/DataBinding.h"
-
 #include "Utils/utils.h"
 #include "Utils/rand.h"
+#include <algorithm>
 #include <cassert>
 
 //=============================================================================
 
-class QueryNonPersistentNpcFactory
-{
-public:
-
-    QueryNonPersistentNpcFactory(ObjectFactoryCallback* ofCallback,uint32 queryType, uint64 templateId = 0, uint64 id = 0) :
-        mOfCallback(ofCallback),mQueryType(queryType), mTemplateId(templateId), mId(id) {}
-
-    QueryNonPersistentNpcFactory(ObjectFactoryCallback* ofCallback,
-                                 uint32 queryType,
-                                 uint64 templateId,
-                                 uint64 id,
-                                 uint64 spawnCellId,
-                                 const glm::vec3& spawnPosition,
-                                 const glm::quat& spawnDirection,
-                                 uint64	respawnDelay,
-                                 uint64 parentLairId) :
-        mOfCallback(ofCallback),
-        mQueryType(queryType),
-        mTemplateId(templateId),
-        mId(id),
-        mSpawnCellId(spawnCellId),
-        mSpawnPosition(spawnPosition),
-        mSpawnDirection(spawnDirection),
-        mRespawnDelay(respawnDelay),
-        mParentObjectId(parentLairId) {}
-
-    ObjectFactoryCallback*	mOfCallback;
-    uint32					mQueryType;
-    uint64					mTemplateId;
-    uint64					mId;
-    uint64					mSpawnCellId;
-    glm::vec3		mSpawnPosition;
-    glm::quat	mSpawnDirection;
-    uint64					mRespawnDelay;
-    uint64					mParentObjectId;
-};
-
-//=============================================================================
-
-// Basic lair data when loading from DB.
-
-class NpcLairEntityEx
-{
-public:
-    NpcLairEntityEx() {}
-
-    uint64	mCreatureSpwanRegion;
-    uint64	mTemplateId;
-    uint32	mCreatureGroup;
-    uint32	mNumberOfLairs;
-    float	mSpawnPosX;
-    float	mSpawnPosZ;
-    float	mSpawnPosY;
-    float	mSpawnDirY;
-    float	mSpawnDirW;
-    uint32	mFamily;
-    BString	mFaction;
-    BString	mObjectString;
-    BString	mStfName;
-    BString	mStfFile;
-};
+namespace {
+// Creatures and lairs made in one pass of the main loop: a crowd at once (a
+// zone's start) must not hold it up.
+const size_t kMostInAPass = 16;
+}
 
 //=============================================================================
 
@@ -133,269 +74,180 @@ NonPersistentNpcFactory* NonPersistentNpcFactory::Instance(void)
 
 
 
-// This constructor prevents the default constructor to be used, as long as the constructor is keept private.
-
-NonPersistentNpcFactory::NonPersistentNpcFactory() : FactoryBase(NULL)
+NonPersistentNpcFactory::NonPersistentNpcFactory(Database* database)  :
+    FactoryBase(database),
+    mTemplates(database, gWorldManager->getZoneId())
 {
-}
-
-//=============================================================================
-NonPersistentNpcFactory::NonPersistentNpcFactory(Database* database)  : FactoryBase(database)
-{
-    _setupDatabindings();
 }
 
 //=============================================================================
 
 NonPersistentNpcFactory::~NonPersistentNpcFactory()
 {
-    _destroyDatabindings();
     mSingleton = NULL;
 }
 
 //=============================================================================
 
-void NonPersistentNpcFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
+void NonPersistentNpcFactory::process(void)
 {
-    if(!result) { //Crash bug; http://paste.swganh.org/viewp.php?id=20100627073558-0930186c997f6dae885bf5b9b0655b8f
-    	LOG(ERR) << "Database result is invalid";
-        return;
-    }
-    QueryNonPersistentNpcFactory* asyncContainer = reinterpret_cast<QueryNonPersistentNpcFactory*>(ref);
-
-    switch(asyncContainer->mQueryType)
+    // What is requested meanwhile waits for the next pass.
+    for (size_t i = std::min(mRequests.size(), kMostInAPass); i > 0; --i)
     {
-    case NonPersistentNpcQuery_Attributes:
-    {
-        Object* object = gWorldManager->getObjectById(asyncContainer->mId);
-        if (object)
+        const Request request = mRequests.front();
+        mRequests.pop_front();
+
+        Object* object = request.lair ? _createLair(request) : _createNpc(request);
+        if (object && request.callback)
         {
-            _buildAttributeMap(object,result);
-            if (object->getLoadState() == LoadState_Loaded && asyncContainer->mOfCallback)
-            {
-                asyncContainer->mOfCallback->handleObjectReady(object);
-            }
-        }
-        else
-        {
-        	LOG(ERR) << "NonPersistentNpcFactory::handleDatabaseJobComplete Object cannot be found";
+            request.callback->handleObjectReady(object);
         }
     }
-    break;
-//=============================================================================
-//
-//	Upgrade version for use of the correct DB.
-//
-//=============================================================================
-
-    case NonPersistentNpcQuery_LairTemplate:
-    {
-        NpcLairEntityEx lair;
-
-        DataBinding* lairSpawnBinding = mDatabase->createDataBinding(10);
-        lairSpawnBinding->addField(DFT_uint64,offsetof(NpcLairEntityEx,mCreatureSpwanRegion),8,0);
-        lairSpawnBinding->addField(DFT_uint64,offsetof(NpcLairEntityEx,mTemplateId),8,1);
-        lairSpawnBinding->addField(DFT_uint32,offsetof(NpcLairEntityEx,mCreatureGroup),4,2);
-        lairSpawnBinding->addField(DFT_uint32,offsetof(NpcLairEntityEx,mNumberOfLairs),4,3);
-        lairSpawnBinding->addField(DFT_float,offsetof(NpcLairEntityEx,mSpawnPosX),4,4);
-        lairSpawnBinding->addField(DFT_float,offsetof(NpcLairEntityEx,mSpawnPosZ),4,5);
-        lairSpawnBinding->addField(DFT_float,offsetof(NpcLairEntityEx,mSpawnDirY),4,6);
-        lairSpawnBinding->addField(DFT_float,offsetof(NpcLairEntityEx,mSpawnDirW),4,7);
-        lairSpawnBinding->addField(DFT_uint32,offsetof(NpcLairEntityEx,mFamily),4,8);
-        lairSpawnBinding->addField(DFT_float,offsetof(NpcLairEntityEx,mSpawnPosY),4,13);
-
-        DataBinding* lairSpawnNpcBinding = mDatabase->createDataBinding(4);
-        lairSpawnNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mModel),255,9);
-        lairSpawnNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mSpecies),255,10);
-        lairSpawnNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mSpeciesGroup),255,11);
-        lairSpawnNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mFaction),32,12);
-
-        if (!result->getRowCount()) {
-        	break;
-        }
-
-        result->getNextRow(lairSpawnBinding,&lair);
-
-        // Let's create the lair.
-
-        // We save the lairs-type... that's kinda a template for the complete lair.
-        LairObject* npc	= new LairObject(asyncContainer->mTemplateId);
-
-        // Set the new id of this temp object.
-        npc->setId(asyncContainer->mId);
-
-        // Register object with WorldManager.
-        gWorldManager->addObject(npc, true);
-
-        // May need the height also, in case of pre set (fixed) spawn position.
-        npc->mPosition.x = lair.mSpawnPosX;
-        npc->mPosition.z = lair.mSpawnPosZ;
-
-        if (npc->getParentId() == 0)
-        {
-            // Heightmap only works outside.
-            npc->mPosition.y = npc->getHeightAt2DPosition(lair.mSpawnPosX, lair.mSpawnPosZ, true);
-        }
-        else
-        {
-            // We do not have support for handling creatures inside.
-            //assert(false && "NonPersistentNpcFactory::handleDatabaseJobComplete NonPersistentNpcQuery_LairTemplate No support for handling creatures inside");
-            npc->mPosition.y = 0;
-        }
-
-        npc->mDirection.y = lair.mSpawnDirY;
-        npc->mDirection.w = lair.mSpawnDirW;
-
-        // The height as stored: for a lair in a cave or bunker (lair_cell) or
-        // at a height of its own (lair_keep_height); see LairObject::respawn.
-        npc->mStoredHeight = lair.mSpawnPosY;
-
-        // Let's get the spawn area.
-        const Anh_Math::Rectangle spawnArea = gWorldManager->getSpawnArea(lair.mCreatureSpwanRegion);
-
-        // lair.mCreatureSpwanRegion
-        npc->setSpawnArea(spawnArea);
-
-        result->resetRowIndex();
-        result->getNextRow(lairSpawnNpcBinding,(void*)npc );
-
-        mDatabase->destroyDataBinding(lairSpawnBinding);
-        mDatabase->destroyDataBinding(lairSpawnNpcBinding);
-
-        Inventory*	npcInventory = new Inventory();
-        npcInventory->setParent(npc);
-
-        npc->mHam.mHealth.setCurrentHitPoints(500);
-        npc->mHam.mAction.setCurrentHitPoints(500);
-        npc->mHam.mMind.setCurrentHitPoints(500);
-        npc->mHam.calcAllModifiedHitPoints();
-
-        // inventory
-        npcInventory->setId(npc->mId + INVENTORY_OFFSET);
-        npcInventory->setParentId(npc->mId);
-        npcInventory->setModelString("object/tangible/inventory/shared_creature_inventory.iff");
-
-        npcInventory->setName("inventory");
-        npcInventory->setNameFile("item_n");
-        npcInventory->setTangibleGroup(TanGroup_Inventory);
-        npcInventory->setTangibleType(TanType_CreatureInventory);
-        npc->mEquipManager.addEquippedObject(CreatureEquipSlot_Inventory,npcInventory);
-
-        npc->setType(ObjType_Creature);
-
-        // This will ensure the use of the single H(am) bar.
-        npc->setCreoGroup(CreoGroup_AttackableObject);
-        npc->mTypeOptions = 0x0;
-        npc->togglePvPStateOn((CreaturePvPStatus)(CreaturePvPStatus_Attackable));
-
-        QueryNonPersistentNpcFactory* asContainer = new QueryNonPersistentNpcFactory(asyncContainer->mOfCallback, NonPersistentNpcQuery_LairCreatureTemplates, asyncContainer->mTemplateId, asyncContainer->mId);
-        // Do not transfer object refs, use the handle, i.e. asyncContainer->mId
-        // asContainer->mObject = npc;
-
-        mDatabase->executeSqlAsync(this, asContainer, "SELECT creature_groups.creature_id FROM %s.creature_groups WHERE creature_groups.creature_group_id=%u ORDER BY creature_groups.id;",mDatabase->galaxy(), lair.mCreatureGroup);
-        
-
-    }
-    break;
-
-    case NonPersistentNpcQuery_LairCreatureTemplates:
-    {
-        // Get the lair object.
-        LairObject* npc = dynamic_cast<LairObject*>(gWorldManager->getObjectById(asyncContainer->mId));
-        assert(npc && "NonPersistentNpcFactory::handleDatabaseJobComplete NonPersistentNpcQuery_LairCreatureTemplates WorldManager unable to find object id");
-
-        uint64	creatureTemplateId;
-        DataBinding* creatureTemplateBinding = mDatabase->createDataBinding(1);
-        creatureTemplateBinding->addField(DFT_uint64,0,8,0);
-
-        uint64 count = result->getRowCount();
-        if (count > MaxCreatureTypes)
-        {
-            // More kinds than a lair holds: use the first ones rather than
-            // assert (a crash at zone start).
-            LOG(WARNING) << "Lair template " << asyncContainer->mTemplateId << ": " << count
-                         << " kinds of creature, using the first " << MaxCreatureTypes;
-        }
-
-        int32	spawnRateInc = 100/static_cast<uint32>(count);
-        int32	spawnRate = -1;
-
-        for (uint64 i = 0; i < count; i++)
-        {
-            result->getNextRow(creatureTemplateBinding, &creatureTemplateId);
-            if (i >= MaxCreatureTypes)
-            {
-                continue;
-            }
-            npc->setCreatureTemplate((uint32)i, creatureTemplateId);
-
-            spawnRate += spawnRateInc;
-            npc->setCreatureSpawnRate((uint32)i, (uint32)spawnRate);
-        }
-        if (count > MaxCreatureTypes)
-        {
-            count = MaxCreatureTypes;
-        }
-        if (count > 0 && spawnRate < 99)
-        {
-            npc->setCreatureSpawnRate(static_cast<uint32>(count) - 1, 99);
-        }
-        mDatabase->destroyDataBinding(creatureTemplateBinding);
-
-        QueryNonPersistentNpcFactory* asContainer = new QueryNonPersistentNpcFactory(asyncContainer->mOfCallback,NonPersistentNpcQuery_Attributes, 0, npc->getId());
-
-        mDatabase->executeSqlAsync(this,asContainer,"SELECT attributes.name,lair_attributes.value,attributes.internal FROM %s.lair_attributes "
-                                                    "INNER JOIN %s.attributes ON (lair_attributes.attribute_id = attributes.id) WHERE lair_attributes.lair_id = %" PRIu64 " ORDER BY lair_attributes.order",
-                                                    mDatabase->galaxy(),mDatabase->galaxy(),asyncContainer->mTemplateId);
-        
-    }
-    break;
-
-    case NonPersistentNpcQuery_NpcTemplate:
-    {
-        NPCObject* npc = _createNonPersistentNpc(result, asyncContainer->mTemplateId, asyncContainer->mId, asyncContainer->mParentObjectId);
-        //we can't assert here, as not all npc types are implemented (yet)
-        //assert(npc);
-        if(!npc) {
-        	LOG(ERR) << "Unable to create non-persistent npc";
-            break;
-        }
-
-        // Spawn related data.
-        npc->setCellIdForSpawn(asyncContainer->mSpawnCellId);
-        npc->setSpawnPosition(asyncContainer->mSpawnPosition);
-        npc->setSpawnDirection(asyncContainer->mSpawnDirection);
-        npc->setRespawnDelay(asyncContainer->mRespawnDelay);
-
-        if( npc->getLoadState() == LoadState_Loaded && asyncContainer->mOfCallback)
-        {
-            asyncContainer->mOfCallback->handleObjectReady(npc);
-        }
-        else if (npc->getLoadState() == LoadState_Attributes)
-        {
-            QueryNonPersistentNpcFactory* asContainer = new QueryNonPersistentNpcFactory(asyncContainer->mOfCallback,NonPersistentNpcQuery_Attributes, 0, npc->getId());
-
-            mDatabase->executeSqlAsync(this,asContainer,"SELECT attributes.name,non_persistent_npc_attributes.value,attributes.internal"
-                                       " FROM %s.non_persistent_npc_attributes"
-                                       " INNER JOIN %s.attributes ON (non_persistent_npc_attributes.attribute_id = attributes.id)"
-                                       " WHERE non_persistent_npc_attributes.npc_id = %" PRIu64 " ORDER BY non_persistent_npc_attributes.order",
-                                       mDatabase->galaxy(),mDatabase->galaxy(),asyncContainer->mTemplateId);
-             }
-    }
-    break;
-
-    default:
-    {
-    }
-    break;
-    }
-
-    delete asyncContainer;
 }
 
 //=============================================================================
 
-// Just a placeholder o make compiler happy.
+Object* NonPersistentNpcFactory::_createLair(const Request& request)
+{
+    const NpcTemplates::Lair* lair = mTemplates.lair(request.templateId);
+    if (!lair)
+    {
+        LOG(ERR) << "No lair " << request.templateId << " on this planet";
+        return NULL;
+    }
+
+    // We save the lairs-type... that's kinda a template for the complete lair.
+    LairObject* npc	= new LairObject(request.templateId);
+
+    // Set the new id of this temp object.
+    npc->setId(request.id);
+
+    // Register object with WorldManager.
+    gWorldManager->addObject(npc, true);
+
+    // May need the height also, in case of pre set (fixed) spawn position.
+    npc->mPosition.x = lair->x;
+    npc->mPosition.z = lair->z;
+
+    if (npc->getParentId() == 0)
+    {
+        // Heightmap only works outside.
+        npc->mPosition.y = npc->getHeightAt2DPosition(lair->x, lair->z, true);
+    }
+    else
+    {
+        // We do not have support for handling creatures inside.
+        npc->mPosition.y = 0;
+    }
+
+    npc->mDirection.y = lair->directionY;
+    npc->mDirection.w = lair->directionW;
+
+    // The height as stored: for a lair in a cave or bunker (lair_cell) or
+    // at a height of its own (lair_keep_height); see LairObject::respawn.
+    npc->mStoredHeight = lair->y;
+
+    // Let's get the spawn area.
+    npc->setSpawnArea(gWorldManager->getSpawnArea(lair->spawnRegion));
+
+    npc->setModelString(lair->model);
+    npc->mSpecies		= lair->name;
+    npc->mSpeciesGroup	= lair->nameFile;
+    npc->mFaction		= lair->faction;
+
+    Inventory*	npcInventory = new Inventory();
+    npcInventory->setParent(npc);
+
+    npc->mHam.mHealth.setCurrentHitPoints(500);
+    npc->mHam.mAction.setCurrentHitPoints(500);
+    npc->mHam.mMind.setCurrentHitPoints(500);
+    npc->mHam.calcAllModifiedHitPoints();
+
+    // inventory
+    npcInventory->setId(npc->mId + INVENTORY_OFFSET);
+    npcInventory->setParentId(npc->mId);
+    npcInventory->setModelString("object/tangible/inventory/shared_creature_inventory.iff");
+
+    npcInventory->setName("inventory");
+    npcInventory->setNameFile("item_n");
+    npcInventory->setTangibleGroup(TanGroup_Inventory);
+    npcInventory->setTangibleType(TanType_CreatureInventory);
+    npc->mEquipManager.addEquippedObject(CreatureEquipSlot_Inventory,npcInventory);
+
+    npc->setType(ObjType_Creature);
+
+    // This will ensure the use of the single H(am) bar.
+    npc->setCreoGroup(CreoGroup_AttackableObject);
+    npc->mTypeOptions = 0x0;
+    npc->togglePvPStateOn((CreaturePvPStatus)(CreaturePvPStatus_Attackable));
+
+    // Its kinds of creature, each as likely as the others.
+    size_t count = lair->creatures.size();
+    if (count > MaxCreatureTypes)
+    {
+        // More kinds than a lair holds: use the first ones rather than
+        // assert (a crash at zone start).
+        LOG(WARNING) << "Lair template " << request.templateId << ": " << count
+                     << " kinds of creature, using the first " << MaxCreatureTypes;
+    }
+    if (count == 0)
+    {
+        LOG(ERR) << "Lair template " << request.templateId << " has no creatures";
+    }
+    else
+    {
+        const int32 spawnRateInc = 100 / static_cast<int32>(count);
+        int32 spawnRate = -1;
+
+        count = std::min<size_t>(count, MaxCreatureTypes);
+        for (size_t i = 0; i < count; i++)
+        {
+            npc->setCreatureTemplate(static_cast<uint32>(i), lair->creatures[i]);
+
+            spawnRate += spawnRateInc;
+            npc->setCreatureSpawnRate(static_cast<uint32>(i), static_cast<uint32>(spawnRate));
+        }
+        if (spawnRate < 99)
+        {
+            npc->setCreatureSpawnRate(static_cast<uint32>(count) - 1, 99);
+        }
+    }
+
+    NpcTemplates::addAttributes(npc, lair->attributes);
+    return npc;
+}
+
+//=============================================================================
+
+Object* NonPersistentNpcFactory::_createNpc(const Request& request)
+{
+    const NpcTemplates::Npc* npcTemplate = mTemplates.npc(request.templateId);
+    //we can't assert here, as not all npc types are implemented (yet)
+    NPCObject* npc = npcTemplate ? createNonPersistentNpc(*npcTemplate, request.templateId, request.id, request.parentLairId) : NULL;
+    if (!npc)
+    {
+        LOG(ERR) << "Unable to create non-persistent npc from template " << request.templateId;
+        return NULL;
+    }
+
+    // Spawn related data.
+    npc->setCellIdForSpawn(request.spawnCellId);
+    npc->setSpawnPosition(request.spawnPosition);
+    npc->setSpawnDirection(request.spawnDirection);
+    npc->setRespawnDelay(request.respawnDelay);
+
+    NpcTemplates::addAttributes(npc, npcTemplate->attributes);
+    return npc;
+}
+
+//=============================================================================
+
+// Just placeholders to make the compiler happy: it asks the database nothing.
+void NonPersistentNpcFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
+{
+    assert(false);
+}
+
 void NonPersistentNpcFactory::requestObject(ObjectFactoryCallback* ofCallback,uint64 id,uint16 subGroup,uint16 subType,DispatchClient* client)
 {
     assert(false);
@@ -404,27 +256,9 @@ void NonPersistentNpcFactory::requestObject(ObjectFactoryCallback* ofCallback,ui
 
 //=============================================================================
 
-NPCObject* NonPersistentNpcFactory::_createNonPersistentNpc(DatabaseResult* result, uint64 templateId, uint64 npcNewId, uint64 controllingObject)
+NPCObject* NonPersistentNpcFactory::createNonPersistentNpc(const NpcTemplates::Npc& npcTemplate, uint64 templateId, uint64 npcNewId, uint64 controllingObject)
 {
-    if (!result->getRowCount()) {
-    	return nullptr;
-    }
-
-    NpcIdentifier	npcIdentifier;
-
-    result->getNextRow(mNpcIdentifierBinding,(void*)&npcIdentifier);
-    result->resetRowIndex();
-
-    return this->createNonPersistentNpc(result, templateId, npcNewId, npcIdentifier.mFamilyId, controllingObject);
-}
-
-
-NPCObject* NonPersistentNpcFactory::createNonPersistentNpc(DatabaseResult* result, uint64 templateId, uint64 npcNewId, uint32 familyId, uint64 controllingObject)
-{
-	if (!result->getRowCount()) {
-		return nullptr;
-	}
-
+    const uint32	familyId = npcTemplate.family;
     NPCObject*		npc;
 
     switch(familyId)
@@ -491,7 +325,22 @@ NPCObject* NonPersistentNpcFactory::createNonPersistentNpc(DatabaseResult* resul
     npcInventory->setCapacity(50);//we want to be able to fill something in our inventory
     npcInventory->setParent(npc);
 
-    result->getNextRow(mNonPersistentNpcBinding,(void*)npc);
+    npc->mSpeciesId		= npcTemplate.speciesId;
+    npc->mLootGroupId	= npcTemplate.lootGroupId;
+    npc->mPosture		= npcTemplate.posture;
+    npc->mState			= npcTemplate.state;
+    npc->mCL			= npcTemplate.level;
+    npc->setModelString(npcTemplate.model);
+    npc->mSpecies		= npcTemplate.species;
+    npc->mSpeciesGroup	= npcTemplate.speciesGroup;
+    npc->mFaction		= npcTemplate.faction;
+    npc->mMoodId		= npcTemplate.moodId;
+    npc->mScale			= npcTemplate.scale;
+    npc->mScaleMin		= npcTemplate.scaleMin;
+    npc->mScaleMax		= npcTemplate.scaleMax;
+    npc->mBodyRadius	= npcTemplate.bodyRadius;
+    npc->mBodyLength	= npcTemplate.bodyLength;
+    npc->mMachine		= npcTemplate.machine;
     npc->fitScale();
 
     // The template for this creature, in case of a respawn.
@@ -642,57 +491,16 @@ NPCObject* NonPersistentNpcFactory::createNonPersistentNpc(DatabaseResult* resul
 
 //=============================================================================
 
-void NonPersistentNpcFactory::_setupDatabindings()
-{
-    mNonPersistentNpcBinding = mDatabase->createDataBinding(16);
-    mNonPersistentNpcBinding->addField(DFT_uint64,offsetof(NPCObject,mSpeciesId),8,0);
-    mNonPersistentNpcBinding->addField(DFT_uint64,offsetof(NPCObject,mLootGroupId),8,1);
-    mNonPersistentNpcBinding->addField(DFT_uint8,offsetof(NPCObject,mPosture),1,2);
-    mNonPersistentNpcBinding->addField(DFT_uint64,offsetof(NPCObject,mState),8,3);
-    mNonPersistentNpcBinding->addField(DFT_uint16,offsetof(NPCObject,mCL),2,4);
-    mNonPersistentNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mModel),255,5);
-    mNonPersistentNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mSpecies),255,6);
-    mNonPersistentNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mSpeciesGroup),255,7);
-    mNonPersistentNpcBinding->addField(DFT_bstring,offsetof(NPCObject,mFaction),32,8);
-    mNonPersistentNpcBinding->addField(DFT_uint8,offsetof(NPCObject,mMoodId),1,9);
-    mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mScale),4,10);
-    mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mScaleMin),4,12);
-    mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mScaleMax),4,13);
-    mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mBodyRadius),4,14);
-    mNonPersistentNpcBinding->addField(DFT_float,offsetof(NPCObject,mBodyLength),4,15);
-    mNonPersistentNpcBinding->addField(DFT_uint8,offsetof(NPCObject,mMachine),1,16);
-
-    mNpcIdentifierBinding = mDatabase->createDataBinding(1);
-    mNpcIdentifierBinding->addField(DFT_uint32,offsetof(NpcIdentifier,mFamilyId),4,11);}
-
-//=============================================================================
-
-void NonPersistentNpcFactory::_destroyDatabindings()
-{
-    mDatabase->destroyDataBinding(mNonPersistentNpcBinding);
-    mDatabase->destroyDataBinding(mNpcIdentifierBinding);
-}
-
-//=============================================================================
-//
-//	Upgrade version for use of the correct DB.
-//
-//=============================================================================
+// Both answer later, from process(): the callers don't expect to have it
+// before they are done.
 void NonPersistentNpcFactory::requestLairObject(ObjectFactoryCallback* ofCallback, uint64 lairsId, uint64 npcNewId)
 {
-    mDatabase->executeSqlAsync(this,new QueryNonPersistentNpcFactory(ofCallback, NonPersistentNpcQuery_LairTemplate, lairsId, npcNewId),
-                               "SELECT lairs.creature_spawn_region, lairs.lair_template, lairs.creature_group, lairs.count, lairs.spawn_x, lairs.spawn_z, "
-                               "lairs.spawn_dir_Y, lairs.spawn_dir_W, "
-                               "lairs.family, lair_templates.lair_object_string, lair_templates.stf_name, lair_templates.stf_file, "
-                               "faction.name, lairs.spawn_y "
-                               "FROM %s.lairs "
-                               "INNER JOIN %s.spawns ON (lairs.creature_spawn_region = spawns.id AND %u = spawns.spawn_planet) "
-                               "INNER JOIN %s.lair_templates ON (lairs.lair_template = lair_templates.id) "
-                               "INNER JOIN %s.faction ON (lairs.faction = faction.id) "
-                               "WHERE lairs.id=%u;",
-                               mDatabase->galaxy(),mDatabase->galaxy(),gWorldManager->getZoneId(),mDatabase->galaxy(),mDatabase->galaxy(),
-                               lairsId);
-  
+    Request request = Request();
+    request.callback	= ofCallback;
+    request.lair		= true;
+    request.templateId	= lairsId;
+    request.id			= npcNewId;
+    mRequests.push_back(request);
 }
 
 void NonPersistentNpcFactory::requestNpcObject(ObjectFactoryCallback* ofCallback,
@@ -704,17 +512,15 @@ void NonPersistentNpcFactory::requestNpcObject(ObjectFactoryCallback* ofCallback
         uint64 respawnDelay,
         uint64 parentLairId)
 {
-
-    mDatabase->executeSqlAsync(this,new QueryNonPersistentNpcFactory(ofCallback, NonPersistentNpcQuery_NpcTemplate, creatureTemplateId, npcNewId, spawnCellId, spawnPosition, spawnDirection, respawnDelay, parentLairId),
-                               "SELECT non_persistent_npcs.species_id, non_persistent_npcs.loot_group_id, "
-                               "non_persistent_npcs.posture, non_persistent_npcs.state, non_persistent_npcs.level, "
-                               "non_persistent_npcs.type, non_persistent_npcs.stf_variable_id, non_persistent_npcs.stf_file_id, "
-                               "faction.name, "
-                               "non_persistent_npcs.moodID, non_persistent_npcs.scale, non_persistent_npcs.family, "
-                               "COALESCE(b.scale_min, 1), COALESCE(b.scale_max, 1), COALESCE(b.radius, 0.5), COALESCE(b.length, 1.5), COALESCE(b.machine, 0) "
-                               "FROM %s.non_persistent_npcs "
-                               "INNER JOIN %s.faction ON (non_persistent_npcs.faction = faction.id) "
-                               "LEFT JOIN %s.creature_bodies b ON (b.model = non_persistent_npcs.type) "
-                               "WHERE non_persistent_npcs.id=%" PRIu64 ";",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(), creatureTemplateId);
-   
+    Request request = Request();
+    request.callback		= ofCallback;
+    request.lair			= false;
+    request.templateId		= creatureTemplateId;
+    request.id				= npcNewId;
+    request.spawnCellId		= spawnCellId;
+    request.spawnPosition	= spawnPosition;
+    request.spawnDirection	= spawnDirection;
+    request.respawnDelay	= respawnDelay;
+    request.parentLairId	= parentLairId;
+    mRequests.push_back(request);
 }

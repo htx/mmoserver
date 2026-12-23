@@ -30,12 +30,15 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "DatabaseManager/DatabaseCallback.h"
 #include "FactoryBase.h"
-#include "NpcIdentifier.h"
+#include "NpcTemplates.h"
 
 #include <glm/glm.hpp>
 #include <glm/gtx/quaternion.hpp>
 
+#include <deque>
+
 class NPCObject;
+class Object;
 class DatabaseResult;
 
 #define	 gNonPersistentNpcFactory	NonPersistentNpcFactory::Instance()
@@ -54,22 +57,7 @@ class DatabaseResult;
 
 //=============================================================================
 
-enum NonPersistentNpcQuery
-{
-    // NonPersistentNpcQuery_MainData		= 1,
-    // NonPersistentNpcQuery_Spawn			= 2,
-    // NonPersistentNpcQuery_Lair			= 3,
-    NonPersistentNpcQuery_Attributes	= 4,
-
-    // Upgraded version
-    NonPersistentNpcQuery_LairTemplate	= 5,			// Create the basic lair
-    NonPersistentNpcQuery_LairCreatureTemplates	= 6,	// Get templates for creatures that can be spawned by lair.
-    // NonPersistentNpcQuery_LairCreature = 7,				// Create creature from lair creature templates.
-    NonPersistentNpcQuery_NpcTemplate = 8				// Create Npc from npc-template.
-
-};
-
-//=============================================================================
+// Makes creatures and lairs from their templates (NpcTemplates).
 
 class NonPersistentNpcFactory : public FactoryBase
 {
@@ -100,6 +88,9 @@ public:
     // void	requestObject(ObjectFactoryCallback* ofCallback,uint64 templateId, uint64 npcNewId, const SpawnData spawn);
     // void	requestObject(ObjectFactoryCallback* ofCallback,uint64 templateId, uint64 npcNewId, const LairData lairData);
 
+    // Makes what was requested, a number in each pass of the main loop.
+    void			process(void);
+
     // Upgraded versions
     void			requestLairObject(ObjectFactoryCallback* ofCallback, uint64 templateId, uint64 npcNewId);
     // void			requestNpcObject(ObjectFactoryCallback* ofCallback, uint64 creatureTemplateId, uint64 npcNewId, uint64 parentLairId);
@@ -118,19 +109,30 @@ protected:
     ~NonPersistentNpcFactory();
 
 private:
-    NonPersistentNpcFactory();
+    struct Request
+    {
+        ObjectFactoryCallback*	callback;
+        bool					lair;
+        uint64					templateId;
+        uint64					id;
+        // Creatures only:
+        uint64					spawnCellId;
+        glm::vec3				spawnPosition;
+        glm::quat				spawnDirection;
+        uint64					respawnDelay;
+        uint64					parentLairId;
+    };
 
-    void				_setupDatabindings();
-    void				_destroyDatabindings();
-
-    NPCObject*			_createNonPersistentNpc(DatabaseResult* result, uint64 templateId, uint64 npcNewId, uint64 controllingObject);
-    NPCObject*			createNonPersistentNpc(DatabaseResult* result, uint64 templateId, uint64 npcNewId, uint32 familyId, uint64 controllingObject);
+    // NULL: it can't be made.
+    Object*				_createLair(const Request& request);
+    Object*				_createNpc(const Request& request);
+    NPCObject*			createNonPersistentNpc(const NpcTemplates::Npc& npcTemplate, uint64 templateId, uint64 npcNewId, uint64 controllingObject);
 
     static NonPersistentNpcFactory*	mSingleton;
     static bool						mInsFlag;
 
-    DataBinding*					mNonPersistentNpcBinding;
-    DataBinding*					mNpcIdentifierBinding;
+    const NpcTemplates				mTemplates;
+    std::deque<Request>				mRequests;
 };
 
 //=============================================================================

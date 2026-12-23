@@ -417,6 +417,7 @@ void ZoneServer::Process(void)
     //  Process our core services
 
     mDatabaseManager->process();
+    gNonPersistentNpcFactory->process();
     mNetworkManager->Process();
 
     // Heartbeat once in awhile

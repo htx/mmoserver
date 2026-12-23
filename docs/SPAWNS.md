@@ -18,6 +18,9 @@ All of it is data in the game database; the ZoneServer reads it at start.
 | `non_persistent_npcs` | Creature templates: the client model (`type`, an `object/mobile/` template), the name (`stf_file_id`:`stf_variable_id`), level |
 | `non_persistent_npc_attributes` | Creature stats: HAM, to-hit, damage, XP, behaviour, resources. Written from the guides' tables by `tools/reference/creatures_sql.py` (migration 011) |
 
+A zone reads all of these once, when it starts (`NpcTemplates`): restart it to
+see a change.
+
 `NpcManager::loadLairs` reads the planet's lairs; each `LairObject` places
 itself (at random in its area when not fixed), spawns its first wave and
 calls more when attacked (KNOWN_ISSUES and `docs/COMBAT.md`). Destroy
