@@ -81,6 +81,7 @@ struct SideData
         data.quickness = side.quickness;
         data.focus = side.focus;
         data.armorRating = side.armorRating;
+        data.humanoid = side.humanoid ? 1 : 0;
         data.level = side.level;
         data.meleeMitigation = side.meleeMitigation;
         data.rangedMitigation = side.rangedMitigation;
@@ -220,6 +221,7 @@ CombatOutcome CombatRules::attack(const CombatAttack& attack)
             }
             outcome.defense = named(kDefenses, result.defense);
             outcome.averted = result.averted;
+            outcome.mitigated = result.mitigated;
             for (int32_t i = 0; i < result.bodyHitCount; ++i)
             {
                 const int32_t* fields = result.bodyHits + i * DotNetOutcome::kBodyHitFields;

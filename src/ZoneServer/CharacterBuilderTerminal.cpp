@@ -1033,127 +1033,32 @@ void CharacterBuilderTerminal::_handleCreditMenu(PlayerObject* player, uint32 ac
 }
 void CharacterBuilderTerminal::_handleBuffMenu(PlayerObject* playerObject, uint32 action,int32 element,BString inputStr,UIWindow* window)
 {
-    switch(element)
+    // health, action, mind; for a minute, then the same for three hours
+    static const struct { const char* family; const char* stat; uint32 icon; int32 amount; } kBuffs[3][3] = {
+        { { "doctor.", "attr_health", medical_enhance_health, 2400 }, { "doctor.", "attr_strength", medical_enhance_strength, 2400 },
+          { "doctor.", "attr_constitution", medical_enhance_constitution, 2400 } },
+        { { "doctor.", "attr_action", medical_enhance_action, 2400 }, { "doctor.", "attr_quickness", medical_enhance_quickness, 2400 },
+          { "doctor.", "attr_stamina", medical_enhance_stamina, 2400 } },
+        { { "performance.", "attr_mind", performance_enhance_dance_mind, 600 }, { "performance.", "attr_focus", performance_enhance_music_focus, 600 },
+          { "performance.", "attr_willpower", performance_enhance_music_willpower, 600 } },
+    };
+    if(element >= 0 && element < 6)
     {
-    case 0:
-    {
-        BuffAttribute* tempAttribute1 = new BuffAttribute(attr_health, +2400,0,-2400);
-        Buff* tempBuff1 = Buff::SimpleBuff(playerObject, playerObject, 60000, medical_enhance_health, gWorldManager->GetCurrentGlobalTick());
-        tempBuff1->AddAttribute(tempAttribute1);
-        playerObject->AddBuff(tempBuff1);
-
-        BuffAttribute* tempAttribute2 = new BuffAttribute(attr_strength, +2400,0,-2400);
-        Buff* tempBuff2 = Buff::SimpleBuff(playerObject, playerObject, 60000, medical_enhance_strength, gWorldManager->GetCurrentGlobalTick());
-        tempBuff2->AddAttribute(tempAttribute2);
-        playerObject->AddBuff(tempBuff2);
-
-        BuffAttribute* tempAttribute3 = new BuffAttribute(attr_constitution, +2400,0,-2400);
-        Buff* tempBuff3 = Buff::SimpleBuff(playerObject, playerObject, 60000, medical_enhance_constitution, gWorldManager->GetCurrentGlobalTick());
-        tempBuff3->AddAttribute(tempAttribute3);
-        playerObject->AddBuff(tempBuff3);
-
+        for(const auto& entry : kBuffs[element % 3])
+        {
+            Buff buff;
+            buff.family = std::string(entry.family) + entry.stat;
+            buff.same = common::SameBuff::StrongerWins;
+            buff.strength = entry.amount;
+            buff.icon = entry.icon;
+            buff.lasts = element < 3 ? 60000 : 10800000;
+            buff.amounts[entry.stat] = entry.amount;
+            playerObject->addBuff(buff);
+        }
     }
-    break;
-    case 1:
+    else if(element == 6)
     {
-        BuffAttribute* tempAttribute1 = new BuffAttribute(attr_action, +2400,0,-2400);
-        Buff* tempBuff1 = Buff::SimpleBuff(playerObject, playerObject, 60000, medical_enhance_action, gWorldManager->GetCurrentGlobalTick());
-        tempBuff1->AddAttribute(tempAttribute1);
-        playerObject->AddBuff(tempBuff1);
-
-        BuffAttribute* tempAttribute2 = new BuffAttribute(attr_quickness, +2400,0,-2400);
-        Buff* tempBuff2 = Buff::SimpleBuff(playerObject, playerObject, 60000, medical_enhance_quickness, gWorldManager->GetCurrentGlobalTick());
-        tempBuff2->AddAttribute(tempAttribute2);
-        playerObject->AddBuff(tempBuff2);
-
-        BuffAttribute* tempAttribute3 = new BuffAttribute(attr_stamina, +2400,0,-2400);
-        Buff* tempBuff3 = Buff::SimpleBuff(playerObject, playerObject, 60000, medical_enhance_stamina, gWorldManager->GetCurrentGlobalTick());
-        tempBuff3->AddAttribute(tempAttribute3);
-        playerObject->AddBuff(tempBuff3);
-
-    }
-    break;
-    case 2:
-    {
-        BuffAttribute* tempAttribute1 = new BuffAttribute(attr_mind, +600,0,-600);
-        Buff* tempBuff1 = Buff::SimpleBuff(playerObject, playerObject, 60000, performance_enhance_dance_mind, gWorldManager->GetCurrentGlobalTick());
-        tempBuff1->AddAttribute(tempAttribute1);
-        playerObject->AddBuff(tempBuff1);
-
-        BuffAttribute* tempAttribute2 = new BuffAttribute(attr_focus, +600,0,-600);
-        Buff* tempBuff2 = Buff::SimpleBuff(playerObject, playerObject, 60000, performance_enhance_music_focus, gWorldManager->GetCurrentGlobalTick());
-        tempBuff2->AddAttribute(tempAttribute2);
-        playerObject->AddBuff(tempBuff2);
-
-        BuffAttribute* tempAttribute3 = new BuffAttribute(attr_willpower, +600,0,-600);
-        Buff* tempBuff3 = Buff::SimpleBuff(playerObject, playerObject, 60000, performance_enhance_music_willpower, gWorldManager->GetCurrentGlobalTick());
-        tempBuff3->AddAttribute(tempAttribute3);
-        playerObject->AddBuff(tempBuff3);
-
-    }
-    break;
-    case 3:
-    {
-        BuffAttribute* tempAttribute1 = new BuffAttribute(attr_health, +2400,0,-2400);
-        Buff* tempBuff1 = Buff::SimpleBuff(playerObject, playerObject, 10800000, medical_enhance_health, gWorldManager->GetCurrentGlobalTick());
-        tempBuff1->AddAttribute(tempAttribute1);
-        playerObject->AddBuff(tempBuff1);
-
-        BuffAttribute* tempAttribute2 = new BuffAttribute(attr_strength, +2400,0,-2400);
-        Buff* tempBuff2 = Buff::SimpleBuff(playerObject, playerObject, 10800000, medical_enhance_strength, gWorldManager->GetCurrentGlobalTick());
-        tempBuff2->AddAttribute(tempAttribute2);
-        playerObject->AddBuff(tempBuff2);
-
-        BuffAttribute* tempAttribute3 = new BuffAttribute(attr_constitution, +2400,0,-2400);
-        Buff* tempBuff3 = Buff::SimpleBuff(playerObject, playerObject, 10800000, medical_enhance_constitution, gWorldManager->GetCurrentGlobalTick());
-        tempBuff3->AddAttribute(tempAttribute3);
-        playerObject->AddBuff(tempBuff3);
-
-    }
-    break;
-    case 4:
-    {
-        BuffAttribute* tempAttribute1 = new BuffAttribute(attr_action, +2400,0,-2400);
-        Buff* tempBuff1 = Buff::SimpleBuff(playerObject, playerObject, 10800000, medical_enhance_action, gWorldManager->GetCurrentGlobalTick());
-        tempBuff1->AddAttribute(tempAttribute1);
-        playerObject->AddBuff(tempBuff1);
-
-        BuffAttribute* tempAttribute2 = new BuffAttribute(attr_quickness, +2400,0,-2400);
-        Buff* tempBuff2 = Buff::SimpleBuff(playerObject, playerObject, 10800000, medical_enhance_quickness, gWorldManager->GetCurrentGlobalTick());
-        tempBuff2->AddAttribute(tempAttribute2);
-        playerObject->AddBuff(tempBuff2);
-
-        BuffAttribute* tempAttribute3 = new BuffAttribute(attr_stamina, +2400,0,-2400);
-        Buff* tempBuff3 = Buff::SimpleBuff(playerObject, playerObject, 10800000, medical_enhance_stamina, gWorldManager->GetCurrentGlobalTick());
-        tempBuff3->AddAttribute(tempAttribute3);
-        playerObject->AddBuff(tempBuff3);
-
-    }
-    break;
-    case 5:
-    {
-        BuffAttribute* tempAttribute1 = new BuffAttribute(attr_mind, +600,0,-600);
-        Buff* tempBuff1 = Buff::SimpleBuff(playerObject, playerObject, 10800000, performance_enhance_dance_mind, gWorldManager->GetCurrentGlobalTick());
-        tempBuff1->AddAttribute(tempAttribute1);
-        playerObject->AddBuff(tempBuff1);
-
-        BuffAttribute* tempAttribute2 = new BuffAttribute(attr_focus, +600,0,-600);
-        Buff* tempBuff2 = Buff::SimpleBuff(playerObject, playerObject, 10800000, performance_enhance_music_focus, gWorldManager->GetCurrentGlobalTick());
-        tempBuff2->AddAttribute(tempAttribute2);
-        playerObject->AddBuff(tempBuff2);
-
-        BuffAttribute* tempAttribute3 = new BuffAttribute(attr_willpower, +600,0,-600);
-        Buff* tempBuff3 = Buff::SimpleBuff(playerObject, playerObject, 10800000, performance_enhance_music_willpower, gWorldManager->GetCurrentGlobalTick());
-        tempBuff3->AddAttribute(tempAttribute3);
-        playerObject->AddBuff(tempBuff3);
-
-    }
-    break;
-    case 6:
-        playerObject->ClearAllBuffs();
-        break;
-    default:
-        break;
+        playerObject->endAllBuffs(BuffEnd::Removed);
     }
 }
 void CharacterBuilderTerminal::_handleItemMenu(PlayerObject* playerObject, uint32 action,int32 element,BString inputStr,UIWindow* window)

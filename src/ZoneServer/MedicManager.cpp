@@ -50,6 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldConfig.h"
 #include "ForageManager.h"
 #include "StructureManager.h"
+#include "Common/FoodRules.h"
 #include "NetworkManager/Message.h"
 #include "MessageLib/MessageLib.h"
 #include "Utils/rand.h"
@@ -422,8 +423,9 @@ bool MedicManager::HealDamage(PlayerObject* Medic, PlayerObject* Target, uint64 
     //Does Target Need Healing take into account wounds
     int TargetHealth = Target->getHam()->mHealth.getCurrentHitPoints();
     int TargetAction = Target->getHam()->mAction.getCurrentHitPoints();
-    int TargetMaxHealth = Target->getHam()->mHealth.getMaxHitPoints()  - Target->getHam()->mHealth.getWounds();
-    int TargetMaxAction = Target->getHam()->mAction.getMaxHitPoints()  - Target->getHam()->mAction.getWounds();
+    // (in a spice's downer the wounds can be larger than the maximum: this is never below 1)
+    int TargetMaxHealth = Target->getHam()->mHealth.getModifiedHitPoints();
+    int TargetMaxAction = Target->getHam()->mAction.getModifiedHitPoints();
 
     if(!(TargetHealth < TargetMaxHealth))
     {
@@ -792,11 +794,20 @@ bool MedicManager::HealWound(PlayerObject* Medic, PlayerObject* Target, uint64 W
     return true;
 }
 
+// Havla and Ruby Bliel: "a percentage reduction in the healing time between each use of a
+// healing item or ability", for a number of heals (swganh wiki, Chef Special Effect Foods).
+// At least a second: our own choice.
+uint64 MedicManager::_afterFood(PlayerObject* Medic, uint64 cooldown)
+{
+    const int32 less = Medic->useBuffs("heal_recovery_eff");
+    return less ? std::max<uint64>(static_cast<uint64>(common::PercentLess(static_cast<double>(cooldown), less)), 1000) : cooldown;
+}
+
 void MedicManager::startInjuryTreatmentEvent(PlayerObject* Medic)
 {
     uint healingspeed = Medic->getSkillModValue(SMod_healing_injury_speed);
     int delay = (int)((( 100 - (float)healingspeed ) / 100 ) * 10000);
-    uint64 cooldown = std::max(4000, delay);
+    uint64 cooldown = _afterFood(Medic, std::max(4000, delay));
     uint64 now = gWorldManager->GetCurrentGlobalTick();
 
     Medic->getController()->addEvent(new InjuryTreatmentEvent(now + cooldown), cooldown);
@@ -806,7 +817,7 @@ void MedicManager::startQuickHealInjuryTreatmentEvent(PlayerObject* Medic)
 {
     uint healingspeed = Medic->getSkillModValue(SMod_healing_injury_speed);
     int delay = (int)((( 100 - (float)healingspeed ) / 100 ) * 10000);
-    uint64 cooldown = std::max(4000, delay);
+    uint64 cooldown = _afterFood(Medic, std::max(4000, delay));
     uint64 now = gWorldManager->GetCurrentGlobalTick();
 
     Medic->getController()->addEvent(new QuickHealInjuryTreatmentEvent(now + cooldown), cooldown);
@@ -816,7 +827,7 @@ void MedicManager::startWoundTreatmentEvent(PlayerObject* Medic)
 {
     uint healingspeed = Medic->getSkillModValue(SMod_healing_wound_speed);
     int delay = (int)((( 100 - (float)healingspeed ) / 100 ) * 10000);
-    uint64 cooldown = std::max(1000, delay);
+    uint64 cooldown = _afterFood(Medic, std::max(1000, delay));
     uint64 now = gWorldManager->GetCurrentGlobalTick();
 
     Medic->getController()->addEvent(new WoundTreatmentEvent(now + cooldown), cooldown);

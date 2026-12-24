@@ -59,6 +59,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NonPersistentItemFactory.h"
 #include "LootManager.h"
 #include "JunkManager.h"
+#include "VendorManager.h"
 #include "ScriptFunctions.h"
 #include "BuildingCollision.h"
 #include "Sight.h"
@@ -143,6 +144,7 @@ void startScripts(uint32 zoneId, const std::string& zoneName)
         std::exit(1);
     }
     gCombatManager->rules().use(gScriptEngine->dotNet());
+    gMedicManager->rules().use(gScriptEngine->dotNet());
 }
 
 }
@@ -267,7 +269,6 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     ObjectFactory::Init(mDatabase);
 
     //attribute commands for food buffs
-    FoodCommandMapClass::Init();
 
     //structure manager callback functions
     StructureManagerCommandMapClass::Init();
@@ -300,6 +301,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     FactionManager::Init(mDatabase, factionSettings);
     LootManager::Init(mDatabase);
     JunkManager::Init(mDatabase);
+    VendorManager::Init(mDatabase);
     // Buildings' walls, for line of sight (KNOWN_ISSUES #66).
     gBuildingCollision->init("navigation/", mZoneName);
     Sight::set(configuration_variables_map_["lineOfSight"].as<int>());
@@ -376,7 +378,7 @@ ZoneServer::~ZoneServer(void)
     delete mDatabaseManager;
     delete gSkillManager->getSingletonPtr();
     delete gMedicManager->getSingletonPtr();
-    delete gBuffManager->getSingletonPtr();
+    BuffManager::destroySingleton();
 
     // NOW, I can feel that it should be safe to delete the data holding messages.
     gMessageFactory->destroySingleton();

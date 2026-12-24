@@ -57,6 +57,7 @@ internal unsafe struct ManagedApi
     public delegate* unmanaged<int, ulong*, int, long*, int> Ask;
     public delegate* unmanaged<ulong, int, int, byte**, void> Rows;
     public CombatApi Combat;
+    public MedicineApi Medicine;
 }
 
 /// <summary>What the zone calls. No exception may leave these.</summary>
@@ -67,7 +68,8 @@ public static unsafe class Exports
     internal static int Start(byte* directory, NativeApi* zone, ManagedApi* scripts)
     {
         if (zone->Size != sizeof(NativeApi) || scripts->Size != sizeof(ManagedApi)
-            || scripts->Combat.AttackSize != sizeof(AttackData) || scripts->Combat.OutcomeSize != sizeof(OutcomeData))
+            || scripts->Combat.AttackSize != sizeof(AttackData) || scripts->Combat.OutcomeSize != sizeof(OutcomeData)
+            || scripts->Medicine.MealSize != sizeof(MealData))
         {
             return 1;
         }
@@ -81,6 +83,7 @@ public static unsafe class Exports
         scripts->Ask = &Ask;
         scripts->Rows = &Rows;
         CombatHost.Fill(&scripts->Combat);
+        MedicineHost.Fill(&scripts->Medicine);
         string from = TextOf(directory);
         ScriptHost.Enter(() => ScriptHost.Start(from));
         return 0;

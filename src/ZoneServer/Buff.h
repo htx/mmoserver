@@ -28,148 +28,58 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_BUFF_H
 #define ANH_BUFF_H
 
-#include <list>
+#include <map>
+#include <string>
 
-#include "BuffAttributeEnums.h"
 #include "BuffIconsEnum.h"
-#include "Utils/bstring.h"
+#include "Common/BuffRules.h"
 #include "Utils/typedefs.h"
 
-class CreatureObject;
-class BuffAttribute;
-class BuffAttributeDBItem;
-class BuffDBItem;
+//=============================================================================
 
-typedef std::list<BuffAttribute*>	AttributeList;
+// The family of the buff that times an entertainer's mission.
+const char* const kPerformanceTimer = "mission.performance";
 
-class BuffAttribute
+enum class BuffEnd
 {
-
-public:
-    BuffAttribute(uint64 Type, int32 InitialValue, int32	TickValue, int32 FinalValue);
-    ~BuffAttribute();
-
-    static BuffAttribute* FromDB(BuffAttributeDBItem* item);
-
-    uint64				GetType();
-    int32				GetInitialValue();
-    int32				GetTickValue();
-    int32				GetFinalValue();
-    AttributeList		GetAttributeList();
-
-    void				SetInitialValue(int32 v) {
-        mInitialValue = v;
-    }
-    void				SetFinalValue(int32 v) {
-        mFinalValue = v;
-    }
-
-private:
-    uint64				mAttribute;
-    int32				mInitialValue;
-    int32				mTickValue;
-    int32				mFinalValue;
+    Time,
+    Used,       // it worked as often as it could
+    Replaced,   // by another of its family
+    Removed,
+    Death
 };
 
-
-// Buffs might make problems in cases were we modify a debuff of the ham in the ham object in order to prevent the ham from getting negativ
-// we still need mechanisms there to prevent the debuff from restoring the full amount of ham in these cases
-
-class Buff
+// What food, doctors, entertainers... give a creature for a while, or take from it
+// (CreatureObject::addBuff).
+struct Buff
 {
-    friend class CreatureObject;
-    friend class BuffManager;
+    // Which others are in its way ("food.dodge_attack", "performance.mind"), and what
+    // happens when one of them is running.
+    std::string				family;
+    common::SameBuff		same = common::SameBuff::Stacks;
+    int32					strength = 0;
 
-public:
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    //Public Constructor/Destructor
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    static Buff* SimpleBuff(CreatureObject* Target, CreatureObject* Instigator, uint64 Duration, uint32 Icon, uint64 CurrentGlobalTick);
-    static Buff* TickingBuff(CreatureObject* Target, CreatureObject* Instigator, uint NoOfTicks, uint64 Tick, uint32 Icon, uint64 CurrentGlobalTick);
-    static Buff* FromDB(BuffDBItem* Item, uint64 CurrentGlobalTick);
+    uint32					icon = 0;		// BuffIconsEnum; 0: the client shows nothing
+    uint64					lasts = 0;		// ms
+    uint32					uses = 0;		// how often it works (useBuff), 0: always, until its time is up
+    bool					saved = true;	// kept when its creature leaves the zone
+    bool					outlivesDeath = false;
 
-    ~Buff() {
-        EraseAttributes();
-    }
+    // By name: "attr_health" and the other stats change these, the names of skill mods
+    // are added to the skills. All others only wait to be asked for (getBuffAmount).
+    std::map<std::string, int32>	amounts;
 
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    //Public Methods
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    uint64 Update(uint64 CurrentTime, void* ref); //Callback for Tick
-    void ReInit();
+    // A spice's: from there on `amounts` and the icon change by themselves.
+    common::Downer			downer;
 
-    void AddAttribute(BuffAttribute* Attribute);
-    void SetID(uint64 value);
-    void SetChildBuff(Buff* value);
-    void setTarget(CreatureObject* creature);
-    void EraseAttributes();
-    // What it gives of an attribute, 0 once it is over.
-    int32 GetAmount(uint64 Type) const;
-    bool GetIsMarkedForDeletion();
-    void MarkForDeletion() {
-        mMarkedForDeletion=true;
-    }
+    // set by addBuff
+    uint64					id = 0;
+    uint64					ends = 0;		// ms, Clock local time
+    uint64					due = 0;		// when something becomes of it next (BuffManager)
+    uint64					sick = 0;		// when the downer turns the stomach next, 0: no more
 
-    //mID is the process ID for the timer
-    uint64 GetID();
-    //whereas dbId is the Id in the db
-    uint64 GetDBID();
-
-    CreatureObject*	GetTarget();
-    CreatureObject*	GetInstigator();
-    uint64 GetTickLength();
-    // The global tick the buff started at: a scheduled copy keeps it, so
-    // it tells which buff a copy came from.
-    uint64 GetStartTime() const { return mStartTime; }
-    uint32 GetNoOfTicks();
-    uint32 GetCurrentTickNumber();
-    uint32 GetIcon();
-    BString GetName();
-    uint64 GetStartGlobalTick();
-    void SetInit(bool init);
-
-private:
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    //Private Member Variables
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-
-    AttributeList			Attributes;
-    BString					mName;
-    Buff*					mChild;
-    Buff*					mParent;
-    CreatureObject*			mInstigator;
-    CreatureObject*			mTarget;
-    uint64					mTick; //Length of Tick in ms
-    uint64					mDBID;
-    uint64					mID;
-    uint64					mNextTickLength; //Store the length of the next tick (for when reloading from DB)
-    uint64					mStartTime; //GlobalTickCount at Start of Buff
-    uint32					mCurrentTick; //Current Tick Number
-    uint32					mIcon;
-    uint32					mNoTicks; //Total number of Ticks
-    bool					mCancelled;
-    bool					mDoInit; //Set whether we should do the Init straight away
-    bool					mMarkedForDeletion;
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    //Private Methods
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    int32					ModifyAttribute(uint64 Type, int32 Value, bool damage = false, bool debuff = false);//returns the amount of the buff that got applied
-    void					IncrementTick();
-    bool					UpdateTick(uint64 CurrentTime);
-    void					FinalChanges();		//last change of a buff before deletion
-    void					InitialChanges();	//resend icons and attribute changes
-    void					InitializeIcons();	//just resend the icons when we rezone before char delete
-
-public:
-    // Time left before the buff ends (entertainer missions read it).
-    uint64					GetRemainingTime(uint64 CurrentTime);
-
-protected:
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    //Protected Methods
-    ///////////////////////////////////////////////////////////////////////////////////////////////
-    Buff(CreatureObject* Target, CreatureObject* Instigator, uint NoOfTicks, uint64 Tick, uint32 Icon, uint64 CurrentGlobalTick);
-    void SetParent(Buff* value);
+    // Until when it gives what its icon says.
+    uint64 iconEnds() const { return downer.lasts && icon != downer.icon ? ends - downer.lasts : ends; }
 };
 
 #endif // ANH_BUFF_H

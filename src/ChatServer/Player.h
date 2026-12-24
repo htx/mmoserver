@@ -63,6 +63,7 @@ class Player
 public:
     Player(uint64 charId,DispatchClient* client,uint32 planetId)
         : mBazaar(nullptr)
+        , mVendor(0)
         , mClient(client)
         , mCharId(charId)
         , mGroupId(0)
@@ -170,8 +171,17 @@ public:
         return mX;
     }
 
+    // where he buys: the bazaar terminal or the vendor he has opened last
     void			setBazaar(Bazaar* bazaar) {
         mBazaar = bazaar;
+        mVendor = 0;
+    }
+    void			setVendor(uint64 vendor) {
+        mBazaar = nullptr;
+        mVendor = vendor;
+    }
+    uint64			getOpenPlace() {
+        return mBazaar ? mBazaar->id : mVendor;
     }
     Bazaar*			getBazaar() {
         return mBazaar;
@@ -188,6 +198,7 @@ private:
     ContactMap			mFriendsList,mIgnoreList;
     PlayerData  		mPlayerData;
     Bazaar*		    	mBazaar;
+    uint64				mVendor;
     DispatchClient*		mClient;
     uint64				mCharId;
     uint64				mGroupId;

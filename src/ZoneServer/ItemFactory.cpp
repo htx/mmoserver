@@ -49,6 +49,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "BugJar.h"
 #include "SurveyTool.h"
 #include "TravelTicket.h"
+#include "Vendor.h"
 #include "Weapon.h"
 #include "Wearable.h"
 #include "ChanceCube.h"
@@ -61,6 +62,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/utils.h"
 
 #include <cassert>
+
+#include <cppconn/resultset.h>
 
 //=============================================================================
 
@@ -136,6 +139,18 @@ void ItemFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
 
         Item* item = dynamic_cast<Item*>(asyncContainer->mObject);
 
+        // whose vendor it is and what has become of it
+        if(item->getItemFamily() == ItemFamily_Vendor)
+        {
+            QueryContainerBase* asContainer = new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(asyncContainer->mOfCallback,ItemFactoryQuery_Vendor,asyncContainer->mClient);
+            asContainer->mObject = item;
+            asContainer->mDepth = asyncContainer->mDepth;
+
+            mDatabase->executeSqlAsync(this,asContainer,"SELECT v.owner_id, v.state, c.firstname FROM %s.vendors v LEFT JOIN %s.characters c ON (c.id = v.owner_id) WHERE v.id = %" PRIu64 "",
+                                       mDatabase->galaxy(),mDatabase->galaxy(),item->getId());
+            break;
+        }
+
         // now check whether we are a container - if so check whether we contain items
         // make sure we dont iterate in loops! max iteration depth should probably not exceed 5
         uint16 ContainerDepth = gWorldConfig->getPlayerContainerDepth();
@@ -164,6 +179,24 @@ void ItemFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
         {
             asyncContainer->mOfCallback->handleObjectReady(asyncContainer->mObject,asyncContainer->mClient);
         }
+    }
+    break;
+
+    case ItemFactoryQuery_Vendor:
+    {
+        // without a line there nothing can be done with it (VendorState_Removed)
+        Vendor* vendor = dynamic_cast<Vendor*>(asyncContainer->mObject);
+        if(result && result->getResultSet() && result->getResultSet()->next())
+        {
+            vendor->setOwner(result->getResultSet()->getUInt64(1));
+            vendor->setState(static_cast<VendorState>(result->getResultSet()->getUInt(2)));
+            vendor->setOwnersName(result->getResultSet()->getString(3).c_str());
+        }
+        else
+        {
+            LOG(ERR) << "Vendor " << vendor->getId() << " isn't in the table vendors";
+        }
+        asyncContainer->mOfCallback->handleObjectReady(vendor,asyncContainer->mClient);
     }
     break;
 
@@ -357,6 +390,9 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
     case ItemFamily_Terminal:
         item  = new ItemTerminal();
         break;
+    case ItemFamily_Vendor:
+        item	= new Vendor();
+        break;
     default:
     {
         item = new Item();
@@ -517,13 +553,15 @@ void ItemFactory::handleObjectReady(Object* object,DispatchClient* client)
     if(!ilc->mLoadCounter)
     {
         item->setLoadState(LoadState_Loaded);
-        ilc->mOfCallback->handleObjectReady(item,ilc->mClient);
 
         if(!(_removeFromObjectLoadMap(item->getId())))
             LOG(WARNING) << "Failed removing object from loadmap";
 
+        // The last step: whoever has asked for it deletes it if its owner has left meanwhile.
+        ObjectFactoryCallback*	ofCallback	= ilc->mOfCallback;
+        DispatchClient*			owner		= ilc->mClient;
         mILCPool.free(ilc);
-        return;
+        ofCallback->handleObjectReady(item,owner);
     }
 
 }

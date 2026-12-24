@@ -78,6 +78,7 @@ internal static class ScriptHost
     {
         public readonly Dictionary<string, Type> Types = [];
         public CombatRules? Rules;
+        public MedicineRules? Medicine;
 
         protected override Assembly? Load(AssemblyName wanted) =>
             wanted.Name == typeof(ScriptHost).Assembly.GetName().Name ? typeof(ScriptHost).Assembly : null;
@@ -454,6 +455,11 @@ internal static class ScriptHost
     {
         CombatHost.Rules = mVersion?.Rules;
         Log(LogLevel.Info, CombatHost.Rules is { } rules ? $"Combat rules: {rules.GetType()}" : "No combat rules: attacks use the old fixed ones");
+        MedicineHost.Rules = mVersion?.Medicine;
+        if (MedicineHost.Rules == null)
+        {
+            Log(LogLevel.Warning, "No medicine rules: nobody can eat");
+        }
     }
 
     private static (DateTime, long) Stamp()
@@ -485,6 +491,16 @@ internal static class ScriptHost
                         throw new InvalidDataException($"{type} and {version.Rules.GetType()} are both combat rules");
                     }
                     version.Rules = (CombatRules)Activator.CreateInstance(type)!;
+                    continue;
+                }
+                // the medicine rules as well
+                if (type.IsSubclassOf(typeof(MedicineRules)) && !type.IsAbstract)
+                {
+                    if (version.Medicine != null)
+                    {
+                        throw new InvalidDataException($"{type} and {version.Medicine.GetType()} are both medicine rules");
+                    }
+                    version.Medicine = (MedicineRules)Activator.CreateInstance(type)!;
                     continue;
                 }
                 if (type.GetCustomAttribute<ScriptAttribute>() is not { } script)

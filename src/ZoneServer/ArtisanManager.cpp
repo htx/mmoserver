@@ -628,18 +628,11 @@ bool	ArtisanManager::getRadioactiveSample(PlayerObject* player, CurrentResource*
 
         //this should be a timed debuff per instance -- Do not cause wounds unless potential energy >= 500
         // each time a radioactive is sampled, there is a 5 minute debuff
-        // this currently doesn't work properly as when the debuff wears off, the buff class doesn't ensure
-        // we don't have more ham than we should.
-
-        BuffAttribute* healthdebuffAttribute = new BuffAttribute(attr_health, -(int)hamReduc,0,hamReduc);
-        Buff* healthdebuff = Buff::SimpleBuff(player, player, 300000,0, gWorldManager->GetCurrentGlobalTick());
-        healthdebuff->AddAttribute(healthdebuffAttribute);
-        player->AddBuff(healthdebuff,true);
-
-        healthdebuffAttribute = new BuffAttribute(attr_action, -(int)hamReduc,0,hamReduc);
-        healthdebuff = Buff::SimpleBuff(player, player, 300000, 0, gWorldManager->GetCurrentGlobalTick());
-        healthdebuff->AddAttribute(healthdebuffAttribute);
-        player->AddBuff(healthdebuff,true);
+        Buff weakened;
+        weakened.family = "radioactive_sample";
+        weakened.lasts = 300000;
+        weakened.amounts = { { "attr_health", -static_cast<int32>(hamReduc) }, { "attr_action", -static_cast<int32>(hamReduc) } };
+        player->addBuff(weakened);
     }
     else
         return false;

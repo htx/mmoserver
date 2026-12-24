@@ -48,6 +48,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "WorldConfig.h"
 #include "UIManager.h"
+#include "Vendor.h"
+#include "VendorManager.h"
 
 #include "MessageLib/MessageLib.h"
 #include "NetworkManager/Message.h"
@@ -215,6 +217,12 @@ void ObjectController::_handleServerDestroyObject(uint64 targetId,Message* messa
     message->getStringUnicode16(volume);
 
     PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(Vendor* vendor = player ? dynamic_cast<Vendor*>(gWorldManager->getObjectById(targetId)) : NULL)
+    {
+        gVendorManager->destroy(player, vendor);
+        return;
+    }
+
     if(!player || !_mayDestroy(player, targetId))
     {
         LOG(WARNING) << "Player " << mObject->getId() << " may not destroy " << targetId;

@@ -31,7 +31,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "LairObject.h"
 
 #include "AttackableCreature.h"
-#include "Buff.h"
 #include "CMWeaponGroup.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
@@ -47,6 +46,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "WorldConfig.h"
 
+#include "Common/FoodRules.h"
 #include "Common/WornArmor.h"
 #include "Common/MovementSkills.h"
 #include "MessageLib/MessageLib.h"
@@ -767,6 +767,8 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
     else
     {
         side.kind = "creature";
+        side.humanoid = creature->hasInternalAttribute("creature_humanoid")
+            && creature->getInternalAttribute<std::string>("creature_humanoid") != "0";
     }
     side.posture = postureName(creature->states.getPosture());
     side.level = creature->getCL();
@@ -802,11 +804,16 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
             side.buffs[mBuffs[i].name] = mBuffs[i].strength;
         }
     }
-    for (const Buff* food : *creature->GetBuffList())
+    // Food: skill mods have it in them, but it goes beyond what a skill can reach.
+    for (const auto& bonus : creature->getSkillBonuses())
     {
-        if (const int32 amount = food->GetAmount(dodge))
+        side.buffs[gSkillManager->getSkillModById(bonus.first).getAnsi()] = static_cast<float>(bonus.second);
+    }
+    for (const char* food : { "dodge_attack_eff", "mitigate_damage_eff", "bleed_resist_eff", "fire_resist_eff" })
+    {
+        if (const int32 amount = creature->getBuffAmount(food))
         {
-            side.buffs["dodge_food"] += amount;
+            side.buffs[food] = static_cast<float>(amount);
         }
     }
 
@@ -1144,6 +1151,14 @@ void CombatManager::tellArmor(CreatureObject* defender, const CombatOutcome& out
 
 void CombatManager::applyDamage(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId, uint32 xpType)
 {
+    // Synthsteak, Exo-Protein Wafers, Flameout: one attack less that they work against.
+    if (defender->useBuffs("mitigate_damage_eff"))
+    {
+        if (PlayerObject* player = dynamic_cast<PlayerObject*>(defender))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "mitigate_damage", 0, 0, 0, outcome.mitigated), player, true);
+        }
+    }
     if (outcome.bodyHits.empty())
     {
         applyDamage(defender, outcome.pool, outcome.damage, playerId, xpType);
@@ -1867,7 +1882,7 @@ void CombatManager::_tickLasting(uint64 now)
         {
             lasting.ticks = 0;
         }
-        else if (lasting.nextTick <= now)
+        else if (lasting.ticks > 0 && lasting.nextTick <= now)
         {
             lasting.nextTick += lasting.interval;
             --lasting.ticks;
@@ -1972,6 +1987,33 @@ bool CombatManager::treatBleeding(CreatureObject* creature, int32 amount)
         gMessageLib->SendSystemMessage(::common::OutOfBand("dot_message", "decrease_bleeding"), player);
     }
     return false;
+}
+
+bool CombatManager::shortenLasting(CreatureObject* creature, int percent)
+{
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    bool any = false;
+    for (Lasting& lasting : mLasting)
+    {
+        if (lasting.creatureId == creature->getId())
+        {
+            const int64 next = lasting.nextTick > now ? static_cast<int64>(lasting.nextTick - now) : 0;
+            // without a tick left it ends in a moment (_tickLasting)
+            lasting.ticks = common::TicksInLessTime(lasting.ticks, next, static_cast<int64>(lasting.interval), percent);
+            any = true;
+        }
+    }
+    return any;
+}
+
+bool CombatManager::roar(PlayerObject* player, float chance)
+{
+    static ObjectControllerCmdProperties properties;
+    properties.mCommandStr = "wookieeroar";
+    properties.mIntimidateChance = chance;
+    properties.mHealthCost = properties.mActionCost = properties.mMindCost = 0;
+    properties.mAnimationCrc = 0;
+    return handleBrawlerMove(player, 0, &properties);
 }
 
 //======================================================================================================================

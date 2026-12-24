@@ -30,6 +30,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 
+#include <algorithm>
+
+#include "Common/BuffRules.h"
 #include "Utils/logger.h"
 
 //===============================================================
@@ -40,13 +43,12 @@ HamProperty::~HamProperty()
 
 //===============================================================
 
-void HamProperty::Init(int32 currentHitPoints,int32 baseHitPoints,int32 modifier,int32 encumbrance,int32 wounds)
+void HamProperty::Init(int32 currentHitPoints,int32 baseHitPoints,int32 encumbrance,int32 wounds)
 {
 
     mCurrentHitPoints = currentHitPoints;
     mMaxHitPoints = baseHitPoints;
     mBaseHitPoints = baseHitPoints;
-    mModifier = modifier;
     mEncumbrance = encumbrance;
     mWounds = wounds;
     calcModifiedHitPoints();
@@ -89,7 +91,8 @@ void HamProperty::calcModifiedHitPoints()
     */
 
 
-    mModifiedHitPoints = mMaxHitPoints - mEncumbrance - mWounds;
+    // a point is always left of a pool that has any
+    mModifiedHitPoints = std::max(mMaxHitPoints - mEncumbrance - mWounds, std::min(mMaxHitPoints, 1));
 
 }
 
@@ -180,39 +183,55 @@ uint8 HamProperty::updateCurrentHitpoints(int32 hp,bool damage)
 }
 
 //===============================================================
-// we need to return hp so we know how much of our buff could be applied!
-//
-int32 HamProperty::updateModifiedHitpoints(int32 hp)
+
+common::PoolValues HamProperty::_values() const
 {
-
-    //make sure we dont get negative hitpoints
-    // mCurrentHitPoints vs mMaxHitPoints ???
-    if((mCurrentHitPoints + hp) < 1)
-        hp = -(mCurrentHitPoints) +1;
-
-    //hp is the delta
-    mModifier += hp;
-    mMaxHitPoints += hp;
-    calcModifiedHitPoints();
-    mCurrentHitPoints += hp;
-
-    return hp;
+    common::PoolValues pool = { mMaxHitPoints, mEncumbrance, mWounds, mCurrentHitPoints };
+    pool.own = mBaseHitPoints;
+    pool.lacking = mLacking;
+    pool.taken = mTaken;
+    pool.owed = mOwed;
+    return pool;
 }
+
+//===============================================================
+
+void HamProperty::changeMaximum(const common::MaximumChange& change, bool fillsUp)
+{
+    const common::PoolValues after = common::ChangeMaximum(_values(), change);
+    mMaxHitPoints = after.maximum;
+    mLacking = after.lacking;
+    mTaken = after.taken;
+    mOwed = fillsUp ? after.owed : 0;
+    mWounds = after.wounds;
+    mCurrentHitPoints = after.current;
+    calcModifiedHitPoints();
+}
+
+//===============================================================
+
+int32 HamProperty::getShownWounds() const
+{
+    return _values().ShownWounds();
+}
+
 //===============================================================
 
 int32 HamProperty::updateBaseHitpoints(int32 hp)
 {
     //hp is the delta
     mBaseHitPoints += hp;
-    mMaxHitPoints += hp;
+    const int32 sum = mMaxHitPoints - mLacking + hp;
+    mMaxHitPoints = std::max(sum, 1);
+    mLacking = mMaxHitPoints - sum;
 
     calcModifiedHitPoints();
 
     // no migration applicable to players with wounds
     // make room for ham if necessary
-    if(mWounds + mCurrentHitPoints != mBaseHitPoints)
+    if(mCurrentHitPoints != mModifiedHitPoints)
     {
-        mCurrentHitPoints = mBaseHitPoints-mWounds;
+        mCurrentHitPoints = mModifiedHitPoints;
         return(hp);
     }
 
@@ -220,43 +239,16 @@ int32 HamProperty::updateBaseHitpoints(int32 hp)
 }
 
 //===============================================================
-// this call will return true if an update on current hitpoints is needed
+// what has become of them; 0: nothing to tell
 //
 int32 HamProperty::updateWounds(int32 wounds)
 {
-    // Wounds should *never* force us to have negative hitpoints
-    // so always check against current hitpoints - not the theoretic max
-
-    bool pos =(wounds >0);
-    // returns true if a packet update is needed
-    // (in case mWounds + mCurrentHitPoints >= mMaxHitPoints )
-    // Note: it will never be the case for wound healing.
-
-    if((wounds) >= mCurrentHitPoints -1) // cant have 100% wounds
-    {
-        wounds = (mCurrentHitPoints -1);
-
-        if(pos&&(wounds < 0))
-            wounds = 0;
-    }
-
-    if((mWounds+wounds) < 0)
-    {
-        wounds = (0-mWounds);
-        //mWounds = 0;
-    }
-
-    mWounds += wounds;
-
+    const common::PoolValues before = _values();
+    const common::PoolValues after = common::ChangeWounds(before, wounds);
+    mWounds = after.wounds;
+    mCurrentHitPoints = after.current;
     calcModifiedHitPoints();
-
-    // make room for ham if necessary
-    if(mWounds + mCurrentHitPoints >= mMaxHitPoints)
-    {
-        mCurrentHitPoints = mModifiedHitPoints;
-    }
-
-    return(wounds);
+    return(after.wounds - before.wounds);
 }
 
 //===============================================================

@@ -32,12 +32,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ChatMessageLib.h"
 #include "TradeManagerHelp.h"
 
+#include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseCallback.h"
 
 #include "Utils/TimerCallback.h"
 
 #include <boost/thread/mutex.hpp>
 
+#include <deque>
 #include <queue>
 #include <string>
 #include <vector>
@@ -93,6 +95,18 @@ struct TradeLine
     uint64		ownerId;
     std::string	owner;
     std::string	buyer;
+    uint32		fee;
+    std::string	vendor;		// its name, if that is where it was
+    std::string	where;		// planet.region.name.id#x,z
+};
+
+// such a text in its parts
+struct TradePlace
+{
+    std::string	planet;
+    std::string	region;
+    int			x;
+    int			z;
 };
 
 //======================================================================================================================
@@ -145,7 +159,10 @@ private:
     void				_writeDueMails(uint64 logId = 0);
     void				_writeMail(const TradeLine& line, uint64 receiver);
     void				_writeSaleMail(const TradeLine& line, uint64 receiver);
-    void				_sendMail(uint64 receiver, const char* subject, atMacroString& text, uint64 tradeLine = 0);
+    void				_writeVendorMail(const TradeLine& line, uint64 receiver);
+    void				_sendMail(uint64 receiver, const char* subject, atMacroString& text, uint64 tradeLine = 0, const std::string& words = "");
+    std::string			_filters(const AuctionSearch& search, BString& words, DatabaseParams& params);
+    void				_searchVendor(uint64 playerId, const AuctionSearch& search, BString words);
     void				processAuctionBid(TradeManagerAsyncContainer* asynContainer, Player* player);
     void				ProcessRequestTypeList(Message* message,DispatchClient* client);
 
@@ -157,6 +174,8 @@ private:
     void				processTimerEvents();
     void				handleGlobalTickUpdate();
     void				handleCheckAuctions();
+    void				handleCheckVendors();
+    void				_nextVendor();
 
 
 
@@ -177,6 +196,8 @@ private:
     uint64      				mGlobalTickCount;	// milliseconds the galaxy has run
     bool						mClockRuns;			// it is read from the database
     bool						mExpiring;			// sp_TradeExpire hasn't answered yet
+    bool						mCheckingVendors;	// the vendors' minute isn't through yet
+    std::deque<uint64>			mVendorsDue;		// those of it that are still to come
     TimerList					mTimers;
     TimerEventQueue				mTimerEventQueue;
     boost::mutex                mTimerMutex;

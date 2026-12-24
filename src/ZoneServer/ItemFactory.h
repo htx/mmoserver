@@ -48,7 +48,8 @@ enum ItemFactoryQuery
     ItemFactoryQuery_MainData				= 1,
     ItemFactoryQuery_Attributes				= 2,
     NonPersistantItemFactoryQuery_MainData	= 3,
-    ItemFactoryQuery_Items					= 4
+    ItemFactoryQuery_Items					= 4,
+    ItemFactoryQuery_Vendor					= 5
 };
 
 //=============================================================================

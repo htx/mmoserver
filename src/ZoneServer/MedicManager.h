@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <string>
 #include <vector>
+#include "ScriptEngine/MedicineRules.h"
 #include "Utils/typedefs.h"
 
 #define gMedicManager MedicManager::getSingletonPtr()
@@ -69,6 +70,9 @@ public:
     bool HealDamageRanged(PlayerObject* Medic, PlayerObject* Target, uint64 StimPackObjectID, ObjectControllerCmdProperties* cmdProperties);
     bool HealWound(PlayerObject* Medic, PlayerObject* Target, uint64 WoundPackobjectID, ObjectControllerCmdProperties* cmdProperties, std::string healType);
 
+    // data/script/medicine/rules.cs
+    MedicineRules& rules() { return mRules; }
+
     void startInjuryTreatmentEvent(PlayerObject* Medic);
     void startQuickHealInjuryTreatmentEvent(PlayerObject* Medic);
     void startWoundTreatmentEvent(PlayerObject* Medic);
@@ -85,6 +89,10 @@ private:
     static MedicManager*	mSingleton;
     static bool				mInsFlag;
     MessageDispatch*		Dispatch;
+    MedicineRules			mRules;
 
     MedicManager(MessageDispatch* dispatch);
+
+    // What is left of the waiting time of a healer who has eaten for it, ms.
+    uint64 _afterFood(PlayerObject* Medic, uint64 cooldown);
 };

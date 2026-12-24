@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
+#include "MessageLib/MessageLib.h"
 #include "WorldConfig.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DataBinding.h"

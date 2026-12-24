@@ -54,6 +54,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "UIManager.h"
 #include "StructureManager.h"
+#include "Vendor.h"
+#include "VendorManager.h"
 #include "ResourceManager.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -211,7 +213,7 @@ void	ObjectController::_handleTransferStructure(uint64 targetId,Message* message
     //now get the target player
     PlayerObject*	recipient	= dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targetId));
 
-    if(!recipient)
+    if(!recipient || recipient == player)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "no_transfer_target"), player);
         return;
@@ -245,6 +247,14 @@ void	ObjectController::_handleTransferStructure(uint64 targetId,Message* message
     command.PlayerStr = recipient->getFirstName().getAnsi();
     command.Command = Structure_Command_TransferStructure;
 
+    // at once, so that two in a row stay in their order
+    if(structure->getOwner() == player->getId())
+    {
+        gStructureManager->TransferStructureOwnership(command);
+        return;
+    }
+
+    // it isn't his: that tells him why not
     gStructureManager->checkNameOnPermissionList(structure->getId(),player->getId(),player->getFirstName().getAnsi(),"ADMIN",command);
 
 }
@@ -521,6 +531,11 @@ void	ObjectController::HandleItemMoveForward_(
         return;
     }
 
+    if (Vendor* vendor = dynamic_cast<Vendor*>(object)) {
+        gVendorManager->refuseMove(player, vendor);
+        return;
+    }
+
     // Verify that the player has appropriate rights on this structure.
     if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
@@ -592,6 +607,11 @@ void	ObjectController::HandleItemMoveBack_(
 
     if (objectStructure != playerStructure) {
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "move_what"), player);
+        return;
+    }
+
+    if (Vendor* vendor = dynamic_cast<Vendor*>(object)) {
+        gVendorManager->refuseMove(player, vendor);
         return;
     }
 
@@ -669,6 +689,11 @@ void	ObjectController::HandleItemMoveUp_(
         return;
     }
 
+    if (Vendor* vendor = dynamic_cast<Vendor*>(object)) {
+        gVendorManager->refuseMove(player, vendor);
+        return;
+    }
+
     // Verify that the player has appropriate rights on this structure.
     if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
@@ -739,6 +764,11 @@ void ObjectController::HandleItemMoveDown_(
 
     if (objectStructure != playerStructure) {
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "move_what"), player);
+        return;
+    }
+
+    if (Vendor* vendor = dynamic_cast<Vendor*>(object)) {
+        gVendorManager->refuseMove(player, vendor);
         return;
     }
 
@@ -815,10 +845,16 @@ void	ObjectController::HandleItemRotateRight_(
         return;
     }
 
+    // A vendor's owner turns it, whatever rights he has here.
+    Vendor* vendor = dynamic_cast<Vendor*>(object);
+    if (vendor && !gVendorManager->mayRotate(player, vendor)) {
+        return;
+    }
+
     // Verify that the player has appropriate rights on this structure.
     if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
-            if (!building->hasAdminRights(player->getId())) {
+            if (!vendor && !building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
@@ -888,10 +924,16 @@ void ObjectController::HandleItemRotateLeft_(
         return;
     }
 
+    // A vendor's owner turns it, whatever rights he has here.
+    Vendor* vendor = dynamic_cast<Vendor*>(object);
+    if (vendor && !gVendorManager->mayRotate(player, vendor)) {
+        return;
+    }
+
     // Verify that the player has appropriate rights on this structure.
     if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
-            if (!building->hasAdminRights(player->getId())) {
+            if (!vendor && !building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
@@ -960,10 +1002,16 @@ void ObjectController::HandleRotateFurniture_(
         return;
     }
 
+    // A vendor's owner turns it, whatever rights he has here.
+    Vendor* vendor = dynamic_cast<Vendor*>(object);
+    if (vendor && !gVendorManager->mayRotate(player, vendor)) {
+        return;
+    }
+
     // Verify that the player has appropriate rights on this structure.
     if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
-            if (!building->hasAdminRights(player->getId())) {
+            if (!vendor && !building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
@@ -1067,6 +1115,11 @@ bool HandleMoveFurniture(
 
     if (objectStructure != playerStructure) {
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "move_what"), player);
+        return false;
+    }
+
+    if (Vendor* vendor = dynamic_cast<Vendor*>(target)) {
+        gVendorManager->refuseMove(player, vendor);
         return false;
     }
 

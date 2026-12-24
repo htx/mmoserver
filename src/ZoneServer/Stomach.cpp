@@ -26,72 +26,141 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Stomach.h"
-#include "WorldManager.h"
+
+#include <algorithm>
+
 #include "PlayerObject.h"
-//#include "MessageLib/MessageLib.h"
-//
-#include <iostream>
+#include "WorldManager.h"
+#include "Common/FoodRules.h"
+#include "MessageLib/MessageLib.h"
+#include "Utils/clock.h"
 
 //=======================================================================
 
 Stomach::Stomach(PlayerObject* parent)
+    : mParent(parent)
+    , mFood(0)
+    , mDrink(0)
+    , mSettled(Anh_Utils::Clock::getSingleton()->getLocalTime())
+    , mFoodTold(0)
+    , mDrinkTold(0)
+    , mTaskId(0)
 {
-    mParent = parent;
-    mFoodMax = 100;
-    mDrinkMax = 100;
-    mFood = 0;
-    mDrink = 0;
-    mDrinkTaskId=0;
-    mFoodTaskId=0;
 }
 
 //=======================================================================
 
 Stomach::~Stomach()
 {
+    stopDigesting();
 }
-bool Stomach::regenDrink(uint64 time,void*)
-{
-    if(mDrink==0)
-    {
-        return true;
-    }
 
-    if(mDrink >= (mDrinkMax/100))
-    {
-        mDrink-= (mDrinkMax/100);
-    }
-    else {
-        mDrink = 0;
-    }
-    gMessageLib->sendDrinkUpdate(mParent);
-
-    return true;
-}
-bool Stomach::regenFood(uint64 time,void*)
-{
-    if(mFood==0) {
-        return true;
-    }
-
-    if(mFood >= (mFoodMax/100))
-        mFood-= (mFoodMax/100);
-    else
-        mFood = 0;
-
-    gMessageLib->sendFoodUpdate(mParent);
-
-    return true;
-}
 //=======================================================================
-void Stomach::checkForRegen()
+
+double Stomach::getFood()
 {
-    if(!mDrinkTaskId)
+    _settle();
+    return mFood;
+}
+
+double Stomach::getDrink()
+{
+    _settle();
+    return mDrink;
+}
+
+uint32 Stomach::getFoodShown()
+{
+    return common::ShownFilling(getFood());
+}
+
+uint32 Stomach::getDrinkShown()
+{
+    return common::ShownFilling(getDrink());
+}
+
+uint32 Stomach::getMax() const
+{
+    return static_cast<uint32>(common::kStomachSize);
+}
+
+//=======================================================================
+
+void Stomach::add(double food, double drink)
+{
+    _settle();
+    mFood = std::min(std::max(mFood + food, 0.0), common::kStomachSize);
+    mDrink = std::min(std::max(mDrink + drink, 0.0), common::kStomachSize);
+    _tell();
+}
+
+//=======================================================================
+
+void Stomach::restore(double food, double drink, double secondsAgo)
+{
+    mFood = common::Digested(std::min(food, common::kStomachSize), secondsAgo);
+    mDrink = common::Digested(std::min(drink, common::kStomachSize), secondsAgo);
+    mSettled = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    mFoodTold = common::ShownFilling(mFood);
+    mDrinkTold = common::ShownFilling(mDrink);
+}
+
+//=======================================================================
+
+void Stomach::_settle()
+{
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    const double seconds = (now - mSettled) / 1000.0;
+    mFood = common::Digested(mFood, seconds);
+    mDrink = common::Digested(mDrink, seconds);
+    mSettled = now;
+}
+
+//=======================================================================
+
+void Stomach::_tell()
+{
+    if(!mParent->isConnected())
     {
-        mDrinkTaskId = gWorldManager->addCreatureDrinkToProccess(this);
+        return;
     }
-    if(!mFoodTaskId)
+    if(getFoodShown() != mFoodTold)
     {
-        mFoodTaskId = gWorldManager->addCreatureFoodToProccess(this);
+        mFoodTold = getFoodShown();
+        gMessageLib->sendFoodUpdate(mParent);
+    }
+    if(getDrinkShown() != mDrinkTold)
+    {
+        mDrinkTold = getDrinkShown();
+        gMessageLib->sendDrinkUpdate(mParent);
+    }
+}
+
+//=======================================================================
+
+bool Stomach::digest(uint64 time, void*)
+{
+    _tell();
+    return true;
+}
+
+//=======================================================================
+
+void Stomach::startDigesting()
+{
+    if(!mTaskId)
+    {
+        mTaskId = gWorldManager->addStomachToProcess(this);
+    }
+}
+
+//=======================================================================
+
+void Stomach::stopDigesting()
+{
+    if(mTaskId)
+    {
+        gWorldManager->removeStomachToProcess(mTaskId);
+        mTaskId = 0;
     }
 }

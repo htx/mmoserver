@@ -984,6 +984,14 @@ void SkillManager::initExperience(PlayerObject* playerObject)
 
 //======================================================================================================================
 
+uint32 SkillManager::getSkillModId(const std::string& name)
+{
+    const auto it = std::find_if(mSkillModList.begin(), mSkillModList.end(), [&name] (BString& mod) { return name == mod.getAnsi(); });
+    return it != mSkillModList.end() ? static_cast<uint32>(it - mSkillModList.begin()) + 1 : 0;
+}
+
+//======================================================================================================================
+
 int32 SkillManager::handleExperienceCap(uint32 xpType,int32 valueDiff, PlayerObject* playerObject)
 {
     int32 delta = 0;
@@ -1128,6 +1136,12 @@ int32 SkillManager::handleExperienceCap(uint32 xpType,int32 valueDiff, PlayerObj
 
 //======================================================================================================================
 
+static bool isCraftingXp(uint32 xpType)
+{
+    return xpType == XpType_crafting_bio_engineer_creature || (xpType >= XpType_crafting_clothing_armor && xpType <= XpType_crafting_weapons_general)
+        || xpType == XpType_fs_crafting || xpType == XpType_shipwright;
+}
+
 // A species' bonus on what it earns, in percent, from the client's
 // datatables/xp/species.iff.
 static int32 speciesBonus(uint8 raceId, uint32 xpType)
@@ -1162,6 +1176,11 @@ void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* pla
         if (earned)
         {
             valueDiff += static_cast<int32>(static_cast<int64>(valueDiff) * speciesBonus(playerObject->getRaceId(), xpType) / 100);
+            // Ormachek: "does not affect crafting" (the client, obj_attr_n:xp_increase_d).
+            if (!isCraftingXp(xpType) && playerObject->getXpAmount(xpType) < playerObject->getXpCapAmount(xpType))
+            {
+                valueDiff += static_cast<int32>(valueDiff * playerObject->useBuffs("xp_increase_eff") / 100.0 + 0.5);
+            }
         }
 
         // Nobody has the lightsaber and Jedi types from the start (restrictedXpType): the first kill brings them.

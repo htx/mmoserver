@@ -51,6 +51,7 @@ internal unsafe struct SideData
     public int Level;
     public int MeleeMitigation;
     public int RangedMitigation;
+    public int Humanoid;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -151,6 +152,7 @@ internal unsafe struct OutcomeData
     public int Hit;
     public int Defense;
     public int Averted;
+    public int Mitigated;
     public int Damage;
     public int Pool;
 }
@@ -244,6 +246,7 @@ internal static unsafe class CombatHost
             outcome->Hit = result.Hit ? 1 : 0;
             outcome->Defense = (int)result.Defense;
             outcome->Averted = result.Averted;
+            outcome->Mitigated = result.Mitigated;
             outcome->Chance = result.Chance;
             outcome->Damage = result.Damage;
             outcome->Pool = (int)result.Pool;
@@ -693,6 +696,7 @@ internal static unsafe class CombatHost
     {
         Kind = mKinds.GetValueOrDefault(TextOf(data.Kind), CombatantKind.Creature),
         Posture = mPostures.GetValueOrDefault(TextOf(data.Posture), Posture.Other),
+        Humanoid = data.Humanoid != 0,
         Level = data.Level,
         Speed = data.Speed,
         Weapon = mGroups.GetValueOrDefault(TextOf(data.Weapon), WeaponGroup.Other),

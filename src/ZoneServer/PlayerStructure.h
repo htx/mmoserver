@@ -278,13 +278,17 @@ public:
     ObjectIDList			getHousingList() {
         return mHousingAdminList;
     }
-    void					addHousingAdminEntry(uint64 id) {
-        mHousingAdminList.push_back(id);
-    }
-    void					resetHousingAdminList() {
-        mHousingAdminList.clear();
-    }
     bool					hasAdminRights(uint64 id);
+
+    // Who may have a vendor in here: the owner and who is on the admin or vendor list.
+    bool					hasVendorRights(uint64 id);
+    // Who is on the ban list; the owner can't be.
+    bool					isBanned(uint64 id);
+    // Reads the three lists again from rows of the player's id and the number of his list:
+    // 1 admin, 2 vendor, 3 ban.
+    void					readRights(DatabaseResult* result);
+    // The structure has a new owner: the old one is on no list any more.
+    void					transferRights(uint64 donor, uint64 recipient);
 
     //check structure states - like destruction
     uint64				getState() {
@@ -334,6 +338,8 @@ private:
     BString						mOName;
 
     ObjectIDList				mHousingAdminList;
+    ObjectIDList				mHousingVendorList;
+    ObjectIDList				mHousingBanList;
     BStringVector				mStructureBanList;
     BStringVector				mStructureEntryList;
     BStringVector				mStructureAdminList;

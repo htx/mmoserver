@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ResourceContainer.h"
 #include "SurveyTool.h"
 #include "TangibleEnums.h"
+#include "Vendor.h"
 #include "Weapon.h"
 #include "WorldManager.h"
 #include "DatabaseManager/Database.h"
@@ -318,6 +319,10 @@ bool Trade::_mayBeTraded(Object* object)
     if(deed && deed->isBeingPlaced())
         return false;
 
+    // patch notes, 17 July 2003: vendors can't be traded
+    if(dynamic_cast<Vendor*>(object))
+        return false;
+
     // the next sample would be taken with it
     if(dynamic_cast<SurveyTool*>(object) && (mPlayerObject->getSamplingState() || mPlayerObject->getSurveyState()))
         return false;
@@ -541,10 +546,11 @@ void Trade::_putBack(TradeItem& item)
 
 //=============================================================================
 //
-// He may only sell what he has with him and doesn't wear, a bag only empty.
+// He may only sell what he has with him and doesn't wear, a bag only empty unless
+// filled is allowed (at vendors).
 //
 
-uint32 Trade::checkSale(TangibleObject* thing)
+uint32 Trade::checkSale(TangibleObject* thing, bool filled)
 {
     if(!thing)
         return 2;		// You cannot sell an invalid item.
@@ -564,7 +570,7 @@ uint32 Trade::checkSale(TangibleObject* thing)
     if(place == Place_Elsewhere)
         return 8;		// You cannot sell an item you do not own.
 
-    if(!dynamic_cast<FactoryCrate*>(thing) && !thing->getObjects()->empty())
+    if(!filled && !dynamic_cast<FactoryCrate*>(thing) && !thing->getObjects()->empty())
         return 22;		// You can only sell empty containers.
 
     return place == Place_Worn || !_mayBeTraded(thing) ? 21 : 0;

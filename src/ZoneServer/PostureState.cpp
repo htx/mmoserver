@@ -90,7 +90,8 @@ void PostureState::Enter(CreatureObject* obj)
 }
 void PostureState::Exit(CreatureObject* obj)
 {
-    obj->states.setPosture(0);
+    // only until Enter sets the new one: the chair of who sits down on it now stays
+    obj->states.posture = 0;
 }
 bool PostureState::CanTransition(CreatureObject* obj, uint64 newPosture)
 { 

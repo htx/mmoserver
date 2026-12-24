@@ -117,7 +117,7 @@ void ChatMessageLib::ItemExpiredMail(DispatchClient* client, uint64 Receiver, in
     atMacroString* aMS = new atMacroString();
 
     aMS->addMBstf("auction","item_expired");
-    aMS->addTO(BString(ItemName));
+    aMS->addTOname(ItemName);
     aMS->addTextModule();
 
     gMessageFactory->StartMessage();
@@ -149,13 +149,13 @@ void ChatMessageLib::sendSoldAuctionMail(DispatchClient* client,uint64 Sender, u
     atMacroString* aMS = new atMacroString();
 
     aMS->addMBstf("auction","seller_success");
-    aMS->addTO(BString(ItemName));
+    aMS->addTOname(ItemName);
     aMS->addTT(BString(BuyerName));
     aMS->addTextModule();
 
     aMS->addMBstf("auction","seller_success_location");
-    aMS->addTT(Region);
-    aMS->addTO("");
+    aMS->addTTname(Region);
+    aMS->addTOname("");
     aMS->addTextModule();
 
     gMessageFactory->StartMessage();
@@ -182,7 +182,7 @@ void ChatMessageLib::sendAuctionWonMail(DispatchClient* client, uint64 Sender, u
     atMacroString* aMS = new atMacroString();
 
     aMS->addMBstf("auction","buyer_success");
-    aMS->addTO(BString(ItemName));
+    aMS->addTOname(ItemName);
     aMS->addTT(BString(Sellerame));
     aMS->addDI(Credits);
     aMS->addTextModule();

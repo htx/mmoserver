@@ -93,11 +93,13 @@ publish, and several call their numbers unconfirmed.
 | States | a blinded attacker -50, a stunned target +50, in full | wiki, Accuracy (unconfirmed there) |
 | Postures | attacker kneeling +15, prone +30, running -25 (in full); target kneeling 5 and prone 25 harder to shoot, as much easier to strike, running 25 harder (halved, as defence); knocked down is as prone | p. 73; sizes: wiki, Accuracy, Knockdown |
 | Running | a standing player faster than 2.5 m/s, by what the client last said, unless that is over 3 s old; creatures never | reconstructed |
+| Creature to-hit bonus | `creature_hit_bonus`, in full: from Gralinyn Juice, and also for scouts and rangers whose skills give it (`outdoors_scout_harvest_02` 10, `outdoors_ranger_harvest_02` 10, `_04` 5), for whom it did nothing before Dec 2026; for normal ranged attacks on creatures that are no people | the client, stat_d:creature_hit_bonus |
 | Creatures | their own to-hit (`creature_tohit`, migration 011) replaces the 66 | 2004 guide pp. 172-207; An Empire Divided pp. 396-483; in place of the 66: reconstructed |
 | Damage, 1: the range | the weapon's; bare hands 10-20. `unarmed_damage` is added to both ends, with bare hands and vibroknucklers | wiki, Unarmed Damage |
 | 2: mitigation | the defender's melee or ranged damage mitigation 1 to 3 takes 20, 40 or 60% off the distance between least and most | wiki, Unarmed Toughness |
 | 3: the factors | a random point in the range x the special's multiplier x 1.5 for a player's attack x 0.25 between players; melee attacks x 1.25 on a kneeling target, x 1.5 on one that is prone or knocked down; a stunned attacker x 0.9, an intimidated one x 0.33 | wiki, Unarmed Toughness, Kneel, Knockdown, Stun, Intimidate 1 |
 | 4: toughness | x (1 - the mod of the weapon the defender holds, against melee attacks only) x (1 - `jedi_toughness`, not against lightsabers) | wiki, Unarmed Toughness, Jedi Toughness |
+| Food | x (1 - what Trimpian takes from heat and what burns), x (1 - what Synthsteak, Exo-Protein Wafers or Flameout keep out) | "The damage reduction is done before your armor does anything": wiki, Food and Skill Buff Effects |
 | 5: armour | x 1.25 per level the weapon is rated above the armour, x 0.5 per level below, x (1 - effectiveness for the damage type). Without protection from that type neither counts. A player's by the piece on the part hit, a creature's all over: "Worn armour" below | p. 388, pp. 394-395; wiki, Unarmed Toughness |
 | Body part and pools | "Where a hit lands" below | wiki, Hit Locations |
 | Attack time | the weapon's attack speed (bare hands 4 s) x (1 - 1% per point of speed mod) x the special's delay multiplier, at least 1 s | p. 389, p. 145; wiki, Attack Speed, Unarmed Damage |
@@ -203,8 +205,9 @@ Defenses (51663) and Center of Being (79146).
 - **Food:** what is eaten for "dodge" (Air Cake, Pikatta Pie) makes attacks miss instead, for
   everyone, whatever they hold (notes, 17 March 2004; wiki, Secondary Defenses 3 (Source),
   51401): it counts with `melee_defense` and `ranged_defense`, also for who has neither
-  (`CombatManager::buildSide`, `rules.HitChance`). Vayerbok adds to `block`, for who has
-  that skill. Not done: food counts within the limits of 125, where the original's went beyond.
+  (`CombatManager::buildSide`, `rules.HitChance`). Vayerbok adds to `block`, also for who
+  hasn't learned it. What food adds goes beyond the limit of 125 ("on top of the ... cap":
+  Chef FAQ 3). All food: `docs/FOOD.md`.
 
 ### Swings
 
@@ -301,7 +304,10 @@ What each number rests on (the wiki's pages were read 24 December 2026):
 | 5% of ordinary hits bleed 1 point | wiki, Bleeds ("thought to be around 5%", "probably lasts 120 seconds"); players knew it of Head Shot 3 and Conceal Shot | that it happens is sure, how often a guess. For creatures' hits: reconstructed |
 | 5% resisted | wiki, Dot Application Chance | for the specials reconstructed: nobody has their chance |
 
-Not done: the resistances of clothes and food (nothing here has them), Fire Blankets (`/extinguishfire`), creatures'
+**Food** (`docs/FOOD.md`): Blood Chowder keeps so many percent of the bleedings from taking hold, Trimpian makes the hit and
+so its fire smaller, Dustcrepe shortens what is left of both.
+
+Not done: the resistances of clothes (nothing here has them), Fire Blankets (`/extinguishfire`), creatures'
 Open Wounds, weapons that bleed by themselves (Enhanced E11 Carbine, Modified Republic Blaster and a few more
 quest weapons).
 
@@ -547,7 +553,10 @@ A player's own skill and that of his group's leader add up; more than 100 is was
 2004: the distance doesn't matter). The ChatServer tells the zones who leads. A skill the leader learns or gives up
 on another planet counts once the group has another leader or the member comes to another planet.
 
-Not done: food and clothes that add to these; `/retreat`.
+**Food:** Travel Biscuits add to terrain negotiation. K-18 Rations and Parwan Nutricake start Burst Run at once, for less, and
+shorten the rest (`docs/FOOD.md`).
+
+Not done: clothes that add to these; `/retreat`.
 
 ## Creatures' special attacks
 
@@ -1060,7 +1069,7 @@ Jedi's limit of 40.
 
 - **To-hit:** a group's defence mods. Alertness doesn't help against
   Surprise Shot.
-- **Damage:** food and shields; armour's encumbrance and wear ("Worn armour").
+- **Damage:** shields; armour's encumbrance and wear ("Worn armour").
   Weapons that bleed on any hit (p. 85), resistances against bleeding and fire,
   and Fire Blankets.
 - **States:** NPCs never take cover; no cures

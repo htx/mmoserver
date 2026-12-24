@@ -118,6 +118,8 @@ public:
     }
     Skill*					getSkillByName(BString skillName);
     BString					getSkillInfoById(uint32 skillId);
+    // 0 if there is none of this name
+    uint32					getSkillModId(const std::string& name);
     BString					getSkillModById(uint32 skillModId) {
         return mSkillModList[skillModId-1];
     }

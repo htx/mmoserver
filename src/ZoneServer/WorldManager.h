@@ -75,7 +75,6 @@ class NpcConversionTime;
 class CharacterLoadingContainer;
 class ZoneServer;
 class Ham;
-class Buff;
 class MissionObject;
 class Stomach;
 
@@ -85,7 +84,6 @@ namespace Anh_Utils
 {
 class Clock;
 class Scheduler;
-class VariableTimeScheduler;
 }
 
 // pwns all objects
@@ -226,10 +224,8 @@ public:
     void					removeObjControllerToProcess(uint64 taskId);
 
     // adds a creatures stomach which needs regeneration
-    uint64					addCreatureDrinkToProccess(Stomach* stomach);
-    uint64					addCreatureFoodToProccess(Stomach* stomach);
-    void					removeCreatureStomachToProcess(uint64 taskId);
-    bool					checkStomachTask(uint64 id);
+    uint64					addStomachToProcess(Stomach* stomach);
+    void					removeStomachToProcess(uint64 taskId);
 
     // adds a creatures ham which needs regeneration
     uint64					addCreatureHamToProccess(Ham* ham);
@@ -248,9 +244,6 @@ public:
     uint64					addImageDesignerToProcess(CreatureObject* entertainerObject,uint32 tick);
     void					removeImagedesignerToProcess(uint64 taskId);
 
-    // adds a Buff which Ticks
-    uint64					addBuffToProcess(Buff* buff);
-    void					removeBuffToProcess(uint64 taskId);
 
     // adds a save process
     uint64					getSaveTaskId() {
@@ -563,7 +556,6 @@ private:
     CreatureQueue				mObjControllersToProcess;
     Weather						mCurrentWeather;
     Anh_Utils::Scheduler*		mAdminScheduler;
-    Anh_Utils::VariableTimeScheduler* mBuffScheduler;
     Database*								mDatabase;
     Anh_Utils::Scheduler*		mEntertainerScheduler;
     Anh_Utils::Scheduler*		mScoutScheduler;

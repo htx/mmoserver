@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "HouseObject.h"
 
 #include "UIManager.h"
+#include "VendorManager.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
@@ -74,6 +75,14 @@ void PlayerStructureTerminal::prepareCustomRadialMenu(CreatureObject* player, ui
         radial->addItem(9,3,radId_serverTerminalPermissionsAdmin,radAction_ObjCallback,"@player_structure:permission_admin");
         radial->addItem(10,3,radId_serverTerminalPermissionsBanned,radAction_ObjCallback,"@player_structure:permission_banned");
         radial->addItem(11,3,radId_serverTerminalPermissionsEnter,radAction_ObjCallback,"@player_structure:permission_enter");
+        radial->addItem(12,3,radId_serverTerminalPermissionVendor,radAction_ObjCallback,"@player_structure:permission_vendor");
+
+        PlayerObject* visitor = dynamic_cast<PlayerObject*>(player);
+        if(visitor && gVendorManager->mayCreate(visitor, house))
+        {
+            radial->addItem(13,2,radId_serverTerminalCreateVendor,radAction_ObjCallback,"@player_structure:create_vendor");
+        }
+        radial->addItem(14,2,radId_serverMenu10,radAction_ObjCallback,"@player_structure:map_vendors");
     }
 
     RadialMenuPtr radialPtr(radial);
@@ -135,6 +144,17 @@ void PlayerStructureTerminal::handleObjectMenuSelect(uint8 messageType,Object* s
     {
         StructureAsyncCommand command;
         command.Command = Structure_Command_PermissionAdmin;
+        command.PlayerId = player->getId();
+        command.StructureId = this->getStructure();
+
+        gStructureManager->checkNameOnPermissionList(this->getStructure(),player->getId(),player->getFirstName().getAnsi(),"ADMIN",command);
+    }
+    break;
+
+    case radId_serverTerminalPermissionVendor:
+    {
+        StructureAsyncCommand command;
+        command.Command = Structure_Command_PermissionVendor;
         command.PlayerId = player->getId();
         command.StructureId = this->getStructure();
 
@@ -208,6 +228,14 @@ void PlayerStructureTerminal::handleObjectMenuSelect(uint8 messageType,Object* s
     }
     break;
 
+    case radId_serverTerminalCreateVendor:
+        gVendorManager->startCreation(player, this);
+        break;
+
+    // his own vendors, wherever they stand
+    case radId_serverMenu10:
+        gVendorManager->showList(player, this);
+        break;
 
     default:
         break;

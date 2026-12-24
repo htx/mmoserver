@@ -47,6 +47,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Weapon.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
+#include <algorithm>
+
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
@@ -139,11 +141,26 @@ void PlayerObjectFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* re
 
         mDatabase->destroyDataBinding(binding);
 
-        playerObject->prepareSkillMods();
-        // before, it moved as if it had learned nothing
-        playerObject->updateMovementProperties();
         playerObject->prepareSkillCommands();
         playerObject->prepareSchematicIds();
+
+        QueryContainerBase* asContainer = new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(asyncContainer->mOfCallback,POFQuery_Condition,asyncContainer->mClient);
+        asContainer->mObject = playerObject;
+
+        mDatabase->executeSqlAsync(this,asContainer,"%s",gBuffManager->loadStatement(playerObject->getId()).c_str());
+    }
+    break;
+
+    // buffs
+    case POFQuery_Condition:
+    {
+        PlayerObject* playerObject = dynamic_cast<PlayerObject*>(asyncContainer->mObject);
+
+        // counts the skill mods, too
+        gBuffManager->load(playerObject, result);
+        // before, it moved as if it had learned nothing
+        playerObject->updateMovementProperties();
+        playerObject->mHam.updateRegenRates();
 
         playerObject->mSkillCmdUpdateCounter = playerObject->getSkillCommands()->size();
         playerObject->mSkillModUpdateCounter = playerObject->getSkillMods()->size();
@@ -455,7 +472,8 @@ void PlayerObjectFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* re
         result->getNextRow(binding,&lotCount);
         uint32 maxLots = gWorldConfig->getConfiguration<uint32>("Player_Max_Lots",(uint32)10);
 
-        maxLots -= static_cast<uint8>(lotCount);
+        // who has more than he may has none left
+        maxLots -= std::min<uint32>(maxLots, static_cast<uint8>(lotCount));
         playerObject->setLots((uint8)maxLots);
 
         mDatabase->destroyDataBinding(binding);
@@ -668,6 +686,11 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
     {
         playerObject->states.setPosture(CreaturePosture_Upright);
     }
+    // as setPosture does it: some were saved standing and on a chair
+    if(!playerObject->states.checkPosture(CreaturePosture_Sitting))
+    {
+        playerObject->states.toggleActionOff(CreatureState_SittingOnChair);
+    }
 
     //Just set mStates to Zero on initialization ??????????????????????????????????????????????????????
     //However states are saved to db -character_attributes.character_flags-
@@ -704,8 +727,6 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
     }
 
     playerObject->mHam.updateRegenRates();
-    playerObject->mHam.checkForRegen();
-    playerObject->mStomach->checkForRegen();
 
     // setup controller validators
     playerObject->mObjectController.initEnqueueValidators();
@@ -716,8 +737,6 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
 
     // update race / gender mask
     playerObject->updateRaceGenderMask(playerObject->getGender());
-
-    gBuffManager->LoadBuffs(playerObject, gWorldManager->GetCurrentGlobalTick());
 
     // Start tutorial, if any.
     playerObject->startTutorial();

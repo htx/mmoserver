@@ -64,6 +64,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "StructureManager.h"
 #include "TangibleFactory.h"
 #include "TravelMapHandler.h"
+#include "Vendor.h"
 #include "WaypointFactory.h"
 #include "WorldManager.h"
 
@@ -739,6 +740,12 @@ void ObjectFactory::deleteObjectFromDB(Object* object)
         case TanGroup_Item:
         {
             Item* item = dynamic_cast<Item*>(object);
+            if(dynamic_cast<Vendor*>(item))
+            {
+                // only sf_VendorRemove does that, which sees to what lies at it
+                LOG(ERR) << "Vendor " << item->getId() << " isn't deleted with " << item->getParentId();
+                return;
+            }
             if(item->getItemType() == ItemFamily_ManufacturingSchematic)
             {
                 ManufacturingSchematic* schem = dynamic_cast<ManufacturingSchematic*> (object);

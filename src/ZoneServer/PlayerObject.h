@@ -467,7 +467,6 @@ class PlayerObject : public CreatureObject
         uint32				mXpUpdateCounter;
 
         //Player Specific Buffs
-        void InitialiseBuffs();
 
         //Missions
         uint16 *			getMissionIdMask() { return &mMissionIdMask; }

@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 
 #include "Buff.h"
+#include "Common/FoodRules.h"
 #include "Instrument.h"
 #include "MissionManager.h"
 #include "nonPersistantObjectFactory.h"
@@ -102,6 +103,17 @@ namespace
     {
         Item *item = dynamic_cast<Item *>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
         return item && item->getItemFamily() == ItemFamily_Instrument ? item : nullptr;
+    }
+
+    // plays or dances from now on; a band's member may have sat on a chair until then
+    void perform(PlayerObject *entertainer)
+    {
+        const uint64 before = entertainer->states.getAction();
+        entertainer->states.setPosture(CreaturePosture_SkillAnimating);
+        if (entertainer->states.getAction() != before)
+        {
+            gMessageLib->sendStateUpdate(entertainer);
+        }
     }
 
     // something other than the unarmed default weapon in hand (a weapon, an instrument)
@@ -817,7 +829,7 @@ void EntertainerManager::startMusicPerformance(PlayerObject *entertainer, BStrin
         gMessageLib->UpdateEntertainerPerfomanceCounter(entertainer);
 
         // posture
-        entertainer->states.setPosture(CreaturePosture_SkillAnimating);
+        perform(entertainer);
         gMessageLib->sendPostureUpdate(entertainer);
         gMessageLib->sendSelfPostureUpdate(entertainer);
 
@@ -863,7 +875,7 @@ void EntertainerManager::startDancePerformance(PlayerObject *entertainer, BStrin
         gMessageLib->sendPerformanceId(entertainer);
 
         // posture
-        entertainer->states.setPosture(CreaturePosture_SkillAnimating);
+        perform(entertainer);
         gMessageLib->sendPostureUpdate(entertainer);
         gMessageLib->sendSelfPostureUpdate(entertainer);
 
@@ -1133,7 +1145,9 @@ void EntertainerManager::buff(PlayerObject *entertainer)
     bool place = entertainer->getPlayerLocation() != EMLocation_NULL;
     float cap = static_cast<float>(std::min<int32>(entertainer->getSkillModValue(music ? SMod_healing_music_mind : SMod_healing_dance_mind), kBuffMaxPercent));
     uint32 flourishes = std::min<uint32>(entertainer->getFlourishCount(), kBuffFlourishesPerTick);
-    float strength = static_cast<float>(performance->healShockWound);
+    // T'ssolok: the same buff takes so many percent less time
+    const double faster = 100 / std::max(common::PercentLess(100, entertainer->getBuffAmount("accelerate_entertainer_buff_eff")), 1.0);
+    float strength = static_cast<float>(performance->healShockWound * faster);
     uint32 xp = 0;
 
     BuffMap *buffs = entertainer->getEntertainerBuffMap();
@@ -1150,7 +1164,7 @@ void EntertainerManager::buff(PlayerObject *entertainer)
         ++it;
         if (!place || cap <= 0)
             continue;
-        gathering->buffLengthSeconds = std::min<uint32>(gathering->buffLengthSeconds + 60 * (1 + flourishes), kBuffMaxSeconds);
+        gathering->buffLengthSeconds = std::min<uint32>(gathering->buffLengthSeconds + static_cast<uint32>(60 * (1 + flourishes) * faster), kBuffMaxSeconds);
         float before = gathering->buffValuePercent;
         float natural = std::min(before + strength, cap);
         gathering->buffValuePercent = std::min(natural + strength * 5 * flourishes, cap);
@@ -1346,8 +1360,9 @@ void EntertainerManager::updateEntertainedMood(PlayerObject *audience)
 }
 
 // the buff a watcher gathered, given when it stops watching or listening: after a minute of it,
-// a percent of the base mind (dancers) or focus and willpower (musicians); one the watcher
-// already has from an entertainer stays
+// a percent of the base mind (dancers) or focus and willpower (musicians). A stronger one the
+// watcher already has from an entertainer stays ("Highest Buff Overwrites": swganh wiki, Food and
+// Skill Buff Effects)
 void EntertainerManager::applyAudienceBuff(PlayerObject *entertainer, PlayerObject *audience, bool music)
 {
     BuffMap *buffs = entertainer->getEntertainerBuffMap();
@@ -1370,23 +1385,28 @@ void EntertainerManager::applyAudienceBuff(PlayerObject *entertainer, PlayerObje
     float percentage = gathered.buffValuePercent / 100.0f;
     uint64 duration = static_cast<uint64>(gathered.buffLengthSeconds) * 1000;
     Ham *ham = audience->getHam();
-    auto give = [&](BarIndex bar, uint64 attribute, uint32 icon)
+    auto give = [&](BarIndex bar, const char *attribute, uint32 icon)
     {
         int32 amount = static_cast<int32>(ham->getPropertyValue(bar, HamProperty_BaseHitpoints) * percentage);
         if (amount <= 0)
             return;
-        Buff *buff = Buff::SimpleBuff(audience, audience, duration, icon, now);
-        buff->AddAttribute(new BuffAttribute(attribute, +amount, 0, -amount));
-        audience->AddBuff(buff, false);
+        Buff buff;
+        buff.family = std::string("performance.") + attribute;
+        buff.same = common::SameBuff::StrongerWins;
+        buff.strength = amount;
+        buff.icon = icon;
+        buff.lasts = duration;
+        buff.amounts[attribute] = amount;
+        audience->addBuff(buff);
     };
     if (music)
     {
-        give(HamBar_Focus, attr_focus, opBACRC_PerformanceFocus);
-        give(HamBar_Willpower, attr_willpower, opBACRC_PerformanceWill);
+        give(HamBar_Focus, "attr_focus", performance_enhance_music_focus);
+        give(HamBar_Willpower, "attr_willpower", performance_enhance_music_willpower);
     }
     else
     {
-        give(HamBar_Mind, attr_mind, opBACRC_PerformanceMind);
+        give(HamBar_Mind, "attr_mind", performance_enhance_dance_mind);
     }
 }
 

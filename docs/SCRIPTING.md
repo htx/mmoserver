@@ -34,6 +34,7 @@ it would put the project and everyone who hosts it at legal risk.
 | `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
+| `medicine/` | the medicine rules: what food does | asked for every bite |
 | `dev/` | tests and tools, not for live servers: `event_logger` writes every event to the zone's log (`grep 'event:'`) | `config_zone_scripts` |
 
 Which zone starts what is in the database, by the path
@@ -130,6 +131,13 @@ attack, in about 6 microseconds.
 - `combat_rules_unittest.cc` checks them against the guide and the wiki. A server that
   changes them on purpose will see it fail.
 
+### The medicine rules
+
+`data/script/medicine/rules.cs`, the same way: a class derived from `MedicineRules` (`src/Scripting/Medicine.cs`), asked what a
+food does from its attributes and the eater's species (`docs/FOOD.md`). The answer is a refusal with a text of the client's, a buff,
+something that happens at once, or nothing. Spice is asked for in the same way, and its downer (`docs/SPICE.md`). If the rules throw, nobody can eat, and nothing is lost.
+`medicine_rules_unittest.cc` checks them.
+
 ## Changing one while the zones run
 
 ```
@@ -172,7 +180,7 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `container_closed` | container | player | |
 | `item_transferred` | item | player | `from_container`; `corpse` when looted |
 | `inventory_item_examined` | item | player | `food` (1 for food) |
-| `food_eaten` | food item | player | |
+| `food_eaten` | food item | player | only if he could eat it |
 | `clone_saved` | cloning terminal | player | |
 | `items_insured` | insurance terminal | player | |
 | `command_used` | player | 0 | `command`, `parameters`; only commands with a `command_table.scripthook` |

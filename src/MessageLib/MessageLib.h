@@ -437,6 +437,7 @@ public:
 
     // ham
     void				sendMaxHitpointDeltasCreo6_Single(CreatureObject* creatureObject,uint8 barIndex);
+    void				sendMaxHitpointDeltasCreo6(CreatureObject* creatureObject, const std::vector<uint8>& bars);
     void				sendBaseHitpointDeltasCreo1_Single(CreatureObject* creatureObject,uint8 barIndex);
 
     void				sendCurrentHitpointDeltasCreo6_Single(CreatureObject* creatureObject,uint8 barIndex);
@@ -444,6 +445,7 @@ public:
     // these bars (HamBar_...), in one message
     void				sendCurrentHitpointDeltasCreo6(CreatureObject* creatureObject, const std::vector<uint8>& bars);
     void				sendWoundUpdateCreo3(CreatureObject* creatureObject,uint8 barIndex);
+    void				sendWoundUpdatesCreo3(CreatureObject* creatureObject, const std::vector<uint8>& bars);
     void				sendBFUpdateCreo3(CreatureObject* playerObject);
 
     // creature owner
@@ -527,6 +529,7 @@ public:
 	bool				sendUpdateTypeOption(TangibleObject* tangibleObject,PlayerObject* playerObject);
 	bool				sendUpdateCustomization_InRange(TangibleObject* tangibleObject,PlayerObject* playerObject);
 	bool				sendUpdateUses(TangibleObject* tangibleObject,PlayerObject* playerObject);
+	bool				sendUpdateCustomName(TangibleObject* tangibleObject,PlayerObject* playerObject);
 
 	// intangible object, intangiblemessages.cpp
 	bool				sendBaselinesITNO_3(IntangibleObject* tangibleObject,PlayerObject* targetObject);
@@ -616,6 +619,7 @@ public:
 	bool				sendAdminList(PlayerStructure* structure, PlayerObject* playerObject);
 	bool				sendHopperList(PlayerStructure* structure, PlayerObject* playerObject);
 	bool				sendBanList(PlayerStructure* structure, PlayerObject* playerObject);
+	bool				sendVendorList(const BStringVector& names, PlayerObject* playerObject);
 	bool				sendEntryList(PlayerStructure* structure, PlayerObject* playerObject);
 
 	// resource container, resourcecontainermessages.cpp

@@ -44,7 +44,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
+#include <algorithm>
 #include <cstdlib>
+
+#include <cppconn/resultset.h>
 //=============================================================================
 
 PlayerStructure::PlayerStructure() : TangibleObject()
@@ -272,6 +275,23 @@ void PlayerStructure::handleUIEvent(uint32 action,int32 element,BString inputStr
         return;
     }
 
+    // These are the owner's alone, and he can have handed the structure over while the
+    // window was open.
+    const auto type = window->getWindowType();
+    if((type == SUI_Window_Structure_Delete || type == SUI_Window_Structure_Delete_Confirm || type == SUI_Window_Structure_Rename)
+        && getOwner() != player->getId())
+    {
+        if(type == SUI_Window_Structure_Rename)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "rename_must_be_owner"), player);
+        }
+        else
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "destroy_must_be_owner"), player);
+        }
+        return;
+    }
+
     switch(window->getWindowType())
     {
     case SUI_Window_Factory_Schematics:
@@ -434,4 +454,46 @@ bool PlayerStructure::hasAdminRights(uint64 id)
         ++it;
     }
     return false;
+}
+
+//=============================================================================
+
+bool PlayerStructure::hasVendorRights(uint64 id)
+{
+    return mOwner == id || hasAdminRights(id) || std::find(mHousingVendorList.begin(), mHousingVendorList.end(), id) != mHousingVendorList.end();
+}
+
+//=============================================================================
+
+bool PlayerStructure::isBanned(uint64 id)
+{
+    return mOwner != id && std::find(mHousingBanList.begin(), mHousingBanList.end(), id) != mHousingBanList.end();
+}
+
+//=============================================================================
+
+void PlayerStructure::readRights(DatabaseResult* result)
+{
+    if(!result || !result->getResultSet())
+        return;
+
+    mHousingAdminList.clear();
+    mHousingVendorList.clear();
+    mHousingBanList.clear();
+    while(result->getResultSet()->next())
+    {
+        const uint64 playerId = result->getResultSet()->getUInt64(1);
+        const int32 list = result->getResultSet()->getInt(2);
+        (list == 1 ? mHousingAdminList : list == 2 ? mHousingVendorList : mHousingBanList).push_back(playerId);
+    }
+}
+
+//=============================================================================
+
+void PlayerStructure::transferRights(uint64 donor, uint64 recipient)
+{
+    mHousingAdminList.remove(donor);
+    mHousingVendorList.remove(donor);
+    if(!hasAdminRights(recipient))
+        mHousingAdminList.push_back(recipient);
 }

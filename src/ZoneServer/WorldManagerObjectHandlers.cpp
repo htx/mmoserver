@@ -37,14 +37,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 #include "ScriptEngine/ScriptEngine.h"
 #include "Utils/Scheduler.h"
-#include "Utils/VariableTimeScheduler.h"
 #include "Utils/utils.h"
 #include "NetworkManager/MessageFactory.h"
 
 #include "AdminManager.h"
-#include "Buff.h"
-#include "BuffEvent.h"
-#include "BuffManager.h"
 #include "BuildingObject.h"
 #include "CellObject.h"
 #include "CombatManager.h"
@@ -177,7 +173,8 @@ bool WorldManager::addObject(Object* object,bool manual)
 			// add ham to regeneration scheduler
 			player->getHam()->updateRegenRates();	// ERU: Note sure if this is needed here.
 			player->getHam()->checkForRegen();
-			player->getStomach()->checkForRegen();
+			player->getStomach()->startDigesting();
+			player->scheduleBuffs();
 
 			gScriptEngine->raiseEvent(ScriptEvent("player_entered_zone", player->getId())
 				.set("player_name", std::string(player->getFirstName().getAnsi()))

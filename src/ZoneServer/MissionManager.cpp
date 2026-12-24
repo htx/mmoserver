@@ -205,6 +205,20 @@ std::string slotPartTemplate(int part, int slot)
     return std::string("object/tangible/component/item/quest_item/shared_") + kCraftingParts[part].slots[slot] + ".iff";
 }
 
+// How long an entertainer has to perform: 10 minutes, as the missions say.
+const uint64 kPerformanceTime = 600000;
+
+// A buff tells when the time is over (BuffManager::ended). It doesn't outlast the mission's
+// progress, which isn't saved either.
+uint64 startPerformanceTimer(PlayerObject* player)
+{
+    Buff timer;
+    timer.family = kPerformanceTimer;
+    timer.lasts = kPerformanceTime;
+    timer.saved = false;
+    return player->addBuff(timer);
+}
+
 }
 
 bool MissionManager::mInsFlag = false;
@@ -1035,27 +1049,23 @@ void MissionManager::entertainerStopped(PlayerObject* player)
                 || (mission->getMissionType() != dancer && mission->getMissionType() != musician))
             continue;
 
-        Buff* timer = mission->getEntertainingTimer();
         // In its last seconds the timer is as good as done: let it end.
-        // Measured from when the mission's performance started, in real
-        // time (the global tick falls behind).
-        if(timer && mission->getPerformanceStart()
-                && Anh_Utils::Clock::getSingleton()->getLocalTime() + 2000 >= mission->getPerformanceStart() + timer->GetTickLength())
+        if(mission->getEntertainingTimer() && mission->getPerformanceStart()
+                && Anh_Utils::Clock::getSingleton()->getLocalTime() + 2000 >= mission->getPerformanceStart() + kPerformanceTime)
             continue;
 
-        // The timer buff runs on and ends unmatched (the mission no longer
-        // points at it).
+        const uint64 timer = mission->getEntertainingTimer();
         mission->setInProgress(false);
-        mission->setEntertainingTimer(NULL);
+        mission->setEntertainingTimer(0);
+        player->endBuff(timer, BuffEnd::Removed);
         gMessageLib->SendSystemMessage(L"You stopped performing before your mission's time was up. Perform at the mission's location again to start over.", player);
     }
 }
 
-void MissionManager::missionCompleteEntertainer(PlayerObject* player,Buff* timer)
+void MissionManager::missionCompleteEntertainer(PlayerObject* player,uint64 timer)
 {
-    // Buffs also end when a player logs out: only a connected player with a
-    // datapad can complete anything.
-    if(!player || !timer || !player->isConnected())
+    // Only a connected player with a datapad can complete anything.
+    if(!player || !player->isConnected())
         return;
 
     Datapad* datapad			= player->getDataPad();
@@ -1076,14 +1086,7 @@ void MissionManager::missionCompleteEntertainer(PlayerObject* player,Buff* timer
                 // early already cancelled it (entertainerStopped), so the
                 // player performed the whole time; a stop in the last
                 // seconds (out of action as the timer ended) still counts.
-                // The scheduler runs a copy of the buff (addBuffToProcess),
-                // so the buff ending here is never the mission's own object;
-                // the copy keeps its start tick and length, which identify
-                // it. (The global tick can't tell whether the time is up: it
-                // counts a once-a-second task and falls behind real time.)
-                Buff* own = mission->getEntertainingTimer();
-                if(!own || own->GetStartTime() != timer->GetStartTime()
-                        || own->GetTickLength() != timer->GetTickLength()) { ++it; continue; }
+                if(mission->getEntertainingTimer() != timer) { ++it; continue; }
 
                 if(glm::distance(player->mPosition, mission->getDestination().Coordinates) < 20)
                 {
@@ -1095,7 +1098,7 @@ void MissionManager::missionCompleteEntertainer(PlayerObject* player,Buff* timer
 
                 // Moved away: the performance doesn't count.
                 mission->setInProgress(false);
-                mission->setEntertainingTimer(NULL);
+                mission->setEntertainingTimer(0);
                 gMessageLib->SendSystemMessage(L"You must stay at the mission's location to complete it. Perform there again to try once more.", player);
                 return;
             }
@@ -1127,14 +1130,10 @@ void MissionManager::missionAbort(PlayerObject* player, uint64 mission_id)
         {
             if(mission->getInProgress())
             {
-                // Detach the mission first: removing the buff runs its final
-                // step, which would otherwise complete the mission and delete
-                // it under us. RemoveBuff marks the buff for deletion; it is
-                // freed with the player's buffs, not here.
-                Buff* timer = mission->getEntertainingTimer();
+                const uint64 timer = mission->getEntertainingTimer();
                 mission->setInProgress(false);
-                mission->setEntertainingTimer(NULL);
-                player->RemoveBuff(timer);
+                mission->setEntertainingTimer(0);
+                player->endBuff(timer, BuffEnd::Removed);
             }
         }
 
@@ -1174,16 +1173,10 @@ void MissionManager::missionFailed(PlayerObject* player, MissionObject* mission)
     {
         if(mission->getInProgress())
         {
-            Buff* timer = mission->getEntertainingTimer();
-
-            //help the mission is a success if its still in progress
-            //as the bufftimer executes when its stopped
-            //so set progress to false
-            //argh
+            const uint64 timer = mission->getEntertainingTimer();
             mission->setInProgress(false);
-            player->RemoveBuff(timer);
-            player->CleanUpBuffs();
-            mission->setEntertainingTimer(NULL);
+            mission->setEntertainingTimer(0);
+            player->endBuff(timer, BuffEnd::Removed);
         }
     }
 
@@ -1296,16 +1289,7 @@ void MissionManager::checkMusicianMission(PlayerObject* player)
 
                 if(mission->isHere() && glm::distance(player->mPosition, mission->getDestination().Coordinates) < 20)
                 {
-                    BuffAttribute* performance_timer = new BuffAttribute(time_remaining, 0,0,0);
-                    // 10 minutes, as the missions say (it was 1 for music).
-                    Buff* timer = Buff::SimpleBuff(player, player, 600000, 0, gWorldManager->GetCurrentGlobalTick());
-                    timer->AddAttribute(performance_timer);
-                    // Stackable: the timer has no icon (0), like other
-                    // internal buffs, and AddBuff deleted a second icon-0
-                    // buff as a duplicate, leaving the mission with a
-                    // deleted timer that never ended.
-                    player->AddBuff(timer, true);
-                    mission->setEntertainingTimer(timer);
+                    mission->setEntertainingTimer(startPerformanceTimer(player));
                     mission->setPerformanceStart(Anh_Utils::Clock::getSingleton()->getLocalTime());
                     // The timer buff has no icon: say that it started.
                     gMessageLib->SendSystemMessage(L"You start performing for your mission. Keep it up here for 10 minutes.", player);
@@ -1337,15 +1321,7 @@ void MissionManager::checkDancerMission(PlayerObject* player)
                 }
                 if(mission->isHere() && glm::distance(player->mPosition, mission->getDestination().Coordinates) < 20)
                 {
-                    BuffAttribute* performance_timer = new BuffAttribute(time_remaining, 0,0,0);
-                    Buff* timer = Buff::SimpleBuff(player, player, 600000, 0, gWorldManager->GetCurrentGlobalTick());
-                    timer->AddAttribute(performance_timer);
-                    // Stackable: the timer has no icon (0), like other
-                    // internal buffs, and AddBuff deleted a second icon-0
-                    // buff as a duplicate, leaving the mission with a
-                    // deleted timer that never ended.
-                    player->AddBuff(timer, true);
-                    mission->setEntertainingTimer(timer);
+                    mission->setEntertainingTimer(startPerformanceTimer(player));
                     mission->setPerformanceStart(Anh_Utils::Clock::getSingleton()->getLocalTime());
                     // The timer buff has no icon: say that it started.
                     gMessageLib->SendSystemMessage(L"You start performing for your mission. Keep it up here for 10 minutes.", player);

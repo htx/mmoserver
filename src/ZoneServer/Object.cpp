@@ -173,7 +173,7 @@ const Object* Object::getRootParent() const
 
 void Object::rotate(float degrees) {
     // Rotate the item left by the specified degrees
-    mDirection = glm::rotate(mDirection, degrees, glm::vec3(0.0f, 1.0f, 0.0f));
+    mDirection = glm::rotate(mDirection, glm::radians(degrees), glm::vec3(0.0f, 1.0f, 0.0f));
 }
 
 //=============================================================================

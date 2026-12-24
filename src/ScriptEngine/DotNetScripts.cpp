@@ -248,6 +248,7 @@ bool DotNetScripts::start(const std::string& directory, DotNetZoneApi zone)
     scripts.size = sizeof(DotNetScriptsApi);
     scripts.combat.attackSize = sizeof(DotNetAttack);
     scripts.combat.outcomeSize = sizeof(DotNetOutcome);
+    scripts.medicine.mealSize = sizeof(DotNetMeal);
     if(startScripts(base.string().c_str(), &zone, &scripts) != 0)
     {
         LOG(ERR) << "No scripts: " << assembly.string() << " is of another version than this server";

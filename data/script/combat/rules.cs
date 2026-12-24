@@ -312,7 +312,11 @@ public sealed class Rules : CombatRules
         ["intimidate2"] = new(MoveKind.Intimidate, 40, "intimidate", "intimidate_defense", Range: 15, Duration: 120),
         ["warcry1"] = new(MoveKind.Delay, 25, "warcry", Radius: 15, Duration: 10),
         ["warcry2"] = new(MoveKind.Delay, 40, "warcry", Radius: 20, Duration: 20),
-        ["taunt"] = new(MoveKind.Taunt, 50, "taunt", Range: 15)
+        ["taunt"] = new(MoveKind.Taunt, 50, "taunt", Range: 15),
+        // The Wookiees' roar, for now only from what they drink for it (docs/FOOD.md): all
+        // around instead of "a cone (frontal area)" (the client), 15 m as Intimidate, whose
+        // time it has. Reconstructed.
+        ["wookieeroar"] = new(MoveKind.Intimidate, 25, "", "intimidate_defense", Radius: 15, Duration: 30)
     };
 
     // No move is certain, nor hopeless. Reconstructed.
@@ -517,6 +521,8 @@ public sealed class Rules : CombatRules
         double before = Damage(attack, Roll());
         Defense defense = DefenseOf(attack.Defender);
         before *= defense == Defense.Block ? 1 - BlockedDamage : 1;
+        double mitigated = before * Percent(attack.Defender.Buff("mitigate_damage_eff"));
+        before -= mitigated;
         (int damage, List<BodyHit> bodyHits, Pool pool) = BodyHits(attack, before);
         var (effects, resisted) = Effects(attack);
         // "Weapon DoT effects now only work if you are certified to use the weapon" (the
@@ -530,6 +536,7 @@ public sealed class Rules : CombatRules
             Chance = chance,
             Delay = delay,
             Damage = damage,
+            Mitigated = Rounded(mitigated),
             Pool = pool,
             BodyHits = bodyHits,
             Effects = effects,
@@ -541,7 +548,7 @@ public sealed class Rules : CombatRules
         };
         // Neither damage nor wounds, but the effects, the bleeding and the fire.
         return defense is Defense.Dodge or Defense.Counterattack
-            ? result with { Averted = Math.Max(1, Rounded(before)), Damage = 0, BodyHits = [], Wounds = [] }
+            ? result with { Averted = Math.Max(1, Rounded(before)), Damage = 0, Mitigated = 0, BodyHits = [], Wounds = [] }
             : result;
     }
 
@@ -603,6 +610,12 @@ public sealed class Rules : CombatRules
         return total;
     }
 
+    // A skill mod counts up to a limit, but what somebody has eaten for it goes beyond.
+    private static double Capped(Combatant who, string mod, double most) =>
+        Math.Min(who.SkillMod(mod) - who.Buff(mod), most) + who.Buff(mod);
+
+    private static double Percent(double percent) => Math.Clamp(percent, 0, 100) / 100;
+
     // Chance to hit in percent. Lairs and debris do not dodge.
     private double HitChance(CombatAttack attack)
     {
@@ -613,8 +626,8 @@ public sealed class Rules : CombatRules
         }
         bool ranged = IsRanged(weapon.Group);
         double accuracy = AccuracySkill(attacker, weapon) + RangeMod(weapon, Math.Max(attack.Distance - RangeAllowance, 0));
-        double skill = defender.SkillMod(ranged ? "ranged_defense" : "melee_defense") + defender.Buff("dodge_food");
-        double defense = Math.Min(skill, MaxDefense) * DefenseLeft(defender)
+        double skill = Capped(defender, ranged ? "ranged_defense" : "melee_defense", MaxDefense) + defender.Buff("dodge_attack_eff");
+        double defense = skill * DefenseLeft(defender)
             + PostureDefense(defender, ranged)
             + (ranged && Is(defender, "cover") ? CoverDefense : 0)
             + defender.Buff("tumbling");
@@ -623,6 +636,10 @@ public sealed class Rules : CombatRules
         chance += PostureBonus(attacker);
         // A special's to-hit modifier (the special moves table, pp. 76-83).
         chance += attack.AccuracyBonus;
+        if (ranged && !attack.Special && defender.Kind == CombatantKind.Creature && !defender.Humanoid)
+        {
+            chance += attacker.SkillMod("creature_hit_bonus");
+        }
         chance -= Is(attacker, "blinded") ? BlindedToHit : 0;
         chance += Is(defender, "stunned") ? StunnedToBeHit : 0;
         chance += attacker.Buff("berserk") * BerserkToHit;
@@ -638,7 +655,7 @@ public sealed class Rules : CombatRules
         {
             return Defense.None;
         }
-        double points = Math.Min(defender.SkillMod(own.Mod), MaxSecondaryDefense);
+        double points = Capped(defender, own.Mod, MaxSecondaryDefense);
         points += CenterOfBeingGroups.ContainsKey(defender.Weapon) ? defender.Buff("center_of_being") : 0;
         if (points <= 0 || Roll() * 100 >= points * DefensePerPoint)
         {
@@ -702,6 +719,10 @@ public sealed class Rules : CombatRules
                 Posture.Prone or Posture.KnockedDown => DownDamage,
                 _ => 1
             };
+        }
+        if (attack.Fire.Percent > 0 || weapon.DamageType == "elemental_heat")
+        {
+            damage *= 1 - Percent(defender.Buff("fire_resist_eff"));
         }
         damage *= weapon.Certified ? 1 : UncertifiedDamage;
         damage *= Is(attacker, "stunned") ? 1 - StunnedDamageLoss : 1;
@@ -902,9 +923,13 @@ public sealed class Rules : CombatRules
             return (started, false);
         }
         (LastingShare bleeding, LastingShare fire) = (attack.Bleeding, attack.Fire);
+        // "This will reduce the chance of a bleed effect being applied to the player by the
+        // given percentage" (wiki, Food and Skill Buff Effects, Blood Chowder).
+        double food = Percent(attack.Defender.Buff("bleed_resist_eff"));
+        bool foodStopsBleeding = food > 0 && Roll() < food;
         if (bleeding.Percent <= 0 && fire.Percent <= 0)
         {
-            if (Roll() * 100 < OrdinaryBleedChance * (1 + attack.Weapon.WoundChance / 100))
+            if (Roll() * 100 < OrdinaryBleedChance * (1 + attack.Weapon.WoundChance / 100) && !foodStopsBleeding)
             {
                 started.Add(Bleeds(pool, OrdinaryBleed, OrdinaryBleedDuration));
             }
@@ -914,7 +939,7 @@ public sealed class Rules : CombatRules
         {
             return (started, true);
         }
-        if (bleeding.Percent > 0)
+        if (bleeding.Percent > 0 && !foodStopsBleeding)
         {
             int[] shares = new int[3];
             int parts = Math.Clamp(bleeding.Parts, 1, MaxParts);
@@ -938,7 +963,7 @@ public sealed class Rules : CombatRules
             started.Add(new LastingDamage(LastingKind.Fire, pool, tick, FireInterval, TicksIn(fire.Duration, FireInterval),
                 hit * FireWounds, tick * FireFatigue * FatigueModifier, FireWoundsGrow));
         }
-        return (started, false);
+        return (started, bleeding.Percent > 0 && foodStopsBleeding);
     }
 
     private static int TicksIn(double duration, double interval) => Math.Max(1, Rounded(duration / interval));

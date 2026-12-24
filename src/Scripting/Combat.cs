@@ -99,6 +99,8 @@ public sealed class Combatant
     private static readonly IReadOnlyDictionary<BodyPart, ArmorPiece> naked = new Dictionary<BodyPart, ArmorPiece>();
 
     public CombatantKind Kind { get; init; } = CombatantKind.Creature;
+    /// <summary>A creature that is a person: an NPC.</summary>
+    public bool Humanoid { get; init; }
     public Posture Posture { get; init; }
     public int Level { get; init; }
 
@@ -134,7 +136,9 @@ public sealed class Combatant
 
     /// <summary>
     /// Self buffs and their strength: "berserk", "center_of_being", "tumbling";
-    /// "aiming": how many times it has aimed; "dodge_food": what it has eaten to be missed more.
+    /// "aiming": how many times it has aimed. What it has eaten: "dodge_attack_eff" to be missed more,
+    /// "mitigate_damage_eff", "fire_resist_eff" and "bleed_resist_eff" in percent, and for a skill
+    /// under the mod's name the part of <see cref="SkillMods"/> that is from food.
     /// </summary>
     public IReadOnlyDictionary<string, double> Buffs { get; init; } = none;
 
@@ -270,6 +274,9 @@ public sealed record AttackResult
 
     /// <summary>What a dodged or countered hit would have done, before the armour; for the combat log.</summary>
     public int Averted { get; init; }
+
+    /// <summary>What food kept out of the damage, for who has eaten it.</summary>
+    public int Mitigated { get; init; }
 
     /// <summary>The chance it had, in percent.</summary>
     public double Chance { get; init; }

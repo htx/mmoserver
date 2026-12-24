@@ -990,6 +990,8 @@ void CraftingSession::assemble(uint32 counter)
     //add creator
     mItem->addAttributeIncDB("crafter",mOwner->getFirstName().getAnsi());
 
+    // Pyollian Cake
+    mFoodBonus = mOwner->useBuffs("craft_bonus_eff");
     int8 assRoll = _assembleRoll();
 
     // move to experimentation stage
@@ -1022,6 +1024,7 @@ void CraftingSession::assemble(uint32 counter)
     // if we have components which add attributes these should now be added to the item
 
     addComponentAttribute();
+    _addFoodAdditives();
 
     mOwner->setCraftingStage(mStage);
     gMessageLib->sendUpdateCraftingStage(mOwner);
@@ -1280,6 +1283,10 @@ void CraftingSession::experiment(uint8 counter,std::vector<std::pair<uint32,uint
         itAll++;
     }
 
+
+    // Bespin Port: "Increases the success rate for the next experimentation attempt" (the
+    // client, obj_attr_n:experiment_bonus_d), whatever is worked on in it
+    mFoodBonus = mOwner->useBuffs("experiment_bonus_eff");
 
     // update expAttributes
     for(std::map<uint32,uint32>::iterator it = assigned.begin(); it != assigned.end(); ++it)

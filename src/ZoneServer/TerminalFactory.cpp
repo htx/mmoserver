@@ -414,7 +414,7 @@ Terminal* TerminalFactory::_createTerminal(DatabaseResult* result)
     break;
     }
 
-    terminal->mTypeOptions = 0x108;
+    terminal->mTypeOptions = 0x100;		// not 0x8: nobody can talk to a terminal
 
     return terminal;
 }

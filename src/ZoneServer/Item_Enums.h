@@ -55,7 +55,8 @@ enum ItemFamily
     ItemFamily_Scout					= 25,
     ItemFamily_Hopper					= 29,
     ItemFamily_FactoryCrate				= 30,
-    ItemFamily_Terminal                 = 31
+    ItemFamily_Terminal                 = 31,
+    ItemFamily_Vendor                   = 32
 };
 
 //=============================================================================

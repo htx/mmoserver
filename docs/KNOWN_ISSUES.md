@@ -3054,6 +3054,12 @@ somebody being left in the zone.
 | not fetched in 30 days | "expired" to the owner; deleted 30 days later, without a mail |
 | auction over with a bid | the owner as above; the bidder "canceled" by the "auctioner" (reconstructed, until auctions are awarded) |
 
+**The names in these mails** were sent as a player's text, so that a client showed "@weapon_name:knife_survival" instead
+of its own name for the thing. A reference goes into the fields for file and key now (`atMacroString::addTOname`),
+also the city of the sale; a thing with a name of its own shows that. The waypoint for the buyer, whose name can only be
+plain text, is called "Mos Eisley Bazaar" and so on (our own choice). Mails written before stay as they are. Tested
+with a mail of every kind, for a thing with and without a name of its own; the seller's with the original client.
+
 **The ChatServer crashed** when the database refused one step of any mail (the receiver's name,
 his ignore list). Seen with connections that were cut; it goes on now, and a mail about a
 trade is written 10 seconds later.
@@ -3453,6 +3459,245 @@ Tested with two scripted players: 20 points, with the leader's 25, another leade
 crawling with 60, 95 and over 100, the cost with 20 and 45. Not tested: a leader on another planet, the
 original client.
 
+### 99. Buffs left a part of themselves behind, and were lost at every login — fixed, to test in play
+
+- One that ended while the pool was low lowered the maximum by less than it had raised it, so 1500 became 1301 instead of
+  1000 until the next login. It could be piled up.
+- One for a skill that wasn't learned did nothing, and one learned meanwhile was lowered for good at its end.
+- They were saved only for a journey without a ticket: every login ended them. The pools were saved without what a buff gave, which
+  the database refused for somebody with less than that left, together with his wounds and everything else in the row.
+- Dying didn't end them, only being cloned.
+- Constitution, stamina and willpower from a buff didn't count for regeneration until the next change of posture.
+- The marks for a healer's waiting times shared bits with those for Burst Run's rest and for logging out.
+
+The new engine: `docs/FOOD.md`, "Buffs". The zone ends buffs itself, not by copies in a scheduler (an entertainer's mission knows
+its timer by its id). An entertainer's stronger buff takes the weaker one's place, one as strong only if it ends later. Radioactive
+samples can no longer push health and action below 1. **Migration 159.**
+
+Tested with scripted players: the end at 360 of 1600, while online and away; two portions of one food with different values and times,
+with a login after each; death; an entertainer's buffs, weaker, equal and stronger, and a mission of ten minutes to its end.
+Also one that ends while its player is loading, five debuffs of 300 on 1100 health with a hit under them, and "Clear all buffs" in the
+middle of the mission.
+Not tested: the original client, a journey to another planet.
+
+### 100. Crafted food emptied the stomach, and a third of all food did nothing — fixed, to test in play
+
+- What crafted food fills was a number below 0, and the best filled most. Its doses had fractions, which the server couldn't read: after
+  the first bite 4294967295 were left.
+- The dose went before anybody looked whether it fits; what filled the stomach exactly was refused.
+- 25 foods did nothing, the containers and the additives neither.
+- For what works a number of times that number was kept as seconds; examining showed it so.
+- Wrong or missing in the data: Accarragm, Vagnerian Canape, Felbar, Pastebread, Dustcrepe and Travel Biscuits; Ormachek's slots
+  were empty, so nobody could make it; the strongest nutrients did nothing; Vercupti had no icon.
+- Digestion stopped for good after a lost connection.
+- Refused food counted in the tutorial.
+- Everybody but Trandoshans and Wookiees ate with a reptile's sound, and Trandoshans with that of the others.
+- The melon every new character starts with, and all else that is only for the taste, filled nothing.
+
+Now food does what it says, or says why not, and costs nothing then (`docs/FOOD.md`). **Migration 160**, together with the ZoneServer;
+it puts right the food that is in the world already. **Migration 161** gives melons and the like, also those people have, 10 points a
+bite (our own choice).
+
+Tested with scripted players, every food once and a second bite of each, crafting with containers, additives, Pyollian Cake and
+Bespin Port, what works a number of times in fights and healing, a stomach filled to exactly 100 and emptying, also while away, death,
+an entertainer's buffs and mission, and the tutorial. Not tested: the original client, factories, barrels.
+
+### 101. Open: what food can't do yet
+
+Cho-Nor-Hoola is refused until there are poisons and diseases (`NotYet` in `data/script/medicine/rules.cs`). Pet food can't be fed. The client has no icon for Mandalorian Wine. Premade food shows "Crafter: 0".
+
+### 120. Spice did nothing — works now, with its downer, to test in play
+
+All seventeen (`docs/SPICE.md`): what the wiki's table says, one at a time, then a downer for a third of the time, in which the
+player is sick now and then and nobody is incapacitated. Time goes on while he is away. Smuggler's Delight shortens the next downer.
+It heals nobody: wounds and what the pools couldn't pay come back with it. Smugglers can craft their fifteen with a generic tool
+too: the schematics were filed under chemicals. **Migration 180**, together with the ZoneServer; it puts right the spice that is in
+the world already.
+
+What a pool still owes (somebody with 10 health takes a radioactive sample) is kept over a logout too, not only for spice.
+
+Tested with scripted players: every spice from its first words to its last, shortened, and a Thruster Head in full with somebody
+watching; a second one meanwhile; with food and a doctor's buff; logging in again on it, at each part of the downer and after it; a
+journey to another planet and, in the downer, back; death in both; with nearly empty pools and with wounds; without a connection;
+all fifteen crafted. Not tested: the original client, being sick on a mount.
+
+### 121. Open: what spice can't do yet
+
+- Nothing drops the Kliknik Fortitude Enhancement and the Kwi Adrenal Boost: the Geonosian lab doesn't exist. Nor does any NPC sell or
+  drop spice.
+- The wiki has complexity 13 for the Crash n' Burn schematic, ours has 12, as the others of its skill.
+
+### 122. Standing, but on a chair: no mount any more — fixed, to test in play
+
+The state "sitting on a chair" could stay on somebody who stands, through every login, and refused `/mount` until he sat down and got
+up again. It came from bands: a member who sat on a chair as the leader began to play got up to play without losing the state, and
+who logged out while playing was stood up at the next login with it. Now the state goes with the posture, whoever changes it
+(`CreatureObject::states.setPosture`), also when sitting down is refused; a login takes it off everybody who isn't sitting, so those
+saved with it are right again; and a transfer to another planet by position leaves the chair behind.
+
+Tested with scripted players: from a chair up, down on the knees and flat, knocked down, killed and cloned, playing in a band and
+logging out in it, logging in on the chair, to another planet, and up onto a speeder after each.
+
+### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
+
+New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create
+Vendor, then kind, design and name. It lands in his inventory, is dropped in a house, turned or picked up again, and
+initialized. From then on it stays where it is; Vendor Control has Status, Rename and Remove. Windows and messages
+are the client's own texts.
+
+- **How many and which:** the skill mods `manage_vendor` and `hiring`. How much hiring each design takes is in
+  `vendor_designs` (merchant guide, official forums, 16 September 2004; swganh wiki). The next one can be made when the
+  last is initialized. NPCs aren't offered yet.
+- **Where:** in a player's house that is public, by its owner or somebody on its admin or vendor list. For the vendor's
+  menu he has to be in the same house and at most 16 m away (the distance is the client's, the house reconstructed).
+- **A vendor is no ordinary thing.** It can't be sold, traded, worn, put into a bag or the bank or pushed about, and once
+  it stands it can't be destroyed with `/serverDestroyObject`. Nobody but its owner moves it, whatever rights he has in the house.
+- **Names:** at most 40 letters (our own choice), no colours, no references into the client's texts, and none of the
+  words in `name_profane`. Letters beyond ASCII are refused: the names of things go to the clients as single bytes.
+- **What Status shows is reconstructed.** The upkeep in it is #106.
+
+Migration 162 has the tables and the functions. Each `sf_Vendor` function is one transaction that looks at everything again
+and changes the thing and its line in `vendors` together; the zone waits for the answer before it moves anything. The
+line stays when the vendor is gone (state 3). **ZoneServer and migration 162 belong together:** without it nobody can
+make a vendor, and no house, harvester or factory can be destroyed. The rules that need no server are in `src/Common/VendorRules.h`.
+
+Found on the way:
+
+- **Turning furniture by 90 degrees turned it by 117** (`Object::rotate` took degrees for radians). A vehicle that is called
+  stands across its owner's way now, as was meant.
+- The terminal of a house showed everybody the menu it had made for the first one who looked at it.
+
+Tested on a server of its own with three scripted players: every step in and out of order; answers to windows that are no
+longer open, from 40 m away, or after giving up the skill; private houses, a stranger's, a cantina, outdoors; two requests
+at once (40 times over two connections); a full inventory; leaving in the middle of it; an answer that was lost; 1, 2, 3
+and 12 vendors by skill; restarts. After each round every vendor's line and thing agreed, and no credits had moved.
+
+**With the original client:** all of it from the terminal's menu to Remove Vendor: the windows, a refused name, the vendor in the
+inventory, dropping, turning, picking up, initializing, Status, renaming (seen at once), removing.
+
+Selling is #105, upkeep #106. Open: NPCs and the planet map.
+
+### 103. A house and the vendors in it — new, to test in play
+
+- **Vendor list:** Permissions, Vendor List at the house's terminal. Who is on it may place vendors in this house, and
+  nothing else. Taking somebody off keeps him from placing new ones; the ones he has go on (reconstructed).
+- **A house with a vendor in it can't be made private** (the client's text) **nor destroyed**, whoever the vendor
+  belongs to, initialized or not. The database is asked too.
+- **The house's owner can remove somebody else's vendor** at once, without notice (our own choice): Remove Vendor in
+  its menu. What lies there waits for its owner at the nearest bazaar (#105).
+- **When a house changes hands,** its vendors stay, and stay their owners' (patch notes, 16 November 2004). The admin list
+  the zone keeps in memory follows now. Until the next restart the old owner could still put things into the house. And
+  a new owner who had been an admin before was on the list twice: every entry of the terminal's menu did
+  nothing then.
+- **Nobody takes what is put into his hands.** Dropping something on a creature outdoors crashed the zone, and by its id a
+  thing could be put into another player's inventory without asking him. Both are refused; players trade.
+- **Handing over a house looks at the receiver's free lots.** It looked at the giver's, so whoever had used all of his
+  couldn't give a house away, and somebody without a free lot could be given one. Both are told when it doesn't work.
+  They are counted in the statement that hands it over, one hand-over after the other: two at the same moment can't
+  give anybody more than he may have, and of one house to two receivers the first gets it.
+  What he is placing at that moment counts too, and nothing can be placed while a hand-over to him is under way ("Please
+  try again in a moment"). A structure whose destruction is confirmed isn't handed over any more.
+
+Initialized vendors don't count to what a house can hold (patch notes, 14 August 2003).
+
+This finds houses with an admin who is on the list twice; delete one line of each:
+
+    SELECT StructureID, PlayerID, COUNT(*) FROM structure_admin_data WHERE AdminType = 'ADMIN' GROUP BY StructureID, PlayerID HAVING COUNT(*) > 1;
+
+Tested with the same three players: the lists as owner, admin, on the vendor list and as a stranger; a new vendor while the
+window with the destruction code is open; the deed back and nothing left behind; handing over a house with a vendor in
+it; things given to creatures, an NPC, players, a terminal and a vendor. With the original client: the vendor list with
+somebody added, and the house's owner removing another player's vendor.
+
+### 105. Selling at vendors — new, to test in play
+
+- **The owner** opens his vendor with Use Vendor, puts things from his inventory up for sale or from the stockroom, takes them
+  back into the stockroom, and fetches from there. Everybody else sees what is for sale and what he has bought and not
+  fetched yet. Fetching works only at the vendor itself. The owner's lists also cover all of his vendors in the
+  city, on the planet or in the galaxy; a customer sees this vendor only.
+- **Price:** 1 to 99,999,999 credits (our own choice; `vendor_price_max` in `trade_settings`). No fee. After 30 days something
+  that isn't sold goes to the stockroom and is kept there for 30 more.
+- **How much:** the skill mod `vendor_item_limit`, for all of one's vendors together, counting what is for sale and not the
+  stockroom. A full bag can be sold and counts what is in it (patch notes, 31 August and 2 September 2004). Whoever has
+  more for sale, or more vendors, than his skills allow can't put anything new up; what is there goes on selling.
+- **Paying:** cash first, then the bank. The seller has the credits in his bank at once, wherever he is and offline too.
+  Both get a mail with the vendor's place, the buyer a waypoint too. No mail is sent when something goes back
+  to the stockroom after 30 days.
+- **When a vendor goes, no goods are left behind.** Removed by its owner, his own goods go with it (the client asks him, and says
+  so). Removed by the house's owner, they wait for him for 30 days at the nearest bazaar, and he gets a mail. What
+  others had bought there and not fetched always goes to that bazaar, with a mail. Credits in its pool go to the owner's bank.
+- **Vendors, under Structure Management at every house's terminal** (our own): all of a player's own vendors, to remove one he can't
+  get at, for instance because he is banned from the house. If he is banned, or was when he was asked, his goods go to the
+  bazaar as if he had been evicted. Until now such a vendor counted for ever, and an uninitialized one kept him from making another.
+- Banned from a house nobody sells, buys or fetches at its vendors, even if his client stays inside.
+
+Goods at a vendor are listings like the bazaar's (`commerce_auction`, `place_kind` 1) and only the database has them; the zone
+never loads them. `trade_log` has every step. **Migration 163 belongs to this ZoneServer and ChatServer:** the older ones
+run with it but can't sell at vendors nor remove one, and the new ones can't without it.
+
+While somebody else is busy with the same vendor the zone waits 2 seconds, twice at most, and then says that there was no
+answer: what was asked for may have been done or not. For a payment (#106) it looks whether it was, and says so. A sale, a
+purchase or a fetch waits in the background instead.
+
+Found on the way:
+
+- Letters of the client's texts in the variable %TU of a mail were converted twice, and %TU's own never.
+- **Whoever left the zone while a full bag he had fetched was still being loaded** couldn't come back, and the zone crashed: it
+  used the bag after it had been deleted, and went on waiting for it.
+
+Tested on a server of its own with three scripted players: every refusal; the 100th and the 101st thing; 237 things over three
+pages; bags, resources, a full inventory; the seller offline and on another planet; two buyers at once, and buying against taking
+back, 20 times each; the same thing sold twice, thrown away, eaten, bagged or dropped while it is being sold; the vendor removed
+while somebody buys and its owner sells; the vendor's line locked for 26 seconds; the ban lifted, or laid on, between question
+and answer; the buyer gone and back while his bag of eight is being loaded. After each round every thing had one place, every
+listing its thing, and no credit was missing.
+
+**With the original client:** a double click opens the vendor. As its owner: the lists For Sale and Stockroom, selling from the
+inventory and from the stockroom, taking back, fetching. As a customer: the list, Details, buying; it fetches by itself, and
+the mail has the vendor's waypoint. The list Vendors at the house's terminal, and removing one there.
+
+Open: offers to a vendor are refused ("You are not allowed to sell that item"); NPCs; the planet map.
+
+### 106. Vendors cost upkeep — new, to test in play
+
+- **15 credits an hour** for each initialized vendor ("DocSavag's Guide to the Merchant Profession", official forums, 16 September
+  2004); 12 with Efficiency II, 9 for a Master Merchant (the client's texts of the two skills). Whole hours are
+  charged, by the skills the owner has when they are, whether he is online or not. The hours are the galaxy's clock's: while
+  the ChatServer is down nobody pays.
+- **Pay Maintenance and Withdraw Maintenance** in the vendor's menu, 1 to 100,000 credits at a time (the client's text). Paying
+  takes cash first, then the bank; what is withdrawn comes in cash. Status shows the rate, the pool and how long it lasts,
+  and the condition with the price of its repair.
+- **An empty pool** takes 1% off the condition every hour. A payment repairs that first, a credit for a point, 15,000 for all of
+  it; the rest goes into the pool. At 0 the vendor is deactivated: nothing new can be put up, from the stockroom neither.
+  What is for sale goes on selling, and nothing is lost (our own choice). Any payment starts it again.
+- **A vendor with nothing for sale** brings its owner a mail after 7 days and is removed 7 days after that, with what is
+  still in its stockroom; the mail says so. What others had bought there goes to the nearest bazaar, and the
+  credits in the pool to the owner's bank. The same for one that was placed and never initialized. Nobody loses one
+  without the mail and the 7 days after it.
+
+The numbers are in `trade_settings`. What was charged goes to the galaxy's account 22 (`galaxy_account`); `trade_log` has every
+payment, warning and removal.
+
+**Migration 164, ZoneServer and ChatServer belong together.** The ChatServer charges: without the ZoneServer nobody could
+pay. For vendors that are there already the time begins when the migration runs, once; running it again doesn't
+give hours away. Their first hour begins up to an hour later, spread over it, so that they aren't all due in the same minute.
+
+All vendors pay into one line of `galaxy_account`. Every function that needs it locks it before anything else, and the ChatServer
+charges one vendor after the other, at most 500 a minute: MariaDB 11.6 and later end a transaction that changes a line somebody
+else has changed since it began to read (`innodb_snapshot_isolation`).
+
+Tested on a server of its own with two scripted players: the three rates; payments of 0, -5, 100,001 and other nonsense, more than
+one has, more than there is; one window answered twice, the same payment twice, 20 payments, withdrawals and hours at
+once; 1, 100 and 101 hours; down to 0 and up again; the days before and after the mails; the ChatServer doing both by
+itself within a minute; 140 vendors due in the same second while two players and eight more connections paid and withdrew;
+answers to payments lost on the way, once, twice and altogether. No credit was missing. The clock wasn't waited for: the
+vendors' times were set back. `mmoserverdb/tests/vendor_test.py` does the same with 300 vendors on 16 connections, on a
+database of its own: every hour, vendors that end while somebody trades there, and where the goods go.
+
+**With the original client:** Status, Pay Maintenance and Withdraw Maintenance.
+
+Open: an hour that costs more once a vendor is on the planet map.
+
 ### 53. A krayt dragon gives up the chase quickly — fixed, to test
 
 Seen with #51: every creature stopped following 64 m from its home. Pre-CU
@@ -3731,3 +3976,20 @@ Still open: the entertainer group-buff code (`EntertainerManager.cpp`, the
 two `loc != ... || loc != ...` checks next to `dance_watch_stop_self` and
 the music equivalent) has the same always-true location test and drops
 buffs; buffs are their own pass.
+
+Found in the review and fixed: an owner who handed his house over could still destroy or rename it with a window he had open
+from before, and two handovers sent together gave the house to the first, then to the second.
+
+Open: somebody banned from a house can't get at the vendor he has there; until the house's owner removes it, it takes up one of
+his places.
+
+### 104. People sat with their backs to the table, and terminals wanted to be talked to — fixed, to test in play
+
+- The rotation of the world's own things (about 7,200 rows of `items` with ids below 4294967296) was imported one column off.
+  It is only read for sitting down: whoever sat in a chair faced the wrong way. **Migration 158** puts it right; 112 things that
+  lean a little lost one number and lean a little less. `static_objects` and `terminals` have the same fault, which nothing reads.
+- Chairs standing outdoors aren't known to the zone. Whoever sat down on one was turned the way he had come from; he keeps the
+  way he looked now, and the client turns him first.
+- Every terminal was marked as somebody to talk to (options 0x108, now 0x100), so that a client offered "Converse" before "Use".
+
+Tested on a server of its own: sitting down outdoors. Not tested: chairs in buildings, the original client.

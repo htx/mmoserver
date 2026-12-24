@@ -49,7 +49,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "MessageLib/MessageLib.h"
 
-#include "ZoneServer/BuffManager.h"
 #include "ZoneServer/EntertainerManager.h"
 #include "ZoneServer/Inventory.h"
 #include "ZoneServer/MissionManager.h"
@@ -218,8 +217,7 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
         }
         loadLearnedCommands(gWorldManager->getDatabase(), player->getId());
 
-        //Initialise the buffs
-        gBuffManager->InitBuffs(player);
+        player->showBuffs();
 
         // Some info about the current build
         std::stringstream ss;
@@ -296,7 +294,7 @@ void	CharacterLoginHandler::_processSelectCharacter(Message* message, DispatchCl
         gMessageLib->sendUpdatePlayerFlags(playerObject);
 
         playerObject->getHam()->checkForRegen();
-        playerObject->getStomach()->checkForRegen();
+        playerObject->getStomach()->startDigesting();
 
 		std::map<uint64, uint64>::iterator it = playerZoneList.find(playerId);
 		if(it != playerZoneList.end())	{
@@ -583,8 +581,8 @@ void CharacterLoginHandler::_processClusterZoneTransferApprovedByPosition(Messag
 
     if((playerObject = gWorldManager->getPlayerByAccId(message->getAccountId())) != NULL && mayLeaveZone(playerObject))
     {
-        // reset to standing
-        //playerObject->states.setPosture(CreaturePosture_Upright);
+        // reset to standing: his chair stays here
+        gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Upright);
 
         // Save our player.
         gWorldManager->savePlayerSync(playerObject->getAccountId(),false);

@@ -41,6 +41,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "TreasuryManager.h"
 #include "WaypointObject.h"
 #include "Wearable.h"
+#include "Vendor.h"
+#include "VendorManager.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
 #include "ContainerManager.h"
@@ -112,6 +114,9 @@ uint32 saleAnswer(int64 outcome)
         case -10:	return 22;	// You can only sell empty containers.
         case -11:	return 5;	// Invalid sale duration.
         case -12:	return 8;	// You cannot sell an item you do not own.
+        case -14:	return 24;	// You have more vendors than you can manage.
+        case -15:	return 25;	// This vendor is at maximum capacity.
+        case -16:	return 16;	// The vendor is deactivated.
         default:	return 3;	// The local market is malfunctioning.
     }
 }
@@ -139,6 +144,7 @@ uint32 fetchAnswer(int64 outcome)
         case  -1:
         case  -8:	return 17;	// The item no longer exists.
         case  -3:	return 8;	// You cannot retrieve an item you do not own.
+        case -13:	return 12;	// You have no room in your inventory to retrieve this item.
         default:	return 3;	// You cannot retrieve the item right now.
     }
 }
@@ -395,6 +401,16 @@ void TradeManager::_processFindFriendRequestPositionMessage(Message* message,Dis
 // can be gone by then, so all is kept by its id.
 //
 
+bool TradeManager::_isAtPlace(PlayerObject* player, uint64 placeId)
+{
+    if(Vendor* vendor = dynamic_cast<Vendor*>(gWorldManager->getObjectById(placeId)))
+    {
+        return gVendorManager->mayTrade(player,vendor);
+    }
+
+    return _isAtTerminal(player,placeId);
+}
+
 bool TradeManager::_isAtTerminal(PlayerObject* player, uint64 terminalId)
 {
     BazaarTerminal* terminal = dynamic_cast<BazaarTerminal*>(gWorldManager->getObjectById(terminalId));
@@ -430,6 +446,13 @@ void TradeManager::_HandleAuctionCreateMessage(Message* message,DispatchClient* 
     BString			description;
     message->getStringUnicode16(description);
     const uint8		premium		= message->getUint8();
+    const uint8		fromStock	= auction == TRMVendor_Instant ? message->getUint8() : 0;
+
+    if(Vendor* vendor = dynamic_cast<Vendor*>(gWorldManager->getObjectById(terminalId)))
+    {
+        _sellAtVendor(player,vendor,thingId,auction,price,description,fromStock != 0);
+        return;
+    }
 
     const uint64	playerId	= player->getId();
     TangibleObject*	thing		= dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(thingId));
@@ -507,6 +530,65 @@ void TradeManager::_HandleAuctionCreateMessage(Message* message,DispatchClient* 
 }
 
 //=======================================================================================================================
+//
+// At his own vendor, from the inventory or from its stockroom. The client doesn't tell
+// what it knows: worn things and other vendors' goods are asked for like any others, and
+// how long the sale lasts is a fixed number it sends.
+//
+
+void TradeManager::_sellAtVendor(PlayerObject* player, Vendor* vendor, uint64 thingId, TRMAuctionType auction, uint32 price, const BString& description, bool fromStock)
+{
+    const uint64	playerId	= player->getId();
+    TangibleObject*	thing		= fromStock ? NULL : dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(thingId));
+    uint32			refusal		= 0;
+
+    if(auction != TRMVendor_Instant || !gVendorManager->mayTrade(player,vendor) || player->getTrade()->isAtBazaar())
+    {
+        refusal = 3;	// The vendor is malfunctioning.
+    }
+    else if(vendor->getOwner() != playerId)
+    {
+        refusal = 21;	// You are not allowed to sell that item. (Offers to vendors aren't there yet.)
+    }
+    else if(price < 1 || price > static_cast<uint32>(std::numeric_limits<int32>::max()))
+    {
+        refusal = 4;	// You must specify a valid sale price.
+    }
+    else if(!fromStock)
+    {
+        refusal = player->getTrade()->checkSale(thing,true);
+    }
+
+    if(refusal)
+    {
+        LOG(INFO) << "Vendor: " << playerId << " can't sell " << thingId << " at " << vendor->getId() << " (" << refusal << ")";
+        gMessageLib->sendCreateAuctionItemResponseMessage(player,thingId,refusal);
+        return;
+    }
+
+    std::string name, model;
+    if(thing)
+    {
+        const BString customName = thing->getCustomName();
+        name	= !customName.getLength() ? thing->getBazaarName().getAnsi() : customName.getType() == BSTRType_ANSI ? customName.getAnsi() : customName.getUtf8();
+        model	= thing->getBazaarTang().getAnsi();
+        checkPlacedInstrument(dynamic_cast<Item*>(thing),player->getClient());
+    }
+
+    // the group and the rest of a thing in the stockroom are in its listing
+    const DatabaseParams params = { std::to_string(thingId), std::to_string(thing ? thing->getTangibleGroup() : 0), std::to_string(playerId),
+        std::to_string(vendor->getId()), std::to_string(price), std::to_string(thing ? thing->getCategoryBazaar() : 0), cutText(name,127),
+        cutText(description.getUtf8(),1023), model, fromStock ? "1" : "0" };
+
+    player->getTrade()->startAtBazaar(thingId,thing);
+
+    callTrade(mDatabase,"sf_VendorSell","list",thingId,playerId,params,[=] (int64_t outcome)
+    {
+        _finishSale(playerId,thingId,0,outcome);
+    });
+}
+
+//=======================================================================================================================
 
 void TradeManager::_finishSale(uint64 playerId, uint64 thingId, int32 fromCash, int64 outcome)
 {
@@ -555,7 +637,7 @@ void TradeManager::_processTradeBuy(Message* message,DispatchClient* client)
         return;
     }
 
-    if(!_isAtTerminal(player,terminalId) || player->getTrade()->isAtBazaar() || price > static_cast<uint32>(std::numeric_limits<int32>::max()))
+    if(!_isAtPlace(player,terminalId) || player->getTrade()->isAtBazaar() || price > static_cast<uint32>(std::numeric_limits<int32>::max()))
     {
         LOG(INFO) << "Bazaar: " << player->getId() << " can't buy " << listing << " at " << terminalId;
         gMessageLib->sendBidAuctionResponseMessage(player,listing,10);	// The purchase failed.
@@ -602,7 +684,7 @@ void TradeManager::_processTradeFetch(Message* message,DispatchClient* client)
         return;
     }
 
-    if(!_isAtTerminal(player,terminalId) || player->getTrade()->isAtBazaar())
+    if(!_isAtPlace(player,terminalId) || player->getTrade()->isAtBazaar())
     {
         LOG(INFO) << "Bazaar: " << player->getId() << " can't fetch " << listing << " at " << terminalId;
         gMessageLib->sendRetrieveAuctionItemResponseMessage(player,listing,3);	// You cannot retrieve the item right now.
@@ -618,7 +700,9 @@ void TradeManager::_processTradeFetch(Message* message,DispatchClient* client)
     const uint64 playerId = player->getId();
     player->getTrade()->startAtBazaar(listing);
 
-    callTrade(mDatabase,"sf_TradeFetch","fetch",listing,playerId,{ std::to_string(listing), std::to_string(playerId), std::to_string(terminalId) },[=] (int64_t outcome)
+    // a bag from a vendor can be full: the database knows how much room it takes
+    const int32 room = static_cast<int32>(inventory->getCapacity()) - inventory->getHeadCount();
+    callTrade(mDatabase,"sf_TradeFetchRoom","fetch",listing,playerId,{ std::to_string(listing), std::to_string(playerId), std::to_string(terminalId), std::to_string(room) },[=] (int64_t outcome)
     {
         PlayerObject* player = _finishAtBazaar(playerId,listing,0,outcome);
         if(!player)
@@ -692,6 +776,11 @@ void TradeManager::handleObjectReady(Object* object,DispatchClient* client)
 
     if(!inventory || gWorldManager->existObject(object))
     {
+        if(inventory)
+        {
+            // what is in a bag is known by its id, and deleted with the bag: it is the other one's
+            object->getObjects()->clear();
+        }
         delete object;
         return;
     }

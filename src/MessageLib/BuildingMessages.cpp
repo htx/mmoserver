@@ -427,3 +427,34 @@ bool MessageLib::sendBanList(PlayerStructure* structure, PlayerObject* playerObj
     return(true);
 }
 
+//======================================================================================================================
+//
+// sends the list of who may have a vendor in a structure
+//
+
+bool MessageLib::sendVendorList(const BStringVector& names, PlayerObject* playerObject)
+{
+    if(!(playerObject->isConnected()))
+        return(false);
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opSendPermissionList);
+    mMessageFactory->addUint32(names.size());
+
+    for(BString name : names)
+    {
+        name.convert(BSTRType_Unicode16);
+        mMessageFactory->addString(name);
+    }
+
+    mMessageFactory->addUint32(0); // ???
+    BString list = "VENDOR";
+    list.convert(BSTRType_Unicode16);
+    mMessageFactory->addString(list);
+    mMessageFactory->addUint32(0); // ???
+
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Client, 5);
+
+    return(true);
+}
+

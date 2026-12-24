@@ -63,6 +63,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "TreasuryManager.h"
 #include "Tutorial.h"
 #include "UIManager.h"
+#include "Vendor.h"
+#include "VendorManager.h"
 //#include "Wearable.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -80,6 +82,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CraftingSession.h"
 #include "ZoneServer/StateManager.h"
 #include "ZoneServer/LocomotionState.h"
+#include "CombatManager.h"
+#include "Common/FoodRules.h"
 #include "SwgProtocol/BurstRunEvents.h"
 #include "SwgProtocol/ObjectControllerEvents.h"
 
@@ -425,6 +429,19 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 		
 	}
 
+	// Into somebody else's hands or inventory: no creature takes anything this way. Players
+	// trade, scripts and conversations have ways of their own. A vendor is no container.
+	Object* holder = targetContainer;
+	for(int depth = 0; holder && !dynamic_cast<CreatureObject*>(holder) && depth < 16; ++depth)
+	{
+		holder = gWorldManager->getObjectById(holder->getParentId());
+	}
+	if((holder && dynamic_cast<CreatureObject*>(holder) && holder != playerObject) || dynamic_cast<Vendor*>(targetContainer))
+	{
+		gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), playerObject);
+		return false;
+	}
+
 	if(Bank* bank = dynamic_cast<Bank*>(targetContainer))
 	{
 		if(!safetyDepositReachable(bank, playerObject))
@@ -544,6 +561,13 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 	//we wont get here if its an inventory
 	if(tangibleContainer && (!tangibleContainer->checkCapacity(objectSize,playerObject))) //automatically sends errormsg to player
 	{
+		return false;
+	}
+
+	// neither a room nor a container: nothing can be put there
+	if(!tangibleContainer)
+	{
+		gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), playerObject);
 		return false;
 	}
 
@@ -766,6 +790,13 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	// lines use LOG, one per transfer (KNOWN_ISSUES #17).
 	LOG(INFO) << "Transfer of " << targetId << " by " << playerObject->getId() << " from " << tangible->getParentId()
 	          << " to " << targetContainerId << " (link " << linkType << ")";
+
+	// it has rules of its own, and its owner needs no rights to what lies in the house
+	if(Vendor* vendor = dynamic_cast<Vendor*>(itemObject))
+	{
+		gVendorManager->transfer(playerObject, vendor, targetContainerId);
+		return;
+	}
 
 	// We may want to transfer other things than items...basically tangibleObjects!
 	// resourcecontainers / factory crates
@@ -1514,13 +1545,11 @@ void ObjectController::_handleClientLogout(uint64 targetId,Message* message,Obje
 // start burst run
 //
 
-bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* cmd_properties) {
-    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-    if (!player) {
-        return false;
-    }
+namespace {
 
-    //can we burst run right now ??
+// False if he is running already or still tired, after telling him.
+bool mayBurstRun(PlayerObject* player)
+{
     if(player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRun)) {
         gMessageLib->SendSystemMessage(L"You are already running as hard as you can.", player);
         return false;
@@ -1530,19 +1559,13 @@ bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectCont
         gMessageLib->SendSystemMessage(OutOfBand("combat_effects", "burst_run_wait"), player);
         return false;
     }
+    return true;
+}
 
-    // Create a pre-command processing event.
-    auto pre_execute_event = std::make_shared<PreCommandExecuteEvent>(object->getId());
-    pre_execute_event->target_id(0); // This command never has a target.
-    pre_execute_event->command_crc(cmd_properties->mCmdCrc);
-
-    // Trigger a pre-command execute event and get the result. This allows
-    // any listeners a last chance to veto the processing of the command.
-    if (!gEventDispatcher.Deliver(pre_execute_event).get()) {
-        return false;
-    }
-
-
+// He runs, and rests for this long afterwards.
+void startBurstRun(PlayerObject* player, uint64_t rest_ms)
+{
+    const uint64_t player_id = player->getId();
 
     // Update the player's speed modifier.
     player->setCurrentSpeedModifier(player->getCurrentSpeedModifier()*2);
@@ -1562,14 +1585,12 @@ bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectCont
     // third-person one gave its client "NO GRAMMAR DATA".
     gMessageLib->sendCombatSpam(player, player, 0, "cbt_spam", "burstrun_start", NULL, 0, L"", false);
 
-    const uint64_t player_id = player->getId();
-
     // Duration of the burst run effect in seconds.
     uint32_t effect_duration_sec = gWorldConfig->getConfiguration<uint32_t>("Player_BurstRun_Time", 60);
 
     // Create a delayed event for the end of the burst run and attach a custom
     // callback to be executed 60 seconds after being triggered.
-    auto burst_end_event = std::make_shared<BurstRunEndEvent>(object->getId(), effect_duration_sec * 1000, [player_id] {
+    auto burst_end_event = std::make_shared<BurstRunEndEvent>(player_id, effect_duration_sec * 1000, [player_id] {
         // He may have left meanwhile. Is he still here, and his burst run flag still set?
         PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(player_id));
         if(player && player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRun)) {
@@ -1592,7 +1613,7 @@ bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectCont
 
     // Create a delayed event for the end of the burst run cool-down timer and attach
     // a custom callback to be executed 6 minutes after being triggered.
-    auto burst_cooldown_end_event = std::make_shared<BurstRunCooldownEndEvent>(object->getId(), static_cast<uint64_t>(cmd_properties->mDelayMultiplier) * 1000, [player_id] {
+    auto burst_cooldown_end_event = std::make_shared<BurstRunCooldownEndEvent>(player_id, rest_ms, [player_id] {
         PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(player_id));
         if(player && player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRunCD)) {
             // Turn off the burst run cool-down flag and alert the player.
@@ -1606,6 +1627,68 @@ bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectCont
 
     // Notify any curious listeners of the event.
     gEventDispatcher.Notify(burst_end_event);
+}
 
+}  // namespace
+
+bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* cmd_properties) {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+    if (!player) {
+        return false;
+    }
+
+    if(!mayBurstRun(player)) {
+        return false;
+    }
+
+    // Create a pre-command processing event.
+    auto pre_execute_event = std::make_shared<PreCommandExecuteEvent>(object->getId());
+    pre_execute_event->target_id(0); // This command never has a target.
+    pre_execute_event->command_crc(cmd_properties->mCmdCrc);
+
+    // Trigger a pre-command execute event and get the result. This allows
+    // any listeners a last chance to veto the processing of the command.
+    if (!gEventDispatcher.Deliver(pre_execute_event).get()) {
+        return false;
+    }
+
+    startBurstRun(player, static_cast<uint64_t>(cmd_properties->mDelayMultiplier) * 1000);
+    return true;
+}
+
+//======================================================================================================================
+
+bool burstRunByFood(PlayerObject* player, int cost_less, int rest_less)
+{
+    const CmdPropertyMap::const_iterator it = gObjControllerCmdPropertyMap.find(opOCburstrun);
+    if(it == gObjControllerCmdPropertyMap.end()) {
+        return false;
+    }
+    if(player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRun)) {
+        gMessageLib->SendSystemMessage(OutOfBand("combat_effects", "burst_run_no"), player);
+        return false;
+    }
+    if(!mayBurstRun(player)) {
+        return false;
+    }
+    const ObjectControllerCmdProperties* command = it->second;
+
+    // As the command: not while dizzy, sitting, riding...
+    int32 costs[3] = {};
+    gCombatManager->flatCosts(player, command, costs[0], costs[1], costs[2]);
+    for(int32& cost : costs) {
+        cost = static_cast<int32>(common::PercentLess(cost, cost_less));
+    }
+    if(!(command->mPostureMask & (1ull << player->states.getPosture())) || player->states.checkStatesEither(command->mStates)
+            || !player->getHam()->checkMainPools(costs[0], costs[1], costs[2])) {
+        gMessageLib->SendSystemMessage(OutOfBand("combat_effects", "burst_run_no"), player);
+        return false;
+    }
+    player->getHam()->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, -costs[0]);
+    player->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -costs[1]);
+    player->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -costs[2]);
+
+    gMessageLib->SendSystemMessage(OutOfBand("combat_effects", "instant_burst_run"), player);
+    startBurstRun(player, static_cast<uint64_t>(common::PercentLess(command->mDelayMultiplier, rest_less) * 1000));
     return true;
 }

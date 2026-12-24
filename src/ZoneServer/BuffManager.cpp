@@ -24,582 +24,202 @@ License along with this library; if not, write to the Free Software
 Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
+
 #include "BuffManager.h"
 
-#include "BuffDBItem.h"
+#include <algorithm>
+#include <sstream>
+#include <vector>
+
+#include <cppconn/resultset.h>
+
+#include "Buff.h"
+#include "MedicManager.h"
+#include "MissionManager.h"
 #include "PlayerObject.h"
+#include "Stomach.h"
 #include "WorldManager.h"
 
-#include "MessageLib/MessageLib.h"
-
 #include "DatabaseManager/Database.h"
-#include "DatabaseManager/DatabaseManager.h"
 #include "DatabaseManager/DatabaseResult.h"
-#include "DatabaseManager/DataBinding.h"
 
-
-
-
+#include "Utils/clock.h"
 #include "Utils/logger.h"
+#include "Utils/rand.h"
 
+namespace {
 
+double roll()
+{
+    return gRandom->getRand() / (RAND_MAX + 1.0);
+}
 
+} // namespace
 
-bool			BuffManager::mInsFlag = false;
+//======================================================================================================================
+
 BuffManager*	BuffManager::mSingleton = NULL;
 
-struct buffAsyncContainer
-{
-    Buff*				buff;
-    PlayerObject*		player;
-    uint64				currentTime;
-    BMQuery				mQueryType;
-    WMAsyncContainer*	asyncContainer;
-    void*				callBack;
+//======================================================================================================================
 
-};
-
-BuffManager::BuffManager(Database *database):mDatabase(database)
+BuffManager* BuffManager::Init(Database* database)
 {
-}
-
-BuffManager::~BuffManager(void)
-{
-}
-BuffManager* BuffManager::Init(Database *database)
-{
-    if(mInsFlag == false)
+    if(!mSingleton)
     {
         mSingleton = new BuffManager(database);
-        mInsFlag = true;
-        return mSingleton;
     }
-    else
-        return mSingleton;
+    return mSingleton;
 }
-void BuffManager::handleDatabaseJobComplete(void *ref, DatabaseResult *result)
+
+//======================================================================================================================
+
+void BuffManager::destroySingleton()
 {
-    buffAsyncContainer* asyncContainer = reinterpret_cast<buffAsyncContainer*>(ref);
-
-    if(!asyncContainer)
-    {
-        if(result)
-            //mDatabase->DestroyResult(result);
-            return;
-    }
-
-    switch(asyncContainer->mQueryType)
-    {
-        //we started saving a player ASync - give it back to the WorldManager
-    case BMQuery_Save_Async:
-    {
-        //get the player and check whether this was the last buff callback
-        PlayerObject* playerObject			= asyncContainer->player;
-
-        playerObject->DecBuffAsyncCount();
-
-        //if this is the last callback continue with saving the players data
-        if(!playerObject->GetBuffAsyncCount())
-        {
-
-            //the asynccontainer was prepared by the worldmanager
-            WMAsyncContainer* asContainer = asyncContainer->asyncContainer;
-
-            // position save - the callback will be in the worldmanager to proceed with the rest of the safe
-            mDatabase->executeSqlAsync(reinterpret_cast<DatabaseCallback*>(asyncContainer->callBack),asContainer,"UPDATE %s.characters SET parent_id=%" PRIu64 ",oX=%f,oY=%f,oZ=%f,oW=%f,x=%f,y=%f,z=%f,planet_id=%u,jedistate=%u WHERE id=%" PRIu64 "",
-                                        mDatabase->galaxy(),playerObject->getParentId()
-                                       ,playerObject->mDirection.x,playerObject->mDirection.y,playerObject->mDirection.z,playerObject->mDirection.w
-                                       ,playerObject->mPosition.x,playerObject->mPosition.y,playerObject->mPosition.z
-                                       ,gWorldManager->getZoneId(),playerObject->getJediState(),playerObject->getId());
-            
-
-            //Free up Memory
-            SAFE_DELETE(asyncContainer);
-            BuffList::iterator it = playerObject->GetBuffList()->begin();
-            while(it != playerObject->GetBuffList()->end())
-            {
-                SAFE_DELETE(*it);
-                it = playerObject->GetBuffList()->erase(it);
-            }
-        }
-
-
-    }
-    break;
-
-    case BMQuery_Buffs:
-    {
-        LoadBuffsFromResult(asyncContainer, result);
-
-    }
-    break;
-    case BMQuery_Buff_Attributes:
-    {
-        LoadBuffAttributesFromResult(asyncContainer, result);
-    }
-    break;
-    case BMQuery_Delete:
-    {
-        SAFE_DELETE(asyncContainer);
-    }
-    break;
-    case BMQuery_Null:
-    {
-    }
-    break;
-    default:
-    {
-    }
-    break;
-    }
+    delete mSingleton;
+    mSingleton = NULL;
 }
-void BuffManager::LoadBuffsFromResult(buffAsyncContainer* asyncContainer, DatabaseResult* result)
+
+//======================================================================================================================
+
+void BuffManager::schedule(CreatureObject* creature, Buff& buff)
 {
-    DataBinding*	buffBinding = mDatabase->createDataBinding(9);
-    buffBinding->addField(DFT_uint64,offsetof(BuffDBItem,mBuffId),8,0);
-    buffBinding->addField(DFT_uint64,offsetof(BuffDBItem,mTargetId),8,1);
-    buffBinding->addField(DFT_uint64,offsetof(BuffDBItem,mInstigatorId),8,2);
-    buffBinding->addField(DFT_uint32,offsetof(BuffDBItem,mMaxTicks),4,3);
-    buffBinding->addField(DFT_uint64,offsetof(BuffDBItem,mTickLength),8,4);
-    buffBinding->addField(DFT_uint32,offsetof(BuffDBItem,mCurrentTick),4,5);
-    buffBinding->addField(DFT_uint32,offsetof(BuffDBItem,mIconCRC),4,6);
-    buffBinding->addField(DFT_uint64,offsetof(BuffDBItem,mPausedGlobalTick),8,7);
-    buffBinding->addField(DFT_uint64,offsetof(BuffDBItem,mStartGlobalTick),8,8);
-
-    uint64 rowCount = result->getRowCount();
-
-    if(rowCount == 0)
+    // Steps of five seconds: our own choice. Each tells the client the new maxima.
+    const int64 kStep = 5000;
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    buff.due = buff.ends > now ? now + common::NextInDowner(buff.ends - now, buff.downer, kStep) : buff.ends;
+    if(buff.sick)
     {
-        SAFE_DELETE(asyncContainer);
-        mDatabase->destroyDataBinding(buffBinding);
-        return;
+        buff.due = std::min(buff.due, buff.sick);
     }
+    mDue.insert(std::make_tuple(buff.due, creature->getId(), buff.id));
+}
 
-    PlayerObject*	player			= asyncContainer->player;
+//======================================================================================================================
 
-    BuffDBItem* tmp = new BuffDBItem();
-    for(uint64 i = 0; i < rowCount; i++)
+uint64 BuffManager::sickAgain() const
+{
+    return static_cast<uint64>(gMedicManager->rules().sickAgain(roll(), roll()) * 1000);
+}
+
+//======================================================================================================================
+//
+// The buff may be over already, and its creature gone: they are looked for when it is time.
+//
+
+void BuffManager::process()
+{
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    while(!mDue.empty() && std::get<0>(*mDue.begin()) <= now)
     {
-        result->getNextRow(buffBinding,tmp);
-
-        //Check player hasn't been logged out for more than 10mins
-        if((asyncContainer->currentTime - tmp->mPausedGlobalTick) < 600000)
+        const auto due = *mDue.begin();
+        mDue.erase(mDue.begin());
+        if(CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(std::get<1>(due))))
         {
-            Buff* buffTemp = Buff::FromDB(tmp, asyncContainer->currentTime);
-            //Check there is time left
-            if(buffTemp->GetRemainingTime(asyncContainer->currentTime) >0)
-            {
-                buffTemp->setTarget(player);
-                player->AddBuff(buffTemp);
-                player->IncBuffAsyncCount();
-            } else {
-                SAFE_DELETE(buffTemp);
-            }
+            creature->buffIsDue(std::get<2>(due), std::get<0>(due));
         }
     }
-    SAFE_DELETE(tmp);
-    mDatabase->destroyDataBinding(buffBinding);
+}
 
+//======================================================================================================================
 
-    BuffList::iterator it = player->GetBuffList()->begin();
-
-    while(it != player->GetBuffList()->end())
+void BuffManager::ended(CreatureObject* creature, const Buff& buff, BuffEnd why)
+{
+    if(why == BuffEnd::Time && buff.family == kPerformanceTimer)
     {
-        asyncContainer->buff = *it;
-        LoadBuffAttributes(asyncContainer);
-        it++;
+        gMissionManager->missionCompleteEntertainer(dynamic_cast<PlayerObject*>(creature), buff.id);
     }
-
-
-    asyncContainer->mQueryType = BMQuery_Delete;
-
-    int8 sql2[550];
-    sprintf(sql2, "delete from %s.character_buffs where character_id = %" PRIu64 ";",mDatabase->galaxy(), player->getId());
-    mDatabase->executeSqlAsync(this,asyncContainer,sql2);
-    
 }
 
-//=============================================================================
-//
-//
+//======================================================================================================================
 
-void BuffManager::LoadBuffAttributesFromResult(buffAsyncContainer* asyncContainer, DatabaseResult* result)
+std::string BuffManager::saveStatement(PlayerObject* player) const
 {
-
-    DataBinding*	buffBinding = mDatabase->createDataBinding(4);
-    buffBinding->addField(DFT_uint64,offsetof(BuffAttributeDBItem,mType),8,0);
-    buffBinding->addField(DFT_int32,offsetof(BuffAttributeDBItem,mInitialValue),4,1);
-    buffBinding->addField(DFT_int32,offsetof(BuffAttributeDBItem,mTickValue),4,2);
-    buffBinding->addField(DFT_int32,offsetof(BuffAttributeDBItem,mFinalValue),4,3);
-
-    uint64 rowCount = result->getRowCount();
-
-    BuffAttributeDBItem* tmp = new BuffAttributeDBItem();
-    for(uint64 i = 0; i < rowCount; i++)
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    std::vector<common::SavedBuff> saved;
+    for(const Buff& buff : player->getBuffs())
     {
-        result->getNextRow(buffBinding,tmp);
-        asyncContainer->buff->AddAttribute(BuffAttribute::FromDB(tmp));
-    }
-
-    asyncContainer->buff->SetInit(true);
-    SAFE_DELETE(tmp);
-    mDatabase->destroyDataBinding(buffBinding);
-
-    //Start the buff later on - we want to avoid racing conditions with the knownplayer map
-    //asyncContainer->buff->ReInit();
-    asyncContainer->player->DecBuffAsyncCount();
-    asyncContainer->mQueryType=BMQuery_Delete;
-    int8 sql2[550];
-    sprintf(sql2, "delete from %s.character_buff_attributes where character_id = %" PRIu64 " and buff_id = %" PRIu64 ";",mDatabase->galaxy(), asyncContainer->player->getId(), asyncContainer->buff->GetDBID());
-    
-    mDatabase->executeSqlAsync(this,asyncContainer,sql2);
-
-    //we use the asyncContainer again the line above
-}
-
-//=============================================================================
-//
-//
-
-
-
-bool BuffManager::SaveBuffsAsync(WMAsyncContainer* asyncContainer,DatabaseCallback* callback, PlayerObject* playerObject, uint64 currenttime)
-{
-    //we need to count our asyncalls we are going to do and store it in the player object
-    //the attribute asynccall will get all out with the worldmanager - when the last call has processed
-    //the worldmanager will proceed with saving
-    uint32 buffCount = 0;
-
-    // also for a player whose client is gone (logged out by closing it): its buffs are kept
-    if(playerObject) {
-        //Remove Deleted Buffs
-        playerObject->CleanUpBuffs();
-
-        playerObject->SetBuffAsyncCount(0);
-
-        //count the calls necessary
-        BuffList::iterator it = playerObject->GetBuffList()->begin();
-        while(it != playerObject->GetBuffList()->end())
+        if(!buff.saved)
         {
-            //Check if it is an active Buff
-            if(!(*it)->GetIsMarkedForDeletion())
-            {
-                //TODO Check whether this is a buff that needs saving or just undoing or neither or both
-
-                gWorldManager->removeBuffToProcess((*it)->GetID());
-
-                //store the amount of async calls so we know when the last call finished
-                playerObject->IncBuffAsyncCount(); //this is the buff
-
-                playerObject->IncBuffAsyncCount(); //all attributes of a buff are stored in a single query
-
-                //Save to DB, and remove from the Process Queue
-                if(AddBuffToDB(asyncContainer, callback, *it, currenttime))
-                    buffCount++;
-            }
-            it++;
+            continue;
         }
+        common::SavedBuff one;
+        one.family = buff.family;
+        one.icon = buff.icon;
+        one.strength = buff.strength;
+        one.uses = buff.uses;
+        one.left = static_cast<int64>(buff.ends) - static_cast<int64>(now);
+        one.outlivesDeath = buff.outlivesDeath;
+        one.amounts = buff.amounts;
+        one.downer = buff.downer;
+        // Not only a downer leaves a pool owing something: a radioactive sample does too.
+        const bool takes = std::any_of(buff.amounts.begin(), buff.amounts.end(), [] (const auto& amount) { return amount.second < 0; });
+        if(buff.downer.lasts || takes)
+        {
+            one.downer.owed = player->getOwed();
+        }
+        saved.push_back(one);
     }
 
-    return(buffCount>0);
-
+    const std::string buffs = mDatabase->escapeString(common::WriteBuffs(saved));
+    std::ostringstream sql;
+    sql << "INSERT INTO " << mDatabase->galaxy() << ".character_condition (character_id, food, drink, buffs, saved_at) VALUES ("
+        << player->getId() << "," << player->getStomach()->getFood() << "," << player->getStomach()->getDrink() << ",'" << buffs
+        << "',UNIX_TIMESTAMP()) ON DUPLICATE KEY UPDATE"
+        << " food=VALUES(food), drink=VALUES(drink), buffs=VALUES(buffs), saved_at=VALUES(saved_at)";
+    return sql.str();
 }
-void BuffManager::SaveBuffs(PlayerObject* playerObject, uint64 currenttime)
-{
-    //RemovedDeleted Buffs
-    playerObject->CleanUpBuffs();
 
-    BuffList::iterator it = playerObject->GetBuffList()->begin();
-    while(it != playerObject->GetBuffList()->end())
+//======================================================================================================================
+
+std::string BuffManager::loadStatement(uint64 playerId) const
+{
+    std::ostringstream sql;
+    sql << "SELECT buffs, GREATEST(CAST(UNIX_TIMESTAMP() AS SIGNED) - saved_at, 0), food, drink FROM "
+        << mDatabase->galaxy() << ".character_condition WHERE character_id=" << playerId;
+    return sql.str();
+}
+
+//======================================================================================================================
+
+void BuffManager::load(PlayerObject* player, DatabaseResult* result)
+{
+    std::vector<common::SavedBuff> saved;
+    int64 away = 0;
+    if(result && result->getResultSet() && result->getResultSet()->next())
     {
-        Buff* temp = *it;
-        //Check if it is an active Buff
-        if(!temp->GetIsMarkedForDeletion())
-        {
-            //Save to DB, and remove from the Process Queue
-            AddBuffToDB(temp, currenttime);
-            gWorldManager->removeBuffToProcess(temp->GetID());
-        }
-
-        //Free up Memory
-        temp->EraseAttributes();
-        it = playerObject->GetBuffList()->erase(it);
+        saved = common::ReadBuffs(result->getResultSet()->getString(1).c_str());
+        away = result->getResultSet()->getInt64(2) * 1000;
+        player->getStomach()->restore(result->getResultSet()->getDouble(3), result->getResultSet()->getDouble(4), away / 1000.0);
     }
 
-}
-
-//=============================================================================
-//
-//
-
-void BuffManager::LoadBuffs(PlayerObject* playerObject, uint64 currenttime)
-{
-    //check we don't have ghosted buffs
-    if(playerObject->GetNoOfBuffs() > 0)
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    std::vector<uint64> over;
+    for(const common::SavedBuff& one : saved)
     {
-        LOG(WARNING) << "PlayerObject has ghosted Buffs. Inform a developer";
-        gMessageLib->SendSystemMessage(L"You appear to have Ghosted Buffs (Bug #958). Please inform an SWG:ANH developer or Server Admin you saw this message", playerObject);
-        return;
+        Buff buff;
+        buff.family = one.family;
+        buff.icon = one.icon;
+        buff.strength = one.strength;
+        buff.uses = one.uses;
+        buff.outlivesDeath = one.outlivesDeath;
+        buff.amounts = one.amounts;
+        buff.downer = one.downer;
+        buff.id = nextId();
+        buff.ends = now + std::max<int64>(one.left - away, 0);
+        player->restoreBuff(buff);
+        if(one.left <= away)
+        {
+            over.push_back(buff.id);
+        }
     }
-
-
-    buffAsyncContainer* envelope	= new buffAsyncContainer();
-    envelope->mQueryType	= BMQuery_Buffs;
-    envelope->currentTime	= currenttime;
-    envelope->player		= playerObject;
-
-    int8 sql[550];
-    sprintf(sql, "SELECT buff_id,character_id,instigator_id,max_ticks,tick_length,current_tick,icon,current_global_tick,start_global_tick from character_buffs where character_id = %" PRIu64, playerObject->getId());
-    mDatabase->executeSqlAsync(this,envelope,sql);
-    
-}
-
-//=============================================================================
-//
-//
-
-void BuffManager::LoadBuffAttributes(buffAsyncContainer* envelope)
-{
-    buffAsyncContainer* temp = new buffAsyncContainer();
-    temp->asyncContainer = envelope->asyncContainer;
-    temp->buff = envelope->buff;
-    temp->callBack = envelope->callBack;
-    temp->currentTime = envelope->currentTime;
-    temp->mQueryType = BMQuery_Buff_Attributes;
-    temp->player = envelope->player;
-
-    int8 sql[550];
-    sprintf(sql, "SELECT type,initial,tick,final from %s.character_buff_attributes where character_id = %" PRIu64 " and buff_id = %" PRIu64 ";",mDatabase->galaxy(), envelope->player->getId(), envelope->buff->GetDBID());
-    mDatabase->executeSqlAsync(this,temp,sql);
-    
-}
-
-//=============================================================================
-//saves the buff to db asynchronically and gives the callbackhandler
-//
-
-bool BuffManager::AddBuffToDB(WMAsyncContainer* asyncContainer,DatabaseCallback* callback, Buff* buff, uint64 currenttime)
-{
-    // we are counting the queries we will have to start so the callbackhandler knows when the last query is through
-    // not sure what to do for creatures yet but my guess is thatthe handling will be very similiar
-    // thus the respective counter is in the creatureobject
-    // all asyncqueries will be returned to the callbackHandler provided
-    // we can decrease then the call counter of the creature object and in the case it reaches zero continue with
-    // whatever it was we set out to do
-
-
-    //If we have been passed a null Buff
-    if(!buff)
-        return false;
-
-    //Get PlayerObjects from CreatureObjects
-    PlayerObject* player = nullptr;
-    PlayerObject* target = nullptr;
-
-    try {
-        player = dynamic_cast<PlayerObject*>(buff->GetTarget());
-        target = dynamic_cast<PlayerObject*>(buff->GetInstigator());   //what is the difference ?
-    } catch (...) {
-        // The target or the instigator may have logged off in the process, bail out.
-        return false;
-    }
-
-    //If target is a player, not Creature/NPC
-    if(player)
+    for(const common::SavedBuff& one : saved)
     {
-        //Get ID for Instigator (if not Creature/NPC)
-        uint64 instigatorid = 0;
-        if(target)
-        {
-            instigatorid = target->getId();
-        }
-
-        uint32 bufficon = buff->GetIcon();
-        int8 sql[550];
-        sprintf(sql, "INSERT INTO %s.character_buffs (character_id, buff_id, instigator_id, max_ticks, tick_length, current_tick, icon, current_global_tick, start_global_tick) values(",mDatabase->galaxy());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", player->getId());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", buff->GetID());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", instigatorid);
-        sprintf(sql+strlen(sql), "%u,", buff->GetNoOfTicks());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", buff->GetTickLength());
-        sprintf(sql+strlen(sql), "%u,", buff->GetCurrentTickNumber());
-        sprintf(sql+strlen(sql), "%u,", bufficon);
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", currenttime);
-        sprintf(sql+strlen(sql), "%" PRIu64 ");", buff->GetStartGlobalTick());
-
-        buffAsyncContainer*	asContainer = new(buffAsyncContainer);
-        asContainer->mQueryType		= BMQuery_Save_Async;
-        asContainer->player			= player;
-        asContainer->asyncContainer	= asyncContainer;
-        asContainer->callBack		= callback;
-
-
-        mDatabase->executeSqlAsync(this,asContainer,sql);
-        
-
-
-        int8 sql2[550];
-        sprintf(sql2, "INSERT INTO %s.character_buff_attributes (buff_id,character_id,type,initial,tick,final) VALUES",mDatabase->galaxy());
-        //Add Attributes
-        AttributeList::iterator it = buff->Attributes.begin();
-
-        //if we have no attributes
-        if(it == buff->Attributes.end())
-        {
-            return true; //the first part generates already a callback
-        }
-
-        while(it != buff->Attributes.end())
-        {
-            BuffAttribute* batemp = *it;
-
-            sprintf(sql2+strlen(sql2), "(%" PRIu64 ",", buff->GetID());
-            sprintf(sql2+strlen(sql2), "%" PRIu64 ",", player->getId());
-            sprintf(sql2+strlen(sql2), "%" PRIu64 ",", batemp->GetType());
-            sprintf(sql2+strlen(sql2), "%d,", batemp->GetInitialValue());
-            sprintf(sql2+strlen(sql2), "%d,", batemp->GetTickValue());
-
-            AttributeList::iterator it2 = it;
-            it2++;
-            if(it2 != buff->Attributes.end())
-            {
-                sprintf(sql2+strlen(sql2), "%d),", batemp->GetFinalValue());
-            } else
-            {
-                sprintf(sql2+strlen(sql2), "%d);", batemp->GetFinalValue());
-            }
-            it++;
-        }
-
-        asContainer					= new(buffAsyncContainer);
-        asContainer->mQueryType		= BMQuery_Save_Async;
-        asContainer->player			= player;
-        asContainer->asyncContainer	= asyncContainer;
-        asContainer->callBack		= callback;
-
-        mDatabase->executeSqlAsync(this,asContainer,sql2);
-        
-
-        return true;
+        player->setOwed(one.downer.owed);
     }
-    else
-        return false;
-
-}
-
-//=============================================================================
-//saves the buff to db sync
-//
-
-void BuffManager::AddBuffToDB(Buff* buff, uint64 currenttime)
-{
-    //If we have been passed a null Buff
-    if(!buff)
-        return;
-
-    //Check for deletion of buff
-    if(buff->GetIsMarkedForDeletion())
-        return;
-
-
-    buffAsyncContainer* envelope	= new buffAsyncContainer();
-    envelope->mQueryType	= BMQuery_Null;
-
-    /*TODO Should I Reset the Stat here on the player so it doesn't get double buffed
-    	For now, this is dealt with by removing hte modifiers when saving Player HAM to DB,
-    	but this might not be the best long term solution
-    */
-
-    //Get PlayerObjects from CreatureObjects
-    PlayerObject* Player = dynamic_cast<PlayerObject*>(buff->GetTarget());
-    PlayerObject* target = dynamic_cast<PlayerObject*>(buff->GetInstigator());
-
-    //If target is a player, not Creature/NPC
-    if(Player)
+    player->buffsRestored(over);
+    if(!saved.empty())
     {
-        //Get ID for Instigator (if not Creature/NPC)
-        uint64 instigatorid = 0;
-        if(target)
-        {
-            instigatorid = target->getId();
-        }
-
-        uint32 bufficon = buff->GetIcon();
-        int8 sql[550];
-        sprintf(sql, "INSERT INTO %s.character_buffs (character_id, buff_id, instigator_id, max_ticks, tick_length, current_tick, icon, current_global_tick, start_global_tick) values(",mDatabase->galaxy());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", Player->getId());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", buff->GetID());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", instigatorid);
-        sprintf(sql+strlen(sql), "%u,", buff->GetNoOfTicks());
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", buff->GetTickLength());
-        sprintf(sql+strlen(sql), "%u,", buff->GetCurrentTickNumber());
-        sprintf(sql+strlen(sql), "%u,", bufficon);
-        sprintf(sql+strlen(sql), "%" PRIu64 ",", currenttime);
-        sprintf(sql+strlen(sql), "%" PRIu64 ");", buff->GetStartGlobalTick());
-
-        //Lloydyboy Changed Save SQL back to Sync, not ASync to ensure this is saved, before new zone loads
-        //mDatabase->ExecuteSqlAsync(this,envelope,sql);
-        mDatabase->destroyResult(mDatabase->executeSynchSql(sql));
-
-        int8 sql2[550];
-        sprintf(sql2, "INSERT INTO %s.character_buff_attributes (buff_id,character_id,type,initial,tick,final) VALUES",mDatabase->galaxy());
-        //Add Attributes
-        AttributeList::iterator it = buff->Attributes.begin();
-
-        //if we have no attributes
-        if(it == buff->Attributes.end())
-        {
-            return;
-        }
-
-        while(it != buff->Attributes.end())
-        {
-            BuffAttribute* batemp = *it;
-
-            //undo the attribute pre safe - we will reapply this on login
-            buff->ModifyAttribute(batemp->GetType(), batemp->GetFinalValue());
-
-            sprintf(sql2+strlen(sql2), "(%" PRIu64 ",", buff->GetID());
-            sprintf(sql2+strlen(sql2), "%" PRIu64 ",", Player->getId());
-            sprintf(sql2+strlen(sql2), "%" PRIu64 ",", batemp->GetType());
-            sprintf(sql2+strlen(sql2), "%d,", batemp->GetInitialValue());
-            sprintf(sql2+strlen(sql2), "%d,", batemp->GetTickValue());
-
-            AttributeList::iterator it2 = it;
-            it2++;
-            if(it2 != buff->Attributes.end())
-            {
-                sprintf(sql2+strlen(sql2), "%d),", batemp->GetFinalValue());
-            } else {
-                sprintf(sql2+strlen(sql2), "%d);", batemp->GetFinalValue());
-            }
-            it++;
-        }
-
-        //Lloydyboy Changed Save SQL back to Sync, not ASync to ensure this is saved, before new zone loads
-        //mDatabase->ExecuteSqlAsync(this,envelope,sql2);
-        
-		//then just put the notification of the new zone into the callback handler ?
-		//having the zone wait for synch db calls everytime someone travels is simply stupid
-        mDatabase->destroyResult(mDatabase->executeSynchSql(sql2));
+        LOG(INFO) << "Player " << player->getId() << " comes back after " << away / 1000 << " s with " << saved.size()
+                  << " buffs, " << over.size() << " of them over";
     }
 }
-
-//=============================================================================
-//
-//
-
-void BuffManager::InitBuffs(PlayerObject* Player)
-{
-    BuffList::iterator it = Player->GetBuffList()->begin();
-    while(it != Player->GetBuffList()->end())
-    {
-        Buff* temp = *it;
-        temp->ReInit();
-
-        it++;
-    }
-}
-
-
-

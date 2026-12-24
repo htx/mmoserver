@@ -58,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "StructureHeightmapAsyncContainer.h"
 #include "Trade.h"
 #include "TreasuryManager.h"
+#include "VendorManager.h"
 #include "Heightmap.h"
 
 #include "Common/OutOfBand.h"
@@ -704,6 +705,7 @@ std::string StructureManager::whatIsLeftIn(PlayerStructure* structure)
 		<< " OR EXISTS (SELECT 1 FROM " << db << ".resource_containers" << inCells
 		<< " OR EXISTS (SELECT 1 FROM " << db << ".containers" << inCells
 		<< " OR EXISTS (SELECT 1 FROM " << db << ".persistent_npcs n INNER JOIN " << db << ".structure_cells c ON (c.id = n.parentId) WHERE c.parent_id = " << id << ")"
+		<< " OR EXISTS (SELECT 1 FROM " << db << ".vendors WHERE structure_id = " << id << " AND state < 3)"
 		<< " THEN 'clear_building_for_delete'"
 		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".factories WHERE ID = " << id << " AND ManSchematicID <> 0) THEN 'remove_schematic_for_delete'"
 		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".items" << inHopper << "2773) OR EXISTS (SELECT 1 FROM " << db << ".resource_containers" << inHopper << "2773) THEN 'clear_input_hopper_for_delete'"
@@ -753,6 +755,14 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 		{
 			// he may have left the zone since he confirmed it
 			PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById( structure->getTTS()->playerId ));
+
+			// he may have handed it over since: it is somebody else's now
+			if(structure->getTTS()->playerId != structure->getOwner())
+			{
+				structure->toggleStateOff(PlayerStructureState_Destroy);
+				it = objectList->erase(it);
+				continue;
+			}
 
 			// Something can have been put into it since. From here on nothing can: it
 			// is gone before the zone does anything else.
@@ -978,6 +988,24 @@ void StructureManager::OpenStructureBanList(uint64 structureId, uint64 playerId)
 
 
 //=======================================================================================================================
+//handles callback of altering the vendor list
+//
+
+void StructureManager::OpenStructureVendorList(uint64 structureId, uint64 playerId)
+{
+    StructureManagerAsyncContainer* asyncContainer;
+    asyncContainer = new StructureManagerAsyncContainer(Structure_Query_Vendor_Permission_Data, 0);
+    asyncContainer->mStructureId = structureId;
+    asyncContainer->mPlayerId = playerId;
+
+    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT c.firstname FROM %s.structure_admin_data sad  "
+        "INNER JOIN %s.characters c ON (sad.PlayerID = c.ID)where sad.StructureID = %" PRIu64 " AND sad.AdminType like 'VENDOR'",
+        mDatabase->galaxy(),mDatabase->galaxy(),structureId);
+
+}
+
+
+//=======================================================================================================================
 //processes a succesfull PermissionList verification
 //=======================================================================================================================
 
@@ -1047,6 +1075,12 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 			//set to private
 			if(house->getPublic())
 			{
+				if(gVendorManager->isInside(house))
+				{
+					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure","vendor_no_private"),player);
+					return;
+				}
+
 				mDatabase->executeSqlAsync(0,0,"UPDATE %s.houses h SET h.private = 0 WHERE h.ID = %" PRIu64 "",mDatabase->galaxy(),command.StructureId);
 				house->setPublic(false);
 				gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure","structure_now_private"),player);
@@ -1524,6 +1558,14 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 		}
 		break;
 
+		case Structure_Command_PermissionVendor:
+		{
+			player->setStructurePermissionId(command.StructureId);
+			OpenStructureVendorList(command.StructureId, command.PlayerId);
+
+		}
+		break;
+
 		case Structure_Command_PermissionHopper:
 		{
 			player->setStructurePermissionId(command.StructureId);
@@ -1553,34 +1595,82 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 
 
 //=======================================================================================================================
-//processes a structure transfer
+// Its owner hands a structure over. Whether it is still his and the receiver has lots for it
+// is part of the statement that does it. One after the other: a receiver is always in this
+// zone, and of two at the same moment the first counts.
 //=======================================================================================================================
 
 void StructureManager::TransferStructureOwnership(StructureAsyncCommand command)
 {
-    //at this point we have already made sure that the command is issued by the owner
     PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(command.StructureId));
-
-    //if we have no structure that way, see whether we have a structure were we just used the adminlist
     if(!structure)
     {
         return;
     }
+    if(structure->checkStatesEither(PlayerStructureState_Destroy))
+    {
+        // its owner confirmed it a moment ago: he would get the deed, and the other one nothing
+        if(PlayerObject* owner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.PlayerId)))
+        {
+            gMessageLib->SendSystemMessage(L"That structure is being destroyed.", owner);
+        }
+        return;
+    }
+    mTransfers.push_back(command);
+    if(mTransfers.size() == 1)
+    {
+        _transferNext(true);
+    }
+}
 
-    //step 1 make sure the recipient has enough free lots!
+uint32 StructureManager::_lotsBeingPlaced(uint64 playerId) const
+{
+    uint32 lots = 0;
+    for(const auto& placing : mPlacing)
+    {
+        if(placing.second.first == playerId)
+        {
+            lots += placing.second.second;
+        }
+    }
+    return lots;
+}
 
-    //step 1a -> get the recipients ID
+void StructureManager::_transferNext(bool again)
+{
+    const StructureAsyncCommand& command = mTransfers.front();
+    // without those of what he is placing just now
+    const uint32 maxLots = gWorldConfig->getConfiguration<uint32>("Player_Max_Lots",(uint32)10);
+    const uint32 lots = maxLots - std::min(maxLots, _lotsBeingPlaced(command.RecipientId));
+    const std::string db = mDatabase->galaxy();
+    mDatabase->executePreparedAsync("UPDATE " + db + ".structures s INNER JOIN " + db + ".structure_type_data t ON (t.type = s.type)"
+        " INNER JOIN (SELECT IFNULL(SUM(ot.lots_used), 0) AS lots FROM " + db + ".structures o INNER JOIN " + db + ".structure_type_data ot ON (ot.type = o.type) WHERE o.owner = ?) used"
+        " SET s.owner = ? WHERE s.ID = ? AND s.owner = ? AND used.lots + t.lots_used <= ?",
+        { std::to_string(command.RecipientId), std::to_string(command.RecipientId), std::to_string(command.StructureId), std::to_string(command.PlayerId),
+        std::to_string(lots) }, [=] (DatabaseResult* result)
+    {
+        if(!result && again)
+        {
+            // somebody else was at work on the structures
+            _transferNext(false);
+            return;
+        }
 
-    //the recipient MUST be online !!!!! ???????
-
-    StructureManagerAsyncContainer* asyncContainer;
-    asyncContainer = new StructureManagerAsyncContainer(Structure_StructureTransfer_Lots_Recipient, 0);
-    asyncContainer->mStructureId = command.StructureId;
-    asyncContainer->mPlayerId = command.PlayerId;
-    asyncContainer->mTargetId = command.RecipientId;
-
-    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT %s.sf_getLotCount(%" PRIu64 ")",mDatabase->galaxy(),command.PlayerId);
-
+        const StructureAsyncCommand done = mTransfers.front();
+        mTransfers.pop_front();
+        if(result && result->getChangedRows() > 0)
+        {
+            _structureTransferred(done);
+        }
+        else
+        {
+            _structureNotTransferred(done,!result);
+        }
+        if(!mTransfers.empty())
+        {
+            _transferNext(true);
+        }
+    });
 }
 
 //=======================================================================================================================
@@ -2028,6 +2118,9 @@ void StructureManager::UpdateCharacterLots(uint64 charId)
     StructureManagerAsyncContainer* asyncContainer;
     asyncContainer = new StructureManagerAsyncContainer(Structure_UpdateCharacterLots, 0);
     asyncContainer->mPlayerId = charId;
+    // only the latest one is right: an older one may miss what was placed meanwhile
+    asyncContainer->mTargetId = mNextLotCount;
+    mLotCounts[charId] = mNextLotCount++;
 
     mDatabase->executeSqlAsync(this,asyncContainer,"SELECT %s.sf_getLotCount(%" PRIu64 ")",mDatabase->galaxy(),charId);
 
@@ -2164,6 +2257,16 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
         return false;
     }
 
+    // One that is being handed to him may take the lots he still has here.
+    for(const StructureAsyncCommand& transfer : manager->mTransfers)
+    {
+        if(transfer.RecipientId == player->getId())
+        {
+            gMessageLib->SendSystemMessage(L"A structure is being handed over to you. Please try again in a moment.", player);
+            return false;
+        }
+    }
+
     // The lots are taken now that the structure is being placed (the deed
     // only checked them), and given back if placement fails below.
     const uint8 lots = static_cast<uint8>(lotsData->requiredLots);
@@ -2175,6 +2278,7 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
 
     // until the database has made the structure
     deed->setBeingPlaced(true);
+    manager->mPlacing[deed->getId()] = { player->getId(), lots };
     manager->places().reserve(deed->getId(), model, pVec.x, pVec.z, quarters);
 
     switch(deed->getItemType())
@@ -2329,6 +2433,7 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
         // listed, and its lots were lost).
         DLOG(INFO) << "StructureManager::HandlePlaceStructure: no placement for item type " << deed->getItemType();
         player->regainLots(lots);
+        manager->mPlacing.erase(deed->getId());
         deed->setBeingPlaced(false);
         manager->places().release(deed->getId());
         break;
@@ -2344,6 +2449,7 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
 
 void StructureManager::deedPlaced(uint64 playerId, uint64 deedId, uint64 structureId)
 {
+    mPlacing.erase(deedId);
     mPlaces.reservedIs(deedId, structureId);
 
     mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.items SET parent_id=%" PRIu64 " WHERE id=%" PRIu64 "",mDatabase->galaxy(),structureId,deedId);
@@ -2368,6 +2474,7 @@ void StructureManager::deedPlaced(uint64 playerId, uint64 deedId, uint64 structu
 
 void StructureManager::placementFailed(uint64 playerId, uint64 deedId, uint32 deedType)
 {
+    mPlacing.erase(deedId);
     mPlaces.release(deedId);
 
     if(Deed* deed = dynamic_cast<Deed*>(gWorldManager->getObjectById(deedId)))

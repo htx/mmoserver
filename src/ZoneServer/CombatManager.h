@@ -181,6 +181,12 @@ public:
     // Takes so much off the ticks of the creature's bleeding, the strongest
     // first (First Aid). True if that ends all of it.
     bool					treatBleeding(CreatureObject* creature, int32 amount);
+    // Bleeding and fire last so many percent less long than they still would. False if
+    // the creature has neither.
+    bool					shortenLasting(CreatureObject* creature, int percent);
+    // The Wookiees' roar, with this chance to intimidate everyone around he may fight;
+    // false if there is nobody.
+    bool					roar(PlayerObject* player, float chance);
 
     ~CombatManager();
 

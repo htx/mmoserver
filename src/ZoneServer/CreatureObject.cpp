@@ -29,7 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 #include "AttackableCreature.h"
 #include "AttackableStaticNpc.h"
-#include "Buff.h"
+#include "BuffManager.h"
 #include "BuildingObject.h"
 #include "EntertainerManager.h"
 #include "IncapRecoveryEvent.h"
@@ -49,6 +49,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PostureEvent.h"
 #include "ActionStateEvent.h"
 #include "LocomotionStateEvent.h"
+#include "Common/FoodRules.h"
 #include "Common/EventDispatcher.h"
 
 #include "Utils/clock.h"
@@ -58,6 +59,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <algorithm>
 #include <cfloat>
 #include <cstring>
+#include <map>
+#include <set>
 #include "NpcManager.h"
 #include "LairObject.h"
 #include "LootManager.h"
@@ -144,16 +147,6 @@ void CreatureObject::fitScale()
 
 CreatureObject::~CreatureObject()
 {
-    // the buffs still running go with it: left in the buff scheduler, one ending later would
-    // change a creature that is gone (a player who closed the client, a despawned creature)
-    for (Buff* buff : mBuffList)
-    {
-        if (!buff)
-            continue;
-        gWorldManager->removeBuffToProcess(buff->GetID());
-        delete buff;
-    }
-    mBuffList.clear();
 }
 
 //=============================================================================
@@ -181,6 +174,15 @@ void CreatureObject::prepareSkillMods()
             ++smIt;
         }
         ++skillIt;
+    }
+
+    for (const auto& bonus : mSkillBonuses)
+    {
+        SkillModsList::iterator known = findSkillMod(bonus.first);
+        if (known != mSkillMods.end())
+            known->second += bonus.second;
+        else
+            mSkillMods.push_back(bonus);
     }
 }
 
@@ -294,57 +296,6 @@ int32 CreatureObject::getSkillModValue(uint32 modId)
     }
 
     return(0);
-}
-
-//=============================================================================
-
-bool CreatureObject::setSkillModValue(uint32 modId,int32 value)
-{
-    SkillModsList::iterator it = mSkillMods.begin();
-
-    while(it != mSkillMods.end())
-    {
-        if(modId == (*it).first)
-        {
-            (*it).second = value;
-            return(true);
-        }
-
-        ++it;
-    }
-
-    return(false);
-}
-bool CreatureObject::modifySkillModValue(uint32 modId,int32 modifier)
-{
-    SkillModsList::iterator it = mSkillMods.begin();
-
-    while(it != mSkillMods.end())
-    {
-        if(modId == (*it).first)
-        {
-            (*it).second += modifier;
-
-            //If we have a player, send mod updates
-            PlayerObject* temp = dynamic_cast<PlayerObject*>(this);
-            if(temp)
-            {
-                SkillModsList modlist;
-                modlist.push_back(*it);
-                //TODO: Skillmods should use a Delta, not a Baseline
-                gMessageLib->sendBaselinesCREO_4(temp);
-                //gMessageLib->sendSkillModUpdateCreo4(temp);
-                //gMessageLib->sendSkillModDeltasCREO_4(modlist, 0, temp, temp);
-            }
-            return(true);
-        }
-
-        ++it;
-    }
-
-
-
-    return(false);
 }
 
 //=============================================================================
@@ -509,168 +460,395 @@ void CreatureObject::updateMovementProperties()
 }
 
 //=============================================================================
-Buff* CreatureObject::GetBuff(uint32 BuffIcon)
+//
+// Buffs
+//
+
+namespace {
+
+const std::map<std::string, BarIndex> kBuffedStats = {
+    { "attr_health", HamBar_Health }, { "attr_strength", HamBar_Strength }, { "attr_constitution", HamBar_Constitution },
+    { "attr_action", HamBar_Action }, { "attr_quickness", HamBar_Quickness }, { "attr_stamina", HamBar_Stamina },
+    { "attr_mind", HamBar_Mind }, { "attr_focus", HamBar_Focus }, { "attr_willpower", HamBar_Willpower },
+};
+
+// What becomes of `fresh` if it begins now.
+common::BuffMeeting meet(const Buff& running, const Buff& fresh)
 {
-    //Cycle through all buffs for the creature
-    BuffList::iterator it = mBuffList.begin();
-    //Check if the Icon CRCs Match (ie Duplication)
-    while(it != mBuffList.end())
-    {
-        Buff* temp = *it;
-        if(temp->GetIcon() == BuffIcon)
-        {
-            return temp;
-        }
-        it++;
-    }
-    return 0;
+    return running.family != fresh.family ? common::BuffMeeting::Beside : common::MeetBuff(fresh.same, running.strength, fresh.strength,
+        Anh_Utils::Clock::getSingleton()->getLocalTime() + fresh.lasts > running.ends);
 }
-bool CreatureObject::GetBuffExists(uint32 BuffIcon)
+
+} // namespace
+
+bool CreatureObject::takesBuff(const Buff& buff) const
 {
-    //Cycle through all buffs for the creature
-    BuffList::iterator it = mBuffList.begin();
-    while(it != mBuffList.end())
+    return std::none_of(mBuffList.begin(), mBuffList.end(), [&buff] (const Buff& running) {
+        return meet(running, buff) == common::BuffMeeting::Refused;
+    });
+}
+
+uint64 CreatureObject::addBuff(Buff buff)
+{
+    if (!takesBuff(buff))
     {
-        //Check if the Icon CRCs Match (ie Duplication)
-        Buff* temp = *it;
-        if(temp->GetIcon() == BuffIcon)
+        return 0;
+    }
+    // Only the difference to what it replaces: else the pool would fill up, and wounds that
+    // the smaller maximum has no room for would be healed.
+    AmountChanges changes;
+    for (const auto& amount : buff.amounts)
+    {
+        changes[amount.first].Add(0, amount.second);
+    }
+    std::vector<Buff> replaced;
+    for (BuffList::iterator it = mBuffList.begin(); it != mBuffList.end(); )
+    {
+        if (meet(*it, buff) != common::BuffMeeting::Replaces)
         {
-            //Check if the duplicate isn't marked for deletion
-            if(!temp->GetIsMarkedForDeletion())
+            ++it;
+            continue;
+        }
+        for (const auto& amount : it->amounts)
+        {
+            changes[amount.first].Add(amount.second, 0);
+        }
+        replaced.push_back(*it);
+        it = mBuffList.erase(it);
+    }
+
+    buff.id = gBuffManager->nextId();
+    buff.ends = Anh_Utils::Clock::getSingleton()->getLocalTime() + buff.lasts;
+    mBuffList.push_back(buff);
+    gBuffManager->schedule(this, mBuffList.back());
+    _changeAmounts(changes);
+    for (const Buff& old : replaced)
+    {
+        _buffEnded(old, BuffEnd::Replaced);
+    }
+    _showBuff(buff.icon);
+    LOG(INFO) << "Buff " << buff.family << " " << buff.strength << " on " << getId() << " for " << buff.lasts / 1000 << " s"
+              << (buff.uses ? ", " + std::to_string(buff.uses) + " times" : "");
+    return buff.id;
+}
+
+void CreatureObject::endBuff(uint64 id, BuffEnd why)
+{
+    const BuffList::iterator it = std::find_if(mBuffList.begin(), mBuffList.end(), [id] (const Buff& buff) { return buff.id == id; });
+    if (it == mBuffList.end())
+    {
+        return;
+    }
+    const Buff buff = *it;
+    mBuffList.erase(it);
+    AmountChanges changes;
+    for (const auto& amount : buff.amounts)
+    {
+        changes[amount.first].Add(amount.second, 0);
+    }
+    _changeAmounts(changes);
+    _buffEnded(buff, why);
+}
+
+void CreatureObject::_buffEnded(const Buff& buff, BuffEnd why)
+{
+    // The icon goes with the last of them. It has the time of the longest already.
+    PlayerObject* player = dynamic_cast<PlayerObject*>(this);
+    if (buff.icon && player && player->isConnected()
+            && std::none_of(mBuffList.begin(), mBuffList.end(), [&buff] (const Buff& other) { return other.icon == buff.icon; }))
+    {
+        gMessageLib->sendPlayerRemoveBuff(player, buff.icon);
+    }
+    if (why == BuffEnd::Time && buff.downer.lasts && player)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("spice/spice", buff.downer.name + "_done"), player);
+    }
+    LOG(INFO) << "Buff " << buff.family << " " << buff.strength << " on " << getId() << " ended (" << static_cast<int>(why) << ")";
+    gBuffManager->ended(this, buff, why);
+}
+
+void CreatureObject::buffIsDue(uint64 id, uint64 due)
+{
+    const BuffList::iterator it = std::find_if(mBuffList.begin(), mBuffList.end(), [id] (const Buff& buff) { return buff.id == id; });
+    if (it == mBuffList.end() || it->due != due)
+    {
+        return;
+    }
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    if (now >= it->ends)
+    {
+        endBuff(id, BuffEnd::Time);
+        return;
+    }
+    _moveDowner(*it, now);
+    gBuffManager->schedule(this, *it);
+}
+
+void CreatureObject::scheduleBuffs()
+{
+    for (Buff& buff : mBuffList)
+    {
+        gBuffManager->schedule(this, buff);
+    }
+}
+
+// "The downer is not an instantaneous drop in the stat" (swganh wiki, Using Spice). It takes
+// from the maxima and what is in them, but never the last point: nobody is incapacitated.
+void CreatureObject::_moveDowner(Buff& buff, uint64 now)
+{
+    const int64 left = static_cast<int64>(buff.ends - now);
+    if (!buff.downer.HasBegun(left))
+    {
+        return;
+    }
+    if (buff.icon != buff.downer.icon)
+    {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(this);
+        if (player && player->isConnected())
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("spice/spice", buff.downer.name + "_downer"), player);
+            gMessageLib->sendPlayerRemoveBuff(player, buff.icon);
+        }
+        buff.icon = buff.downer.icon;
+        buff.sick = buff.ends - buff.downer.lasts + buff.downer.falls;
+        _showBuff(buff.icon);
+        LOG(INFO) << "Buff " << buff.family << " of " << buff.downer.name << " on " << getId() << ": a downer of " << left / 1000 << " s";
+    }
+
+    AmountChanges changes;
+    for (const auto& best : buff.downer.best)
+    {
+        const int32 amount = common::AmountInDowner(best.second, left, buff.downer);
+        changes[best.first].Add(buff.amounts[best.first], amount);
+        buff.amounts[best.first] = amount;
+    }
+    _changeAmounts(changes);
+
+    if (buff.sick && buff.sick <= now)
+    {
+        _beSick();
+        const uint64 again = gBuffManager->sickAgain();
+        buff.sick = again && now + again < buff.ends ? now + again : 0;
+    }
+}
+
+// The social "puke": the client has the animation, and its words for everyone who sees it.
+void CreatureObject::_beSick()
+{
+    const uint32 kPuke = 253;   // its row in datatables/chat/social_types.iff, from 1 on
+    PlayerObject* player = dynamic_cast<PlayerObject*>(this);
+    if (isDead() || isIncapacitated() || (player && !player->isConnected()))
+    {
+        return;
+    }
+    // mounted only the words, as when he does it himself
+    gMessageLib->SendSpatialEmote(this, kPuke, 0, player && player->checkIfMounted() ? 2 : 3);
+}
+
+void CreatureObject::endAllBuffs(BuffEnd why)
+{
+    std::vector<uint64> ending;
+    for (const Buff& buff : mBuffList)
+    {
+        // Not the timer of an entertainer's mission: that ends with the performance.
+        if (buff.family != kPerformanceTimer && (why != BuffEnd::Death || !buff.outlivesDeath))
+        {
+            ending.push_back(buff.id);
+        }
+    }
+    for (uint64 id : ending)
+    {
+        endBuff(id, why);
+    }
+}
+
+int32 CreatureObject::getBuffAmount(const std::string& name) const
+{
+    int32 amount = 0;
+    for (const Buff& buff : mBuffList)
+    {
+        const auto it = buff.amounts.find(name);
+        amount += it != buff.amounts.end() ? it->second : 0;
+    }
+    return amount;
+}
+
+int32 CreatureObject::useBuffs(const std::string& name)
+{
+    const int32 amount = getBuffAmount(name);
+    std::vector<uint64> used;
+    for (Buff& buff : mBuffList)
+    {
+        if (buff.uses && buff.amounts.count(name) && !--buff.uses)
+        {
+            used.push_back(buff.id);
+        }
+    }
+    for (uint64 id : used)
+    {
+        endBuff(id, BuffEnd::Used);
+    }
+    return amount;
+}
+
+void CreatureObject::showBuffs()
+{
+    std::set<uint32> icons;
+    for (const Buff& buff : mBuffList)
+    {
+        icons.insert(buff.icon);
+    }
+    for (uint32 icon : icons)
+    {
+        _showBuff(icon);
+    }
+}
+
+// The client has one icon for all buffs of a kind: it shows the time of the one that lasts
+// longest.
+void CreatureObject::_showBuff(uint32 icon)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(this);
+    if (!icon || !player || !player->isConnected())
+    {
+        return;
+    }
+    uint64 ends = 0;
+    for (const Buff& buff : mBuffList)
+    {
+        ends = buff.icon == icon ? std::max(ends, buff.iconEnds()) : ends;
+    }
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    gMessageLib->sendPlayerAddBuff(player, icon, (ends > now ? ends - now : 0) / 1000.0f);
+}
+
+void CreatureObject::_changeMaxima(const AmountChanges& changes, bool sendUpdate)
+{
+    std::map<uint8, common::MaximumChange> maxima;
+    for (const auto& change : changes)
+    {
+        const auto stat = kBuffedStats.find(change.first);
+        if (stat != kBuffedStats.end() && (change.second.given || change.second.taken))
+        {
+            maxima[stat->second] = change.second;
+        }
+    }
+    if (!maxima.empty())
+    {
+        mHam.changeMaxima(maxima, sendUpdate);
+    }
+}
+
+void CreatureObject::_changeAmounts(const AmountChanges& changes)
+{
+    _changeMaxima(changes, true);
+
+    const std::map<uint32, int32> before = mSkillBonuses;
+    _countSkillBonuses();
+    if (before == mSkillBonuses)
+    {
+        return;
+    }
+    prepareSkillMods();
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(this))
+    {
+        gMessageLib->sendBaselinesCREO_4(player);
+        player->refreshMovement();
+    }
+}
+
+void CreatureObject::_countSkillBonuses()
+{
+    mSkillBonuses.clear();
+    for (const Buff& buff : mBuffList)
+    {
+        for (const auto& amount : buff.amounts)
+        {
+            if (const uint32 mod = gSkillManager->getSkillModId(amount.first))
             {
-                return true;
+                mSkillBonuses[mod] += amount.second;
             }
         }
-        it++;
     }
-    return false;
 }
-//=============================================================================
-void CreatureObject::AddBuff(Buff* buff,  bool stackable, bool overwrite)
+
+void CreatureObject::restoreBuff(const Buff& buff)
 {
-    if(!buff) return;
-
-    if(buff->GetRemainingTime(gWorldManager->GetCurrentGlobalTick()) <= 0)
+    mBuffList.push_back(buff);  // ends when its player is in the world (scheduleBuffs)
+    for (const auto& amount : buff.amounts)
     {
-        SAFE_DELETE(buff);
-        return;
-    }
-
-    //Use this opportunity to clean up any dead buffs in BuffList
-    this->CleanUpBuffs();
-
-    //Check we don't have a null ptr
-    if(!buff)
-        return;
-
-    buff->SetInit(true);
-    //If we already have a buff with this CRC Icon   we want to decide whether we can stack this buff
-    //stacking is for example important for filling and food buffs
-
-    //the next thing to be aware of, is that a type of foodbuff can have several effects (plus burstrun minus ham)
-    //but has only one icon
-    //in this case every effect we send will have the icon associated with it
-    if(GetBuffExists(buff->GetIcon()) && !stackable )
-    {
-        if(overwrite)
+        const auto stat = kBuffedStats.find(amount.first);
+        if (stat != kBuffedStats.end())
         {
-            //find old buff
-
-            //apply changes
-
-            //exit
-
-            //for now do nothing
-        }
-        PlayerObject* player = dynamic_cast<PlayerObject*>(this);
-        if(player != 0)
-        {
-            //gMessageLib->sendSystemMessage(player, "You appear to have attempted to stack Buffs. The server has prevented this");
-            DLOG(INFO) << "Attempt to duplicate buffs prevented.";
-        }
-        SAFE_DELETE(buff);
-        return;
-        //TODO Currently, no overwrites - need to make it so certain buffs replace older ones
-        //which will be important for doctor buffs
-    }
-
-    //Set the target to this creature, in case it isn't already
-    buff->mTarget = this;
-
-    //Add to Buff List
-    mBuffList.push_back(buff);
-
-    //Perform Inital Buff Changes
-    buff->InitialChanges();
-
-    //Add Buff to Scheduler
-    gWorldManager->addBuffToProcess(buff);
-}
-
-
-int CreatureObject::GetNoOfBuffs()
-{
-    /*int No =0;
-    BuffList::iterator it = mBuffList.begin();
-    while(*it != *mBuffList.end())
-    {
-    	No++;it++;
-    }
-    return No;*/
-    return mBuffList.size();
-    /*if(*mBuffList.end())
-    {
-    	return 1 + ((*mBuffList.end()) - (*mBuffList.begin()));
-    } else {
-    	return 0;
-    }*/
-}
-void CreatureObject::RemoveBuff(Buff* buff)
-{
-    if(!buff)
-        return;
-
-    //Cancel the buff so the next Event doesn't do anything
-    buff->mCancelled = true;
-
-    //Remove from the Process Queue
-    gWorldManager->removeBuffToProcess(buff->GetID());
-    buff->SetID(0);
-
-    //Perform any Final changes
-    buff->FinalChanges();
-    buff->MarkForDeletion();
-}
-
-//================================================
-//
-void CreatureObject::ClearAllBuffs()
-{
-    BuffList::iterator it = mBuffList.begin();
-    while(it != mBuffList.end())
-    {
-        (*it)->FinalChanges();
-        gWorldManager->removeBuffToProcess((*it)->GetID());
-        (*it)->MarkForDeletion();
-        ++it;
-    }
-    CleanUpBuffs();
-}
-void CreatureObject::CleanUpBuffs()
-{
-    BuffList::iterator it = mBuffList.begin();
-    while(it != mBuffList.end())
-    {
-        if((*it)->GetIsMarkedForDeletion())
-        {
-            SAFE_DELETE(*it);
-            mBuffList.erase(it++);
-        }
-        else
-        {
-            it++;
+            mHam.restoreMaximum(stat->second, amount.second);
         }
     }
+}
+
+std::map<std::string, int32> CreatureObject::getOwed() const
+{
+    std::map<std::string, int32> owed;
+    for (const auto& stat : kBuffedStats)
+    {
+        if (const int32 amount = mHam.getOwed(stat.second))
+        {
+            owed[stat.first] = amount;
+        }
+    }
+    return owed;
+}
+
+void CreatureObject::setOwed(const std::map<std::string, int32>& owed)
+{
+    for (const auto& amount : owed)
+    {
+        const auto stat = kBuffedStats.find(amount.first);
+        if (stat != kBuffedStats.end())
+        {
+            mHam.setOwed(stat->second, std::max(amount.second, 0));
+        }
+    }
+}
+
+void CreatureObject::buffsRestored(const std::vector<uint64>& over)
+{
+    AmountChanges ended;
+    for (uint64 id : over)
+    {
+        const BuffList::iterator it = std::find_if(mBuffList.begin(), mBuffList.end(), [id] (const Buff& buff) { return buff.id == id; });
+        for (const auto& amount : it->amounts)
+        {
+            ended[amount.first].Add(amount.second, 0);
+        }
+        mBuffList.erase(it);
+    }
+    _changeMaxima(ended, false);
+    // the downers went on without him
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    for (Buff& buff : mBuffList)
+    {
+        const int64 left = static_cast<int64>(buff.ends) - static_cast<int64>(now);
+        if (!buff.downer.HasBegun(left))
+        {
+            continue;
+        }
+        buff.icon = buff.downer.icon;
+        AmountChanges changes;
+        for (const auto& best : buff.downer.best)
+        {
+            const int32 amount = common::AmountInDowner(best.second, left, buff.downer);
+            changes[best.first].Add(buff.amounts[best.first], amount);
+            buff.amounts[best.first] = amount;
+        }
+        _changeMaxima(changes, false);
+        const uint64 lowest = buff.ends - buff.downer.lasts + buff.downer.falls;
+        const uint64 again = lowest > now ? lowest - now : gBuffManager->sickAgain();
+        buff.sick = again && now + again < buff.ends ? now + again : 0;
+    }
+    _countSkillBonuses();
+    prepareSkillMods();
+    // whatever was saved, no pool holds more than it can
+    mHam.capPools();
 }
 
 //=============================================================================
@@ -821,6 +999,16 @@ void CreatureObject::incap()
         }
         if(!incapKills)
         {
+            // Cavaellin Creams, Starshine Surprise
+            if (const int32 less = useBuffs("incap_recovery_eff"))
+            {
+                incapSeconds = std::max(1, static_cast<int>(common::PercentLess(incapSeconds, less) + 0.5));
+                if (player)
+                {
+                    gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "incap_recovery", 0, 0, 0, less), player);
+                }
+            }
+
             // update the posture and locomotion
             // Clear the states before the posture blocks changes (as at death).
             states.unblock();
@@ -905,6 +1093,8 @@ void CreatureObject::die(uint64 killerId)
         // before the duel is over
         player->killedBy(dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(killerId ? killerId : mLastHitBy)));
     }
+
+    endAllBuffs(BuffEnd::Death);
 
     // reset ham regeneration
     mHam.updateRegenRates();

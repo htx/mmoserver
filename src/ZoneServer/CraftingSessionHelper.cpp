@@ -36,9 +36,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DraftSchematic.h"
 #include "DraftSlot.h"
 #include "FactoryCrate.h"
+#include "Food.h"
 #include "Inventory.h"
 #include "Item.h"
 #include "ManufacturingSchematic.h"
+#include "MedicManager.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
@@ -1123,7 +1125,7 @@ uint8 CraftingSession::_experimentRoll(uint32 expPoints)
     float ma		= _calcAverageMalleability();
 
     //high rating means lesser risk!!
-    float rating	= 50.0f + ((ma - 500.0f) / 40.0f) +  mOwnerExpSkillMod - (5.0f * expPoints);
+    float rating	= 50.0f + ((ma - 500.0f) / 40.0f) +  mOwnerExpSkillMod + mFoodBonus - (5.0f * expPoints);
 
     rating	-= (mManufacturingSchematic->getComplexity()/10);
     rating	+= (mToolEffectivity/10);
@@ -1199,7 +1201,7 @@ uint8 CraftingSession::_assembleRoll()
         mOwnerAssSkillMod = 125;
     }
 
-    float rating	= 50.0f + ((ma - 500.0f) / 40.0f) +  mOwnerAssSkillMod - 5.0f;
+    float rating	= 50.0f + ((ma - 500.0f) / 40.0f) +  mOwnerAssSkillMod + mFoodBonus - 5.0f;
 
     rating	+= (mToolEffectivity/10);
     rating -= (mManufacturingSchematic->getComplexity()/10);
@@ -1559,6 +1561,7 @@ static bool lowerIsBetter(const char* key)
     static const char* const keys[] = {
         "attackspeed", "attackhealthcost", "attackactioncost", "attackmindcost",
         "armor_health_encumbrance", "armor_action_encumbrance", "armor_mind_encumbrance",
+        "stomach_food", "stomach_drink",
     };
     for (const char* k : keys)
         if (strcmp(key, k) == 0)
@@ -1570,6 +1573,14 @@ void CraftingSession::modifyAttributeValue(CraftAttribute* att, float attValue)
 {
     if(lowerIsBetter(att->getAttributeKey().getAnsi()))
         attValue = att->getMin() + att->getMax() - attValue;
+
+    if(dynamic_cast<Food*>(mItem))
+    {
+        const std::string name = att->getAttributeKey().getAnsi();
+        const int value = static_cast<int>(std::min<double>(common::CraftedFoodValue(name, attValue, mFoodAdditives), gMedicManager->rules().most(name)));
+        mItem->setAttributeIncDB(name.c_str(), std::to_string(value));
+        return;
+    }
 
     if(att->getType())
     {
@@ -1601,6 +1612,65 @@ void CraftingSession::modifyAttributeValue(CraftAttribute* att, float attValue)
     }
 }
 
+
+//===============================================================
+// An additive has the bonus of the bio-engineer's component in it, and gives it to the
+// dish. Containers say with the same attribute how much more they hold than a small glass.
+
+void CraftingSession::_addFoodAdditives()
+{
+    static const char* const kBonuses[] = { "add_filling", "add_flavor", "add_nutrition", "add_quantity" };
+
+    mFoodAdditives = common::FoodAdditives();
+    if(!dynamic_cast<Food*>(mItem))
+    {
+        return;
+    }
+    const bool additive = strstr(mItem->getModelString().getAnsi(), "/additive/") != NULL;
+
+    for(ManufactureSlot* slot : *mManufacturingSchematic->getManufactureSlots())
+    {
+        if((slot->getFilledType() != DST_IdentComponent && slot->getFilledType() != DST_SimiliarComponent) || slot->mFilledResources.empty())
+        {
+            continue;
+        }
+        Item* component = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
+        for(const char* bonus : kBonuses)
+        {
+            if(!component || !component->hasAttribute(bonus))
+            {
+                continue;
+            }
+            const double percent = component->getAttribute<float>(bonus);
+            if(additive)
+            {
+                mItem->setAttributeIncDB(bonus, component->getAttribute<std::string>(bonus));
+            }
+            else if(bonus == kBonuses[0])
+            {
+                mFoodAdditives.filling += percent;
+            }
+            else if(bonus == kBonuses[1])
+            {
+                mFoodAdditives.flavor += percent;
+            }
+            else if(bonus == kBonuses[2])
+            {
+                mFoodAdditives.nutrition += percent;
+            }
+            else
+            {
+                mFoodAdditives.doses *= (100 + percent) / 100;
+            }
+        }
+    }
+    // "This will always come out with a single dose no matter what container or BE tissue
+    // you include in it" (Chef FAQ 3, of T'illa T'iil).
+    if(mItem->hasAttribute("food_reduce_v1"))
+    {
+        mFoodAdditives.doses = 1;
+    }
+}
 
 float CraftingSession::getPercentage(uint8 roll)
 {

@@ -122,6 +122,7 @@ struct DotNetSide
     int32_t                 level;
     int32_t                 meleeMitigation;
     int32_t                 rangedMitigation;
+    int32_t                 humanoid;
 };
 
 struct DotNetWeapon
@@ -212,6 +213,7 @@ struct DotNetOutcome
     int32_t     hit;
     int32_t     defense;
     int32_t     averted;
+    int32_t     mitigated;
     int32_t     damage;
     int32_t     pool;
 };
@@ -242,6 +244,52 @@ struct DotNetCombatApi
     void        (*fixRolls)(const double* rolls, int32_t count);        // for the tests
 };
 
+// The medicine rules' half (src/Scripting/MedicineExports.cs).
+struct DotNetTextPair
+{
+    const char* name;
+    const char* text;
+};
+
+struct DotNetMeal
+{
+    static const int kMaxAmounts = 8;
+    static const int kTextSize = 64;
+
+    double      food;
+    double      drink;
+    double      lasts;
+    double      amount;
+    double      second;
+    double      downerLasts;
+    double      downerFalls;
+    int32_t     same;
+    int32_t     uses;
+    int32_t     outlivesDeath;
+    int32_t     effect;
+    int32_t     ownWords;
+    int32_t     amountCount;
+    int32_t     amounts[kMaxAmounts];
+    char        names[kMaxAmounts][kTextSize];
+    char        family[kTextSize];      // empty: no buff
+    char        inTheWay[kTextSize];
+    char        refused[kTextSize];
+    char        says[kTextSize];
+    char        about[kTextSize];
+    char        icon[kTextSize];
+    char        downer[kTextSize];      // empty: none
+    char        downerIcon[kTextSize];
+};
+
+// 1: done; 0: refused; -1: there are no rules, or they failed.
+struct DotNetMedicineApi
+{
+    int32_t     mealSize;
+    int32_t     (*eat)(const DotNetTextPair* attributes, int32_t count, const char* species, DotNetMeal* meal);
+    double      (*most)(const char* attribute);
+    double      (*sickAgain)(double whether, double when);
+};
+
 struct DotNetScriptsApi
 {
     int32_t     size;
@@ -254,6 +302,7 @@ struct DotNetScriptsApi
     // The rows of a query (ScriptFunctions.cpp, "query"), cell after cell; NULL is NULL.
     void        (*rows)(uint64_t query, int32_t columns, int32_t rows, const char* const* cells);
     DotNetCombatApi combat;
+    DotNetMedicineApi medicine;
 };
 
 //======================================================================================================================
@@ -284,6 +333,7 @@ public:
 
     // The C# combat rules (CombatRules asks them); NULL without .NET.
     const DotNetCombatApi*  combat() const { return started() ? &mScripts.combat : nullptr; }
+    const DotNetMedicineApi* medicine() const { return started() ? &mScripts.medicine : nullptr; }
 
     static ScriptEvent toEvent(const DotNetEventData& data);
 

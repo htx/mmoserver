@@ -33,7 +33,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ResourceManager.h"
 #include "ResourceContainer.h"
 #include "ResourceType.h"
-#include "Buff.h"
 #include "UIEnums.h"
 #include "UIManager.h"
 #include "Heightmap.h"

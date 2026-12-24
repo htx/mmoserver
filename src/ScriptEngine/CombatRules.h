@@ -55,6 +55,7 @@ struct CombatSide
         , meleeMitigation(0), rangedMitigation(0), armorRating(0), toHit(-1.0f) {}
 
     std::string                     kind;       // "player", "creature", "object"
+    bool                            humanoid = false;   // a creature that is a person
     std::string                     posture;    // "standing", "kneeling", "prone", "knocked_down", "other"
     int                             level;
     float                           speed;      // metres a second; players only
@@ -73,7 +74,8 @@ struct CombatSide
     std::map<std::string, CombatArmor> armorPieces;
     float                           toHit;      // creature to-hit %, < 0 if unknown
     std::vector<std::string>        states;     // "intimidated", "stunned", ...
-    // "berserk", "center_of_being", "tumbling", "dodge_food" -> strength; "aiming" -> times aimed
+    // "berserk", "center_of_being", "tumbling" -> strength; "aiming" -> times aimed; food:
+    // "dodge_attack_eff", "mitigate_damage_eff"..., and the part of a skill mod that is from it
     std::map<std::string, float>    buffs;
 };
 
@@ -184,6 +186,7 @@ struct CombatOutcome
     // there is no damage and no wounds, but effects, bleeding and fire may have landed.
     std::string defense;
     int         averted;    // what a dodged or countered hit would have done, for the log
+    int         mitigated = 0;  // what food kept out of it
     int         damage;     // after the armour
     std::string pool;       // "health", "action", "mind": the one that takes the most
     float       delay;      // seconds to the next attack

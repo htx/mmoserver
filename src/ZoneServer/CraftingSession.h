@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <vector>
 #include "math.h"
 #include "DatabaseManager/DatabaseCallback.h"
+#include "Common/FoodRules.h"
 #include "Utils/bstring.h"
 #include "Utils/rand.h"
 #include "ObjectFactoryCallback.h"
@@ -234,6 +235,8 @@ public:
     void					modifyAttributeValue(CraftAttribute* att, float attValue);
     // Copy the crafted results onto the attributes the item is used by (#41).
     void					applyCraftedStats();
+    // What additives and a container do for food (docs/FOOD.md).
+    void					_addFoodAdditives();
     void					_applyCraftedArmor();
 
     //the percentage modifying our attribute based on the roll
@@ -302,6 +305,9 @@ private:
     float							mToolEffectivity;
     uint32							mAssSkillModId;
     uint32							mCriticalCount;
+
+    common::FoodAdditives			mFoodAdditives;
+    int32							mFoodBonus = 0;		// for the assembly, or the experiment
     uint32							mCustomization;
     uint32							mExpFlag;
     uint32							mExpSkillModId;

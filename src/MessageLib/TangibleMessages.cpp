@@ -319,6 +319,35 @@ bool MessageLib::sendUpdateTimer(TangibleObject* tangibleObject,PlayerObject* pl
 }
 
 //======================================================================================================================
+//
+// Tangible deltas Type 3
+// update: custom name
+//
+
+bool MessageLib::sendUpdateCustomName(TangibleObject* tangibleObject,PlayerObject* playerObject)
+{
+    if(!(playerObject->isConnected()))
+        return(false);
+
+    BString name = tangibleObject->getCustomName();
+    name.convert(BSTRType_Unicode16);
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDeltasMessage);
+    mMessageFactory->addUint64(tangibleObject->getId());
+    mMessageFactory->addUint32(opTANO);
+    mMessageFactory->addUint8(3);
+
+    mMessageFactory->addUint32(8 + (name.getLength() * 2));
+    mMessageFactory->addUint16(1);
+    mMessageFactory->addUint16(2);
+    mMessageFactory->addString(name);
+
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
+    return(true);
+}
+
+//======================================================================================================================
 
 
 

@@ -36,7 +36,6 @@ class NPCObject;
 class WaypointObject;
 class Terminal;
 class ResourceType;
-class Buff;
 
 //=============================================================================
 
@@ -237,7 +236,8 @@ public:
         mDestinationNPC = npc;
     }
 
-    Buff*				getEntertainingTimer() {
+    // the id of the buff that ends when he has performed long enough, 0: none
+    uint64				getEntertainingTimer() const {
         return mEntertainingTimer;
     }
     uint64				getPerformanceStart() const { return mPerformanceStart; }
@@ -245,7 +245,7 @@ public:
     // crafting missions: which part (MissionManager's crafting parts), or -1
     int					getCraftingPart() const { return mCraftingPart; }
     void				setCraftingPart(int part) { mCraftingPart = part; }
-    void				setEntertainingTimer(Buff* timer) {
+    void				setEntertainingTimer(uint64 timer) {
         mEntertainingTimer = timer;
     }
     bool				getInProgress()  {
@@ -329,7 +329,7 @@ protected:
     NPCObject*				mStartNPC;
     NPCObject*				mDestinationNPC;
 
-    Buff*					mEntertainingTimer;		//The buff used for entertainer missions
+    uint64					mEntertainingTimer;		//The buff used for entertainer missions
     bool					mInProgress;			//set to true when the player starts the buff used in entertainer missions
 
     uint64					mTaskId;

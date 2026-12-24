@@ -26,35 +26,53 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "Food.h"
 
-
-#include "Utils/logger.h"
+#include <map>
 
 #include "Buff.h"
+#include "CombatManager.h"
 #include "ContainerManager.h"
+#include "CraftingSession.h"
 #include "Inventory.h"
+#include "MedicManager.h"
 #include "NPCObject.h"
 #include "ObjectFactory.h"
+#include "OCCommonHandlers.h"
 #include "PlayerObject.h"
+#include "Stomach.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
+#include "Common/FoodRules.h"
 #include "Common/OutOfBand.h"
-#include "ZoneServer/Tutorial.h"
-#include "DatabaseManager/Database.h"
 #include "MessageLib/MessageLib.h"
-
-#include "Utils/clock.h"
+#include "ScriptEngine/MedicineRules.h"
 #include "ScriptEngine/ScriptEngine.h"
+#include "Utils/clock.h"
+#include "Utils/logger.h"
 
 using ::common::OutOfBand;
+
+namespace {
+
+// A text by "table:entry"; `about` is another one that is named in it.
+void tell(PlayerObject* player, const std::string& text, int32 number = 0, const std::string& about = "")
+{
+    const size_t colon = text.find(':'), other = about.find(':');
+    gMessageLib->SendSystemMessage(OutOfBand(text.substr(0, colon), text.substr(colon + 1), 0, "", "", L"", 0, "", "", L"",
+        0, other != std::string::npos ? about.substr(0, other) : "", other != std::string::npos ? about.substr(other + 1) : "", L"", number), player);
+}
+
+bool isDrink(const std::string& kind)
+{
+    return kind.find("drink") != std::string::npos || kind.find("nectar") != std::string::npos;
+}
+
+} // namespace
 
 //=============================================================================
 
 Food::Food() : Item()
 {
-    toDelete = false;
     mUsedUp = false;
-    mDuration=0;
-    mBuff = 0;
 }
 
 //=============================================================================
@@ -115,261 +133,196 @@ void Food::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         {
         case radId_itemUse:
         {
-            gScriptEngine->raiseEvent(ScriptEvent("food_eaten", getId(), playerObject->getId()));
-
-
-            handleFoodUse(srcObject);
+            if(_eat(playerObject))
+            {
+                gScriptEngine->raiseEvent(ScriptEvent("food_eaten", getId(), playerObject->getId()));
+            }
         }
         }
     }
 }
 
 //=============================================================================
+//
+// First everything that may be in the way, then what happens at once, and the dose last.
+//
 
-void Food::handleFoodUse(Object* srcObject)
+bool Food::_eat(PlayerObject* player)
 {
     if(mUsedUp)
     {
+        return false;
+    }
+    if(player->isDead() || player->isIncapacitated() || !CraftingSession::isCarried(player, this) || player->getTrade()->isOffered(this))
+    {
+        tell(player, "error_message:wrong_state");
+        return false;
+    }
+
+    std::map<std::string, std::string> attributes;
+    for(const auto& attribute : *getAttributeMap())
+    {
+        attributes[gWorldManager->getAttributeKey(attribute.first).getAnsi()] = attribute.second;
+    }
+    const std::string kind = getModelString().getAnsi();
+    attributes["template"] = kind;
+    const Meal meal = gMedicManager->rules().eat(attributes, player->getSpeciesString().getAnsi());
+    if(!meal.ok || !meal.refused.empty())
+    {
+        tell(player, meal.ok ? meal.refused : "error_message:wrong_state");
+        return false;
+    }
+    if(meal.food > 0 && !common::FitsIntoStomach(player->getStomach()->getFood(), meal.food))
+    {
+        tell(player, "error_message:full_food");
+        return false;
+    }
+    if(meal.drink > 0 && !common::FitsIntoStomach(player->getStomach()->getDrink(), meal.drink))
+    {
+        tell(player, "error_message:full_drink");
+        return false;
+    }
+
+    Buff buff;
+    buff.family = meal.family;
+    buff.same = meal.same;
+    buff.lasts = static_cast<uint64>(meal.lasts * 1000);
+    buff.uses = meal.uses;
+    buff.outlivesDeath = meal.outlivesDeath;
+    buff.amounts = meal.amounts;
+    if(hasInternalAttribute("food_icon"))
+    {
+        buff.icon = getInternalAttribute<uint32>("food_icon");
+    }
+    if(!meal.icon.empty())
+    {
+        buff.icon = BString(meal.icon.c_str()).getCrc();
+    }
+    if(!meal.downer.empty())
+    {
+        buff.downer.name = meal.downer;
+        buff.downer.lasts = static_cast<int64>(meal.downerLasts * 1000);
+        buff.downer.falls = static_cast<int64>(meal.downerFalls * 1000);
+        buff.downer.icon = BString(meal.downerIcon.c_str()).getCrc();
+        buff.downer.best = meal.amounts;
+        buff.lasts += buff.downer.lasts;
+    }
+    const bool buffs = !buff.family.empty() && buff.lasts > 0;
+    if(buffs && !player->takesBuff(buff))
+    {
+        tell(player, meal.inTheWay);
+        return false;
+    }
+
+    if(!_effect(player, meal))
+    {
+        return false;
+    }
+
+    if(!meal.ownWords)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("base_player", "prose_consume_item", 0, getId(), 0), player);
+    }
+    player->getStomach()->add(meal.food, meal.drink);
+    if(buffs)
+    {
+        // Smuggler's Delight: all of the downer goes by faster
+        if(const int32 less = buff.downer.lasts ? player->useBuffs("reduce_spice_downtime_eff") : 0)
+        {
+            const int64 lasts = static_cast<int64>(common::PercentLess(static_cast<double>(buff.downer.lasts), less));
+            buff.lasts -= buff.downer.lasts - lasts;
+            buff.downer.lasts = lasts;
+            buff.downer.falls = static_cast<int64>(common::PercentLess(static_cast<double>(buff.downer.falls), less));
+        }
+        player->addBuff(buff);
+    }
+    if(!meal.says.empty())
+    {
+        tell(player, meal.says, 0, meal.about);
+    }
+    // what doesn't fill the stomach is a drink by what it is, or it was eaten
+    const bool drunk = meal.drink > 0 || (meal.food <= 0 && isDrink(kind));
+    player->playFoodSound(!drunk, drunk);
+    LOG(INFO) << "Food " << getName().getAnsi() << " " << getId() << " eaten by " << player->getId() << ": stomach "
+              << player->getStomach()->getFoodShown() << " and " << player->getStomach()->getDrinkShown();
+    _useDose(player);
+    return true;
+}
+
+//=============================================================================
+
+bool Food::_effect(PlayerObject* player, const Meal& meal)
+{
+    const char* const kNoUse = "combat_effects:no_additional_effect";
+    const int32 amount = static_cast<int32>(meal.amount);
+    switch(meal.effect)
+    {
+    case MealEffect::HealMind:
+    {
+        Ham* ham = player->getHam();
+        const int32 healed = std::min(amount, ham->mMind.getModifiedHitPoints() - ham->mMind.getCurrentHitPoints());
+        if(healed <= 0)
+        {
+            tell(player, kNoUse);
+            return false;
+        }
+        ham->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, healed);
+        tell(player, "combat_effects:food_mind_heal", healed);
+        return true;
+    }
+    case MealEffect::Digest:
+        if(player->getStomach()->getFood() <= 0)
+        {
+            tell(player, kNoUse);
+            return false;
+        }
+        player->getStomach()->add(-meal.amount, 0);
+        tell(player, "combat_effects:feel_hungry");
+        return true;
+    case MealEffect::SlowDots:
+        if(!gCombatManager->shortenLasting(player, amount))
+        {
+            tell(player, kNoUse);
+            return false;
+        }
+        tell(player, "combat_effects:slow_dot_done", amount);
+        return true;
+    case MealEffect::BurstRun:
+        return burstRunByFood(player, amount, static_cast<int>(meal.second));
+    case MealEffect::Roar:
+        if(!gCombatManager->roar(player, static_cast<float>(meal.amount)))
+        {
+            return false;
+        }
+        tell(player, "combat_effects:instant_wookiee_roar");
+        return true;
+    default:
+        return true;
+    }
+}
+
+//=============================================================================
+
+void Food::_useDose(PlayerObject* player)
+{
+    // a number of doses, or a thing that is gone with the first
+    const int32 left = hasAttribute("counter_uses_remaining") ? static_cast<int32>(getAttribute<float>("counter_uses_remaining")) - 1 : 0;
+    if(left > 0)
+    {
+        setAttributeIncDB("counter_uses_remaining", std::to_string(left));
+        gMessageLib->sendUpdateUses(this, player);
         return;
     }
 
-    toDelete = true;
+    gObjectFactory->deleteObjectFromDB(this);
+    gMessageLib->sendDestroyObject(getId(), player);
 
-    PlayerObject* playerObject = dynamic_cast<PlayerObject*>(srcObject);
-    if(!playerObject)
+    // Out of its container at once, so that nothing finds it there any
+    // more. The object itself is still at work and goes a moment later.
+    mUsedUp = true;
+    if(Object* container = gWorldManager->getObjectById(getParentId()))
     {
-        return;
+        gContainerManager->removeObject(this, container);
     }
-
-    if(playerObject->isDead() || playerObject->isIncapacitated())
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), playerObject);
-        return;
-    }
-
-    //we need to start by checking whether our stomach isnt full
-
-    //we need to update our stomach
-    float filling = 0;
-
-    if(this->hasInternalAttribute("food_icon"))
-    {
-        mIcon = 0;
-        mIcon = this->getInternalAttribute<uint32>("food_icon");
-    } else {
-    	LOG(WARNING) << "Food/Drink found with no buff icon";
-    }
-
-    if(this->hasAttribute("counter_uses_remaining"))
-    {
-        _handleUses_Remaining(playerObject);
-    }
-    bool drink = (this->hasAttribute("stomach_drink"));
-    bool food = (this->hasAttribute("stomach_food"));
-    if(food)
-    {
-        filling = this->getAttribute<float>("stomach_food");
-
-        //do we still have place for it ?
-        if(!playerObject->getStomach()->checkFood(filling))
-        {
-            gMessageLib->SendSystemMessage(OutOfBand("error_message", "full_food"), playerObject);
-            return;
-        }
-
-        gMessageLib->SendSystemMessage(OutOfBand("base_player", "prose_consume_item", 0, this->getId(), 0), playerObject);
-
-        playerObject->getStomach()->incFood(filling);
-    }
-    if(drink)
-    {
-        float filling = 0;
-        filling = this->getAttribute<float>("stomach_drink");
-
-        //do we still have place for it ?
-        if(!playerObject->getStomach()->checkDrink(filling))
-        {
-            gMessageLib->SendSystemMessage(OutOfBand("error_message","full_drink"), playerObject);
-            return;
-        }
-
-        gMessageLib->SendSystemMessage(OutOfBand("base_player", "prose_consume_item", 0, this->getId(), 0), playerObject);
-
-        playerObject->getStomach()->incDrink(filling);
-
-    }
-    if(this->hasAttribute("duration"))
-    {
-        mDuration= static_cast<uint32>(this->getAttribute<float>("duration"));
-    }
-    if(mDuration >0)
-    {
-        _handleBuff(playerObject);
-    } else {
-        _handleInstant(playerObject);
-    }
-    // play sounds
-    playerObject->playFoodSound(food, drink);
-    //when empty delete
-    if(toDelete)
-    {
-        //the db
-        gObjectFactory->deleteObjectFromDB(this);
-
-        //destroy it in the client
-        gMessageLib->sendDestroyObject(this->getId(),playerObject);
-
-        // Out of its container at once, so that nothing finds it there any
-        // more. The object itself is still at work and goes a moment later.
-        mUsedUp = true;
-        if(Object* container = gWorldManager->getObjectById(this->getParentId()))
-        {
-            gContainerManager->removeObject(this,container);
-        }
-
-        uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-        playerObject->getController()->addEvent(new ItemDeleteEvent(now+100,this->getId()),100);
-        return;
-    }
-
-    return;
-}
-void Food::_handleInstant(PlayerObject* playerObject)
-{
-    // Without a duration: what it gives goes to the pools at once.
-    const std::pair<const char*, uint8> pools[] = {
-        {"attr_health", HamBar_Health}, {"attr_action", HamBar_Action}, {"attr_mind", HamBar_Mind}
-    };
-    for(const auto& pool : pools)
-    {
-        if(hasAttribute(pool.first))
-        {
-            playerObject->getHam()->updatePropertyValue(pool.second, HamProperty_CurrentHitpoints, static_cast<int32>(getAttribute<float>(pool.first)));
-        }
-    }
-}
-void Food::_handleBuff(PlayerObject* playerObject)
-{
-    mBuff = Buff::SimpleBuff(playerObject, playerObject, mDuration*1000, mIcon, gWorldManager->GetCurrentGlobalTick());
-
-    AttributeMap::iterator it = mAttributeMap.begin();
-
-    while(it != mAttributeMap.end())
-    {
-        uint32 amount = 0;
-        try
-        {
-            amount =static_cast<uint32>(boost::lexical_cast<float>(it->second));
-            BuffAttribute* foodAttribute = new BuffAttribute(it->first, +(int)amount,0,-(int)amount);
-            mBuff->AddAttribute(foodAttribute);
-        }
-        catch(boost::bad_lexical_cast &)
-        {
-            //skip past as these are attributes we don't want to handle (such as string names etc)
-        }
-
-        ++it;
-    }
-
-    playerObject->AddBuff(mBuff,true);
-}
-//void Food::_handleMask_Scent_Buff(PlayerObject* playerObject)
-//{
-//	uint32 amount = static_cast<uint32>(this->getAttribute<float>("bio_comp_mask_scent"));
-//	uint32 duration = static_cast<uint32>(this->getAttribute<float>("duration"));
-//
-//	Buff* foodBuff = Buff::SimpleBuff(playerObject, playerObject, duration*1000, mIcon, gWorldManager->GetCurrentGlobalTick());
-//
-//	BuffAttribute* foodAttribute = new BuffAttribute(mask_scent, +amount,0,-(int)amount);
-//	foodBuff->AddAttribute(foodAttribute);
-//
-//	playerObject->AddBuff(foodBuff,true);
-//}
-//void Food::_handleHealth_Buff(PlayerObject* playerObject)
-//{
-//	uint32 amount = static_cast<uint32>(this->getAttribute<float>("attr_health"));
-//	uint32 duration = 0;
-//	if(this->hasAttribute("duration"))
-//	{
-//		duration = static_cast<uint32>(this->getAttribute<float>("duration"));
-//		//get a stomach Buff to handle the filling
-//		BuffAttribute* foodAttribute = new BuffAttribute(health, +amount,0,-(int)amount);
-//		Buff* foodBuff = Buff::SimpleBuff(playerObject, playerObject, duration*1000, mIcon, gWorldManager->GetCurrentGlobalTick());
-//		foodBuff->AddAttribute(foodAttribute);
-//		playerObject->AddBuff(foodBuff,true);
-//	}
-//	else
-//	{
-//		playerObject->getHam()->updatePropertyValue(HamBar_Health,HamProperty_CurrentHitpoints,amount);
-//
-//	}
-//}
-//
-//void Food::_handleMind_Buff(PlayerObject* playerObject)
-//{
-//	uint32 amount = static_cast<uint32>(this->getAttribute<float>("attr_health"));
-//	uint32 duration = 0;
-//	if(this->hasAttribute("duration"))
-//	{
-//		duration = static_cast<uint32>(this->getAttribute<float>("duration"));
-//		//get a stomach Buff to handle the filling
-//		BuffAttribute* foodAttribute = new BuffAttribute(mind, +amount,0,-(int)amount);
-//		Buff* foodBuff = Buff::SimpleBuff(playerObject, playerObject, duration*1000, mIcon, gWorldManager->GetCurrentGlobalTick());
-//		foodBuff->AddAttribute(foodAttribute);
-//		playerObject->AddBuff(foodBuff,true);
-//	}
-//	else
-//	{
-//		playerObject->getHam()->updatePropertyValue(HamBar_Health,HamProperty_CurrentHitpoints,amount);
-//
-//	}
-//}
-
-void Food::_handleUses_Remaining(PlayerObject* playerObject)
-{
-
-    uint32 quantity = this->getAttribute<uint32>("counter_uses_remaining");
-    quantity--;
-
-    if(quantity)
-    {
-        toDelete = false;
-
-        this->setAttributeIncDB("counter_uses_remaining",boost::lexical_cast<std::string>(quantity));
-
-        //now update the uses display
-        gMessageLib->sendUpdateUses(this,playerObject);
-    }
-    else
-        toDelete = true;
-
-}
-
-//======================================================================================================================
-
-bool						FoodCommandMapClass::mInsFlag = false;
-FoodCommandMapClass*		FoodCommandMapClass::mSingleton = NULL;
-
-//=
-
-FoodCommandMapClass* FoodCommandMapClass::Init()
-{
-    if(mInsFlag == false)
-    {
-        mSingleton = new FoodCommandMapClass();
-        mInsFlag = true;
-        return mSingleton;
-    }
-    else
-        return mSingleton;
-}
-
-FoodCommandMapClass::FoodCommandMapClass()
-{
-    /*mCommandMap.insert(std::make_pair(opAttributeUses_Remaining,&Food::_handleUses_Remaining));
-    mCommandMap.insert(std::make_pair(opAttributeAttr_Health,&Food::_handleHealth_Buff));
-    mCommandMap.insert(std::make_pair(opAttributeAttr_Mind,&Food::_handleMind_Buff));
-    mCommandMap.insert(std::make_pair(BString::CRC("mask_scent"),&Food::_handleMask_Scent_Buff));*/
-
-
+    player->getController()->addEvent(new ItemDeleteEvent(Anh_Utils::Clock::getSingleton()->getLocalTime() + 100, getId()), 100);
 }

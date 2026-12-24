@@ -272,15 +272,15 @@ bool MessageLib::sendBaselinesCREO_3(CreatureObject* creatureObject,PlayerObject
         //ok make sure updatecounter gets send as 9 on baseline
         mMessageFactory->addUint32(creatureHam->getWoundsUpdateCounter());
 
-        mMessageFactory->addUint32(creatureHam->mHealth.getWounds());
-        mMessageFactory->addUint32(creatureHam->mStrength.getWounds());
-        mMessageFactory->addUint32(creatureHam->mConstitution.getWounds());
-        mMessageFactory->addUint32(creatureHam->mAction.getWounds());
-        mMessageFactory->addUint32(creatureHam->mQuickness.getWounds());
-        mMessageFactory->addUint32(creatureHam->mStamina.getWounds());
-        mMessageFactory->addUint32(creatureHam->mMind.getWounds());
-        mMessageFactory->addUint32(creatureHam->mFocus.getWounds());
-        mMessageFactory->addUint32(creatureHam->mWillpower.getWounds());
+        mMessageFactory->addUint32(creatureHam->mHealth.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mStrength.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mConstitution.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mAction.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mQuickness.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mStamina.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mMind.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mFocus.getShownWounds());
+        mMessageFactory->addUint32(creatureHam->mWillpower.getShownWounds());
     }
 
     message = mMessageFactory->EndMessage();
@@ -330,9 +330,12 @@ bool MessageLib::sendBaselinesCREO_4(PlayerObject* player)
     while(it != playerSkillMods->end())
     {
         mMessageFactory->addUint8(0);
+        // the learned part, and what food and other buffs add to it
+        const auto bonus = player->getSkillBonuses().find((*it).first);
+        const int32 added = bonus != player->getSkillBonuses().end() ? bonus->second : 0;
         mMessageFactory->addString(gSkillManager->getSkillModById((*it).first));
-        mMessageFactory->addUint32((*it).second);
-        mMessageFactory->addUint32(0);
+        mMessageFactory->addInt32((*it).second - added);
+        mMessageFactory->addInt32(added);
 
         ++it;
     }
@@ -1432,7 +1435,7 @@ void MessageLib::sendCurrentHitpointDeltasCreo6(CreatureObject* creatureObject, 
 {
     Ham* ham = creatureObject->getHam();
 
-    if(ham == NULL)
+    if(ham == NULL || bars.empty())
         return;
 
     const uint32 count = static_cast<uint32>(bars.size());
@@ -1469,10 +1472,23 @@ void MessageLib::sendCurrentHitpointDeltasCreo6(CreatureObject* creatureObject, 
 
 void MessageLib::sendMaxHitpointDeltasCreo6_Single(CreatureObject* creatureObject,uint8 barIndex)
 {
+    sendMaxHitpointDeltasCreo6(creatureObject, std::vector<uint8>(1, barIndex));
+}
+
+//======================================================================================================================
+//
+// Creature Deltas Type 6
+// update: max hitpoints, some bars
+//
+
+void MessageLib::sendMaxHitpointDeltasCreo6(CreatureObject* creatureObject, const std::vector<uint8>& bars)
+{
     Ham* ham = creatureObject->getHam();
 
-    if(ham == NULL)
+    if(ham == NULL || bars.empty())
         return;
+
+    const uint32 count = static_cast<uint32>(bars.size());
 
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opDeltasMessage);
@@ -1480,18 +1496,21 @@ void MessageLib::sendMaxHitpointDeltasCreo6_Single(CreatureObject* creatureObjec
     mMessageFactory->addUint32(opCREO);
     mMessageFactory->addUint8(6);
 
-    mMessageFactory->addUint32(19);
+    mMessageFactory->addUint32(12 + 7 * count);
 
     mMessageFactory->addUint16(1);
     mMessageFactory->addUint16(14);//delta nr
 
-    mMessageFactory->addUint32(1);
-    ham->advanceMaxHitpointsUpdateCounter();  // increment list up counter by 1
+    mMessageFactory->addUint32(count);
+    ham->advanceMaxHitpointsUpdateCounter(count);  // increment list up counter
     mMessageFactory->addUint32(ham->getMaxHitpointsUpdateCounter());
 
-    mMessageFactory->addUint8(2);
-    mMessageFactory->addUint16(barIndex);
-    mMessageFactory->addInt32(ham->getPropertyValue(barIndex,HamProperty_MaxHitpoints));
+    for (uint8 bar : bars)
+    {
+        mMessageFactory->addUint8(2);
+        mMessageFactory->addUint16(bar);
+        mMessageFactory->addInt32(ham->getPropertyValue(bar,HamProperty_MaxHitpoints));
+    }
 
     _sendToInRange(mMessageFactory->EndMessage(),creatureObject,5);
 }
@@ -1539,10 +1558,23 @@ void MessageLib::sendBaseHitpointDeltasCreo1_Single(CreatureObject* creatureObje
 
 void MessageLib::sendWoundUpdateCreo3(CreatureObject* creatureObject,uint8 barIndex)
 {
+    sendWoundUpdatesCreo3(creatureObject, std::vector<uint8>(1, barIndex));
+}
+
+//======================================================================================================================
+//
+// Creature Deltas Type 3
+// update: wounds, some bars
+//
+
+void MessageLib::sendWoundUpdatesCreo3(CreatureObject* creatureObject, const std::vector<uint8>& bars)
+{
     Ham* ham = creatureObject->getHam();
 
-    if(ham == NULL)
+    if(ham == NULL || bars.empty())
         return;
+
+    const uint32 count = static_cast<uint32>(bars.size());
 
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opDeltasMessage);
@@ -1550,17 +1582,20 @@ void MessageLib::sendWoundUpdateCreo3(CreatureObject* creatureObject,uint8 barIn
     mMessageFactory->addUint32(opCREO);
     mMessageFactory->addUint8(3);
 
-    mMessageFactory->addUint32(19);
+    mMessageFactory->addUint32(12 + 7 * count);
     mMessageFactory->addUint16(1);
     mMessageFactory->addUint16(17);
 
-    ham->advanceWoundsUpdateCounter();
-    mMessageFactory->addUint32(1);
+    ham->advanceWoundsUpdateCounter(count);
+    mMessageFactory->addUint32(count);
     mMessageFactory->addUint32(ham->getWoundsUpdateCounter());
 
-    mMessageFactory->addUint8(2);
-    mMessageFactory->addUint16(barIndex);
-    mMessageFactory->addInt32(ham->getPropertyValue(barIndex,HamProperty_Wounds));
+    for (uint8 bar : bars)
+    {
+        mMessageFactory->addUint8(2);
+        mMessageFactory->addUint16(bar);
+        mMessageFactory->addInt32(ham->mHamBars[bar]->getShownWounds());
+    }
 
     _sendToInRange(mMessageFactory->EndMessage(),creatureObject,5);
 }
@@ -1966,9 +2001,12 @@ bool MessageLib::sendSkillModUpdateCreo4(PlayerObject* playerObject)
     while(it != playerSkillMods->end())
     {
         mMessageFactory->addUint8(0);
+        // the learned part, and what food and other buffs add to it
+        const auto bonus = playerObject->getSkillBonuses().find((*it).first);
+        const int32 added = bonus != playerObject->getSkillBonuses().end() ? bonus->second : 0;
         mMessageFactory->addString(gSkillManager->getSkillModById((*it).first));
-        mMessageFactory->addUint32((*it).second);
-        mMessageFactory->addUint32(0);
+        mMessageFactory->addInt32((*it).second - added);
+        mMessageFactory->addInt32(added);
         ++it;
     }
 

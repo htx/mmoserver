@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_CREATURE_OBJECT_H
 #define ANH_ZONESERVER_CREATURE_OBJECT_H
 
+#include "Buff.h"
 #include "EquipManager.h"
 #include "Ham.h"
 #include "MovingObject.h"
@@ -38,7 +39,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //=============================================================================
 
-class Buff;
 class IncapRecoveryEvent;
 
 //=============================================================================
@@ -48,7 +48,7 @@ typedef std::pair<uint32,int32>			FactionPoints;
 typedef std::vector<FactionPoints>		FactionList;
 typedef std::vector<CreatureObject*>	CreatureList;
 typedef std::list<Object*>				ObjectList;
-typedef std::list<Buff*>				BuffList;
+typedef std::list<Buff>					BuffList;
 
 //=============================================================================
 
@@ -151,8 +151,6 @@ class CreatureObject : public MovingObject
 
         //the values of a skillmod with the skillmod as in skillenums.h SMSkillMod
         int32				getSkillModValue(uint32 modId);
-        bool				setSkillModValue(uint32 modId,int32 value);
-        bool				modifySkillModValue(uint32 modId,int32 modifier);
         uint32				getSkillUpdateCounter(){ return mSkillUpdateCounter; }
         void				setSkillUpdateCounter(uint32 count){ mSkillUpdateCounter = count; }
         uint32				getAndIncrementSkillUpdateCounter(){ mSkillUpdateCounter++; return mSkillUpdateCounter; }
@@ -162,6 +160,9 @@ class CreatureObject : public MovingObject
         bool				verifyAbility(uint32 abilityCRC);
 
         SkillModsList::iterator	findSkillMod(uint32 modId);
+
+        // what buffs add to the skill mods, by id; the values above have it in them
+        const std::map<uint32, int32>&	getSkillBonuses() const { return mSkillBonuses; }
 
         // equipped objects
         EquipManager*		getEquipManager(){ return &mEquipManager; }
@@ -189,7 +190,11 @@ class CreatureObject : public MovingObject
             void            unblock() { blockPosture = false; blockAction = false; blockLocomotion = false; }
             // posture states
             uint32_t        getPosture() { return posture; } 
-            void            setPosture(uint32_t pos) { posture = pos; }
+            // On a chair one only sits: the state goes with the posture, whoever changes it.
+            void            setPosture(uint32_t pos) {
+                posture = pos;
+                if (pos != CreaturePosture_Sitting) toggleActionOff(CreatureState_SittingOnChair);
+            }
             bool			checkPosture(uint32_t pos) const { return (posture == pos); }
             // locomotion states
             uint32_t        getLocomotion() { return locomotion; }
@@ -326,6 +331,18 @@ class CreatureObject : public MovingObject
         uint32				mSkillModUpdateCounter;
 
 
+    private:
+
+        // What it gives of stats and skill mods begins (1) or ends (-1).
+        typedef std::map<std::string, common::MaximumChange>	AmountChanges;
+        void				_changeAmounts(const AmountChanges& changes);
+        void				_changeMaxima(const AmountChanges& changes, bool sendUpdate);
+        void				_buffEnded(const Buff& buff, BuffEnd why);
+        void				_moveDowner(Buff& buff, uint64 now);
+        void				_beSick();
+        void				_showBuff(uint32 icon);
+        void				_countSkillBonuses();
+
     protected:
 
         BuffList			mBuffList;
@@ -336,6 +353,7 @@ class CreatureObject : public MovingObject
         SkillCommandList	mSkillCommands;
         SkillList			mSkills;
         SkillModsList		mSkillMods;
+        std::map<uint32, int32>	mSkillBonuses;
         EquipManager		mEquipManager;
         Ham					mHam;
         BString				mCurrentAnimation;
@@ -369,7 +387,6 @@ class CreatureObject : public MovingObject
         float				mScaleMin = 1.0f, mScaleMax = 1.0f;
         float				mBodyRadius = 0.5f, mBodyLength = 1.5f;	// at scale 1: a person's
         uint8				mMachine = 0;
-        uint32				mBuffAsyncCount;
         uint32				mLanguage;
         uint32				mLastMoveTick;
         uint32				mPerformanceCounter;
@@ -392,20 +409,31 @@ class CreatureObject : public MovingObject
 
     public:
 
-        void				ClearAllBuffs();
-        void				AddBuff(Buff* buff,  bool stackable = false, bool overwrite = false);
-        void				RemoveBuff(Buff* buff);
-        void				CleanUpBuffs();
-        Buff*				GetBuff(uint32 BuffIcon);
-        bool				GetBuffExists(uint32 BuffIcon);
-        int					GetNoOfBuffs();
-        BuffList*			GetBuffList(){return(&mBuffList);}
+        // Buffs. Whether addBuff would take it now: one of its family may be in its way.
+        bool				takesBuff(const Buff& buff) const;
+        // Its id, or 0 if it is refused.
+        uint64				addBuff(Buff buff);
+        void				endBuff(uint64 id, BuffEnd why);
+        void				endAllBuffs(BuffEnd why);
+        // It ends, or its downer goes on; unless something else has become of it since.
+        void				buffIsDue(uint64 id, uint64 due);
+        // While a player was loading nobody would have found him.
+        void				scheduleBuffs();
+        const BuffList&		getBuffs() const { return mBuffList; }
+        // What the buffs running give of something together ("mitigate_damage").
+        int32				getBuffAmount(const std::string& name) const;
+        // The same, and those that only work a number of times have worked once more.
+        int32				useBuffs(const std::string& name);
+        // The client forgets its icons with every scene.
+        void				showBuffs();
+        // Those a player had when he left, before anybody sees him: first all of them,
+        // then the ones that are over by now.
+        void				restoreBuff(const Buff& buff);
+        void				buffsRestored(const std::vector<uint64>& over);
+        // By the names of the stats: what is kept back of a pool after a downer (Ham::getOwed).
+        std::map<std::string, int32>	getOwed() const;
+        void				setOwed(const std::map<std::string, int32>& owed);
 
-        //asynccount is our asyncquery counter when we store buffs async
-        uint32				GetBuffAsyncCount(){return(mBuffAsyncCount);}
-        void				SetBuffAsyncCount(uint32 count){mBuffAsyncCount = count; }
-        void				IncBuffAsyncCount(){mBuffAsyncCount++; }
-        void				DecBuffAsyncCount(){mBuffAsyncCount--; }
         //CreatureObject::STATES  states;
 };
 

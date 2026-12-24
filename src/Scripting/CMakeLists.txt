@@ -42,7 +42,7 @@ endfunction()
 file(GLOB _host CONFIGURE_DEPENDS *.cs)
 file(GLOB_RECURSE _scripts CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/script/*.cs")
 file(GLOB _tests CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/ScriptEngine/testdata/csharp/*.cs")
-file(GLOB _tested CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/script/combat/*.cs" "${PROJECT_SOURCE_DIR}/data/script/tutorial/*.cs")
+file(GLOB _tested CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/script/combat/*.cs" "${PROJECT_SOURCE_DIR}/data/script/medicine/*.cs" "${PROJECT_SOURCE_DIR}/data/script/tutorial/*.cs")
 list(APPEND _tests ${_tested})
 
 add_csharp(csharp_host "${CMAKE_CURRENT_SOURCE_DIR}/Mmo.Scripting.csproj" host dotnet Mmo.Scripting SOURCES ${_host})

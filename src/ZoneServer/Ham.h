@@ -32,7 +32,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Common/ImageDesignRules.h"
 #include "Utils/typedefs.h"
 
+#include <algorithm>
 #include <array>
+#include <iterator>
+#include <map>
 
 //=============================================================================
 
@@ -180,7 +183,15 @@ public:
     bool			checkMainPools(int32 health,int32 action,int32 mind);
     void			checkForRegen();
 
-    void			resetModifiers();
+    // Buffs begin, end or move: the maxima of these bars change, and what is in them with them.
+    void			changeMaxima(const std::map<uint8, common::MaximumChange>& changes, bool sendUpdate = true);
+    // The same for a buff that was running when the player left: health, action and mind
+    // were saved with it in them.
+    void			restoreMaximum(uint8 barIndex, int32 amount);
+    // What is kept back of a pool when a debuff ends (common::PoolValues::owed).
+    int32			getOwed(uint8 barIndex) const { return mHamBars[barIndex]->getOwed(); }
+    void			setOwed(uint8 barIndex, int32 owed) { mHamBars[barIndex]->setOwed(owed); }
+    void			capPools();
 
     // the nine stats without wounds, buffs or damage
     common::Stats	getBaseStats();
@@ -212,6 +223,11 @@ private:
     bool			_regenAction();
     bool			_regenMind();
     bool			_regenForce();
+
+    // health, action and mind fill up by themselves
+    static bool		_isMainPool(uint8 barIndex) {
+        return std::find(std::begin(kMainPoolBars), std::end(kMainPoolBars), barIndex) != std::end(kMainPoolBars);
+    }
 
     CreatureObject*	mParent;
 

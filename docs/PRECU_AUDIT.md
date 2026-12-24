@@ -95,11 +95,11 @@ the boxes give is below.
 | Creature handler | Missing | Taming, pets and their commands; handler file is empty |
 | Bio-engineer | Stub | 53 lines |
 | Bounty hunter | Stub | No bounty missions or player bounties |
-| Smuggler | Stub | Feign death only; no slicing or spice |
+| Smuggler | Partial | Feign death, spice (`SPICE.md`); no slicing |
 | Commando | Stub | |
 | Squad leader | Stub | 108 lines; group buffs not done |
 | Politician | Missing | Needs player cities |
-| Merchant | Missing | Needs vendors |
+| Merchant | Partly | Vendors that sell, no NPCs yet (KNOWN_ISSUES #102, #105, #106) |
 | Architect, armoursmith, weaponsmith, droid engineer, tailor, chef | Code | Through crafting; droids as pets missing |
 | Jedi: unlock and Force powers | Missing | Some Force handlers exist, no unlock or Force powers system |
 
@@ -113,7 +113,7 @@ the boxes give is below.
 | Crafting, experimentation, schematics | Code | |
 | Bank, credits, trading between players | Code | Trade window used during tests |
 | Bazaar | Partial | Selling, buying, fetching, taking back, searching and the mails tested with scripted players (#86, #89, #90); auctions are never awarded |
-| Player vendors | Missing | |
+| Player vendors | Partly | Terminals and droids; selling and upkeep tested with scripted players (KNOWN_ISSUES #102, #103, #105, #106); offers, NPCs and the planet map missing |
 | Mission terminals: destroy, deliver, survey, crafting, entertainer, recon | Code | `MissionManager.cpp`; bounty, hunting and escort missions missing |
 
 ### Housing and communities

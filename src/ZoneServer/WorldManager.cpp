@@ -39,7 +39,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 
 #include "Utils/Scheduler.h"
-#include "Utils/VariableTimeScheduler.h"
 #include "Utils/utils.h"
 
 #include "Common/Crc.h"
@@ -53,8 +52,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ScriptEngine/ScriptEngine.h"
 
 #include "AdminManager.h"
-#include "Buff.h"
-#include "BuffEvent.h"
 #include "BuffManager.h"
 #include "BuildingObject.h"
 #include "CellObject.h"
@@ -127,7 +124,6 @@ WorldManager::WorldManager(uint32 zoneId,ZoneServer* zoneServer,Database* databa
     mPlayerScheduler		= new Anh_Utils::Scheduler();
     mEntertainerScheduler	= new Anh_Utils::Scheduler();
     //mImagedesignerScheduler	= new Anh_Utils::Scheduler();
-    mBuffScheduler			= new Anh_Utils::VariableTimeScheduler(100, 100);
     mMissionScheduler		= new Anh_Utils::Scheduler();
     mNpcManagerScheduler	= new Anh_Utils::Scheduler();
     mAdminScheduler			= new Anh_Utils::Scheduler();
@@ -218,7 +214,6 @@ void WorldManager::Shutdown()
     delete(mPlayerScheduler);
     //delete(mImagedesignerScheduler);
     delete(mEntertainerScheduler);
-    delete(mBuffScheduler);
 
 
 
@@ -389,7 +384,7 @@ void WorldManager::_processSchedulers()
     //mImagedesignerScheduler->process();
     mPlayerScheduler->process();
     mEntertainerScheduler->process();
-    mBuffScheduler->process();
+    gBuffManager->process();
     mMissionScheduler->process();
     mNpcManagerScheduler->process();
     mAdminScheduler->process();
@@ -977,23 +972,15 @@ void WorldManager::removeImagedesignerToProcess(uint64 taskId)
 
 //======================================================================================================================
 //
-// add a creature from the Stomach Filling scheduler
+// the stomachs of players: whether there is a point less to show, once a second
 //
-uint64 WorldManager::addCreatureDrinkToProccess(Stomach* stomach)
+uint64 WorldManager::addStomachToProcess(Stomach* stomach)
 {
-    return((mStomachFillingScheduler->addTask(fastdelegate::MakeDelegate(stomach,&Stomach::regenDrink),1,stomach->getDrinkInterval(),NULL)));
+    return mStomachFillingScheduler->addTask(fastdelegate::MakeDelegate(stomach,&Stomach::digest),1,1000,NULL);
 }
-uint64 WorldManager::addCreatureFoodToProccess(Stomach* stomach)
-{
-    return((mStomachFillingScheduler->addTask(fastdelegate::MakeDelegate(stomach,&Stomach::regenFood),1,stomach->getFoodInterval(),NULL)));
-}
-void WorldManager::removeCreatureStomachToProcess(uint64 taskId)
+void WorldManager::removeStomachToProcess(uint64 taskId)
 {
     mStomachFillingScheduler->removeTask(taskId);
-}
-bool WorldManager::checkStomachTask(uint64 id)
-{
-    return mStomachFillingScheduler->checkTask(id);
 }
 //======================================================================================================================
 //
@@ -1210,37 +1197,6 @@ bool WorldManager::addNpId(uint64 id)
 //======================================================================================================================
 
 
-
-
-//======================================================================================================================
-//
-// remove a Buff from the Buff scheduler
-//
-
-void WorldManager::removeBuffToProcess(uint64 taskId)
-{
-    mBuffScheduler->removeTask(taskId);
-}
-
-uint64 WorldManager::addBuffToProcess(Buff* buff)
-{
-    //Create a copy of Buff* which can be Destructed when task completes (leaving the original ptr intact)
-    //Buff** pBuff = &buff;
-    Buff* DestructibleBuff = new Buff(*buff);
-
-    //Create Event
-    //BuffEvent* bEvent = new BuffEvent(buff);
-
-    //Create Callback
-    VariableTimeCallback callback = fastdelegate::MakeDelegate(DestructibleBuff,&Buff::Update);
-
-    //Add Callback to Scheduler
-    uint64 temp = mBuffScheduler->addTask(callback,1,buff->GetTickLength(),NULL);
-
-    //Give Buff the ID from Scheduler
-    buff->SetID(temp);
-    return temp;
-}
 
 
 //=========================================================================================

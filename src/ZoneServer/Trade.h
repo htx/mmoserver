@@ -136,7 +136,7 @@ public:
 
     // Why he can't sell this at the bazaar, as the number the client has a text
     // for; 0 if he can.
-    uint32_t			checkSale(TangibleObject* thing);
+    uint32_t			checkSale(TangibleObject* thing, bool filled = false);
 
     // He sells, buys or fetches something at the bazaar, and the database is at
     // work: one thing at a time. What he sells is out of his reach until then.

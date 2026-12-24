@@ -30,6 +30,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/typedefs.h"
 #include "Utils/bstring.h"
 
+#include <string>
+
 class atMacroString
 {
 public:
@@ -44,6 +46,19 @@ public:
     void			addTOstf(BString dir, BString str) {
         mTOdir = dir;
         mTOstr = str;
+    }
+
+    // A name as it is stored (UTF-8): "@file:key" goes into the fields for references, and
+    // the client shows its own text for it; anything else is a text. The other fields are
+    // emptied: the next text module of a mail would get them too.
+    void			addTOname(const std::string& name) {
+        _setName(name, mTO, mTOdir, mTOstr);
+    }
+    void			addTTname(const std::string& name) {
+        _setName(name, mTT, mTTdir, mTTstr);
+    }
+    void			addTUname(const std::string& name) {
+        _setName(name, mTU, mTUdir, mTUstr);
     }
 
     void			addDI(uint32 di) {
@@ -96,6 +111,7 @@ public:
 
 private:
 
+    static void		_setName(const std::string& name, BString& text, BString& file, BString& key);
     void			_addByte(uint8 mByte);
     void			_addString(BString mString);
     void			_adduint16(uint16 mWord);

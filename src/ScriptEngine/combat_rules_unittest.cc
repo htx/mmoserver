@@ -933,23 +933,103 @@ TEST_F(CombatRulesTest, ABlockHalvesAndADodgeAvoids) {
 }
 
 // Food for "dodge" makes attacks miss, also for who has no skill for it (wiki,
-// Secondary Defenses 3 (Source)), and counts within the limit of the skill.
+// Secondary Defenses 3 (Source)), and beyond the limit of the skill (Chef FAQ 3: "Skill
+// buffs stack on top of the ... cap").
 TEST_F(CombatRulesTest, DodgeFoodMakesAttacksMiss) {
     CombatAttack a = cdefAttack();
     const float usual = chance(a);
-    a.defender.buffs["dodge_food"] = 20;
+    a.defender.buffs["dodge_attack_eff"] = 20;
     EXPECT_FLOAT_EQ(usual - 10, chance(a));
     a.defender.skillMods["ranged_defense"] = 20;
     EXPECT_FLOAT_EQ(usual - 20, chance(a));
     CombatAttack bite;
     bite.attacker.toHit = 90;
-    bite.defender.buffs["dodge_food"] = 40;
+    bite.defender.buffs["dodge_attack_eff"] = 40;
     EXPECT_FLOAT_EQ(70, chance(bite));
     bite.defender.skillMods["melee_defense"] = 125;
-    EXPECT_FLOAT_EQ(27.5f, chance(bite));
+    EXPECT_FLOAT_EQ(7.5f, chance(bite));
     // It is no dodge skill.
     a.defender.weapon = "pistol";
     EXPECT_EQ("", attack(a).defense);
+}
+
+// A skill counts up to 125, food for it on top.
+TEST_F(CombatRulesTest, FoodGoesBeyondWhatSkillsReach) {
+    CombatAttack bite;
+    bite.attacker.toHit = 90;
+    bite.defender.skillMods["melee_defense"] = 140;
+    EXPECT_FLOAT_EQ(27.5f, chance(bite));
+    bite.defender.skillMods["melee_defense"] = 150;     // 10 of it are Vegeparsine's
+    bite.defender.buffs["melee_defense"] = 10;
+    EXPECT_FLOAT_EQ(22.5f, chance(bite));
+}
+
+// Synthsteak, Exo-Protein Wafers, Flameout: before the armour, and told apart.
+TEST_F(CombatRulesTest, FoodTakesAPartOfTheDamageBeforeTheArmour) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
+    a.attacker.kind = "creature";
+    CombatOutcome outcome = attack(a, {0, 0.99});
+    EXPECT_EQ(1000, outcome.damage);
+    EXPECT_EQ(0, outcome.mitigated);
+    a.defender.buffs["mitigate_damage_eff"] = 25;
+    outcome = attack(a, {0, 0.99});
+    EXPECT_EQ(750, outcome.damage);
+    EXPECT_EQ(250, outcome.mitigated);
+    a.defender.armor["energy"] = 50;
+    outcome = attack(a, {0, 0.99});
+    EXPECT_EQ(375, outcome.damage);
+    EXPECT_EQ(250, outcome.mitigated);
+    a.defender.buffs["mitigate_damage_eff"] = 130;      // no more than all of it, and a hit does 1
+    EXPECT_EQ(1, attack(a, {0, 0.99}).damage);
+}
+
+// Trimpian: less from what burns, and so from the fire it leaves.
+TEST_F(CombatRulesTest, FoodAgainstFire) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
+    a.defender.buffs["fire_resist_eff"] = 20;
+    EXPECT_EQ(1000, attack(a, {0, 0.99}).damage);
+    a.firePercent = 60;
+    a.fireDuration = 60;
+    a.special = true;
+    CombatOutcome outcome = attack(a, {0, 0.5});
+    EXPECT_EQ(800, outcome.damage);
+    ASSERT_EQ(1u, outcome.lasting.size());
+    EXPECT_EQ(480, outcome.lasting.front().damage);
+}
+
+// Blood Chowder: so many percent of the bleedings don't take hold.
+TEST_F(CombatRulesTest, FoodAgainstBleeding) {
+    CombatAttack a = cdefAttack();
+    a.special = true;
+    a.bleedPercent = 20;
+    a.bleedDuration = 120;
+    EXPECT_EQ(1u, attack(a, {0, 0, 0, 0.9, 0.1}).lasting.size());
+    a.defender.buffs["bleed_resist_eff"] = 15;
+    const CombatOutcome outcome = attack(a, {0, 0, 0, 0.9, 0.1});
+    EXPECT_TRUE(outcome.lasting.empty());
+    EXPECT_TRUE(outcome.lastingResisted);
+    EXPECT_EQ(1u, attack(a, {0, 0, 0, 0.9, 0.2}).lasting.size());
+}
+
+// "This raw to-hit bonus only applies to normal ranged attacks" (the client,
+// stat_d:creature_hit_bonus): Gralinyn Juice, and scouts.
+TEST_F(CombatRulesTest, CreatureToHitBonus) {
+    CombatAttack a = cdefAttack();
+    const float usual = chance(a);
+    a.attacker.skillMods["creature_hit_bonus"] = 8;
+    EXPECT_FLOAT_EQ(usual + 8, chance(a));
+    a.defender.humanoid = true;
+    EXPECT_FLOAT_EQ(usual, chance(a));
+    a.defender.humanoid = false;
+    a.special = true;
+    EXPECT_FLOAT_EQ(usual, chance(a));
+    a.special = false;
+    a.weapon.group = "polearm";
+    const float strike = chance(a);
+    a.attacker.skillMods.clear();
+    EXPECT_FLOAT_EQ(strike, chance(a));
 }
 
 // Strafe Shot: only who is in cover, and then surely (its chance is 100).

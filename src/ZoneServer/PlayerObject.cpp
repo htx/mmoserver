@@ -29,15 +29,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Faction.h"
 #include "FactionManager.h"
 #include "Common/FactionRules.h"
+#include "Common/FoodRules.h"
 #include "Common/MovementSkills.h"
 
 #include <algorithm>
 #include "CombatManager.h"
 #include "Badge.h"
 #include "Bank.h"
-#include "Buff.h"
 #include "BuildingObject.h"
-#include "BuffManager.h"
 #include "CellObject.h"
 #include "CharSheetManager.h"
 #include "CraftingSessionFactory.h"
@@ -202,12 +201,9 @@ PlayerObject::~PlayerObject()
     // remove any timers we got running
     gWorldManager->removeObjControllerToProcess(mObjectController.getTaskId());
     gWorldManager->removeCreatureHamToProcess(mHam.getTaskId());
-    gWorldManager->removeCreatureStomachToProcess(mStomach->mDrinkTaskId);
-    gWorldManager->removeCreatureStomachToProcess(mStomach->mFoodTaskId);
+    mStomach->stopDigesting();
     mObjectController.setTaskId(0);
     mHam.setTaskId(0);
-    mStomach->mFoodTaskId = 0;
-    mStomach->mDrinkTaskId = 0;
 
     // delete currently placed instrument
     if(mPlacedInstrument)
@@ -362,7 +358,7 @@ void PlayerObject::resetProperties()
     gStateManager.setCurrentPostureState(this, CreaturePosture_Upright);
 
     // the client resets the bufftimers on local travel ... :(
-    gBuffManager->InitBuffs(this);
+    showBuffs();
 
     getSampleData()->mPendingSurvey		= false;
     getSampleData()->mPendingSample		= false;
@@ -1743,19 +1739,6 @@ void PlayerObject::clone(uint64 parentId, const glm::quat& dir, const glm::vec3&
     gWorldManager->removePlayerObjectForTimedCloning(mId);
 
 
-
-    //reset buffs
-    BuffList::iterator it = this->GetBuffList()->begin();
-    while(it != this->GetBuffList()->end())
-    {
-        RemoveBuff((*it));
-        it++;
-    }
-    this->GetBuffList()->clear();
-    this->CleanUpBuffs();
-    this->getHam()->resetModifiers();
-    //TODO reset skillmodifiers
-
     // Revive. The Dead posture refuses every transition out of it and locks
     // the state layers, so the clone sets it here; warpPlanet's
     // resetProperties then stands the player up and tells the client.
@@ -1845,6 +1828,8 @@ void PlayerObject::payForDeath(bool storedClone)
     }
     if (cost.wounds > 0)
     {
+        // Gorrnar
+        cost.wounds = static_cast<int32>(common::PercentLess(cost.wounds, useBuffs("reduce_clone_wounds_eff")) + 0.5);
         mHam.updatePrimaryWounds(cost.wounds);
     }
     if (cost.battleFatigue > 0)
@@ -2268,7 +2253,7 @@ void PlayerObject::playFoodSound(bool food, bool drink)
         }
         break;
         // reptile aka Trandoshan
-    case 6:
+    case 2:
         if (gender)
         {
             // female
@@ -2292,7 +2277,7 @@ void PlayerObject::playFoodSound(bool food, bool drink)
         {
             // female
             if (food)
-                gMessageLib->sendPlayClientEffectLocMessage(gWorldManager->getClientEffect(560),mPosition,this);
+                gMessageLib->sendPlayClientEffectLocMessage(gWorldManager->getClientEffect(548),mPosition,this);
             if (drink)
                 gMessageLib->sendPlayMusicMessage(WMSound_Drink_Human_Female, this);
         }
@@ -2300,7 +2285,7 @@ void PlayerObject::playFoodSound(bool food, bool drink)
         {
             // male
             if (food)
-                gMessageLib->sendPlayClientEffectLocMessage(gWorldManager->getClientEffect(568),mPosition,this);
+                gMessageLib->sendPlayClientEffectLocMessage(gWorldManager->getClientEffect(553),mPosition,this);
             if (drink)
                 gMessageLib->sendPlayMusicMessage(WMSound_Drink_Human_Male, this);
         }

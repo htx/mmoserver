@@ -46,6 +46,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
+#include <algorithm>
+#include <cppconn/resultset.h>
+
 using ::common::OutOfBand;
 
 //=======================================================================================================================
@@ -225,12 +228,35 @@ void StructureManager::_HandleQueryBanPermissionData(StructureManagerAsyncContai
 }
 
 //==================================================================================================
+// who may have a vendor in the house, read for the window like the lists above
+//
+void StructureManager::_HandleQueryVendorPermissionData(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
+    if(!player || !result->getResultSet())
+        return;
+
+    BStringVector names;
+    while(result->getResultSet()->next())
+        names.push_back(result->getResultSet()->getString(1).c_str());
+
+    gMessageLib->sendVendorList(names,player);
+}
+
+//==================================================================================================
 //
 // updates the characters lots
 //
 void StructureManager::_HandleUpdateCharacterLots(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
+
+    const auto latest = mLotCounts.find(asynContainer->mPlayerId);
+    if(latest == mLotCounts.end() || latest->second != asynContainer->mTargetId)
+    {
+        return;
+    }
+    mLotCounts.erase(latest);
 
     uint8 lotCount;
     DataBinding* binding = mDatabase->createDataBinding(1);
@@ -250,7 +276,8 @@ void StructureManager::_HandleUpdateCharacterLots(StructureManagerAsyncContainer
         //update the lots
         uint32 maxLots = gWorldConfig->getConfiguration<uint32>("Player_Max_Lots",(uint32)10);
 
-        maxLots -= static_cast<uint8>(lotCount);
+        // who has more than he may has none left; what he is placing isn't counted there yet
+        maxLots -= std::min<uint32>(maxLots, static_cast<uint8>(lotCount) + _lotsBeingPlaced(player->getId()));
         player->setLots((uint8)maxLots);
 
         //mmmmh a bit of a hack ... maybe it works ?
@@ -433,66 +460,91 @@ void StructureManager::_HandleGetInactiveHarvesters(StructureManagerAsyncContain
 
 //==================================================================================================
 //
-// tests the amount of lots for the recipient of a structure during a structure transfer
+// The database has given the structure to somebody else: the lists follow, there and in memory
 //
 
-void StructureManager::_HandleStructureTransferLotsRecipient(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result)
+void StructureManager::_structureTransferred(const StructureAsyncCommand& command)
 {
-    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-
-    PlayerObject* donor = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mPlayerId));
-    PlayerObject* recipient = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->mTargetId));
-
-    uint8 lots;
-    DataBinding* binding = mDatabase->createDataBinding(1);
-    binding->addField(DFT_uint8,0,1);
-
-    uint64 count;
-    count = result->getRowCount();
-    if(!count)
+    PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(command.StructureId));
+    if(!structure)
     {
-        mDatabase->destroyDataBinding(binding);
+        // gone before the answer came: nobody has got anything
+        UpdateCharacterLots(command.PlayerId);
+        UpdateCharacterLots(command.RecipientId);
         return;
     }
 
+    mDatabase->executeSqlAsync(0,0,"DELETE FROM %s.structure_admin_data where playerId = %" PRIu64 " AND StructureID = %" PRIu64 "",mDatabase->galaxy(),command.PlayerId,command.StructureId);
 
-    //thats lots in use
-    result->getNextRow(binding,&lots);
+    // not twice, if he was on the list already: the lists can't be checked then
+    mDatabase->executeSqlAsync(0,0,"INSERT INTO %s.structure_admin_data (StructureID, PlayerID, AdminType) SELECT s.ID, s.owner_id, 'ADMIN' FROM (SELECT %" PRIu64 " AS ID, %" PRIu64 " AS owner_id) s"
+        " WHERE NOT EXISTS (SELECT 1 FROM %s.structure_admin_data a WHERE a.StructureID = s.ID AND a.PlayerID = s.owner_id AND a.AdminType = 'ADMIN')",
+        mDatabase->galaxy(),command.StructureId,command.RecipientId,mDatabase->galaxy());
 
-    uint8 requiredLots = structure->getLotCount();
+    // Vendors in the house stay, and stay their owners' (patch notes, 16 November 2004).
+    structure->setOwner(command.RecipientId);
+    structure->transferRights(command.PlayerId, command.RecipientId);
 
-    uint32 freelots = gWorldConfig->getConfiguration<uint32>("Player_Max_Lots",(uint32)10) - lots;
-    if(freelots >= requiredLots)
+    // at once, not only when they are counted: he could place something until then
+    if(PlayerObject* owner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.RecipientId)))
     {
-        //yay we were succesful
-        structure->setOwner(asynContainer->mTargetId);
-        mDatabase->executeSqlAsync(0,0,"UPDATE %s.structures SET structures.owner = %" PRIu64 " WHERE structures.id = %" PRIu64 "",mDatabase->galaxy(),asynContainer->mTargetId,asynContainer->mStructureId);
-        
-        mDatabase->executeSqlAsync(0,0,"DELETE FROM %s.structure_admin_data where playerId = %" PRIu64 " AND StructureID = %" PRIu64 "",mDatabase->galaxy(),asynContainer->mPlayerId,asynContainer->mStructureId);
-        
-        mDatabase->executeSqlAsync(0,0,"INSERT INTO %s.structure_admin_data VALUES (NULL,%" PRIu64 ",%" PRIu64 ",'ADMIN')",mDatabase->galaxy(),asynContainer->mStructureId, asynContainer->mTargetId);
-        
-
-
-        //update the administration list
-
-        if(donor)
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "ownership_transferred_out", "", "", "", "", "", asynContainer->name), donor);
-        }
-        if(recipient)
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "ownership_transferred_in", "", "", "", "", "", donor->getFirstName().getAnsi()), recipient);
-        }
-
-
-    }
-    else
-    {
-        //say something
+        owner->setLots(owner->getLots() - std::min(owner->getLots(), structure->getLotCount()));
     }
 
-    mDatabase->destroyDataBinding(binding);
+    // what each of them may still place
+    UpdateCharacterLots(command.PlayerId);
+    UpdateCharacterLots(command.RecipientId);
+
+    PlayerObject* donor = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.PlayerId));
+    PlayerObject* recipient = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.RecipientId));
+    if(donor)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "ownership_transferred_out", "", "", "", "", "", command.PlayerStr.getAnsi()), donor);
+    }
+    if(recipient && donor)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "ownership_transferred_in", "", "", "", "", "", donor->getFirstName().getAnsi()), recipient);
+    }
+}
+
+//==================================================================================================
+//
+// It wasn't: the receiver has too few lots, or it isn't the giver's any more, destroyed or handed
+// to somebody else meanwhile. He knows that already. failed: the database couldn't do it.
+//
+
+void StructureManager::_structureNotTransferred(const StructureAsyncCommand& command, bool failed)
+{
+    mDatabase->executePreparedAsync(std::string("SELECT owner FROM ") + mDatabase->galaxy() + ".structures WHERE ID = ?", { std::to_string(command.StructureId) }, [=] (DatabaseResult* result)
+    {
+        PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(command.StructureId));
+        if(!structure || !result || !result->getResultSet() || !result->getResultSet()->next())
+        {
+            return;
+        }
+        const uint64 owner = result->getResultSet()->getUInt64(1);
+        if(owner == command.RecipientId && structure->getOwner() == command.PlayerId)
+        {
+            // it was after all, only the answer was lost
+            _structureTransferred(command);
+        }
+        if(owner != command.PlayerId)
+        {
+            return;
+        }
+        if(PlayerObject* donor = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.PlayerId)))
+        {
+            gMessageLib->SendSystemMessage(failed ? L"Nothing has been changed. Please try again later." : L"That player doesn't have enough lots left for this structure.", donor);
+        }
+        if(failed)
+        {
+            return;
+        }
+        if(PlayerObject* recipient = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.RecipientId)))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_enough_lots", 0, 0, 0, structure->getLotCount(), 0.0f), recipient);
+        }
+    });
 }
 
 //==================================================================================================
@@ -574,7 +626,7 @@ void StructureManager::_HandleRemovePermission(StructureManagerAsyncContainer* a
             StructureManagerAsyncContainer* asContainer = new StructureManagerAsyncContainer(Structure_Query_UpdateAdminPermission,NULL);
             asContainer->mStructureId = asynContainer->mStructureId;
 
-            gWorldManager->getDatabase()->executeSqlAsync(this,asContainer,"SELECT PlayerID FROM %s.structure_admin_data WHERE StructureID = %" PRIu64 " AND AdminType like 'ADMIN';",mDatabase->galaxy(),asContainer->mStructureId);
+            gWorldManager->getDatabase()->executeSqlAsync(this,asContainer,"SELECT PlayerID, FIELD(AdminType, 'ADMIN', 'VENDOR', 'BAN') FROM %s.structure_admin_data WHERE StructureID = %" PRIu64 " AND AdminType IN ('ADMIN', 'VENDOR', 'BAN');",mDatabase->galaxy(),asContainer->mStructureId);
             
         }
     }
@@ -622,30 +674,9 @@ void StructureManager::_HandleRemovePermission(StructureManagerAsyncContainer* a
 void StructureManager::_HandleUpdateAdminPermission(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result)
 {
     HouseObject*	house = dynamic_cast<HouseObject*>(gWorldManager->getObjectById(asynContainer->mStructureId));
-
-    struct adminStruct
-    {
-        uint64 playerID;
-    };
-
-    adminStruct adminData;
-
-    DataBinding*	adminBinding = mDatabase->createDataBinding(1);
-    adminBinding->addField(DFT_uint64,offsetof(adminStruct,playerID),8,0);
-
-    uint64 count = result->getRowCount();
-    house->resetHousingAdminList();
-
-    for(uint32 j = 0; j < count; j++)
-    {
-        result->getNextRow(adminBinding,&adminData);
-        house->addHousingAdminEntry(adminData.playerID);
-
-        //now that we added it to the list we need to update the players delta
-    }
-
-    mDatabase->destroyDataBinding(adminBinding);
-
+    // it may be gone by now
+    if(house)
+        house->readRights(result);
 }
 
 //==================================================================================================
@@ -691,7 +722,7 @@ void StructureManager::_HandleAddPermission(StructureManagerAsyncContainer* asyn
             StructureManagerAsyncContainer* asContainer = new StructureManagerAsyncContainer(Structure_Query_UpdateAdminPermission,NULL);
             asContainer->mStructureId = asynContainer->mStructureId;
 
-            gWorldManager->getDatabase()->executeSqlAsync(this,asContainer,"SELECT PlayerID FROM %s.structure_admin_data WHERE StructureID = %" PRIu64 " AND AdminType like 'ADMIN';",mDatabase->galaxy(),asContainer->mStructureId);
+            gWorldManager->getDatabase()->executeSqlAsync(this,asContainer,"SELECT PlayerID, FIELD(AdminType, 'ADMIN', 'VENDOR', 'BAN') FROM %s.structure_admin_data WHERE StructureID = %" PRIu64 " AND AdminType IN ('ADMIN', 'VENDOR', 'BAN');",mDatabase->galaxy(),asContainer->mStructureId);
             
         }
     }

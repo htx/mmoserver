@@ -382,10 +382,10 @@ bool MessageLib::sendBaselinesPLAY_9(PlayerObject* playerObject,PlayerObject* ta
     // stomach
     Stomach* stomach = playerObject->getStomach();
 
-    mMessageFactory->addUint32(stomach->getFood());
-    mMessageFactory->addUint32(stomach->getFoodMax());
-    mMessageFactory->addUint32(stomach->getDrink());
-    mMessageFactory->addUint32(stomach->getDrinkMax());
+    mMessageFactory->addUint32(stomach->getFoodShown());
+    mMessageFactory->addUint32(stomach->getMax());
+    mMessageFactory->addUint32(stomach->getDrinkShown());
+    mMessageFactory->addUint32(stomach->getMax());
 
     // consumeables
     mMessageFactory->addUint32(0);
@@ -423,7 +423,7 @@ void MessageLib::sendFoodUpdate(PlayerObject* playerObject)
     mMessageFactory->addUint32(8);
     mMessageFactory->addUint16(1);
     mMessageFactory->addUint16(0x0a);
-    mMessageFactory->addUint32(stomach->getFood());
+    mMessageFactory->addUint32(stomach->getFoodShown());
 
     (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Client, 5);
 }
@@ -448,7 +448,7 @@ void MessageLib::sendDrinkUpdate(PlayerObject* playerObject)
     mMessageFactory->addUint32(8);
     mMessageFactory->addUint16(1);
     mMessageFactory->addUint16(0x0c);
-    mMessageFactory->addUint32(stomach->getDrink());
+    mMessageFactory->addUint32(stomach->getDrinkShown());
 
     (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Client, 5);
 }

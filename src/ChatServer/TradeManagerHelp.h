@@ -43,7 +43,8 @@ enum TRMTimer
 {
     CMTimer_GlobalTick		=	0,
     CMTimer_TickPreserve	=	1,
-    CMTimer_CheckAuctions	=	2
+    CMTimer_CheckAuctions	=	2,
+    CMTimer_CheckVendors	=	3
 };
 
 //======================================================================================================================

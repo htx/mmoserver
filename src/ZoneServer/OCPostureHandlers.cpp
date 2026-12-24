@@ -93,8 +93,11 @@ void ObjectController::_handleSitServer(uint64 targetId,Message* message,ObjectC
 
             if(elementCount == 4)
             {
-                // outside
+                // The move turns him the way he goes, which is no way to sit: he keeps the
+                // way he looked, for a chair the zone doesn't know (those standing outside).
+                const glm::quat facing = playerObject->mDirection;
                 playerObject->updatePosition(chairCell,chair_position);
+                playerObject->mDirection = facing;
 
 			// Face the way the chair faces: the client sends only the
 			// chair's position, so find the chair there (the nearest
@@ -150,6 +153,12 @@ void ObjectController::_handleSitServer(uint64 targetId,Message* message,ObjectC
             //gMessageLib->sendSelfPostureUpdate(playerObject);
         }
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Sitting);
+        // Refused: the chair state would stay on who stands, and keep him off every mount.
+        if (!playerObject->states.checkPosture(CreaturePosture_Sitting) && playerObject->states.checkState(CreatureState_SittingOnChair))
+        {
+            playerObject->states.toggleActionOff(CreatureState_SittingOnChair);
+            gMessageLib->sendStateUpdate(playerObject);
+        }
         stopPerformanceOnPostureChange(playerObject);
     }
 }

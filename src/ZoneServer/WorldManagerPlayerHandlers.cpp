@@ -31,7 +31,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/Scheduler.h"
 #include "Utils/typedefs.h"
-#include "Utils/VariableTimeScheduler.h"
 #include "Utils/utils.h"
 
 #include "DatabaseManager/Database.h"
@@ -44,8 +43,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ScriptFunctions.h"
 
 #include "AdminManager.h"
-#include "Buff.h"
-#include "BuffEvent.h"
 #include "BuffManager.h"
 #include "BuildingObject.h"
 #include "CellObject.h"
@@ -166,9 +163,9 @@ void WorldManager::storeCharacterAttributes_(PlayerObject* player_object, bool r
 
     stringstream query_stream;
 
-    query_stream << "UPDATE "<<mDatabase->galaxy()<<".character_attributes SET health_current=" << (ham->mHealth.getCurrentHitPoints() - ham->mHealth.getModifier()) << ", "
-                 << "action_current=" << (ham->mAction.getCurrentHitPoints() - ham->mAction.getModifier()) << ", "
-                 << "mind_current=" << (ham->mMind.getCurrentHitPoints() - ham->mMind.getModifier()) << ", "
+    query_stream << "UPDATE "<<mDatabase->galaxy()<<".character_attributes SET health_current=" << std::max(ham->mHealth.getCurrentHitPoints(), 0) << ", "
+                 << "action_current=" << std::max(ham->mAction.getCurrentHitPoints(), 0) << ", "
+                 << "mind_current=" << std::max(ham->mMind.getCurrentHitPoints(), 0) << ", "
                  << "health_wounds=" << ham->mHealth.getWounds() << ", "
                  << "strength_wounds=" << ham->mStrength.getWounds() << ", "
                  << "constitution_wounds=" << ham->mConstitution.getWounds() << ", "
@@ -188,8 +185,8 @@ void WorldManager::storeCharacterAttributes_(PlayerObject* player_object, bool r
                  << "new_player_exemptions=" <<  static_cast<uint16_t>(player_object->getNewPlayerExemptions()) << " "
                  << "WHERE character_id=" << player_object->getId();
 
-    // Capture by value: this runs after the function has returned.
-    mDatabase->executeAsyncSql(query_stream.str(), [=] (DatabaseResult* result) {
+    // Capture by value: these run after the function has returned.
+    const auto saved = [=] (DatabaseResult* result) {
         if(remove) {
             if(!player_object) {
                 return;
@@ -217,6 +214,13 @@ void WorldManager::storeCharacterAttributes_(PlayerObject* player_object, bool r
             }
             delete clContainer;
         }
+    };
+
+    // First the buffs: health, action and mind are saved with what they give, and the next
+    // zone reads both when it is told of the player, at the end.
+    const std::string attributes = query_stream.str();
+    mDatabase->executeAsyncSql(gBuffManager->saveStatement(player_object), [=] (DatabaseResult*) {
+        mDatabase->executeAsyncSql(attributes, saved);
     });
 }
 //======================================================================================================================
@@ -237,9 +241,9 @@ void WorldManager::savePlayerSync(uint32 accId,bool remove)
                              ",health_wounds=%u,strength_wounds=%u,constitution_wounds=%u,action_wounds=%u,quickness_wounds=%u"
                              ",stamina_wounds=%u,mind_wounds=%u,focus_wounds=%u,willpower_wounds=%u,battlefatigue=%u,posture=%u,moodId=%u,title=\'%s\'"
                              ",character_flags=%u,states=%" PRIu64 ",language=%u, group_id=%" PRIu64 " WHERE character_id=%" PRIu64 "",
-                             mDatabase->galaxy(),ham->mHealth.getCurrentHitPoints() - ham->mHealth.getModifier(), //Llloydyboy Added the -Modifier so that when buffs are reinitialised, it doesn't screw up HAM
-                             ham->mAction.getCurrentHitPoints() - ham->mAction.getModifier(), //Llloydyboy Added the -Modifier so that when buffs are reinitialised, it doesn't screw up HAM
-                             ham->mMind.getCurrentHitPoints() - ham->mMind.getModifier(),	 //Llloydyboy Added the -Modifier so that when buffs are reinitialised, it doesn't screw up HAM
+                             mDatabase->galaxy(),std::max(ham->mHealth.getCurrentHitPoints(), 0),
+                             std::max(ham->mAction.getCurrentHitPoints(), 0),
+                             std::max(ham->mMind.getCurrentHitPoints(), 0),
                              ham->mHealth.getWounds(),
                              ham->mStrength.getWounds(),
                              ham->mConstitution.getWounds(),
@@ -259,7 +263,7 @@ void WorldManager::savePlayerSync(uint32 accId,bool remove)
                              playerObject->getGroupId(),
                              playerObject->getId()));
 
-    gBuffManager->SaveBuffs(playerObject, GetCurrentGlobalTick());
+    mDatabase->destroyResult(mDatabase->executePrepared(gBuffManager->saveStatement(playerObject), {}));
     if(remove)
         destroyObject(playerObject);
 }
@@ -316,8 +320,7 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
 
     removeObjControllerToProcess(playerObject->getController()->getTaskId());
     removeCreatureHamToProcess(playerObject->getHam()->getTaskId());
-    removeCreatureStomachToProcess(playerObject->getStomach()->mDrinkTaskId);
-    removeCreatureStomachToProcess(playerObject->getStomach()->mFoodTaskId);
+    playerObject->getStomach()->stopDigesting();
     removeEntertainerToProcess(playerObject->getEntertainerTaskId());
 
     // a trade window doesn't outlive the connection, and neither does the partner's
@@ -426,7 +429,7 @@ void WorldManager::warpPlanet(PlayerObject* playerObject, const glm::vec3& desti
 
 	// initialize ham regeneration
 	playerObject->getHam()->checkForRegen();
-	playerObject->getStomach()->checkForRegen();
+	playerObject->getStomach()->startDigesting();
 }
 //======================================================================================================================
 //

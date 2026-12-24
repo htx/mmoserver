@@ -65,3 +65,21 @@ TEST(PlayerNamesTest, AReferenceIsFileAndName)
     EXPECT_EQ("@weapon_name:sword_01", common::NameReference("weapon_name", "sword_01"));
     EXPECT_EQ("@:", common::NameReference(nullptr, nullptr));
 }
+
+TEST(PlayerNamesTest, ReferencesInTwoParts) {
+    std::string file = "f", name = "n";
+    for (const char* text : {"", "@", "Mira's Knife", "a@b:c", "@weapon_name", "@:x", "@weapon_name:"}) {
+        EXPECT_FALSE(common::SplitReference(text, &file, &name)) << text;
+    }
+    EXPECT_EQ("fn", file + name);
+    ASSERT_TRUE(common::SplitReference("@weapon_name:knife_survival", &file, &name));
+    EXPECT_EQ("weapon_name", file);
+    EXPECT_EQ("knife_survival", name);
+}
+
+TEST(PlayerNamesTest, ReferencesAsPlainText) {
+    EXPECT_EQ("Mos Eisley", common::ReadableReference("@tatooine_region_names:mos_eisley"));
+    EXPECT_EQ("Theed", common::ReadableReference("@naboo_region_names:theed"));
+    EXPECT_EQ("mos_eisley", common::ReadableReference("mos_eisley"));
+    EXPECT_EQ("", common::ReadableReference(""));
+}

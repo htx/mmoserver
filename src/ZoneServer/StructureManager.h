@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_STRUCTUREMANAGER_H
 #define ANH_ZONESERVER_STRUCTUREMANAGER_H
 
+#include <deque>
 #include <functional>
 #include <map>
 #include <string>
@@ -62,7 +63,6 @@ namespace Anh_Utils
 {
 // class Clock;
 class Scheduler;
-//class VariableTimeScheduler;
 }
 //======================================================================================================================
 
@@ -79,8 +79,6 @@ enum Structure_QueryType
     Structure_Query_Add_Permission				=	5,
     Structure_Query_Remove_Permission			=	6,
     Structure_Query_Check_Permission			=	7,
-    Structure_StructureTransfer_Lots_Recipient	=	8,
-    Structure_StructureTransfer_Lots_Donor		=	9,
 
     Structure_GetInactiveHarvesters	 			=	16,
     Structure_GetDestructionStructures			=	17,
@@ -91,7 +89,8 @@ enum Structure_QueryType
     Structure_Query_Ban_Permission_Data			=	22,
     Structure_Query_UpdateAdminPermission		=	23,
 
-    Structure_Query_NoBuildRegionData			=	24
+    Structure_Query_NoBuildRegionData			=	24,
+    Structure_Query_Vendor_Permission_Data		=	25
 
 };
 
@@ -128,7 +127,8 @@ enum Structure_Async_CommandEnum
     Structure_Command_CellEnterDenial	=	28,
     Structure_Command_SelectResource	=	29,
     Structure_Command_StartHarvester	=	30,
-    Structure_Command_StopHarvester		=	31
+    Structure_Command_StopHarvester		=	31,
+    Structure_Command_PermissionVendor	=	32
 
 };
 
@@ -390,6 +390,7 @@ public:
     void					OpenStructureEntryList(uint64 structureId, uint64 playerId);
     void					OpenStructureBanList(uint64 structureId, uint64 playerId);
     void					OpenStructureHopperList(uint64 structureId, uint64 playerId);
+    void					OpenStructureVendorList(uint64 structureId, uint64 playerId);
 
 
     // what the energy resources in the inventory are worth
@@ -425,6 +426,16 @@ public:
     void					reloadHouseSign(HouseObject* house);
 
 private:
+    void					_transferNext(bool again);
+    void					_structureTransferred(const StructureAsyncCommand& command);
+    void					_structureNotTransferred(const StructureAsyncCommand& command, bool failed);
+    std::deque<StructureAsyncCommand>	mTransfers;		// hand-overs, the first one is under way
+    // the lots of structures being placed, by deed: whose, how many. The database counts them
+    // only once the structure is there.
+    std::map<uint64, std::pair<uint64, uint32>>	mPlacing;
+    uint32					_lotsBeingPlaced(uint64 playerId) const;
+    std::map<uint64, uint64>	mLotCounts;		// by player: the number of the latest count of his lots
+    uint64					mNextLotCount = 1;
     void					_switchHarvester(HarvesterObject* harvester, bool on);
     void					_switchFactory(FactoryObject* factory, bool on);
     void					_selectResource(HarvesterObject* harvester, uint64 resourceId, PlayerObject* player);
@@ -447,11 +458,11 @@ private:
     void				_HandleQueryAdminPermissionData(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleQueryEntryPermissionData(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleQueryBanPermissionData(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
+    void				_HandleQueryVendorPermissionData(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleUpdateCharacterLots(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleStructureRedeedCallBack(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleStructureDestruction(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleGetInactiveHarvesters(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
-    void				_HandleStructureTransferLotsRecipient(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleQueryLoadDeedData(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleRemovePermission(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);
     void				_HandleUpdateAdminPermission(StructureManagerAsyncContainer* asynContainer,DatabaseResult* result);

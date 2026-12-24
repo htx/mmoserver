@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_HAMPROPERTY_H
 #define ANH_ZONESERVER_HAMPROPERTY_H
 
+#include "Common/BuffRules.h"
 #include "Utils/typedefs.h"
 #include <vector>
 
@@ -42,16 +43,15 @@ enum ValueIndex
 
     //MaxHitpoints are the Hitpoints you can have maximally with Modifiers applied (NO WOUNDS)
     HamProperty_MaxHitpoints		=	1,
-    HamProperty_Modifier			=	2,
-    HamProperty_Encumbrance			=	3,
-    HamProperty_Wounds				=	4,
+    HamProperty_Encumbrance			=	2,
+    HamProperty_Wounds				=	3,
 
     //Modified Hitpoints are the virtual maximal hitpoints you have available
     //basically its Maxhitpoints without Wounds
-    HamProperty_ModifiedHitpoints	=	5,
+    HamProperty_ModifiedHitpoints	=	4,
 
     //Basehitpoints are the UNMODIFIED base hitpoints you have without Wounds or Buffs or loss of hitpoints
-    HamProperty_BaseHitpoints		=	6
+    HamProperty_BaseHitpoints		=	5
 };
 
 //=============================================================================
@@ -65,21 +65,20 @@ public:
 
     //please note that on load BaseHitpoints and MaxHitpoints are identical
     //only when we apply a buff will MaxHitpoints differ from BaseHitpoints
-    HamProperty(int32 currentHitPoints = 500,int32 maxHitPoints = 500,int32 modifier = 0,int32 encumbrance = 0,int32 wounds = 0)
+    HamProperty(int32 currentHitPoints = 500,int32 maxHitPoints = 500,int32 encumbrance = 0,int32 wounds = 0)
         : mBaseHitPoints(maxHitPoints)
         , mCurrentHitPoints(currentHitPoints)
         , mEncumbrance(encumbrance)
         , mMaxHitPoints(maxHitPoints)
-        , mModifier(modifier)
         , mWounds(wounds)
     {
-        int32*	v[] = { &mCurrentHitPoints,&mMaxHitPoints,&mModifier,&mEncumbrance,&mWounds,&mModifiedHitPoints,&mBaseHitPoints };
-        mValues = ValueTypes(v,v + 7);
+        int32*	v[] = { &mCurrentHitPoints,&mMaxHitPoints,&mEncumbrance,&mWounds,&mModifiedHitPoints,&mBaseHitPoints };
+        mValues = ValueTypes(v,v + 6);
     }
 
     ~HamProperty();
 
-    void	Init(int32 currentHitPoints,int32 maxHitPoints,int32 modifier,int32 encumbrance,int32 wounds);
+    void	Init(int32 currentHitPoints,int32 maxHitPoints,int32 encumbrance,int32 wounds);
 
     int32	getCurrentHitPoints() {
         return mCurrentHitPoints;
@@ -108,12 +107,6 @@ public:
         mBaseHitPoints = hp;
     }
 
-    int32	getModifier() {
-        return mModifier;
-    }
-    void	setModifier(int32 mod) {
-        mModifier = mod;
-    }
     int32	getEncumbrance() {
         return mEncumbrance;
     }
@@ -129,7 +122,17 @@ public:
     int32	updateWounds(int32 wounds);
     int32	updateBaseHitpoints(int32 hp);
 
-    int32	updateModifiedHitpoints(int32 hp);
+    // What a buff gives or takes, when it begins and when it ends (common::ChangeMaximum).
+    // Of a pool that doesn't fill up again by itself nothing is kept back afterwards.
+    void	changeMaximum(const common::MaximumChange& change, bool fillsUp);
+    // What clients are told: during a debuff there can be more than the maximum.
+    int32	getShownWounds() const;
+    int32	getOwed() const {
+        return mOwed;
+    }
+    void	setOwed(int32 owed) {
+        mOwed = owed;
+    }
 
     int32	getModifiedHitPoints() {
         return mModifiedHitPoints;
@@ -146,15 +149,20 @@ public:
 
 private:
 
+    common::PoolValues	_values() const;
+
     ValueTypes	mValues;
     int32		mBaseHitPoints;    // normally available hitpoints
     int32		mCurrentHitPoints; //current available hitpoints
     int32		mEncumbrance;
     int32		mMaxHitPoints;     // maximal available hitpoints
     int32		mModifiedHitPoints;//max hitpoints available after BF and wounds have been catered for
-    int32		mModifier;
     int32		mWounds;
     int32		mOverkill = 0;
+    // of common::PoolValues, while there are debuffs
+    int32		mLacking = 0;
+    int32		mTaken = 0;
+    int32		mOwed = 0;
 };
 
 #endif

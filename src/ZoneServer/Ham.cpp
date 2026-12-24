@@ -91,20 +91,76 @@ Ham::~Ham()
 
 
 //===========================================================================
-//Resets the individual modifiers to 0 (ie after death)
-//===========================================================================
-void Ham::resetModifiers()
+
+void Ham::changeMaxima(const std::map<uint8, common::MaximumChange>& changes, bool sendUpdate)
 {
-    setPropertyValue(HamBar_Health, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Strength, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Constitution, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Action, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Quickness, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Stamina, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Mind, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Focus, HamProperty_Modifier,0);
-    setPropertyValue(HamBar_Willpower, HamProperty_Modifier,0);
+    // each list goes out as one delta
+    std::vector<uint8> maxima, currents, wounds;
+    for (const auto& change : changes)
+    {
+        HamProperty* bar = mHamBars[change.first];
+        const int32 maximum = bar->getMaxHitPoints(), current = bar->getCurrentHitPoints(), shown = bar->getShownWounds();
+        bar->changeMaximum(change.second, _isMainPool(change.first));
+        if (bar->getMaxHitPoints() != maximum)
+        {
+            maxima.push_back(change.first);
+        }
+        if (bar->getCurrentHitPoints() != current)
+        {
+            currents.push_back(change.first);
+        }
+        if (bar->getShownWounds() != shown)
+        {
+            wounds.push_back(change.first);
+        }
+    }
+    if (!sendUpdate)
+    {
+        return;
+    }
+    gMessageLib->sendMaxHitpointDeltasCreo6(mParent, maxima);
+    gMessageLib->sendCurrentHitpointDeltasCreo6(mParent, currents);
+    gMessageLib->sendWoundUpdatesCreo3(mParent, wounds);
+
+    // they go by constitution, stamina and willpower
+    updateRegenRates();
+    // who has lost his connection fills up again when he is back (addDisconnectedPlayer)
+    const PlayerObject* player = dynamic_cast<PlayerObject*>(mParent);
+    if (!player || player->isConnected())
+    {
+        checkForRegen();
+    }
 }
+
+//===========================================================================
+
+void Ham::restoreMaximum(uint8 barIndex, int32 amount)
+{
+    HamProperty* bar = mHamBars[barIndex];
+    const int32 current = bar->getCurrentHitPoints();
+    const int32 wounds = bar->getWounds();
+    common::MaximumChange change;
+    change.Add(0, amount);
+    bar->changeMaximum(change, false);
+    // the buffs come back one by one: capPools looks when all are there
+    bar->setWounds(wounds);
+    bar->calcModifiedHitPoints();
+    if (_isMainPool(barIndex))
+    {
+        bar->setCurrentHitPoints(current);
+    }
+}
+
+//===========================================================================
+
+void Ham::capPools()
+{
+    for (uint8 bar = HamBar_Health; bar <= HamBar_Willpower; ++bar)
+    {
+        mHamBars[bar]->changeMaximum(common::MaximumChange(), _isMainPool(bar));
+    }
+}
+
 //===========================================================================
 //adds the interval to the updatecounter AFTER the current interval has been send
 //(in case more than one hambar is updated)
@@ -405,7 +461,7 @@ int32 Ham::updatePropertyValue(uint8 barIndex,uint8 valueIndex,int32 propertyDel
 
         // Health, action and mind fill up again by themselves, the other six are
         // as high as their wounds let them be.
-        if (mod < 0 && std::find(std::begin(kMainPoolBars), std::end(kMainPoolBars), barIndex) == std::end(kMainPoolBars))
+        if (mod < 0 && !_isMainPool(barIndex))
         {
             mHamBars[barIndex]->updateCurrentHitpoints(-mod);
         }
@@ -453,21 +509,6 @@ int32 Ham::updatePropertyValue(uint8 barIndex,uint8 valueIndex,int32 propertyDel
             gMessageLib->sendMaxHitpointDeltasCreo6_Single(mParent, barIndex);
             gMessageLib->sendBaseHitpointDeltasCreo1_Single(mParent, barIndex);
         }
-    }
-    break;
-
-    case HamProperty_Modifier:
-    {
-        //modifying modified hitpoints CANNOT lead to zero hitpoints
-        //mHamBars[barIndex]->log();
-        mod = mHamBars[barIndex]->updateModifiedHitpoints(propertyDelta);
-        if(mod && sendUpdate)
-        {
-            gMessageLib->sendMaxHitpointDeltasCreo6_Single(mParent, barIndex);
-            //	mHamBars[barIndex]->log();
-            gMessageLib->sendCurrentHitpointDeltasCreo6_Single(mParent, barIndex);
-        }
-
     }
     break;
 

@@ -187,7 +187,19 @@ unsigned int
     SUI_Window_Faction_Training_ListBox,
     SUI_Window_Faction_TrainingAmount_InputBox,
     SUI_Window_Faction_Requisition_ListBox,
-    SUI_Window_JunkSale_ListBox
+    SUI_Window_JunkSale_ListBox,
+
+    // players' vendors (VendorManager)
+    SUI_Window_Vendor_Kind,
+    SUI_Window_Vendor_Design,
+    SUI_Window_Vendor_Name,
+    SUI_Window_Vendor_Rename,
+    SUI_Window_Vendor_Remove,
+    SUI_Window_Vendor_Status,
+    SUI_Window_Vendor_List,
+    SUI_Window_Vendor_RemoveFar,
+    SUI_Window_Vendor_Pay,
+    SUI_Window_Vendor_Take
 
 };
 

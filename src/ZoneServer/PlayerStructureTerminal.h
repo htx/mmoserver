@@ -46,6 +46,10 @@ public:
     void		handleUIEvent(uint32 action,int32 element,BString inputStr,UIWindow* window);
 
     void		prepareCustomRadialMenu(CreatureObject* player, uint8 itemCount);
+    // not everybody gets the same one
+    void		ResetRadialMenu() {
+        mRadialMenu.reset();
+    }
 
     void		setStructure(uint64 s) {
         mStructure = s;

@@ -41,6 +41,44 @@ inline std::string NameReference(const char* file, const char* name)
     return std::string("@") + (file ? file : "") + ":" + (name ? name : "");
 }
 
+// The other way round: whether a text is such a reference, and then its two parts. A
+// client only looks it up if it gets them in fields of their own; as a text of the
+// player's it is shown as it is.
+inline bool SplitReference(const std::string& text, std::string* file, std::string* name)
+{
+    const size_t colon = text.find(':');
+    if (text.empty() || text[0] != '@' || colon == std::string::npos || colon < 2 || colon + 1 == text.size())
+    {
+        return false;
+    }
+    *file = text.substr(1, colon - 1);
+    *name = text.substr(colon + 1);
+    return true;
+}
+
+// For where only plain text will do: "@tatooine_region_names:mos_eisley" as "Mos Eisley".
+// Anything else stays as it is.
+inline std::string ReadableReference(const std::string& text)
+{
+    std::string file, name;
+    if (!SplitReference(text, &file, &name))
+    {
+        return text;
+    }
+    for (size_t i = 0; i < name.size(); ++i)
+    {
+        if (name[i] == '_')
+        {
+            name[i] = ' ';
+        }
+        else if ((i == 0 || name[i - 1] == ' ') && name[i] >= 'a' && name[i] <= 'z')
+        {
+            name[i] = static_cast<char>(name[i] - 'a' + 'A');
+        }
+    }
+    return name;
+}
+
 // What a player types as the name of something others get to see. A text that
 // begins with '@' is a reference into the client's own texts: named
 // "@weapon_name:sword_01" a piece of junk would be shown, and offered for

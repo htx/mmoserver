@@ -64,7 +64,6 @@ namespace Anh_Utils
 {
    // class Clock;
     class Scheduler;
-    //class VariableTimeScheduler;
 }
 
 //======================================================================================================================

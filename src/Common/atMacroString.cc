@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Common/atMacroString.h"
+#include "Common/PlayerNames.h"
 
 #include <cstring>
 
@@ -47,6 +48,17 @@ atMacroString::atMacroString(void)
 
 atMacroString::~atMacroString(void)
 {
+}
+
+//==============================================================================
+
+void	atMacroString::_setName(const std::string& name, BString& text, BString& file, BString& key)
+{
+    std::string first, second;
+    const bool reference = common::SplitReference(name, &first, &second);
+    text	= reference ? BString("") : BString::fromUtf8(name);
+    file	= first.c_str();
+    key		= second.c_str();
 }
 
 //==============================================================================
@@ -198,13 +210,13 @@ void	atMacroString::addTextModule()
     //TU Id
     _adduint64(mTUId);//not a string
     //TU stf  1
-    mTTdir.convert(BSTRType_ANSI);
+    mTUdir.convert(BSTRType_ANSI);
     _addString(mTUdir);
     //empty
     _adduint32(0);//not a string
     //TU stf  2
-    //%TT str
-    mTTstr.convert(BSTRType_ANSI);
+    //%TU str
+    mTUstr.convert(BSTRType_ANSI);
     _addString(mTUstr);
 
     //%TU custom string

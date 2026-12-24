@@ -69,7 +69,8 @@ BEGIN
       FROM commerce_auction a WHERE a.auction_id = listing;
 
   SET line = LAST_INSERT_ID();
-  IF what IN ('buy', 'withdraw', 'ended', 'expired') THEN
+  -- What is taken back or not sold at a vendor only goes to its owner's stockroom.
+  IF what IN ('buy', 'expired') OR (what IN ('withdraw', 'ended') AND (SELECT l.place_kind FROM trade_log l WHERE l.id = line) = 0) THEN
     INSERT IGNORE INTO trade_mails (log_id, receiver_id) SELECT l.id, l.owner_id FROM trade_log l WHERE l.id = line;
     IF payer > 0 THEN
       INSERT IGNORE INTO trade_mails (log_id, receiver_id) VALUES (line, payer);

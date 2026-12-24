@@ -48,7 +48,6 @@ class DispatchClient;
 class MissionObject;
 class NPCObject;
 class PlayerObject;
-class Buff;
 
 typedef struct tagResourceLocation ResourceLocation;
 
@@ -228,7 +227,7 @@ public:     // methods
     ///  @param[in] mission_id The id of the mission accepted
     void	missionRequest(PlayerObject* player, uint64 mission_id);
     void    missionComplete(PlayerObject* player, MissionObject* mission);
-    void	missionCompleteEntertainer(PlayerObject* player,Buff* timer);
+    void	missionCompleteEntertainer(PlayerObject* player,uint64 timer);
     // The player stopped performing: cancel an entertainer mission's timer
     // that still has time to run.
     void	entertainerStopped(PlayerObject* player);

@@ -33,7 +33,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Terminal.h"
 #include "WaypointObject.h"
 #include "ZoneOpcodes.h"
-#include "Buff.h"
 
 #include "NetworkManager/Message.h"
 #include "NetworkManager/MessageFactory.h"
@@ -73,7 +72,7 @@ MissionObject::MissionObject() : Object(0,0,"object/mission/shared_mission_objec
     mDestinationNPC	 = NULL;
 
     mInProgress	= false;
-    mEntertainingTimer = NULL;
+    mEntertainingTimer = 0;
     mTaskId = 0;
     mPerformanceStart = 0;
     mCraftingPart = -1;
@@ -122,7 +121,7 @@ MissionObject::MissionObject(PlayerObject * owner, uint64 parent_id) : Object(
     mDestinationNPC	 = NULL;
 
     mInProgress	= false;
-    mEntertainingTimer = NULL;
+    mEntertainingTimer = 0;
     mTaskId = 0;
     mPerformanceStart = 0;
     mCraftingPart = -1;

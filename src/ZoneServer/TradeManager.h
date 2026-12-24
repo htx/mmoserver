@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //======================================================================================================================
 
+class Vendor;
 class Database;
 class Message;
 class MessageDispatch;
@@ -185,17 +186,6 @@ public:
     Trader				traders[2];
 };
 
-class Vendor
-{
-    long			ownerid;
-    long			id;
-    uint32			regionid;
-    uint32			planetid;
-    int8			string[128];
-
-};
-
-
 //======================================================================================================================
 
 class TradeManager : public DatabaseCallback, public ObjectFactoryCallback
@@ -232,6 +222,9 @@ private:
     void				_HandleAuctionCreateMessage(Message* message,DispatchClient* client, TRMAuctionType auction);
     void				_processTradeBuy(Message* message,DispatchClient* client);
     void				_processTradeFetch(Message* message,DispatchClient* client);
+    void				_sellAtVendor(PlayerObject* player, Vendor* vendor, uint64 thingId, TRMAuctionType auction, uint32 price, const BString& description, bool fromStock);
+    // at this bazaar terminal, or at this vendor
+    bool				_isAtPlace(PlayerObject* player, uint64 placeId);
     bool				_isAtTerminal(PlayerObject* player, uint64 terminalId);
     void				_finishSale(uint64 playerId, uint64 thingId, int32 fromCash, int64 outcome);
     PlayerObject*		_finishAtBazaar(uint64 playerId, uint64 listing, int32 fromCash, int64 outcome);
