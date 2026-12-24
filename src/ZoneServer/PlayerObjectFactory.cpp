@@ -140,6 +140,8 @@ void PlayerObjectFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* re
         mDatabase->destroyDataBinding(binding);
 
         playerObject->prepareSkillMods();
+        // before, it moved as if it had learned nothing
+        playerObject->updateMovementProperties();
         playerObject->prepareSkillCommands();
         playerObject->prepareSchematicIds();
 
@@ -694,7 +696,8 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
             CreatureState_Dizzy |
             CreatureState_Intimidated |
             CreatureState_Tumbling |
-            CreatureState_Bleeding ));
+            CreatureState_Bleeding |
+            CreatureState_OnFire ));
     if (gCombatManager)
     {
         gCombatManager->statesCleared(playerObject->getId());

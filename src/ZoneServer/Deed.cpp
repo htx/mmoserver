@@ -175,15 +175,20 @@ void Deed::sendAttributes(PlayerObject* playerObject)
     gMessageFactory->addUint32(opAttributeListMessage);
     gMessageFactory->addUint64(mId);
 
-    gMessageFactory->addUint32(1 + mAttributeMap.size());
+    // one line for the condition: most have it among their attributes
+    const bool ownLine = !hasAttribute("condition");
+    gMessageFactory->addUint32((ownLine ? 1 : 0) + mAttributeMap.size());
 
     BString	value;
 
 	wchar_t temp[64];
     swprintf(temp,50,L"%u/%u",mMaxCondition - mDamage,mMaxCondition);
 
-    gMessageFactory->addString(BString("condition"));
-    gMessageFactory->addString(temp);
+    if(ownLine)
+    {
+        gMessageFactory->addString(BString("condition"));
+        gMessageFactory->addString(temp);
+    }
 
     AttributeMap::iterator			mapIt;
     AttributeOrderList::iterator	orderIt = mAttributeOrderList.begin();

@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "TangibleObject.h"
 #include "TreasuryManager.h"
 #include "Tutorial.h"
+#include "UIListBox.h"
 #include "UIManager.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -40,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ScriptEngine/ScriptEngine.h"
 
 #include <algorithm>
+#include <cstring>
 
 
 
@@ -234,6 +236,10 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
         return;
     }
 
+    // The list is one for all who use this terminal: his own again.
+    BStringVector uninsured;
+    this->getUninsuredItems(playerObject, &uninsured);
+
     switch(window->getWindowType())
     {
     case SUI_Window_Insurance_Newbie_MessageBox:		// Tried to insure item when still having free rounds left.
@@ -286,12 +292,18 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
             int32 creditsAtBank = bankObject->credits();
             const int32 fromCash = std::min(creditsInInventory, mInsuranceFee);
 
+            // Something came or went while he had the window open: the row is another thing now.
+            UIListBox* listBox = dynamic_cast<UIListBox*>(window);
+            const bool changed = !listBox || !std::equal(uninsured.begin(), uninsured.end(),
+                listBox->getDataItems()->begin(), listBox->getDataItems()->end(),
+                [] (BString& now, BString& shown) { return strcmp(now.getAnsi(), shown.getAnsi()) == 0; });
+
             if (mSortedInsuranceList.size() ==  0)
             {
                 // You have no insurable items.
                 gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "no_insurables"), playerObject);
             }
-            else if (element > (int32)mSortedInsuranceList.size() - 1 || element < 0)
+            else if (changed || element > (int32)mSortedInsuranceList.size() - 1 || element < 0)
             {
                 // Unable to process insure item request.
                 gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "bad_insure_request"), playerObject);

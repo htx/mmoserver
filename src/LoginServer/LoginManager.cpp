@@ -667,7 +667,8 @@ void LoginManager::_updateServerStatus(DatabaseResult* result)
             // If it's this server and it has been updated, then update our local copy.
             if ((*iter)->mId == data.mId)
             {
-                if ((*iter)->mLastUpdate < data.mLastUpdate)
+                // The time has whole seconds only: "loading" and "online" may both lie in the one we asked in.
+                if ((*iter)->mLastUpdate < data.mLastUpdate || (*iter)->mStatus != data.mStatus)
                 {
                     *(*iter) = data;
                     mSendServerList = true;

@@ -23,7 +23,8 @@ code, not the original.
    queues an internal `attack` (`_processCommandQueue`).
 3. **Checks** (`CombatManager::handleAttack`, `_verifyCombatState`): a
    weapon in the left hand, the target within the weapon's max range
-   (`rules.inRange`), the target attackable, not incapacitated or dead.
+   (`rules.inRange`), the target in view ("Who sees whom" below) and
+   attackable, not incapacitated or dead.
    Both sides go into the Combat state and onto each other's defender
    lists.
 4. **Hit or not, damage, body part, attack time:** the combat rules
@@ -40,8 +41,8 @@ code, not the original.
    intimidate, delay and posture chances on a hit; what lands ends after its
    time (`CombatManager::applyEffects`; "States" below).
 8. **Incapacitation and death.** When any pool reaches 0, the creature is
-   incapacitated, once however many of them do (`Ham::damageMainPools`,
-   for bleeding `Ham::updatePropertyValue` → `CreatureObject::incap`);
+   incapacitated, once however many of them do (`Ham::damageMainPools` →
+   `CreatureObject::incap`), never by bleeding or fire;
    creatures die straight away, players are incapacitated (death after a
    configured number of incaps in a row, or a death blow in a duel).
 9. **Regeneration** (`Ham::updateRegenRates`, every second): a player gets
@@ -155,8 +156,8 @@ points. Players and creatures hit alike.
   or the feet ("Swordman PvP guide", Noc-turnal, 8 July 2004: "headhits always hit's the head,
   body hit's the chest and leg hits some reason hit's the boots or (legging for
   trandoshan)"). Not done: the legs of who can't wear boots.
-- **Wounds** go to the pool that takes the most, a tenth of all the hit's damage as before.
-  Of equal ones, the first hit. Reconstructed.
+- **The pool that takes the most** (of equal ones, the first hit) is the one that bleeds or burns
+  ("Bleeding and fire" below). Reconstructed.
 
 Lairs and debris have one pool and no body.
 
@@ -178,9 +179,9 @@ Defenses (51663) and Center of Being (79146).
 - **Only the weapon held counts:** a fencer with a rifle dodges nothing. The skills
   of two professions with the same defence add up.
 - **States land all the same** ("Dodge/counterattack: will prevent 100% of dmg but status
-  attacks will still come trough", wiki, Secondary Defenses 1 (Source), 51388), and so does
-  bleeding ("These defenses do not block state effects, bleeds", 51663): a dodged or
-  countered hit bleeds as often and as much as if it had made its wound. The wound itself and
+  attacks will still come trough", wiki, Secondary Defenses 1 (Source), 51388), and so do
+  bleeding and fire ("These defenses do not block state effects, bleeds", 51663): a dodged or
+  countered hit bleeds as often and as much as if it had landed. Wounds and
   battle fatigue it doesn't leave (reconstructed).
 - **The intimidated** have none of the three (wiki, Intimidate 1).
 - **A block** takes its half before the armour does.
@@ -248,6 +249,174 @@ generators. What segments and layers would add to a crafted suit is missing: the
 crafting data has no links for it. Weapons without a damage type in the data (some quest
 and loot weapons, `cat_wpn_damage.wpn_damage_type`) go through all armour, but they have no
 damage there either.
+
+### Bleeding and fire
+
+Since Dec 2026 (KNOWN_ISSUES #96). Which special does it, how much and how long is in `command_table`
+(`bleed_percent`, `bleed_duration`, `bleed_parts`, `fire_percent`, `fire_duration`; migration 157), the
+rest in `rules.cs` (`Lasting`); `CombatManager::_tickLasting` lets it tick.
+
+| | Each tick | How often | Where |
+|---|---|---|---|
+| Health, Action, Mind Shot 1; One-Hand Health, Two-Hand Mind, Polearm Action Hit 1 | 20% of the hit | every 20 s, 6 times | the pool the move aims at |
+| the second level of each | 20% | every 20 s, 9 times | the same |
+| Bleeding Shot, Saber Slash 1 (2) | 20%, in three thirds | every 20 s, 6 (9) times | each third in a pool found by chance |
+| any other hit, 5% of them | 1 point | every 20 s, 6 times | the pool that takes the most |
+| Torso Shot | 60% | every 10 s, 6 times | health |
+| Flame Single and Flame Cone 1 and 2 | 10% | every 10 s, 6 times | health |
+
+- **No tick kills or incapacitates:** it leaves 1 point (notes, 13 November 2003).
+- **The hit is what got through the armour**, for flamethrowers what it was before.
+- **One in twenty** is resisted; the attacker reads "... resists the effects!".
+- **From the same attacker** a target has at most one bleeding for each pool and one fire (notes, 17 March 2004).
+  A weaker one changes nothing, one as strong or stronger takes its place and begins anew. Those of different
+  attackers add up.
+- **Each tick wounds, too:** bleeding strength or constitution (quickness or stamina, focus or willpower), 1 point
+  or more; fire its pool, by 2% of the hit, and 1% more of that for each point of battle fatigue. Fire also leaves
+  battle fatigue, 7.5% of the tick.
+- **It ends** when its time is up, with incapacitation, death or leaving the zone. Water puts a fire out ("submerse
+  a player avatar in a static body of water", notes, 17 March 2004); a bridge over water does as well, since
+  the zone only knows where water is, not how high. First Aid takes three times the medic's injury treatment off
+  the ticks, the strongest first (notes, 13 November 2003).
+- **Who doesn't bleed:** droids and vehicles (notes, 17 March 2004); lairs and turrets neither bleed nor burn.
+- **Experience** and the loot go by what the ticks do as well (notes, 11 February 2004).
+- **The states** "bleeding" and "on fire" show as long as any of it is left, with the client's texts (`dot_message`).
+
+What each number rests on (the wiki's pages were read 24 December 2026):
+
+| | Source | How sure |
+|---|---|---|
+| Bleeding 20% a tick | wiki, Bleeds; "ticks at 1/5 strength of hit" ("Pikeman Special Attack Damage and Delay Modifiers", 26 June 2004) | two that agree |
+| every 20 s, 6 and 9 times | "Mindshots 101" (WayneInAustin) and three later posts, for Mind Shot (wiki, Mind Shot II 1 to 5 (Source)) | sure for Mind Shot, the others by the wiki's pages |
+| of the damage after the armour | Sotaudi, 16 June 2004 (Mind Shot II 3 (Source)) | one player, after the change |
+| the thirds of Bleeding Shot | wiki, Bleeding Shot 2 and 3 (Source); its time: reconstructed | players' impression. An older test had 33% on the mind |
+| Saber Slash like it | "it bleeds all HAM pools" (JustG, 12 June 2004) | one post; the 20% and the times are reconstructed. The wiki's pages have 25 and 50% on the mind but say that nothing is known |
+| Saber Throw 1 and 3 don't bleed | the client's descriptions don't mention it | the wiki has it with "no information" |
+| Torso Shot 60%, every 10 s | ten measured tests (wiki, Bounty Hunter 9 (Source)) | sure |
+| Torso Shot 60 s | the same tests saw four ticks of a single shot and six after three shots | the wiki's page has 30 s |
+| Flamethrower 10%, 50 or 60 s, before the armour, wounds 2% | "All you want to know about Commando specials" (Zhorx, August 2004) | measured by one player. Another has 20%, after the armour (Hellshot, 27 April 2004) |
+| 1% more wounds for each point of battle fatigue | the same: "my guess" | a guess; a reply says the damage grows as well: not done. Torso Shot's ticks grew by about 1% each in the tests: not done |
+| battle fatigue 7.5% | wiki, Fire Dots, taken over from the diseases | a guess |
+| the wounds of bleeding | that there are: wiki, Bleeds, and the client ("can wreak havoc with a target's Health pool drain and regeneration rates"). How many: "it will be assumed" (wiki, Wounds) | the amount is a guess |
+| 5% of ordinary hits bleed 1 point | wiki, Bleeds ("thought to be around 5%", "probably lasts 120 seconds"); players knew it of Head Shot 3 and Conceal Shot | that it happens is sure, how often a guess. For creatures' hits: reconstructed |
+| 5% resisted | wiki, Dot Application Chance | for the specials reconstructed: nobody has their chance |
+
+Not done: the resistances of clothes and food (nothing here has them), Fire Blankets (`/extinguishfire`), creatures'
+Open Wounds, weapons that bleed by themselves (Enhanced E11 Carbine, Modified Republic Blaster and a few more
+quest weapons).
+
+### Wounds and battle fatigue
+
+- **A hit wounds** with the weapon's wound chance (p. 389; `cat_wpn_damage.wpn_wound_chance`, bare hands and
+  creatures 8%, the vibroknuckler's, p. 390), and with at least 5% ("one guess": wiki, Wounds).
+- **Three wounds of one point**, each in a pool by chance, and each with one point of battle fatigue, whatever the
+  hit did: so it is in nearly all combat logs of the wiki's pages Wounds and Battle Fatigue. A few of them have
+  larger ones (3 and 4 points), which nobody could explain: not done.
+- **The log** has the client's two lines for each, "You have been wounded for 1 points." and "You have taken 1 in battle
+  fatigue."
+- **A wound** lowers the most the pool can have and never heals by itself (p. 86).
+- Many wounds come from fire and cloning now, and few from ordinary hits.
+
+### Time on the ground
+
+A player whose health, action or mind reaches 0 lies there for half the time the pool needs to regenerate from what
+the hit took too much, back to 1 (`rules.Incap`, `Ham::secondsToRecover`): with 400 constitution a hit for 100 too much
+is 13 s. At least 3 s, at most 50. If several pools are empty the longest counts. He gets up with 1 point. He reads
+"You have become incapacitated." and sees the client's own timer.
+
+- That it goes by this: wiki, Incapacitation, "appears to be", and four players (Incapacitation 2 and 4 (Source)).
+- Half of it since the notes of 10 February 2005 ("Decreased Incapacitation Time by 50%").
+- At most 99 s before that: "no incap goes over 99 or so seconds" (TheNymon, November 2004). That the limit was halved as
+  well, and the least: reconstructed.
+- The regeneration is the server's own for who stands (`constitution / 100` a second, `Player_Health_RegenDivider`).
+  The wiki has six tenths of it (Stats), so in the original it took longer.
+- The third time within ten minutes still kills (p. 85), and a deathblow at any time: a player's from at most
+  16 m, as in the client's command table.
+
+### Death and cloning
+
+What a clone costs is in `rules.Clone`; `PlayerObject::payForDeath` does it, once for each death, the same whether the
+player chooses a facility, waits until the ten minutes are over, or leaves the zone dead.
+
+| Killed by | Wounds and battle fatigue | Things that aren't insured | Insured things |
+|---|---|---|---|
+| a creature, an NPC, anything | 100 of health, action and mind each, 100 battle fatigue | lose 5% of their whole condition | lose 1%, and the insurance is gone |
+| the other side of the civil war, players and NPCs | the same | 5% | nothing, and stay insured |
+| a player in a duel | the same | nothing | nothing, and stay insured |
+| anybody, a new player's first deaths (three) | none | nothing | nothing, and stay insured |
+
+- **At the facility with his stored clone data** he gets no wounds and no battle fatigue, but keeps those he has.
+- **What wears out:** clothes, armour, and survey and crafting tools, worn, carried or in a bag. Weapons, instruments,
+  resources and what is in a factory's crate don't. Only what wears out can be insured (`Inventory::wearsOut`).
+- **Nothing is destroyed:** at least 1 point is left.
+- **The player reads** what lost condition in a window after waking up.
+- **The third incapacitation** counts as killed by whoever hit him last.
+- **The condition** is in `items.maxCondition` and `items.damage`, and for most things also in the attribute `condition`,
+  which wins when the two differ, since crafting writes it (`TangibleObject::readCondition`). The template's "###/###" stands
+  for the object's own. Whoever changes a condition calls `setConditionIncDB`, which writes both.
+
+What it rests on:
+
+| | Source | How sure |
+|---|---|---|
+| 5%, 1%, and 0% for insured things in a faction death | the client's help ("When you die, certain items in your inventory take 5% damage. Insuring an item will reduce this to 1% damage (or 0% if you suffer a Faction death)"); notes of 13 November 2003 | sure |
+| insured things stay insured after a faction death | the client's help; notes of 11 February 2004 | sure |
+| of the whole condition, not of what is left | wiki, Insurance ("1000/1000 ... 950/1000 ... 900/1000") | sure |
+| clothes, armour, tools, also in bags, not weapons | wiki, Insurance ("Items in backpacks and containers on the character will also decay") | sure |
+| 100 wounds and 100 battle fatigue | wiki, Cloning | one page |
+| wounds stay at the stored facility | the client's help ("you will also retain all of your wounds") | sure |
+| factional NPCs like the other side's players | wiki, Insurance | one page |
+| no wear in a duel, insured or not; at least 1 point left | ours | reconstructed |
+
+Not done: starting items never wore out (wiki, Insurance, and the client's manual), but the data doesn't say which they
+are; what a bad condition does (armour under 50% protects less), wear by use, and repairs.
+
+### Weapon certificates
+
+Most weapons have to be learned: a skill box teaches their certificate. A player who
+holds one without it (Dec 2026; KNOWN_ISSUES #95; the swganh wiki's page Weapon
+Certifications, where no other source is named):
+
+- does **1% of the damage** ("probably 99%" less; `rules.cs`, `UncertifiedDamage`), at least 1 a
+  hit, and leaves no wounds and no bleeding. To hit and the attack's time stay as they are:
+  *An Empire Divided* has an accuracy penalty (p. 67), the 2004 guide "severe damage penalties"
+  (p. 41). The specials' costs don't matter, for
+- **none of the specials** work: "You do not know how to use that ability with your current
+  weapon." (`cbt_spam:no_ability`). The fight goes on. Aim, Take Cover, Berserk, Center of Being,
+  Intimidate, Warcry, Taunt and the tumbles aren't the weapon's and work with any;
+- reads "You lack the necessary skills to use this weapon properly. Damage with this weapon will
+  be greatly reduced." (`combat_effects:no_proficiency`) when taking it in hand, and "Certified: No"
+  when examining it, in the bazaar too. "Yes" or "No" is ours; the client's own word isn't known.
+
+It counts from the moment the box is learned or given up. Creatures and NPCs know their weapons.
+
+**Which skill teaches which weapon** is the table `weapon_certificates` (migration 156). A weapon
+that isn't in it works for everybody, so what isn't known takes nothing from anybody.
+
+| Weapons | Where from |
+|---|---|
+| 65 with a certificate of their own in the client | the certificate has the weapon's name (`cmd_n`, `cmd_d`, "This certification allows you to wield a T21 Rifle."), the client's `skill/skills.iff` the skill |
+| the lightsabers of generations 1 to 4 and the training ones, whatever the hilt | the same, one-handed, two-handed and polearm |
+| DE-10 Pistol, Geonosian Sonic Blaster, Berserker Rifle, Tenloss DXR-6 Disruptor, Nightsister Energy Lance, Black Sun Executioner's Hack | their descriptions in the client name the box ("This weapon requires Pistol Techniques II to use.") |
+
+Not in it, for everybody:
+
+- **Every species is born with them** (the client's species skills): the CDEF weapons, stone and
+  survival knife, heavy axe, wood staff, the C12 grenade. The bowcaster is born with Wookiees only
+  and is in the table for them.
+- **Starter and tutorial weapons**: those with `_noob` in their name.
+- **Nobody teaches it**: the beam rifle, whose certificate no skill has. The wiki says so too.
+- **Quest rewards** work for everybody, on purpose. For five the client names a box:
+  Enhanced E11 Carbine (Carbines II), Modified Republic Blaster (Pistols III), Jagged Vibroblade
+  (One-Handed II), Gamorrean Battleaxe and Grooved Two-handed Sword (Two-Handed II). A row for each in the
+  table would do it. The other quest weapons, without such a word: Featherweight FWG5, the
+  Lithitanium Carbine and Rifle, the Black Metal Gaderiffi Baton, the Savage Blackmetal Mace.
+  Nym's Slug-thrower and the Rantok came from quests as well, but have certificates of their own,
+  so they are in the table. No quest on this server gives a weapon yet.
+- **Unknown**: Corsec CDEF Carbine, CDEF Pistol and Scout Blaster, the black DH17 Carbine, Nyax and
+  Curved Nyax Sword, Donkuwah and Janta Knife, Janta Staff, Nightsister Lance, Blacksun Razor
+  Knuckler, Ewok Crossbow, Zicx-bug Bomb, the poison grenade, the mines, lightsabers of the fifth
+  generation and those without one. The wiki has a guess for some.
 
 ## States
 
@@ -350,6 +519,35 @@ took their time and did nothing. Wiki pages without a revision were read on
 - **Creatures** and NPCs use none of this.
 
 Logged as `Aim by ...`, `Take cover by ...` and `Tumble by ...`.
+
+## Terrain negotiation and Burst Run
+
+What the scouts' movement skills do (`Common/MovementSkills.h`; the client's texts for the skill mods, `stat_d`).
+A player's own skill and that of his group's leader add up; more than 100 is wasted.
+
+**Terrain negotiation** (`slope_move`, `group_slope_move`):
+
+| Skill | Straight uphill | Prone |
+|---|---|---|
+| 0 | 1.25% of his speed (the client's player template) | 1 m/s |
+| 20 (Exploration I) | 41% | 1 m/s |
+| 50 (Master Scout) | all of it | 1 m/s |
+| 75 | all of it | 3.4 m/s |
+| 100 | all of it | as fast as he runs |
+
+- "From 0 to 50, this skill increases the player's ability to move up slopes quickly. From 50 to 100, this skill
+  increases the player's ability to move fast while prone." That both grow evenly: reconstructed.
+- The client works out the speed for a slope from the share it is sent; on the flat and downhill nothing changes.
+- Who is mounted moves by the mount's own template.
+
+**Burst Run** costs 330 health and 170 action (`command_table`; our own values), less the percentage of
+`burst_run` and `group_burst_run`: "a direct percentage decrease to the cost". Half at Master Scout, nothing at 100.
+
+**The leader's part** counts for everybody in the group, himself too, on whatever planet he is (players' guides of
+2004: the distance doesn't matter). The ChatServer tells the zones who leads. A skill the leader learns or gives up
+on another planet counts once the group has another leader or the member comes to another planet.
+
+Not done: food and clothes that add to these; `/retreat`.
 
 ## Creatures' special attacks
 
@@ -522,27 +720,12 @@ not used, so in that respect players attack faster than they should).
 - Default attacks with any weapon; damage from the weapon's min/max.
 - HAM pools, incapacitation, death, clone selection, regeneration with
   posture modifiers. Cloning revives the player with full health, action
-  and mind, less wounds (KNOWN_ISSUES #24).
-- Wounds and battle fatigue (`rules.wound`, `rules.FATIGUE_PER_HIT`,
-  `rules.FATIGUE_MODIFIER`): a
-  hit wounds the pool it hurts most with the weapon's wound chance (p. 389;
-  `cat_wpn_damage.wpn_wound_chance`, bare hands and creatures the
-  vibroknuckler's 8%, p. 390); the wound is a tenth of the damage, at least
-  1, and lowers the pool's maximum. Each hit a player takes adds a quarter
-  of a battle fatigue point (four hits make 1, of 1000), times
-  `rules.FATIGUE_MODIFIER` for servers that want it faster or slower. Both
-  sizes are reconstructed: the guide gives none.
-  Each wound is logged (`Combat wound ...`); the client shows it in the
-  character sheet's Wounds column and as "wounded" combat spam.
-- Bleeding (`rules.bleed`; `CombatManager::_tickBleeding`): every wound
-  makes the wounded pool bleed (p. 75), players and creatures alike.
-  Bleeding drains half the wound, at least 1, every 5 s for 30 s, and can
-  incapacitate (p. 85); the amounts are reconstructed. A new wound to a pool
-  that is already bleeding keeps the stronger bleed and the longer time.
-  It sets the Bleeding state and ends at incapacitation or death. The
-  Medic's First Aid (Injury Treatment II, the command table's 140 mind)
-  stops it on the medic or their target within 6 m. Logged as
-  `Bleeding ...`.
+  and mind, less wounds (KNOWN_ISSUES #24), and costs wounds and the condition of his
+  things ("Death and cloning").
+- Wounds and battle fatigue, bleeding and fire ("Wounds and battle fatigue", "Bleeding and fire").
+  Logged as `Combat wound ...`, `Bleeding ...` and `Fire ...`; the client shows wounds in the
+  character sheet's Wounds column. The Medic's First Aid (Injury Treatment II, the command
+  table's 140 mind) treats bleeding, of the medic or their target within 6 m.
 - Wound healing: a medic's Tend Wound and Heal Wound (`MedicManager`)
   heal wounds; entertainers heal mind wounds, and in a cantina battle
   fatigue, for their audience and themselves (`EntertainerManager::heal`).
@@ -584,14 +767,11 @@ not used, so in that respect players attack faster than they should).
   45 m into a fight. Neither guide marks the womp rats or the rill
   aggressive, so they no longer attack on sight. Logged as `Creature ...
   deathblows ...` and `... assists its pack against ...`.
-- Incapacitation from the combat rules (`rules.incap`, `rules.incapWindow`):
-  three incaps within 10 minutes kill (p. 85); the first lasts 30 s, the
-  second 60 s (`rules.INCAP_TIMES`, reconstructed: the guide's timer
-  picture on p. 85 reads 52 s, so it is not a fixed 30 s). The window
-  counts from the first incap. Without the rules, the server's
-  `Player_Incap_Time`, `Player_Incap_Reset` and `Player_Incapacitation`
+- Incapacitation from the combat rules (`rules.Incap`, `rules.IncapWindow`; "Time on the
+  ground"): three incaps within 10 minutes kill (p. 85), counted from the first. Without the
+  rules, the server's `Player_Incap_Time`, `Player_Incap_Reset` and `Player_Incapacitation`
   settings apply. Each incap is logged (`Player ... incapacitated`). A player gets
-  up with the pool still empty and regenerating from then on; as every hit takes a
+  up with 1 point and regenerates from then on; as every hit takes a
   little from all three, a strong one puts them down again wherever it lands.
 - Duels between players; death blows in a duel.
 - Creature AI (`AttackableCreature::_think`; KNOWN_ISSUES 5j): fight
@@ -664,6 +844,37 @@ A creature follows a target 64 m from home (128 m if it is a stalker). For
 those with no distance of their own the value was never set, so some ignored
 an attacker or gave up at once, by chance; and one called into a fight by its
 pack or its lair stood still for good after it.
+
+## Who sees whom
+
+Nobody hits what he can't see: creatures and players by the same check
+(`Sight::canSee`, Dec 2026; KNOWN_ISSUES #66, #94), the same both ways, so
+whoever is shot can shoot back.
+
+- **What is in the way:** the ground (the height map), the outer walls of
+  buildings, players' houses among them, and the client's scenery (city walls,
+  pillars, rocks); in a building the room's walls, but one sees through any
+  number of doorways and windows, also from outdoors in and out. Doors count
+  as open.
+- **What isn't:** other creatures, lairs, harvesters and factories, furniture,
+  trees the client grows by itself, and fences, bridges, tents and the like
+  with gaps in them (`tools/client/see_through.txt`). Posture doesn't count
+  either: lying behind a crate hides nobody.
+- **In doubt he sees it.** The first line goes from eyes (1.5 m) to eyes. Only
+  if that is blocked, five more: from middle to middle and past each one's
+  shoulders. One clear line is enough. Large creatures look further, are wider,
+  and count from their front. Reconstructed.
+- **What a player gets:** "You cannot see your target." (`combat_effects`,
+  `cansee_fail`), for a special each time, for auto-attack at most every 10 s.
+  The swing is skipped and costs nothing, the fight goes on, and auto-attack
+  tries again every second, as out of range.
+- **It also counts for** the other targets of area and cone attacks,
+  Intimidate, Taunt and Warcry, and the shot of a tumble. A creature that can't
+  see its target comes on until it can.
+- **Switch:** `lineOfSight` in `config/general.cfg`: 2 creatures and players, 1
+  creatures only, 0 nobody. The zone has to be started again.
+- Without the client's files in `data/navigation` only the ground hides
+  anything.
 
 ## Specials
 
@@ -847,11 +1058,11 @@ Jedi's limit of 40.
 
 ## What is not
 
-- **To-hit:** no certification penalty, a group's defence mods. Alertness doesn't help against
+- **To-hit:** a group's defence mods. Alertness doesn't help against
   Surprise Shot.
 - **Damage:** food and shields; armour's encumbrance and wear ("Worn armour").
-  Bleeding only from wounds, not from weapons that bleed on any hit (p. 85);
-  no bleed resistance.
+  Weapons that bleed on any hit (p. 85), resistances against bleeding and fire,
+  and Fire Blankets.
 - **States:** NPCs never take cover; no cures
   for states; a higher level doesn't help against them.
 - **Creatures:** no poison, disease and ranged attacks ("Creatures' special
@@ -1008,12 +1219,12 @@ and the point blank modifier of most pistols (0 for -5 to -20).
 
 | Rule | Code today |
 |---|---|
-| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures, running, states, aiming, cover and tumbling (rules.cs); not certification |
+| Accuracy roll from range mods, posture, certification, states | range mods, skill mods, postures, running, states, aiming, cover and tumbling (rules.cs); a missing certificate costs damage instead ("Weapon certificates") |
 | Attack time from the weapon's attack speed | the weapon's speed and speed mods (rules.cs) |
 | Armour rating and effectiveness | yes (rules.cs), creatures' and players' worn armour |
 | Specials: time, damage, cost and to-hit from the weapon | yes (rules.cs, `command_table`) |
 | Effects rolled per effect, with durations | yes (rules.cs) |
-| Bleeding, wounds, battle fatigue | wounds and bleeding from the combat rules; medics and entertainers heal them |
+| Bleeding, wounds, battle fatigue | from the combat rules; medics and entertainers heal them |
 | Three incaps in 10 minutes means death | `IncapResetTime` is configurable; to check against the 10 minutes |
 | Prone: no attacking at point blank | yes, with ranged weapons (rules.cs) |
 | Con colour by weapon skill | client side; the server sends levels |

@@ -142,6 +142,7 @@ struct DotNetWeapon
     double      mindCost;
     double      woundChance;
     int32_t     armorPiercing;
+    int32_t     certified;
 };
 
 struct DotNetAttack
@@ -165,6 +166,23 @@ struct DotNetAttack
     int32_t             effectCount;
     int32_t             special;
     int32_t             parts;
+    double              bleedPercent;
+    double              bleedDuration;
+    double              firePercent;
+    double              fireDuration;
+    int32_t             bleedParts;
+};
+
+struct DotNetLasting
+{
+    double      interval;
+    double      wound;
+    double      fatigue;
+    double      woundsGrow;
+    int32_t     kind;
+    int32_t     pool;
+    int32_t     damage;
+    int32_t     ticks;
 };
 
 struct DotNetOutcome
@@ -172,26 +190,30 @@ struct DotNetOutcome
     static const int kMaxEffects = 8;
     static const int kMaxBodyHits = 3;
     static const int kBodyHitFields = 5;    // part, health, action, mind, absorbed
+    static const int kMaxWounds = 4;
+    static const int kWoundFields = 2;      // pool, points
+    static const int kMaxLasting = 4;
 
     double      chance;
     double      delay;
     double      fatigue;
-    double      bleedInterval;
-    double      bleedDuration;
+    DotNetLasting lasting[kMaxLasting];
     double      effectDurations[kMaxEffects];
     int32_t     effects[kMaxEffects];
     int32_t     resisted[kMaxEffects];
     int32_t     bodyHits[kMaxBodyHits * kBodyHitFields];
+    int32_t     wounds[kMaxWounds * kWoundFields];
     int32_t     effectCount;
     int32_t     resistedCount;
     int32_t     bodyHitCount;
+    int32_t     woundCount;
+    int32_t     lastingCount;
+    int32_t     lastingResisted;
     int32_t     hit;
     int32_t     defense;
     int32_t     averted;
     int32_t     damage;
     int32_t     pool;
-    int32_t     wound;
-    int32_t     bleed;
 };
 
 // 1: done; 0: the rules say no (an unknown move); -1: there are no C# rules,
@@ -206,7 +228,7 @@ struct DotNetCombatApi
     int32_t     (*inRange)(const DotNetWeapon* weapon, double distance, int32_t* inRange);
     int32_t     (*tooClose)(const DotNetAttack* attack, int32_t* tooClose);
     int32_t     (*clientRanges)(const DotNetWeapon* weapon, char* layout, double* values);
-    int32_t     (*incap)(int32_t count, int32_t* dies, int32_t* seconds);
+    int32_t     (*incap)(int32_t count, double recovery, int32_t* dies, int32_t* seconds);
     int32_t     (*incapWindow)(int32_t* seconds);
     int32_t     (*dizzyFall)(int32_t* falls, double* seconds);
     int32_t     (*effectRest)(double* seconds);
@@ -216,6 +238,7 @@ struct DotNetCombatApi
     int32_t     (*harvest)(int32_t quantity, int32_t skill, int32_t* result);
     int32_t     (*creatureSpecial)(const DotNetPair* names, int32_t nameCount, const DotNetPair* futile, int32_t futileCount,
                                    int32_t* special, double* chance);
+    int32_t     (*clone)(int32_t cause, int32_t stored, int32_t free, int32_t* whole, double* wear);
     void        (*fixRolls)(const double* rolls, int32_t count);        // for the tests
 };
 

@@ -29,7 +29,7 @@ server crashes, gdb stops it and the backtrace is at the end of its log.
 | T3 | Login | Refusals were silent [6] | If anything is refused at the galaxy screen | `connection.out` has a `Refusing account N: <reason>` line; send it to me |
 | T4 | Script events | New | `sudo ./mmoserverdb/setup.sh update`, then on Tatooine: log in, walk into Mos Eisley, talk to an NPC and pick an option, use a radial menu item, kill a creature, log out. Watch `tail -f tatooine.out \| grep 'event:'` | one `event:` line per action, with the player's id as `source` |
 | T5 | Scripts | `print` output was lost [15] | Start Tatooine | `tatooine.out` has `[script] WeatherController v.0.2` and `[script] event_logger: listening to 9 events` |
-| T12 | Combat | Incaps all lasted 30 s | Get incapacitated twice within 10 minutes | The first incap lasts 30 s, the second 60 s, the third kills; `tatooine.out`: `incapacitated (N in the window) for S s` |
+| T12 | Combat | Incaps all lasted 30 s, then 30 and 60 | Get incapacitated by a weak and by a strong creature, and a third time within 10 minutes | The harder the last hit, the longer you lie, 3 to 50 s; the third time kills; `tatooine.out`: `incapacitated (N in the window) for S s` |
 | T13 | Combat | Taunt never switched a creature's target | With a second player fighting a creature, Taunt it | The creature turns on the taunter; `tatooine.out`: `Creature ... taunted by ...` |
 | T14 | Creatures | Lairs never spawned [5j] | Wait 3-6 minutes after Tatooine starts, then visit a lair region (about -2200,-4700 to -1500,-3950) | Lairs with creatures; `tatooine.out`: `Lair ... spawned` |
 | T15 | Combat | Still in combat after the opponent dies [5i] | Kill a creature that was your only opponent | Combat music and state end without `/peace` |
@@ -157,7 +157,8 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | Death | A cloned player stayed a corpse [24] | Killed and cloned in Bestine: standing, full HAM (Nov 2026) |
 | Combat | No wounds or battle fatigue | The character sheet shows wounds and battle fatigue after fights (Nov 2026) |
 | Combat | Brawler moves did nothing | Intimidate, Warcry and Taunt roll and report; Berserk and Center of Being start and wear off (`Brawler move`, `Self buff` in the log, Nov 2026) |
-| Combat | No bleeding | Wounds bleed on players and creatures, on health, action and mind, and stop after 30 s; First Aid stops a bleed (`Bleeding ...` in the log, Nov 2026) |
+| Combat | Every wound bled, and Health Shot and Torso Shot did nothing special [96] | Health Shot bleeds every 20 s and Torso Shot burns every 10 s, for a part of the hit, on players and creatures, and neither kills; water puts the fire out; First Aid stops bleeding (`Bleeding ...` and `Fire ...` in the log, Dec 2026) |
+| Death | Cloning cost nothing but the insurance [97] | Killed by a creature, without free deaths: clothes, armour and tools lose 5%, insured ones 1%, a window lists them; in a duel nothing. 100 wounds of each pool also when the ten minutes run out; at the stored facility the wounds stay as they were (`is cloned, killed by` in the log) |
 | Healing | Entertainers never healed; medic skill mods ignored [25] | A dancer in a Bestine cantina healed a watcher's mind wounds and battle fatigue; `/tendwound` healed health and action wounds (Nov 2026) |
 
 ## Not implemented yet

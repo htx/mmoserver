@@ -61,6 +61,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "JunkManager.h"
 #include "ScriptFunctions.h"
 #include "BuildingCollision.h"
+#include "Sight.h"
 #include "NonPersistentNpcFactory.h"
 #include "nonPersistantObjectFactory.h"
 #include "ObjectControllerCommandMap.h"
@@ -164,6 +165,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     ("ZoneName", boost::program_options::value<std::string>())
     ("writeResourceMaps", boost::program_options::value<bool>())
     ("heightMapResolution", boost::program_options::value<uint16>()->default_value(3))
+    ("lineOfSight", boost::program_options::value<int>()->default_value(Sight::Everybody))
     // The civil war (docs/FACTIONS.md); reconstructed values.
     ("factionJoinMinimum", boost::program_options::value<int32>()->default_value(200))
     ("factionResignHours", boost::program_options::value<float>()->default_value(1.0f))
@@ -298,8 +300,9 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     FactionManager::Init(mDatabase, factionSettings);
     LootManager::Init(mDatabase);
     JunkManager::Init(mDatabase);
-    // Buildings' outer walls, for line of sight (KNOWN_ISSUES #66).
+    // Buildings' walls, for line of sight (KNOWN_ISSUES #66).
     gBuildingCollision->init("navigation/", mZoneName);
+    Sight::set(configuration_variables_map_["lineOfSight"].as<int>());
     (void)ForageManager::Instance();
     (void)ScoutManager::Instance();
     (void)NonPersistantObjectFactory::Instance();

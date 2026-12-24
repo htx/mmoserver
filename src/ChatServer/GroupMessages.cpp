@@ -78,7 +78,7 @@ void ChatMessageLib::sendIsmGroupLootMasterResponse(Player* target) const
 
 //======================================================================================================================
 
-void ChatMessageLib::sendIsmGroupCREO6deltaGroupId(uint64 groupId, Player* target) const
+void ChatMessageLib::sendIsmGroupCREO6deltaGroupId(uint64 groupId, uint64 leaderId, Player* target) const
 {
     if(!target)
         return;
@@ -89,6 +89,7 @@ void ChatMessageLib::sendIsmGroupCREO6deltaGroupId(uint64 groupId, Player* targe
     gMessageFactory->addUint32(opIsmGroupCREO6deltaGroupId);
     gMessageFactory->addUint32(target->getClient()->getAccountId());  // the sender's id
     gMessageFactory->addUint64(groupId); // the new group id
+    gMessageFactory->addUint64(leaderId);
     newMessage = gMessageFactory->EndMessage();
 
     target->getClient()->SendChannelA(newMessage,target->getClient()->getAccountId(),static_cast<uint8>(target->getPlanetId())+8, 3);

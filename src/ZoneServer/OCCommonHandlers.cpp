@@ -1562,13 +1562,16 @@ bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectCont
     // third-person one gave its client "NO GRAMMAR DATA".
     gMessageLib->sendCombatSpam(player, player, 0, "cbt_spam", "burstrun_start", NULL, 0, L"", false);
 
+    const uint64_t player_id = player->getId();
+
     // Duration of the burst run effect in seconds.
     uint32_t effect_duration_sec = gWorldConfig->getConfiguration<uint32_t>("Player_BurstRun_Time", 60);
 
     // Create a delayed event for the end of the burst run and attach a custom
     // callback to be executed 60 seconds after being triggered.
-    auto burst_end_event = std::make_shared<BurstRunEndEvent>(object->getId(), effect_duration_sec * 1000, [player] {
-        // Make sure the target for the event is still valid and that their burst run flag is still set.
+    auto burst_end_event = std::make_shared<BurstRunEndEvent>(object->getId(), effect_duration_sec * 1000, [player_id] {
+        // He may have left meanwhile. Is he still here, and his burst run flag still set?
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(player_id));
         if(player && player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRun)) {
             // Return the player to normal movement.
             player->setCurrentSpeedModifier(player->getBaseSpeedModifier());
@@ -1589,8 +1592,8 @@ bool HandleBurstRun(Object* object, Object* target, Message* message, ObjectCont
 
     // Create a delayed event for the end of the burst run cool-down timer and attach
     // a custom callback to be executed 6 minutes after being triggered.
-    auto burst_cooldown_end_event = std::make_shared<BurstRunCooldownEndEvent>(object->getId(), static_cast<uint64_t>(cmd_properties->mDelayMultiplier) * 1000, [player] {
-        // Make sure the target for the event is still valid and that their burst run cool-down flag is still set.
+    auto burst_cooldown_end_event = std::make_shared<BurstRunCooldownEndEvent>(object->getId(), static_cast<uint64_t>(cmd_properties->mDelayMultiplier) * 1000, [player_id] {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(player_id));
         if(player && player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRunCD)) {
             // Turn off the burst run cool-down flag and alert the player.
             player->togglePlayerCustomFlagOff(PlayerCustomFlag_BurstRunCD);

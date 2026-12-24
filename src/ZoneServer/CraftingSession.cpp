@@ -49,6 +49,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "MessageLib/MessageLib.h"
 
+#include "Common/PlayerNames.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseCallback.h"
 #include "DatabaseManager/DatabaseResult.h"
@@ -1123,7 +1124,10 @@ void CraftingSession::experimentationStage(uint32 counter)
 
 void CraftingSession::customize(const int8* itemName)
 {
-    mItem->setCustomName(itemName);
+    // its own name isn't one the crafter gave it
+    const std::string typed = itemName;
+    const std::string own = ::common::NameReference(mItem->getNameFile().getAnsi(), mItem->getName().getAnsi());
+    mItem->setCustomName(typed == own ? "" : ::common::CleanName(typed, ::common::kLongestItemName).c_str());
 
     gMessageLib->sendCraftAcknowledge(opCraftCustomization,CraftError_None,0,mOwner);
 }

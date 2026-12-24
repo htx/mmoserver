@@ -117,8 +117,8 @@ struct Floor
 bool ReadFloor(const std::string& bytes, Floor* floor);
 
 // Whether the segment from p to q passes through the triangle (Moller and
-// Trumbore's test, either face).
-bool SegmentHitsTriangle(const LayoutPoint& p, const LayoutPoint& q, const LayoutTriangle& t);
+// Trumbore's test, either face); `at`, when given, gets where: 0 at p, 1 at q.
+bool SegmentHitsTriangle(const LayoutPoint& p, const LayoutPoint& q, const LayoutTriangle& t, float* at = nullptr);
 
 }  // namespace common
 

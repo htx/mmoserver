@@ -128,9 +128,10 @@ public:
 protected:
 
 
-    uint32	mItemFamily;
-    uint32	mItemType;
-    uint32	mDynamicInt32;
+    // 0 for what is no item of its own: bare hands, NPCs' weapons.
+    uint32	mItemFamily = 0;
+    uint32	mItemType = 0;
+    uint32	mDynamicInt32 = 0;
 
     //temporary Instruments
     uint64  mNonPersistantCopy;

@@ -167,6 +167,14 @@ public:
     uint8	mDelayInCover = 0;
     // Over how many body parts the damage is split (Scatter Shot). Migration 147.
     uint8	mHitParts = 1;
+    // The bleeding and fire a special starts: each tick's share of the hit in
+    // percent, the seconds they last, and into how many wounds the bleeding is
+    // split (Bleeding Shot). Migration 157.
+    float	mBleedPercent = 0;
+    float	mBleedDuration = 0;
+    uint8	mBleedParts = 1;
+    float	mFirePercent = 0;
+    float	mFireDuration = 0;
     // A special's reach (migration 012): "single", "area" (radius around the
     // attacker) or "cone" (towards the target); length 0 = the weapon's max
     // range; width = a cone's width at its far end. And the posture the

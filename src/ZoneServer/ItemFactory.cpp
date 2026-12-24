@@ -476,6 +476,8 @@ void ItemFactory::_postProcessAttributes(Object* object)
             break;
         }
 
+        item->readCondition();
+
         // Update status of insurance, if item support it.
         if (item->hasInternalAttribute("insured"))
         {

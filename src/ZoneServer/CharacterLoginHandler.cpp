@@ -198,6 +198,7 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
 
         // Send newbie info.
         player->newPlayerMessage();
+        player->tellWear();
 
         player->togglePlayerCustomFlagOff(PlayerCustomFlag_LogOut);
 
@@ -447,6 +448,15 @@ void CharacterLoginHandler::handleObjectReady(Object* object,DispatchClient* cli
     case ObjType_Player:
     {
         PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+
+        // his connection may be another one by now, or none
+        AccountClientMap* clients = mMessageDispatch->getClientMap();
+        AccountClientMap::iterator current = clients->find(client->getAccountId());
+        if(current != clients->end())
+        {
+            client = (*current).second;
+        }
+
         player->setConnectionState(PlayerConnState_Connected);
         player->setClient(client);
 
@@ -471,6 +481,11 @@ void CharacterLoginHandler::handleObjectReady(Object* object,DispatchClient* cli
 			it = playerZoneList.erase(it);
 		}
 
+        // he disconnected while his character was being loaded: nobody will tell us again
+        if(current == clients->end())
+        {
+            gWorldManager->addDisconnectedPlayer(player);
+        }
     }
     break;
 

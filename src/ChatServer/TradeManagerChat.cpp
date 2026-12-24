@@ -309,7 +309,8 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
         //build our query to get the attributes
         int8 sql[1024];
         //we'll need all the attributes which are marked as external
-        sprintf(sql,"SELECT name, value FROM %s.item_attributes ia  INNER JOIN %s.attributes a ON ia.attribute_id = a.id WHERE ia.item_id =%" PRIu64 " and a.internal = 0 ORDER BY ia.order",mDatabase->galaxy(),mDatabase->galaxy(),mItemDescription->ItemID);
+        //whether one has learned to use a weapon depends on who looks
+        sprintf(sql,"SELECT name, IF(name = 'weapon_cert_status', %s.sf_WeaponCertified(ia.item_id, %" PRIu64 "), value) FROM %s.item_attributes ia  INNER JOIN %s.attributes a ON ia.attribute_id = a.id WHERE ia.item_id =%" PRIu64 " and a.internal = 0 ORDER BY ia.order",mDatabase->galaxy(),player ? player->getCharId() : 0,mDatabase->galaxy(),mDatabase->galaxy(),mItemDescription->ItemID);
 
         TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_GetAttributeDetails, asynContainer->mClient);
         asyncContainer->mItemDescription = mItemDescription;

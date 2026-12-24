@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/HamService.h"
 
 #include "SwgProtocol/ObjectControllerEvents.h"
+#include "ZoneServer/CombatManager.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/WorldManager.h"
 
@@ -74,18 +75,17 @@ bool HamService::handlePreCommandExecuteEvent(IEventPtr triggered_event) {
         return false;
     }
 
-    uint32 actioncost = (*it).second->mActionCost;
-    uint32 healthcost = (*it).second->mHealthCost;
-    uint32 mindcost	  = (*it).second->mMindCost;
+    int32 healthcost = 0, actioncost = 0, mindcost = 0;
+    gCombatManager->flatCosts(object, (*it).second, healthcost, actioncost, mindcost);
 
     if (!object->getHam()->checkMainPools(healthcost, actioncost, mindcost)) {
         gMessageLib->SendSystemMessage(L"You cannot <insert command> right now.", object); // the stf doesn't work!
         return false;
     }
 
-    object->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -static_cast<int32>(actioncost), true);
-    object->getHam()->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, -static_cast<int32>(healthcost), true);
-    object->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -static_cast<int32>(mindcost), true);
+    object->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -actioncost, true);
+    object->getHam()->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, -healthcost, true);
+    object->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -mindcost, true);
 
     return true;
 }

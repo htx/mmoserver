@@ -103,7 +103,8 @@ public:
     // before: the states it had.
     void					postureChanged(CreatureObject* creature, uint64 before);
     // What a command's flat HAM costs (command_table) come to for this
-    // creature: those of the moves above by the rules (rules.costs), those of
+    // creature: those of the moves above by the rules (rules.costs), Burst Run's
+    // (HamService) less what his skill and his group's leader take off, those of
     // others, which their own code charges, as they are.
     void					flatCosts(CreatureObject* creature, const ObjectControllerCmdProperties* cmdProperties, int32& health, int32& action, int32& mind);
     // Ends the creature's self buffs at once, without messages (cloning).
@@ -130,9 +131,12 @@ public:
     // An attack as the rules see it, from the zone's objects.
     CombatSide				buildSide(CreatureObject* creature);
     CombatWeapon			buildWeapon(Weapon* weapon);
-    // The metres between two that are this far apart, from body to body: the
+    // Whether the player has a skill that teaches the use of this weapon
+    // (weapon_certificates), or needs none for it.
+    bool					isCertified(PlayerObject* player, Weapon* weapon) const;
+    // The metres between two, from body to body and not from the middle: the
     // middle of a krayt dragon is 11 m from its jaws.
-    static float			betweenBodies(float distance, const CreatureObject* one, const CreatureObject* other);
+    static float			betweenBodies(const CreatureObject* one, const CreatureObject* other);
 
     // Tells the player's client the range data of the weapon in hand, for
     // the target window's accuracy display.
@@ -169,14 +173,14 @@ public:
     // The effects that would do nothing to this creature now: it is under them
     // already, had them a short while ago, or never takes them.
     std::vector<std::string>	futileEffects(CreatureObject* defender);
-    // The wound, bleeding and battle fatigue a hit leaves (rules.wound, FATIGUE_PER_HIT);
-    // a dodged or countered one only the bleeding.
-    // What a bleeding wound drains counts as the player's damage too.
-    void					applyWounds(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId = 0, uint32 xpType = 0);
-    // Whether the creature is bleeding; stopBleeding cures it (First Aid)
-    // and returns false if it was not bleeding.
+    // The wounds, battle fatigue, bleeding and fire a hit leaves; a dodged or
+    // countered one has only the last two. What they drain counts as the
+    // player's damage too, for that kind of experience.
+    void					applyWounds(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome, uint32 xpType = 0);
     bool					isBleeding(CreatureObject* creature) const;
-    bool					stopBleeding(CreatureObject* creature);
+    // Takes so much off the ticks of the creature's bleeding, the strongest
+    // first (First Aid). True if that ends all of it.
+    bool					treatBleeding(CreatureObject* creature, int32 amount);
 
     ~CombatManager();
 
@@ -203,6 +207,11 @@ private:
     CombatAttack			_buildAttack(CreatureObject* attacker, CreatureObject* defender, ObjectControllerCmdProperties* cmdProperties, Weapon* weapon);
     // The rules for what a player does by itself: itself and what it holds.
     CombatAttack			_ownMove(PlayerObject* player);
+    // What tells a player why nothing happens: always for a special; auto-attack
+    // tries again every second, so for that every ten seconds only.
+    void					_tellWhy(CreatureObject* attacker, ObjectControllerCmdProperties* cmdProperties, const char* text, uint64 told);
+    // Whether the attacker can see the target (Sight); if not, he is told.
+    bool					_seesTarget(CreatureObject* attacker, CreatureObject* target, ObjectControllerCmdProperties* cmdProperties);
     // Whether the attacker lies too close to the defender to shoot.
     bool					_tooClose(CreatureObject* attacker, CreatureObject* defender, ObjectControllerCmdProperties* cmdProperties, Weapon* weapon);
     // Brings it to standing, kneeling or prone; false if it isn't in that posture then.
@@ -243,31 +252,36 @@ private:
     std::vector<TimedBuff>	mBuffs;
     // Where players took cover: the cell and the place in it.
     std::map<uint64, std::pair<uint64, glm::vec3> >	mCoverSpots;
-    // Whose damage a bleed does until then: 0 for a creature's.
-    struct BleedCredit
-    {
-        uint64		until;		// ms, Clock local time
-        uint64		playerId;
-        uint32		xpType;
-    };
-    // Bleeding: one per creature and pool.
-    struct Bleed
+    // Bleeding and fire: one bleeding for each attacker and pool, and one fire
+    // for each attacker (notes, 17 March 2004).
+    struct Lasting
     {
         uint64		creatureId;
-        uint8		bar;		// HamBar_Health, _Action, _Mind
-        int32		perTick;
-        uint64		interval;	// ms
-        uint64		nextTick;	// ms, Clock local time
-        uint64		expires;	// ms, Clock local time
-        std::vector<BleedCredit>	credits;	// in turn, the last until it expires
+        uint64		attackerId;
+        uint64		playerId;		// whose damage it is, 0 for a creature's
+        uint32		xpType;
+        bool		fire;
+        uint8		bar;			// HamBar_Health, _Action, _Mind
+        int32		damage;			// of a tick
+        uint64		interval;		// ms
+        uint64		nextTick;		// ms, Clock local time
+        int32		ticks;			// still to come
+        float		wound;			// of a tick
+        float		fatigue;
+        float		woundsGrow;		// % for each point of battle fatigue
+        float		woundCarry;		// what isn't a whole wound yet
     };
-    std::vector<Bleed>		mBleeds;
+    std::vector<Lasting>	mLasting;
     // Each player's battle fatigue not yet whole (the rules give fractions).
     std::map<uint64, float>	mFatigueCarry;
-    void					_startBleeding(CreatureObject* creature, uint8 bar, int32 perTick, float interval, float duration, uint64 playerId, uint32 xpType);
-    void					_tickBleeding(uint64 now);
-    // Removes the Bleeding state and tells a player, once no pool bleeds.
-    void					_bleedingEnded(uint64 creatureId);
+    void					_addFatigue(CreatureObject* creature, float fatigue);
+    // What to tell a player about it (dot_message), or null.
+    const char*				_startLasting(CreatureObject* attacker, CreatureObject* creature, const CombatLasting& lasting, uint32 xpType);
+    void					_tickLasting(uint64 now);
+    void					_tick(Lasting& lasting, CreatureObject* creature);
+    bool					_suffers(uint64 creatureId, bool fire) const;
+    // Removes the state and tells a player, once nothing of that kind is left.
+    void					_lastingEnded(uint64 creatureId, bool fire);
     // Charges a command's flat HAM costs; false (nothing charged) if the
     // creature cannot pay them.
     bool					_payFlatCosts(CreatureObject* creature, ObjectControllerCmdProperties* cmdProperties);
@@ -279,8 +293,10 @@ private:
     static const uint64		kDelayed = 1ull << 56;
     static const uint64		kHeldUp = 1ull << 57;
     static const uint64		kRecovering = 1ull << 58;
-    // ...how long it isn't told again that it lies too close to shoot...
+    // ...how long it isn't told again that it lies too close to shoot, or can't
+    // see its target...
     static const uint64		kToldTooClose = 1ull << 59;
+    static const uint64		kToldUnseen = 1ull << 55;
     // ...and how long it can't be knocked down, brought to another posture or
     // delayed again.
     static const uint64		kKnockdownRest = 1ull << 60;
@@ -295,6 +311,9 @@ private:
     WeaponGroups			mWeaponGroups;
     // The damage type of each weapon model, for weapons that don't say (NPCs').
     std::map<std::string, std::string>	mDamageTypes;
+    // The skills that teach the use of a weapon, by its item type. A weapon without
+    // any is for everybody.
+    std::map<uint32, std::vector<uint32> >	mCertificates;
     CombatRules				mRules;
 };
 

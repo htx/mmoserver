@@ -397,7 +397,7 @@ bool ReadFloor(const std::string& bytes, Floor* floor)
     return true;
 }
 
-bool SegmentHitsTriangle(const LayoutPoint& p, const LayoutPoint& q, const LayoutTriangle& t)
+bool SegmentHitsTriangle(const LayoutPoint& p, const LayoutPoint& q, const LayoutTriangle& t, float* at)
 {
     const float kEpsilon = 1e-7f;
     float dir[3] = {q.x - p.x, q.y - p.y, q.z - p.z};
@@ -423,6 +423,10 @@ bool SegmentHitsTriangle(const LayoutPoint& p, const LayoutPoint& q, const Layou
         return false;
     }
     float along = f * (e2[0] * qv[0] + e2[1] * qv[1] + e2[2] * qv[2]);
+    if (at)
+    {
+        *at = along;
+    }
     return along >= 0.0f && along <= 1.0f;
 }
 

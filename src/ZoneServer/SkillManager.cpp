@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "SkillManager.h"
+#include "GroupManager.h"
 
 
 #include "Utils/logger.h"
@@ -526,6 +527,7 @@ bool SkillManager::learnSkill(uint32 skillId,CreatureObject* creatureObject,bool
         gMessageLib->sendSkillDeltasCreo1(skill,SMSkillAdd,player);
 
         gMessageLib->sendSkillModUpdateCreo4(player);
+        gGroupManager->skillsChanged(player);
         player->updateCombatLevel();
         //gMessageLib->sendBaselinesCREO_4(player);
         gMessageLib->sendSkillCmdDeltasPLAY_9(player);
@@ -849,6 +851,7 @@ void SkillManager::dropSkill(uint32 skillId,CreatureObject* creatureObject, bool
         gMessageLib->sendSkillDeltasCreo1(skill,SMSkillRemove,player);
 
         gMessageLib->sendBaselinesCREO_4(player);
+        gGroupManager->skillsChanged(player);
         gMessageLib->sendSkillCmdDeltasPLAY_9(player);
         gMessageLib->sendSchematicDeltasPLAY_9(player);
         player->updateCombatLevel();

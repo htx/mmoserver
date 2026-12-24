@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -71,6 +72,7 @@ internal unsafe struct WeaponData
     public double MindCost;
     public double WoundChance;
     public int ArmorPiercing;
+    public int Certified;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -95,6 +97,24 @@ internal unsafe struct AttackData
     public int EffectCount;
     public int Special;
     public int Parts;
+    public double BleedPercent;
+    public double BleedDuration;
+    public double FirePercent;
+    public double FireDuration;
+    public int BleedParts;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct LastingData
+{
+    public double Interval;
+    public double Wound;
+    public double Fatigue;
+    public double WoundsGrow;
+    public int Kind;
+    public int Pool;
+    public int Damage;
+    public int Ticks;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -103,26 +123,36 @@ internal unsafe struct OutcomeData
     public const int MaxEffects = 8;
     public const int MaxBodyHits = 3;
     public const int BodyHitFields = 5;     // part, health, action, mind, absorbed
+    public const int MaxWounds = 4;
+    public const int WoundFields = 2;       // pool, points
+    public const int MaxLasting = 4;
+
+    [InlineArray(MaxLasting)]
+    public struct LastingList
+    {
+        private LastingData mFirst;
+    }
 
     public double Chance;
     public double Delay;
     public double Fatigue;
-    public double BleedInterval;
-    public double BleedDuration;
+    public LastingList Lasting;
     public fixed double EffectDurations[MaxEffects];
     public fixed int Effects[MaxEffects];
     public fixed int Resisted[MaxEffects];
     public fixed int BodyHits[MaxBodyHits * BodyHitFields];
+    public fixed int Wounds[MaxWounds * WoundFields];
     public int EffectCount;
     public int ResistedCount;
     public int BodyHitCount;
+    public int WoundCount;
+    public int LastingCount;
+    public int LastingResisted;
     public int Hit;
     public int Defense;
     public int Averted;
     public int Damage;
     public int Pool;
-    public int Wound;
-    public int Bleed;
 }
 
 // The functions of the rules. 1: done; 0: the rules say no (an unknown move);
@@ -138,7 +168,7 @@ internal unsafe struct CombatApi
     public delegate* unmanaged<WeaponData*, double, int*, int> InRange;
     public delegate* unmanaged<AttackData*, int*, int> TooClose;
     public delegate* unmanaged<WeaponData*, byte*, double*, int> ClientRanges;
-    public delegate* unmanaged<int, int*, int*, int> Incap;
+    public delegate* unmanaged<int, double, int*, int*, int> Incap;
     public delegate* unmanaged<int*, int> IncapWindow;
     public delegate* unmanaged<int*, double*, int> DizzyFall;
     public delegate* unmanaged<double*, int> EffectRest;
@@ -147,6 +177,7 @@ internal unsafe struct CombatApi
     public delegate* unmanaged<byte*, AttackData*, byte*, double*, int> SelfBuff;
     public delegate* unmanaged<int, int, int*, int> Harvest;
     public delegate* unmanaged<PairData*, int, PairData*, int, int*, double*, int> CreatureSpecial;
+    public delegate* unmanaged<int, int, int, int*, double*, int> Clone;
     public delegate* unmanaged<double*, int, void> FixRolls;
 }
 
@@ -194,6 +225,7 @@ internal static unsafe class CombatHost
         api->SelfBuff = &SelfBuff;
         api->Harvest = &Harvest;
         api->CreatureSpecial = &CreatureSpecial;
+        api->Clone = &Clone;
         api->FixRolls = &FixRolls;
     }
 
@@ -216,11 +248,30 @@ internal static unsafe class CombatHost
             outcome->Damage = result.Damage;
             outcome->Pool = (int)result.Pool;
             outcome->Delay = result.Delay;
-            outcome->Wound = result.Wound;
-            outcome->Bleed = result.Bleeding.Amount;
-            outcome->BleedInterval = result.Bleeding.Interval;
-            outcome->BleedDuration = result.Bleeding.Duration;
             outcome->Fatigue = result.Fatigue;
+            outcome->WoundCount = Math.Min(result.Wounds.Count, OutcomeData.MaxWounds);
+            for (int i = 0; i < outcome->WoundCount; i++)
+            {
+                int* fields = outcome->Wounds + i * OutcomeData.WoundFields;
+                (fields[0], fields[1]) = ((int)result.Wounds[i].Pool, result.Wounds[i].Points);
+            }
+            outcome->LastingResisted = result.LastingResisted ? 1 : 0;
+            outcome->LastingCount = Math.Min(result.Lasting.Count, OutcomeData.MaxLasting);
+            for (int i = 0; i < outcome->LastingCount; i++)
+            {
+                LastingDamage lasting = result.Lasting[i];
+                outcome->Lasting[i] = new LastingData
+                {
+                    Kind = (int)lasting.Kind,
+                    Pool = (int)lasting.Pool,
+                    Damage = lasting.Damage,
+                    Interval = lasting.Interval,
+                    Ticks = lasting.Ticks,
+                    Wound = lasting.Wound,
+                    Fatigue = lasting.Fatigue,
+                    WoundsGrow = lasting.WoundsGrow
+                };
+            }
             outcome->EffectCount = Math.Min(result.Effects.Count, OutcomeData.MaxEffects);
             for (int i = 0; i < outcome->EffectCount; i++)
             {
@@ -351,7 +402,7 @@ internal static unsafe class CombatHost
     }
 
     [UnmanagedCallersOnly]
-    private static int Incap(int count, int* dies, int* seconds)
+    private static int Incap(int count, double recovery, int* dies, int* seconds)
     {
         if (Rules is not { } rules)
         {
@@ -359,8 +410,32 @@ internal static unsafe class CombatHost
         }
         try
         {
-            (bool kills, *seconds) = rules.Incap(count);
+            (bool kills, *seconds) = rules.Incap(count, recovery);
             *dies = kills ? 1 : 0;
+            return 1;
+        }
+        catch (Exception e)
+        {
+            return Failed(e);
+        }
+    }
+
+    // whole: wounds, battle fatigue, 1 if insured things stay insured; wear: of the others, of insured ones
+    [UnmanagedCallersOnly]
+    private static int Clone(int cause, int stored, int free, int* whole, double* wear)
+    {
+        if (Rules is not { } rules)
+        {
+            return -1;
+        }
+        try
+        {
+            CloneCost cost = rules.Clone((DeathCause)cause, stored != 0, free != 0);
+            whole[0] = cost.Wounds;
+            whole[1] = cost.BattleFatigue;
+            whole[2] = cost.StaysInsured ? 1 : 0;
+            wear[0] = cost.Wear;
+            wear[1] = cost.InsuredWear;
             return 1;
         }
         catch (Exception e)
@@ -608,7 +683,9 @@ internal static unsafe class CombatHost
             MindCost = data->MindCost,
             Pools = pools,
             Parts = data->Parts,
-            Effects = effects
+            Effects = effects,
+            Bleeding = new LastingShare(data->BleedPercent, data->BleedDuration, data->BleedParts),
+            Fire = new LastingShare(data->FirePercent, data->FireDuration)
         };
     }
 
@@ -651,7 +728,8 @@ internal static unsafe class CombatHost
         HealthCost = data.HealthCost,
         ActionCost = data.ActionCost,
         MindCost = data.MindCost,
-        WoundChance = data.WoundChance
+        WoundChance = data.WoundChance,
+        Certified = data.Certified != 0
     };
 
     private static Dictionary<BodyPart, ArmorPiece> PiecesOf(ArmorPieceData* pieces, int count)

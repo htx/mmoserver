@@ -52,6 +52,7 @@ DotNetWeapon weaponData(const CombatWeapon& weapon)
     data.mindCost = weapon.mindCost;
     data.woundChance = weapon.woundChance;
     data.armorPiercing = weapon.armorPiercing;
+    data.certified = weapon.certified ? 1 : 0;
     return data;
 }
 
@@ -144,6 +145,11 @@ struct AttackData
         data.effectCount = static_cast<int32_t>(effects.size());
         data.special = attack.special ? 1 : 0;
         data.parts = attack.parts;
+        data.bleedPercent = attack.bleedPercent;
+        data.bleedDuration = attack.bleedDuration;
+        data.bleedParts = attack.bleedParts;
+        data.firePercent = attack.firePercent;
+        data.fireDuration = attack.fireDuration;
     }
 
     AttackData(const AttackData&) = delete;
@@ -190,11 +196,20 @@ CombatOutcome CombatRules::attack(const CombatAttack& attack)
             outcome.damage = result.damage;
             outcome.pool = named(kPools, result.pool);
             outcome.delay = static_cast<float>(result.delay);
-            outcome.wound = result.wound;
             outcome.fatigue = static_cast<float>(result.fatigue);
-            outcome.bleed = result.bleed;
-            outcome.bleedInterval = static_cast<float>(result.bleedInterval);
-            outcome.bleedDuration = static_cast<float>(result.bleedDuration);
+            for (int32_t i = 0; i < result.woundCount; ++i)
+            {
+                const int32_t* fields = result.wounds + i * DotNetOutcome::kWoundFields;
+                outcome.wounds.push_back(std::make_pair(named(kPools, fields[0]), fields[1]));
+            }
+            outcome.lastingResisted = result.lastingResisted != 0;
+            for (int32_t i = 0; i < result.lastingCount; ++i)
+            {
+                const DotNetLasting& lasting = result.lasting[i];
+                outcome.lasting.push_back({lasting.kind == 1, named(kPools, lasting.pool), lasting.damage, static_cast<float>(lasting.interval),
+                                           lasting.ticks, static_cast<float>(lasting.wound), static_cast<float>(lasting.fatigue),
+                                           static_cast<float>(lasting.woundsGrow)});
+            }
             for (int32_t i = 0; i < result.effectCount; ++i)
             {
                 outcome.effects.push_back(std::make_pair(named(kEffects, result.effects[i]), static_cast<float>(result.effectDurations[i])));
@@ -234,15 +249,34 @@ bool CombatRules::costs(const CombatAttack& attack, int& health, int& action, in
     return false;
 }
 
-bool CombatRules::incap(int count, bool& dies, int& seconds)
+bool CombatRules::incap(int count, double recovery, bool& dies, int& seconds)
 {
     if (const DotNetCombatApi* combat = api(mScripts))
     {
         int32_t kills = 0, lasts = 0;
-        if (combat->incap(count, &kills, &lasts) > 0)
+        if (combat->incap(count, recovery, &kills, &lasts) > 0)
         {
             dies = kills != 0;
             seconds = lasts;
+            return true;
+        }
+    }
+    return false;
+}
+
+bool CombatRules::clone(DeathCause cause, bool stored, bool free, CloneCost& cost)
+{
+    if (const DotNetCombatApi* combat = api(mScripts))
+    {
+        int32_t whole[3] = {};
+        double wear[2] = {};
+        if (combat->clone(static_cast<int32_t>(cause), stored ? 1 : 0, free ? 1 : 0, whole, wear) > 0)
+        {
+            cost.wounds = whole[0];
+            cost.battleFatigue = whole[1];
+            cost.staysInsured = whole[2] != 0;
+            cost.wear = wear[0];
+            cost.insuredWear = wear[1];
             return true;
         }
     }

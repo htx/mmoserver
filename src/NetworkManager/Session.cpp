@@ -71,6 +71,26 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //======================================================================================================================
 
+namespace {
+
+// The longest message that comes in fragments: its size has to fit into 16 bits, together with
+// the Message object in front of it (MessageFactory::EndMessage).
+const uint32 kLongestMessage = 0xFFFF - sizeof(Message);
+
+// The highest priority there is.
+const uint8 kHighestPriority = 0x10;
+
+// What of a packet hasn't been read yet. The lengths inside a packet are the sender's: they are
+// compared with this before anything is copied.
+uint32 bytesLeft(Packet* packet)
+{
+    return packet->getReadIndex() < packet->getSize() ? packet->getSize() - packet->getReadIndex() : 0;
+}
+
+}
+
+//======================================================================================================================
+
 Session::Session(void) :
     mService(0),
     mClient(0),
@@ -87,12 +107,8 @@ Session::Session(void) :
     mOutgoingPingSequence(1),
     mFragmentedPacketTotalSize(0),
     mFragmentedPacketCurrentSize(0),
-    mFragmentedPacketStartSequence(0),
-    mFragmentedPacketCurrentSequence(0),
     mRoutedFragmentedPacketTotalSize(0),
     mRoutedFragmentedPacketCurrentSize(0),
-    mRoutedFragmentedPacketStartSequence(0),
-    mRoutedFragmentedPacketCurrentSequence(0),
     mConnectStartEvent(0),
     mLastConnectRequestSent(0),
     mLastPacketReceived(0),
@@ -149,8 +165,16 @@ Session::Session(void) :
 
 Session::~Session(void)
 {
-  
     DLOG(INFO) <<  "Session::~Session " << this->getId();
+    dropAll();
+}
+
+//======================================================================================================================
+//
+// Everything that waits to be sent or handled is given back.
+//
+void Session::dropAll(void)
+{
     Message* message = 0;
 
     boost::recursive_mutex::scoped_lock lk(mSessionMutex);
@@ -211,6 +235,10 @@ Session::~Session(void)
         message->setPendingDelete(true);
         message->mSession = NULL;
     }
+
+    // the start of a message whose end never came
+    _dropFragments(mIncomingFragmentedPacketQueue);
+    _dropFragments(mIncomingRoutedFragmentedPacketQueue);
 
     //no use anymore for our stored ooops
     PacketWindowList::iterator ooopsIt = mOutOfOrderPackets.begin();
@@ -623,10 +651,16 @@ void Session::HandleSessionPacket(Packet* packet)
 {
     // Reset our packet read index and start parsing...
     packet->setReadIndex(0);
+    if (packet->getSize() < 2)
+    {
+        _dropMalformed(packet, "without a type");
+        return;
+    }
     uint16 packetType = packet->getUint16();
 
-    // Set our last packet time index
-    mLastPacketReceived = Anh_Utils::Clock::getSingleton()->getStoredTime();
+    // Set our last packet time index. Not the stored time: that one stands still while the main
+    // loop is busy, and the packets of a whole minute would count as none.
+    mLastPacketReceived = Anh_Utils::Clock::getSingleton()->getLocalTime();
     mClientPacketsReceived++;
 
     // If this is fastpath data, send it up. all fastpath data should go the other pathway
@@ -650,11 +684,14 @@ void Session::HandleSessionPacket(Packet* packet)
     // New connection request.
     case SESSIONOP_SessionResponse:
     {
-        // This is the session response
-        mCommand = SCOM_None;
-        mStatus = SSTAT_Connected;
-        packet->getUint32();                          // unkown
-        mEncryptKey = ntohl(packet->getUint32());     // Encryption key
+        // This is the session response, if we wait for one: it comes again if we have asked more than once
+        if (mCommand == SCOM_Connect && mStatus == SSTAT_Connecting && packet->getSize() >= 10 && ntohl(packet->getUint32()) == mOutgoingConnectionId)
+        {
+            mEncryptKey = ntohl(packet->getUint32());     // Encryption key
+            mCommand = SCOM_None;
+            mStatus = SSTAT_Connected;
+            mService->AddSessionToProcessQueue(this);
+        }
         mPacketFactory->DestroyPacket(packet);
         return;
     }
@@ -686,7 +723,11 @@ void Session::HandleSessionPacket(Packet* packet)
     {
         DLOG(INFO) << "Session::remote side disconnected";
 
-        mStatus = SSTAT_Disconnecting;
+        // one that is on its way out already doesn't start over
+        if (mStatus < SSTAT_Disconnecting)
+        {
+            mStatus = SSTAT_Disconnecting;
+        }
         _processDisconnectPacket(packet);
         return;
     }
@@ -718,6 +759,12 @@ void Session::HandleSessionPacket(Packet* packet)
     }
 
     //now we have a sequenced packet
+    if (packet->getSize() < 4)
+    {
+        _dropMalformed(packet, "without its sequence");
+        return;
+    }
+
     //check if we are in sequence
     uint16 sequence = ntohs(packet->getUint16());
 
@@ -886,7 +933,7 @@ void Session::HandleFastpathPacket(Packet* packet)
     uint32	accountId		= 0;
 
     // Fast path is raw data.  Just send it up.
-    mLastPacketReceived = Anh_Utils::Clock::getSingleton()->getStoredTime();
+    mLastPacketReceived = Anh_Utils::Clock::getSingleton()->getLocalTime();
 
     packet->setReadIndex(0);
 
@@ -896,6 +943,12 @@ void Session::HandleFastpathPacket(Packet* packet)
     if (routed)    {
         dest = packet->getUint8();
         accountId = packet->getUint32();
+    }
+
+    if (packet->getReadIndex() > packet->getSize())
+    {
+        _dropMalformed(packet, "shorter than its header");
+        return;
     }
 
 	//make sure we dont crush our heap when busy
@@ -1016,8 +1069,9 @@ void Session::_processSessionRequestPacket(Packet* packet)
     mRequestId = packet->getUint32();         // Request id.
 
     // Get a new encryption key if we're not already initilized.
-    // If we're not a new session, then we should drop the packet.
-    if (mStatus == SSTAT_Initialize)
+    // Who asks again hasn't got our answer yet: it gets the same one, and the session goes on as it is.
+    const bool fresh = mStatus == SSTAT_Initialize;
+    if (fresh)
     {
         seed_rand_mwc1616(static_cast<uint32>(Anh_Utils::Clock::getSingleton()->getLocalTime()));
         mEncryptKey = rand_mwc1616();
@@ -1035,12 +1089,15 @@ void Session::_processSessionRequestPacket(Packet* packet)
     newPacket->setIsCompressed(false);
     newPacket->setIsEncrypted(false);
 
-    // This session is in the process of connecting
-    mStatus = SSTAT_Connecting;
-
     // Push the packet on our outgoing queue
     _addOutgoingUnreliablePacket(newPacket);
-    mService->AddSessionToProcessQueue(this);
+
+    // This session is in the process of connecting
+    if (fresh)
+    {
+        mStatus = SSTAT_Connecting;
+        mService->AddSessionToProcessQueue(this);
+    }
 
     // Destroy our incoming packet, it's not needed any longer.
     mPacketFactory->DestroyPacket(packet);
@@ -1073,6 +1130,13 @@ void Session::_processMultiPacket(Packet* packet)
 
         // Get the size of our next packet and increment our index
         packetSize = packet->getUint8();
+
+        if (packetSize < 2 || packetSize > bytesLeft(packet))
+        {
+            mPacketFactory->DestroyPacket(newPacket);
+            _dropMalformed(packet, "with a part of a wrong size");
+            return;
+        }
 
         // insert the data.
         newPacket->Reset();
@@ -1129,6 +1193,12 @@ void Session::_processDataChannelPacket(Packet* packet, bool fastPath)
                 size = ntohs(packet->getUint16());
             }
 
+            if (size < 2 || size > bytesLeft(packet))
+            {
+                _logMalformed(packet, "with a message of a wrong size");
+                break;
+            }
+
             // We need to get theses again.
             priority = packet->getUint8();
             packet->getUint8();  // Routing byte not used inside a multi-message, just dump it. (only for channel A!!!)
@@ -1155,6 +1225,10 @@ void Session::_processDataChannelPacket(Packet* packet, bool fastPath)
             size = packet->getUint8();
         }
         while (packet->getReadIndex() < packet->getSize() && size != 0);//do while
+    }
+    else if (packet->getReadIndex() > packet->getSize())
+    {
+        _logMalformed(packet, "shorter than its header");
     }
     else
     {
@@ -1232,6 +1306,12 @@ void Session::_processDataChannelB(Packet* packet)
                 size = ntohs(packet->getUint16());
             }
 
+            if (size < 7 || size > bytesLeft(packet))
+            {
+                _logMalformed(packet, "with a message of a wrong size");
+                break;
+            }
+
             // We need to get these again.
             priority = packet->getUint8();
 
@@ -1274,24 +1354,28 @@ void Session::_processDataChannelB(Packet* packet)
         dest = packet->getUint8();
         accountId = packet->getUint32();
 
-        // Create our new message and send it up.
-        mMessageFactory->StartMessage();
-        mMessageFactory->addData(packet->getData() + packet->getReadIndex(), packet->getSize() - packet->getReadIndex());
-        Message* newMessage = mMessageFactory->EndMessage();
+        if (packet->getReadIndex() > packet->getSize())
+        {
+            _logMalformed(packet, "shorter than its header");
+        }
+        else
+        {
+            // Create our new message and send it up.
+            mMessageFactory->StartMessage();
+            mMessageFactory->addData(packet->getData() + packet->getReadIndex(), packet->getSize() - packet->getReadIndex());
+            Message* newMessage = mMessageFactory->EndMessage();
 
-        newMessage->setRouted(true);
+            newMessage->setRouted(true);
 
+            // set our message parameters
+            newMessage->setAccountId(accountId);
+            newMessage->setDestinationId(dest);
 
+            newMessage->setPriority(priority);
 
-        // set our message parameters
-        newMessage->setAccountId(accountId);
-        newMessage->setDestinationId(dest);
-
-        newMessage->setPriority(priority);
-
-        // Push the message on our incoming queue
-        _addIncomingMessage(newMessage, priority);
-
+            // Push the message on our incoming queue
+            _addIncomingMessage(newMessage, priority);
+        }
     }
 
     // Set our inSequence number so we know we recieved this packet.
@@ -1782,18 +1866,14 @@ void Session::_processDataOrderChannelB(Packet* packet)
 
 
 //======================================================================================================================
+//
+// The next fragment of a message. The first one has the message's whole size in front, then its
+// header: priority, routed and, if it is routed, destination and account. The rest is data.
+//
 void Session::_processFragmentedPacket(Packet* packet)
 {
     packet->setReadIndex(2); //skip the header
     uint16 sequence = ntohs(packet->getUint16());
-    uint8 priority = 0;
-    uint8 routed = 0;
-    uint8 dest = 0;
-    uint32 accountId = 0;
-
-    //if (mService->getId() == 1)
-    {
-    }
 
     // check our sequence number.
     if (sequence < mInSequenceNext)
@@ -1813,133 +1893,22 @@ void Session::_processFragmentedPacket(Packet* packet)
         return;
     }
 
-    // Inc our in seq
-    mInSequenceNext++;
-
-    // Need to send out acks
-    mSendDelayedAck = true;
-
-    // If we are not already processing a multi-packet message, start to.
-    if (mFragmentedPacketTotalSize == 0)
-    {
-        mFragmentedPacketTotalSize = ntohl(packet->getUint32());
-
-        mFragmentedPacketCurrentSize = packet->getSize() - 8;  // -2 header, -2 sequence, -4 size - crc compflag have already been removed
-        mFragmentedPacketCurrentSequence = mFragmentedPacketStartSequence = sequence;
-
-        packet->setReadIndex(8);	//2opcode, 2 sequence and 4 size
-        priority = packet->getUint8();
-
-        if (priority > 0x10)
-        {
-            // the packet has had a proper sequence .. otherwise we wouldnt be here ...
-           LOG(WARNING) << "Start incoming fragged packets - total: " << mFragmentedPacketTotalSize << " seq: " << sequence;
-
-        }
-
-        // Now push the packet into our fragmented queue
-        mIncomingFragmentedPacketQueue.push(packet);
-    }
-    // This is the next packet in the multi-packet sequence.
-    else
-    {
-        mFragmentedPacketCurrentSize += packet->getSize() - 4;  // -2 header, -2 sequence
-        mFragmentedPacketCurrentSequence = sequence;
-
-        //if (mService->getId() == 1)
-        {
-        }
-
-        // If this is our last packet, send them all up to the application
-        if (mFragmentedPacketCurrentSize >= mFragmentedPacketTotalSize)
-        {
-            mIncomingFragmentedPacketQueue.push(packet);
-            Packet* fragment = 0;
-
-            // Build the message from the fragmented packet here and send it up
-            mMessageFactory->StartMessage();
-            uint32 fragmentCount = mIncomingFragmentedPacketQueue.size();
-            for (uint32 i = 0; i < fragmentCount; i++)
-            {
-                fragment = mIncomingFragmentedPacketQueue.front();
-                mIncomingFragmentedPacketQueue.pop();
-
-                // if this is the first packet, make sure to skip the size.
-                if (i == 0)
-                {
-                    fragment->setReadIndex(8);	//2opcode, 2 sequence and 4 size
-                    priority = fragment->getUint8();
-                    routed = fragment->getUint8();
-
-                    if (routed)
-                    {
-                        dest = fragment->getUint8();
-                        accountId = fragment->getUint32();
-                        mMessageFactory->addData(fragment->getData() + 15, fragment->getSize() - 15); // -2 header, -2 sequence, -4 size, -2 priority/routing, -5 routing header
-                    }
-                    else
-                    {
-                        mMessageFactory->addData(fragment->getData() + 10, fragment->getSize() - 10); // -2 header, -2 sequence, -4 size, -2 priority/routing
-                    }
-                }
-                // This is just additional data
-                else
-                {
-                    mMessageFactory->addData(fragment->getData() + 4, fragment->getSize() - 4); // -2 header, -2 sequence
-                }
-
-                // delete our fragment
-                mPacketFactory->DestroyPacket(fragment);
-            }
-            Message* newMessage = mMessageFactory->EndMessage();
-
-            // Set our message variables.
-            if (routed)
-                newMessage->setRouted(true);
-            else
-                newMessage->setRouted(false);
-
-            newMessage->setPriority(priority);
-            newMessage->setDestinationId(dest);
-            newMessage->setAccountId(accountId);
-
-            if (priority > 0x10)
-            {
-                LOG(INFO) << "Fragmented Packet priority messup!!!";
-                return;
-            }
-
-
-            // Push the message on our incoming queue
-            _addIncomingMessage(newMessage, priority);
-
-            // Clear our size counters
-            mFragmentedPacketTotalSize = 0;
-            mFragmentedPacketCurrentSize = 0;
-            mFragmentedPacketCurrentSequence = 0;
-            mFragmentedPacketStartSequence = 0;
-        }
-        // This is just the next packet in sequence.  Throw it on the queue
-        else
-        {
-            mIncomingFragmentedPacketQueue.push(packet);
-        }
-
-    }
+    _addFragment(packet, mIncomingFragmentedPacketQueue, mFragmentedPacketTotalSize, mFragmentedPacketCurrentSize, false);
 }
 
 //======================================================================================================================
 void Session::_processRoutedFragmentedPacket(Packet* packet)
 {
-    packet->setReadIndex(2); //skip the header
+    _addFragment(packet, mIncomingRoutedFragmentedPacketQueue, mRoutedFragmentedPacketTotalSize, mRoutedFragmentedPacketCurrentSize, true);
+}
 
-    uint16 sequence = ntohs(packet->getUint16());
-
-    uint8 priority = 0;
-    uint8 dest = 0;
-    uint32 accountId = 0;
-
-
+//======================================================================================================================
+//
+// Keeps the fragment until the message is complete and then sends it up. always: between servers
+// every message has a routing header.
+//
+void Session::_addFragment(Packet* packet, PacketQueue& fragments, uint32& totalSize, uint32& currentSize, bool always)
+{
     // Inc our in seq
     mInSequenceNext++;
 
@@ -1947,94 +1916,109 @@ void Session::_processRoutedFragmentedPacket(Packet* packet)
     mSendDelayedAck = true;
 
     // If we are not already processing a multi-packet message, start to.
-    if (mRoutedFragmentedPacketTotalSize == 0)
+    if (totalSize == 0)
     {
-        mRoutedFragmentedPacketTotalSize = ntohl(packet->getUint32());
+        packet->setReadIndex(4);
+        const uint32 total		= ntohl(packet->getUint32());
+        const uint8  priority	= packet->getUint8();
+        const uint8  routed		= packet->getUint8();
+        const uint16 header		= always || routed ? 15 : 10;
 
-        mRoutedFragmentedPacketCurrentSize = packet->getSize() - 8;  // -2 header, -2 sequence, -4 size -
-        mRoutedFragmentedPacketCurrentSequence = mRoutedFragmentedPacketStartSequence = sequence;
+        if (packet->getSize() < header || priority > kHighestPriority || total > kLongestMessage
+            || total <= static_cast<uint32>(packet->getSize() - 8))
+        {
+            _dropMalformed(packet, "that is no first fragment");
+            return;
+        }
 
-        // Now push the packet into our fragmented queue
-        mIncomingRoutedFragmentedPacketQueue.push(packet);
+        totalSize = total;
+        currentSize = packet->getSize() - 8;  // -2 header, -2 sequence, -4 size - crc compflag have already been removed
+        fragments.push(packet);
+        return;
     }
+
     // This is the next packet in the multi-packet sequence.
-    else
+    if (packet->getSize() <= 4 || currentSize + packet->getSize() - 4 > kLongestMessage)
     {
-        mRoutedFragmentedPacketCurrentSize += packet->getSize() - 4;  // -2 header, -2 sequence
-
-        mRoutedFragmentedPacketCurrentSequence = sequence;
-
-        // If this is our last packet, send them all up to the application
-        if (mRoutedFragmentedPacketCurrentSize == mRoutedFragmentedPacketTotalSize)
-        {
-            mIncomingRoutedFragmentedPacketQueue.push(packet);
-            Packet* fragment = 0;
-
-            // Build the message from the fragmented packet here and send it up
-            mMessageFactory->StartMessage();
-
-            uint32 fragmentCount = mIncomingRoutedFragmentedPacketQueue.size();
-
-            for (uint32 i = 0; i < fragmentCount; i++)
-            {
-                fragment = mIncomingRoutedFragmentedPacketQueue.front();
-                mIncomingRoutedFragmentedPacketQueue.pop();
-
-                // if this is the first packet, make sure to skip the size.
-                if (i == 0)
-                {
-                    fragment->setReadIndex(8);	//2opcode, 2 sequence and 4 size
-
-                    priority = fragment->getUint8();
-                    fragment->getUint8(); // routed
-                    dest = fragment->getUint8();
-                    accountId = fragment->getUint32();
-
-                    mMessageFactory->addData(fragment->getData() + 15, fragment->getSize() - 15); // -2 header, -2 sequence, -4 size, -2 priority/routing, -5 routing header
-
-                }
-                // This is just additional data
-                else
-                {
-                    mMessageFactory->addData(fragment->getData() + 4, fragment->getSize() - 4); // -2 header, -2 sequence
-                }
-
-                // delete our fragment
-                mPacketFactory->DestroyPacket(fragment);
-            }
-            Message* newMessage = mMessageFactory->EndMessage();
-
-            // Set our message variables.
-
-            newMessage->setRouted(true);
-            newMessage->setPriority(priority);
-
-            if (priority > 0x10)
-            {
-
-                LOG(INFO) << "Fragmented Packet priority messup!!!";
-                return;
-            }
-
-            newMessage->setDestinationId(dest);
-            newMessage->setAccountId(accountId);
-
-            // Push the message on our incoming queue
-            _addIncomingMessage(newMessage, priority);
-
-            // Clear our size counters
-            mRoutedFragmentedPacketTotalSize = 0;
-            mRoutedFragmentedPacketCurrentSize = 0;
-            mRoutedFragmentedPacketCurrentSequence = 0;
-            mRoutedFragmentedPacketStartSequence = 0;
-        }
-        // This is just the next packet in sequence.  Throw it on the queue
-        else
-        {
-            mIncomingRoutedFragmentedPacketQueue.push(packet);
-        }
-
+        _dropMalformed(packet, "that is no next fragment");
+        _dropFragments(fragments);
+        totalSize = currentSize = 0;
+        return;
     }
+
+    currentSize += packet->getSize() - 4;  // -2 header, -2 sequence
+    fragments.push(packet);
+
+    if (currentSize < totalSize)
+    {
+        return;
+    }
+
+    // This is our last packet: build the message from the fragments here and send it up
+    uint8 priority = 0;
+    uint8 routed = 0;
+    uint8 dest = 0;
+    uint32 accountId = 0;
+
+    mMessageFactory->StartMessage();
+    for (bool first = true; !fragments.empty(); first = false)
+    {
+        Packet* fragment = fragments.front();
+        fragments.pop();
+        fragment->setReadIndex(4);
+
+        if (first)
+        {
+            fragment->getUint32();	// the whole size
+            priority = fragment->getUint8();
+            routed = fragment->getUint8();
+            if (always || routed)
+            {
+                dest = fragment->getUint8();
+                accountId = fragment->getUint32();
+            }
+        }
+
+        mMessageFactory->addData(fragment->getData() + fragment->getReadIndex(), fragment->getSize() - fragment->getReadIndex());
+        mPacketFactory->DestroyPacket(fragment);
+    }
+    Message* newMessage = mMessageFactory->EndMessage();
+    totalSize = currentSize = 0;
+
+    // Set our message variables.
+    newMessage->setRouted(always || routed);
+    newMessage->setPriority(priority);
+    newMessage->setDestinationId(dest);
+    newMessage->setAccountId(accountId);
+
+    // Push the message on our incoming queue
+    _addIncomingMessage(newMessage, priority);
+}
+
+//======================================================================================================================
+void Session::_dropFragments(PacketQueue& fragments)
+{
+    while (!fragments.empty())
+    {
+        mPacketFactory->DestroyPacket(fragments.front());
+        fragments.pop();
+    }
+}
+
+//======================================================================================================================
+//
+// Neither the original client nor a server sends these.
+//
+void Session::_logMalformed(Packet* packet, const char* what)
+{
+    LOG(WARNING) << "Service " << mService->getId() << ": dropped a packet " << what << " from " << getAddressString() << ", " << getPortHost()
+                 << " (" << packet->getSize() << " bytes)";
+}
+
+void Session::_dropMalformed(Packet* packet, const char* what)
+{
+    _logMalformed(packet, what);
+    mPacketFactory->DestroyPacket(packet);
 }
 
 //======================================================================================================================
@@ -2167,51 +2151,46 @@ void Session::_processConnectCommand(void)
         // Update our status
         mStatus = SSTAT_Connecting;
         mConnectStartEvent = Anh_Utils::Clock::getSingleton()->getLocalTime();
-        mLastConnectRequestSent = 0;
+        mLastConnectRequestSent = mConnectLater ? mConnectStartEvent : 0;
         LOG(INFO) << "Attempting to make a connection at [" << mConnectStartEvent << "]";
     }
 
-    // Otherwise, see if we need to send another request packet, or if our timeout expired
+    // Otherwise, see if we need to send another request packet. We ask until somebody answers: the
+    // other side may be started later than we are, or again.
     if (mStatus == SSTAT_Connecting && mCommand == SCOM_Connect)
     {
-        if (Anh_Utils::Clock::getSingleton()->getLocalTime() - mLastConnectRequestSent > 5000)  // Send a request packet every 5 seconds
+        const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+        if (now - mLastConnectRequestSent > 5000)  // Send a request packet every 5 seconds
         {
-            // If we hit our timeout, then cancel the connect
-            if (Anh_Utils::Clock::getSingleton()->getLocalTime() - mConnectStartEvent > 60000)   // Timeout at 30 seconds
+            mLastConnectRequestSent = now;
+
+            if (mConnectRequests++ % 12 == 0)
             {
-                // Cancel our connect command and put us in a back in an uninit state
-                mStatus = SSTAT_Initialize;
-                mCommand = SCOM_None;
+                LOG(INFO) << "Sending session request" << (mConnectRequests > 1 ? ", no answer yet" : "");
             }
-            else
+
+            // Build a session request packet and send it.
+            Packet* newPacket = mPacketFactory->CreatePacket();
+            newPacket->addUint16(SESSIONOP_SessionRequest);
+            newPacket->addUint32(htonl(2));       // as the clients: the other side reads the id behind it
+            // A connection id of its own per session (as the clients pick a random one): a
+            // restarted server's new session is then told apart from its old one, which the
+            // other side may not have timed out yet (SocketReadThread::run). Retransmits of
+            // this request keep it.
+            if (mOutgoingConnectionId == 0)
             {
-                mLastConnectRequestSent = Anh_Utils::Clock::getSingleton()->getLocalTime();
-
-                LOG(INFO) << "Sending session request";
-
-                // Build a session request packet and send it.
-                Packet* newPacket = mPacketFactory->CreatePacket();
-                newPacket->addUint16(SESSIONOP_SessionRequest);
-                newPacket->addUint16((uint16)htonl(2));
-                // A connection id of its own per session (as the clients pick a random one): a
-                // restarted server's new session is then told apart from its old one, which the
-                // other side may not have timed out yet (SocketReadThread::run). Retransmits of
-                // this request keep it.
-                if (mOutgoingConnectionId == 0)
-                {
-                    std::random_device device;
-                    std::uniform_int_distribution<uint32> pick(1, 0x7fffffff);
-                    mOutgoingConnectionId = pick(device);
-                }
-                newPacket->addUint32(htonl(mOutgoingConnectionId));
-                newPacket->addUint32(htonl(mMaxPacketSize));
-
-                newPacket->setIsCompressed(false);
-                newPacket->setIsEncrypted(false);
-
-                // Send out packet out.
-                _addOutgoingUnreliablePacket(newPacket);
+                std::random_device device;
+                std::uniform_int_distribution<uint32> pick(1, 0x7fffffff);
+                mOutgoingConnectionId = pick(device);
             }
+            newPacket->addUint32(htonl(mOutgoingConnectionId));
+            newPacket->addUint32(htonl(mMaxPacketSize));
+
+            newPacket->setIsCompressed(false);
+            newPacket->setIsEncrypted(false);
+
+            // Send out packet out.
+            _addOutgoingUnreliablePacket(newPacket);
         }
     }
 

@@ -557,6 +557,14 @@ void TravelMapHandler::handleUIEvent(uint32 action,int32 element,BString inputSt
             return;
         }
 
+        // Knocked out, killed or attacked while he had the window open: no way
+        // out of it, and none of being cloned (as for a ticket used by hand).
+        if(playerObject->isIncapacitated() || playerObject->isDead() || playerObject->states.checkState(CreatureState_Combat))
+        {
+            LOG(INFO) << "Ticket selection: player " << playerObject->getId() << " is fighting, knocked out or dead";
+            return;
+        }
+
         Shuttle* shuttle = listBox->getShuttle();
 
         if(!shuttle)

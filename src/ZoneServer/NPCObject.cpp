@@ -51,10 +51,10 @@ public:
     ~DamageDealer() {}
 
     // private:
-    uint64	mPlayerId;
-    uint64	mGroupId;
-    int32	mDamage;
-    float	mAggroPoints;
+    uint64	mPlayerId = 0;
+    uint64	mGroupId = 0;
+    int32	mDamage = 0;
+    float	mAggroPoints = 0;
 };
 
 //=============================================================================
@@ -557,6 +557,32 @@ void NPCObject::updateGroupDamage(DamageDealer* damageDealer)
     }
 }
 
+
+//=============================================================================
+//
+//	What bleeding and fire did, for the loot ("DoT damage is now tracked for loot
+//	permissions", notes of 11 February 2004): for the group he hit it with last.
+//
+
+void NPCObject::updateLootDamage(uint64 playerId, int32 damage)
+{
+    for (auto it = mDamageDealers.rbegin(); it != mDamageDealers.rend(); ++it)
+    {
+        if ((*it)->mPlayerId == playerId)
+        {
+            (*it)->mDamage += damage;
+            return;
+        }
+    }
+    // It only got out of the way of his hit so far.
+    if (playerId)
+    {
+        DamageDealer* dealer = new DamageDealer();
+        dealer->mPlayerId = playerId;
+        dealer->mDamage = damage;
+        mDamageDealers.push_back(dealer);
+    }
+}
 
 //=============================================================================
 //

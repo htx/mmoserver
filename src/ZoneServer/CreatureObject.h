@@ -282,6 +282,8 @@ class CreatureObject : public MovingObject
 
         // incapacitation
         void				incap();
+        // Who did it damage last: after the third incapacitation that is who killed it.
+        void				setLastHitBy(uint64 id){ mLastHitBy = id; }
         // killerId: who dealt the killing blow, when known (0 otherwise).
         void				die(uint64 killerId = 0);
         bool				isIncapacitated(){ return(states.posture == CreaturePosture_Incapacitated); }
@@ -329,6 +331,7 @@ class CreatureObject : public MovingObject
         BuffList			mBuffList;
         FactionList			mFactionList;
         ObjectIDList		mDefenders;
+        uint64				mLastHitBy = 0;
         SkillCommandMap		mSkillCommandMap;
         SkillCommandList	mSkillCommands;
         SkillList			mSkills;
@@ -355,6 +358,7 @@ class CreatureObject : public MovingObject
         PerformingState		mPendingPerform;
 
         uint64				mCurrentIncapTime;
+        uint64				mIncapEnds = 0;		// ms, Clock local time
         uint64				mEntertainerListenToId;
         uint64				mFirstIncapTime;
         uint64				mGroupId;

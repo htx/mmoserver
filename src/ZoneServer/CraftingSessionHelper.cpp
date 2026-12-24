@@ -1755,6 +1755,7 @@ void CraftingSession::applyCraftedStats()
             mItem->removeAttributeIncDB("hitpoints");
         }
     }
+    mItem->readCondition();
 }
 
 //===============================================================

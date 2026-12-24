@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "NetworkConfig.h"
 #include <list>
+#include <string>
 
 
 //======================================================================================================================
@@ -60,6 +61,8 @@ public:
 
     void	Process();
 
+    // Connects the client and waits until somebody answers. When that connection is lost, the
+    // callback hears of it (handleSessionDisconnect) and the service opens a new one by itself.
     void	Connect(NetworkClient* client, const int8* address, uint16 port);
 
     void	AddSessionToProcessQueue(Session* session);
@@ -87,6 +90,12 @@ public:
     }
 
 private:
+
+    bool	_useNewConnection(void);
+
+    NetworkClient*			mUplink = NULL;		// what Connect was called with
+    std::string				mUplinkAddress;
+    uint16					mUplinkPort = 0;
 
     NetworkCallback*		mCallBack;
     //NetworkCallbackList		mNetworkCallbackList;

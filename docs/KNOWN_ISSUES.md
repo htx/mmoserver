@@ -43,7 +43,7 @@ delivered (`ChatOnSendPersistentMessage`) was addressed to the ChatServer
 itself instead of the sender's client. Characters outside Unicode's first
 65536 (emoji) become "?", the tables are utf8mb3.
 
-### 66. NPCs attack through walls (no line of sight) — terrain and buildings' outer walls done, to test; indoors open
+### 66. NPCs attack through walls (no line of sight) — fixed, indoors too; players the same since #94
 
 Seen Dec 2026 at Bestine: a garrison dark trooper shot a player through a
 building. The server knows no walls: a creature attacks whoever is within
@@ -196,6 +196,10 @@ player, within its leash and rifle range, still counted as in the fight, so
 it neither came on nor gave up. A creature held at its leash that can't see
 its target now gives up after 8 s and goes home (out by the doors).
 Confirmed on the VM (Dec 2026): the trooper gave up and went home.
+
+Since then (#94) creatures and players have one check, `Sight::canSee`, with
+the rooms' own walls and any number of doorways in a row; footprints and the
+sight log of the creatures are gone.
 
 ### 65. The mission browser's X doesn't close it — open, client side
 
@@ -2100,7 +2104,8 @@ Confirmed on the VM (build b0ff0c5): an experimented CDEF carbine shows
 one set of stats (damage 22-45, speed 4.14, wound 4.33, ideal range 43,
 costs 9/20/9, condition 1005/1005). Still shown twice: the item's
 condition (the 100/100 at the top comes from the object itself, the
-1005/1005 below from the attribute); to make one follow the other.
+1005/1005 below from the attribute). Since #97 one follows the other, and
+it is shown once.
 A third carbine, after a great success, confirms it: its crafted values
 rose (Maximum Damage 46.71, Minimum 22.85, Unit Integrity 1012.68 against
 43.11, 21.05 and 952.68 without experimenting) while the template block
@@ -2812,9 +2817,7 @@ same two players.
 
 The account of a new connection wasn't checked either: #91.
 
-**Open: lengths in packets are not checked** in `NetworkManager/Session.cpp`. A
-first fragment shorter than its own header (15 bytes) makes the copied length
-wrap around, so up to 64 KB behind the packet are read.
+The lengths in packets: #92.
 
 ### 86. Bazaar trades were several separate writes — functions in the database, used since #89
 
@@ -3117,9 +3120,338 @@ Open:
 
 - A character picked twice in the same session leaves an entry in the ChatServer that is never
   removed. Seen without harm so far.
-- By reading only: the name a client gives to a crafted thing isn't looked at. One that begins with
-  `@` is a reference into the client's texts, so in the bazaar's list it can look like another thing.
-- Lengths in packets (#85), bidding (#90).
+- Bidding (#90).
+
+### 92. One wrong packet stopped a server, and names could be references — fixed
+
+**Lengths in packets.** They are the sender's, and nothing compared them with what had arrived.
+Anybody who reached a port could do this, without an account (Dec 2026, `raw.py`: packets
+encrypted as they should be, but with wrong lengths):
+
+- A packet of **one byte** crashed the ConnectionServer (the LoginServer and the zones read
+  packets with the same code): its checksum was reckoned over 4 GB. So did an acknowledgement or
+  a ping without its last bytes.
+- A first fragment shorter than its header, or a message in a group that said it was longer than
+  the packet, made the server copy up to 64 KB of what lay behind.
+- A message in fragments that said it was 4 GB long was collected for as long as fragments came;
+  one that was never finished stayed in memory after the connection was gone.
+- Every packet that began like a compressed one but wasn't took 7 KB for good.
+
+Such packets are dropped now, with a line in the log ("dropped a packet ..."); the connection goes
+on with the next one. A message has at most 64 KB, as before (`Session.cpp`,
+`SocketReadThread.cpp`; `session_unittest.cc`).
+
+**Names.** A text that begins with `@` is a reference into the client's own texts. A changed client
+could name a crafted thing `@weapon_name:...` and offer it as that weapon. In the names of
+crafted things, structures and chat rooms (and the rooms' titles) `@` and control characters are
+left out, the rest stays (`src/Common/PlayerNames.h`). A crafted thing's name is cut after 127
+letters, as many as a listing at the bazaar holds. OK on the name that is shown already, which is a
+reference, changes nothing. Characters' names were checked before; those of waypoints, which only their
+owner sees, are left as they are.
+
+Names given earlier stay. This finds them:
+
+    SELECT id, customName FROM items WHERE customName LIKE '@%';
+    SELECT ID, name FROM structures WHERE name LIKE '@%';
+
+(The second also finds structures nobody has named, if their name is a reference to begin with.)
+
+Tested on a throwaway server: ten kinds of wrong packets before (the one-byte packet and the
+cut-off ones ended the ConnectionServer, 3,000 false compressed ones took 21 MB) and after (it
+goes on, and so do new connections); seven names for a crafted thing, six for a house, two for a
+chat room.
+Not tried with the original client: what it sends when somebody crafts without typing a name.
+
+Open: a packet far ahead of the others is taken as the next one, and packets that came too early
+are kept until the missing one arrives, without a limit. Both only harm the one who sends them,
+except for the memory.
+
+### 93. A zone that lost its ConnectionServer never came back — fixed
+
+Seen on a busy machine (Dec 2026): "Session disconnect last received packet > 60", then for ever
+"ServerManager: failed routing message to server". When a zone or the ChatServer hears nothing
+from the ConnectionServer for 60 seconds, it gives the connection up; it never opened another one.
+It ran on, nobody could enter it, and its players stood in it until it was restarted. The same when
+the ConnectionServer was started again alone. And a zone that was started more than a minute before
+its ConnectionServer waited for ever.
+
+Now they connect again by themselves, after 5 seconds and then every 5 seconds until they get an
+answer ("Lost the connection to ...", "Connected again to ...", `Service::Connect`,
+`Service::Process`):
+
+- **Zones:** for all their players it is as if each had lost his connection. They are linkdead, are
+  stored and leave after the usual time (`Zone_Player_Logout`). Whoever logs in again before that
+  takes his character over (`MessageDispatch::handleSessionDisconnect`).
+- **ChatServer:** it forgets its players, and the ConnectionServer tells it who is playing when it is
+  back (`ClientManager::handleChatServerUp`). One can stop, build and start the ChatServer alone:
+  whoever plays only misses tells and mail for that time.
+- **ConnectionServer:** a server that asks for a connection while its last one is still there, or is
+  just being closed, gets a new one. The old one could answer before.
+- **Less lost connections:** the time of the last packet was the main loop's; while that waited for
+  the database, everything that came in counted as nothing. It is the packet's own time now.
+- **The galaxy's status:** servers that come back at once set it to "loading" and "online" within the
+  same second. The LoginServer compared whole seconds and could stay at "loading", and then the
+  original client lets nobody in ("That server is currently loading"). It compares the status too
+  now, and the ConnectionServer writes the two in their order.
+
+Also: who disconnected while his character was being loaded could stay in the world and not get in
+again; he leaves like others now. After `/logout` a character was put twice on the list of those to remove, and
+the second entry pointed at nothing later on.
+
+Groups: the ChatServer has none after it was away. The members still show theirs until they
+invite each other again.
+
+Tested on a throwaway server (SIGSTOP and `kill -9`):
+
+| What | Before | Now |
+|---|---|---|
+| ConnectionServer stands still for 70 s, players on two planets | nobody gets in again | both stored where they had walked to, everything there again after seconds; login, tells, mail |
+| ConnectionServer killed or stopped and started alone, five times | not tried | all back 61 s later, the same |
+| ChatServer 70 s still, or killed and started | not tried | players stay in the game; tells and mail work again |
+| Zone 70 s still | not tried | back; the player on the other planet noticed nothing |
+| ConnectionServer 40 s still | not tried | nobody loses his connection |
+| Zones and ChatServer started 80 s before the ConnectionServer | not tried | connected once it was there |
+
+The original client too: login, tells before and after the ChatServer was started again, "Connection
+to SWG lost!" after the 70 seconds and logging in again. Travel to another planet by ticket, bank
+tip, bazaar, mail, groups and friends work as before (scripted players). Not tried: many players at
+once, a Windows build, and a machine that really is too busy.
+
+### 94. Players shot through hills and walls — fixed, to test in play
+
+Creatures only hit what they see (#66), players hit whatever was in range. Now both go by the same check
+(`Sight::canSee`; what it does: `docs/COMBAT.md`, "Who sees whom"). A player reads "You cannot see your
+target.", his fight goes on, and he shoots again as soon as the target is in view. Area and cone attacks,
+Intimidate, Taunt, Warcry and the shot of a tumble leave out who is hidden.
+
+**To switch it off:** `lineOfSight = 1` in `config/general.cfg` (creatures only, as before) or `0`
+(nobody), and start the zones again.
+
+**It needs `data/navigation`** (its README): without the client's files only hills hide anybody. Files made
+before should be made again (`tools/client/scenery.py`): fences, bridges and tents are marked in them now.
+
+A target in plain view that is refused is worse than a shot through a wall, so that was measured. The check
+that creatures had was not good enough for it:
+
+| Found | Now |
+|---|---|
+| The collision of fences, railings, bridges and the like is a closed box, or has walls nobody sees | 181 templates that stand in the way but hide nobody (`tools/client/see_through.txt`) |
+| One line, to the middle of the target: hidden though half of it looked round the corner | up to six, one clear one is enough |
+| The outer walls are closed where the doors are, in front of some doors by 3 m: from indoors to outdoors one saw next to nothing | they don't count near a front door |
+| Two rooms with a third between them never saw each other, nor did a window count | the line is followed through any number of openings |
+| Within a room there were no walls | the room's own collision |
+| At caves and sunken bunkers the height map has ground where the client has a hole | the ground isn't asked there |
+| Creatures that fought before the zone had loaded its buildings: walls of buildings the server has counted twice from then on, without the doors | looked up again when a building comes or goes |
+| Range between somebody in a building and somebody outside was measured between two different systems of coordinates: always "out of range" | measured in the world |
+
+**Measured** with the zone's own answers against the pictures of the Publish 14 client: pairs of people at
+random places, "wrong" is refused although at least half of the target's body is in the picture. The old check's figures are
+reckoned outside the zone, with the same positions.
+
+| Tatooine, Naboo, Corellia and Talus | in view | refused wrongly |
+|---|---|---|
+| wilderness, up to 64 m | 62,459 | 6 (0.01%) |
+| in towns, at NPCs where they stand | 12,409 | 71 (0.6%); with the old check 465 on the first three |
+| on and beside bridges, stairs and platforms | 28,323 | 351 (1.2%); with the old check 2,931 on the first three |
+| in one room (cantinas, caves, houses, bunkers...) | 28,720 | 32 (0.1%) |
+| from room to room | 5,846 | 66 (1.1%) |
+| in and out through a front door | 42,675 | 829 (1.9%), many of them rightly: what else stands between isn't in the pictures compared |
+| three houses placed by players, turned three ways, in, out and through the door | 2,005 | 0 |
+| targets like a bantha, a rancor and a krayt dragon, in the wilderness of Tatooine | 14,486 each | 0, 0 and 1 |
+
+In fights with creatures and lairs on uneven ground, 28 minutes from 330 places, there were 112 refusals, all
+rightly. The other way round it is generous: of the people nobody can see it lets 5 to 15 in 100 be hit, more on
+bridges and near front doors (within a metre more than the depth of the porch).
+
+**Costs** 0.01 ms for an attack, 0.05 ms at most in 99 of 100 (debug build). The first look into a part of the map
+or at a building takes 2 to 9 ms once.
+
+**60 fighters** on 32 m x 32 m, auto-attack and specials, many of them area attacks (debug build): in Mos Eisley, with many
+walls between them, the zone used 11% of a core with the check and 17% without it (without it twice as many attacks
+happened). In the open 20%, against 13% before #94 to #97. There, at about 100 attacks a second, answers took more than
+10 s, before #94 too: the ConnectionServer can't take the zone's messages as fast as they come (up to 1.8 MB waiting, the
+rest dropped and sent again). Open, and not a matter of the zone.
+
+Tested with scripted players: at a ridge, a wall in Mos Eisley, out of and in the Bestine cantina, round its
+bar, a circle attack with one of two behind a wall, and `lineOfSight = 1`. Creatures came out of a Tusken bunker
+after a player and fought on from room to room. With the original client: the message, a fight that begins when
+the target comes into view, and a target in the cantina's doorway standing where the check has it.
+
+Known and left:
+
+- **Doors** count as open; the client draws them closed until somebody comes near.
+- **The Tusken fort**: from two of its upper rooms (16 and 19) one shot in ten or so out of the openings is
+  refused though the way looks clear: their collision isn't what one sees.
+- **Lying and kneeling** don't lower the eyes. The client's movement table has the figures for it
+  (`canSeeHeightMod`: 0.5 kneeling, 0.25 prone); used, somebody lying behind a bump would neither see nor be seen.
+- **Healing** has a text of its own for a hidden patient (`healing:no_line_of_sight`), but isn't checked.
+- Harvesters, factories and lairs hide nobody.
+- When somebody is refused with the target in plain view, the zone's log has the two places and what was in the
+  way: `Sight: ... can't see ...`.
+
+### 95. Weapons needed no certificate — fixed, to test in play
+
+The skill boxes teach weapon certificates, and nothing asked for them: a new character fought with any weapon
+as a master did. Now a player who hasn't learned a weapon does 1% of its damage and none of its specials, is told
+so when taking it in hand, and reads "Certified: No" when examining it, in the bazaar too. The rules, the texts
+and which weapon needs what: `docs/COMBAT.md`, "Weapon certificates".
+
+- **Migration 156** has the weapons (`weapon_certificates`: 72 types and 136 lightsabers) and a function for the
+  bazaar. Run it with the new ZoneServer and ChatServer; both need it.
+- **To change a weapon**, change its rows and start the zones again; without rows it works for everybody.
+- **Whoever fights with a weapon beyond his skills will notice.** Starter and tutorial weapons, quest rewards, what
+  every species is born with, and weapons whose skill isn't known work for everybody, creatures and NPCs fight as before.
+- "Certified" was in the data of the weapons already, but empty.
+
+**Found on the way:** bare hands had no item type but whatever was in the memory before; now 0.
+
+**Tested.** Which weapon needs which skill was worked out twice, by the migration from the server's tables and from
+the client's templates and texts: the same. Then 116 weapons (all but the lightsabers, which only Jedi can hold;
+those were not tried) were examined and taken in hand by scripted players twice: one half by a novice brawler, the
+other by a novice marksman, and all with every box that teaches one. The text came with those that need a box they
+hadn't, and with no other. In a duel:
+
+| | without the certificate | with it |
+|---|---|---|
+| T21 Rifle, 12 to 20 m | 1-2 a hit | 59-140 |
+| Power Hammer | 1 | 33-109 |
+| four specials with each | all refused, told each time, the fight went on | none refused |
+
+Giving up Novice Rifleman in the middle of a fight: from the next shot on 1-2. A Wookiee without his species'
+skill is certified for the bowcaster, an Ithorian without one isn't, both for the wood staff, the survival knife and the
+starter pistol. In Fort Tusken the Tuskens hit for 50-180 with their weapons, the player with a T21 for 3-5. In the
+bazaar the same T21 reads "Yes" for a rifleman and "No" for a brawler. With the original client: the text on
+equipping, "Certified: No" in the examine window, and a refused Overcharge Shot.
+
+Known and left:
+
+- The weapons whose certificate isn't known, and five quest rewards for which the client names a skill, are listed
+  in `docs/COMBAT.md`: a row each would change them.
+- Mind Blast, a Jedi power without a weapon, is refused with an uncertified weapon in hand like the specials.
+- Weapons showed their condition twice when examined, the item's own and the data's: fixed with #97.
+- Giving up the skill with the weapon in hand says nothing about the weapon; it counts at once.
+
+### 96. Every wound bled, and the moves that should bleed or burn did nothing — fixed, to test in play
+
+Health Shot, Bleeding Shot, Torso Shot, the flamethrower's specials and the others hit like any attack. Bleeding came from
+every wound instead, wounds were a tenth of the damage, and every hit gave battle fatigue. The first time on the
+ground took 30 s and the second 60 s, however hard the hit was. Now, with the sources and how sure each number is
+in `docs/COMBAT.md` ("Bleeding and fire", "Wounds and battle fatigue", "Time on the ground"):
+
+- **15 specials bleed and five burn** for a share of their hit, every 20 and every 10 s. No tick kills.
+- **Ordinary hits** wound three times one point, 5% of them or as often as the weapon says, and seldom bleed 1 point.
+- **Time on the ground** goes by what the last hit did too much: 3 to 50 s. A player gets up with 1 point, not 0.
+- **First Aid** takes three times the injury treatment off the bleeding; strong bleeding takes several.
+- **Migration 157** has the shares and times (`command_table`). The new ZoneServer has no commands without it.
+
+**Found on the way:**
+
+- **A zone hung for good** ten minutes after a player had died, left without choosing a place to clone, and come back: his
+  time to clone ran out, he had no place to go, and the zone asked again and again. The same time cloned players who
+  were alive again. Now it counts once, and only for the dead.
+- **A healed wound of strength, constitution** and the other four stats that don't regenerate stayed lost: the wound
+  went, the stat didn't come back up.
+- A timer for getting up from the ground could make somebody stand who was up already.
+- What bleeding and fire did counted for the loot of the player alone if he had fought the target before he joined his
+  group, and for nobody if it had dodged his hits so far.
+- Who was knocked out read nothing about it; now "You have become incapacitated." (`base_player:victim_incapacitated`).
+- A command refused to somebody lying incapacitated said "You cannot Duel while Standing." Now it names what he does,
+  for the dead and for riders as well.
+
+**Tested** by scripted players:
+
+| | |
+|---|---|
+| Torso Shot, a hit for 78 | 47 every 10 s, 6 times, health wounds 1 to 2 each, then "The flames around you subside." |
+| Flame Single 2, a hit for 602, target with 100 battle fatigue | 60 every 10 s, 6 times, wounds 24 rising to 27, battle fatigue 27 |
+| Health Shot 2, 38 / Mind Shot 1, 182 / Action Shot 2, 54 | 8 / 36 / 11 every 20 s; 9 times and 6 times (Action Shot 2 watched for 45 s) |
+| Bleeding Shot, 46 and 51 | 3, 3 and 3 to the three pools; 7 and 3 to two |
+| Health Shot 1 after Health Shot 2 by the same player | the weaker one changes nothing |
+| Torso Shot on a target with 150 health | health stops at 1, he keeps standing; a bantha kept alive at 1 by the fire until somebody hit it |
+| a burning player walks into a lake on Naboo | the fire goes out |
+| First Aid (injury treatment 35) on 338 a tick | gone after 4; Tend Wound brings the strength back |
+| 324 hits by creatures | 26 times three wounds of 1 (8%), and seldom bleeding. Before: 115 hits of about 100 left 68 wounds and 28 battle fatigue |
+| Incapacitated by next to nothing, and by a hit for 300 with 20 health and hardly any regeneration | 3 s and 50 s, up after that with 1 point; the third time dead |
+| Killed, left, back within the ten minutes | when the time to clone ran out he stayed where he was, and others still got in; before, the zone hung |
+
+With the original client: the texts for catching fire and bleeding, the icons of both states, and the lines about
+wounds and battle fatigue in the combat tab, the timer on the ground (from 50 s to 0, up at once after it), and the wounds
+in the character sheet. Migration 157 ran twice.
+
+Known and left:
+
+- How much is a guess is in `docs/COMBAT.md`. The most doubtful: how strong the flamethrower's fire is (10 or 20%), the
+  wounds of bleeding, and Torso Shot's 60 s against the wiki's 30.
+- Now and then `/peace` right after a special doesn't stop the attacks; it did the same before. Pressing it again helps.
+- The experience for what bleeding and fire do was given, but its exact share not checked.
+
+### 97. Death cost nothing but the insurance — fixed, to test in play
+
+Cloning took the insurance off insured things, which had protected them from nothing: no thing ever lost condition.
+Three ways to be cloned had three prices. Now, with the sources in `docs/COMBAT.md`, "Death and cloning":
+
+- **Clothes, armour, survey and crafting tools** lose 5% of their whole condition when their owner is cloned, insured
+  ones 1%, also in bags. Nothing in a new player's three free deaths, nothing in a duel, and insured things
+  nothing when the other side of the civil war did it. At least 1 point is always left. A window lists them.
+- **The insurance terminal** offers only what wears out: no weapons any more, but what is in bags.
+- **100 wounds and 100 battle fatigue** are the same whether one chooses a facility, waits for the ten minutes, or leaves
+  the zone dead. The timer left the pool that was empty without wounds, and who left paid nothing at all.
+- **At the facility with the stored clone data** the wounds stay as they are. They were replaced by those of the day the
+  data was stored: a free cure.
+- **A player's deathblow** needs him within 16 m (`command_table.maxrangetotarget`, which the zone didn't read).
+- **An item's condition** is one value now, the object's and the attribute's the same (#41), and shown once.
+
+No migration. The numbers are in `rules.cs`, "Cloning".
+
+**Found on the way:**
+
+- The insurance terminal kept one list for everybody: if somebody else opened his before the first had chosen, the
+  first insured (and paid for) the other's things.
+- The clone window still worked after the timer had cloned its player: it cloned him once more.
+- Who had the window for picking a ticket open when he was killed or knocked out still left with the shuttle, and paid
+  nothing for his death on another planet. In a fight it is refused now as well, like using a ticket by hand.
+- The row picked in the insurance window was another thing if something had been destroyed, sold or insured since it
+  opened. Now nothing is insured and he reads that the request can't be processed.
+- A challenge to a duel nobody had answered counted as one: a deathblow by the one who was challenged, and no wear. And if
+  the challenged player left, `/peace` hung the zone.
+
+**Tested** by scripted players with twelve things each, worn, carried and in a bag, insured and not; every condition
+compared in the database and in what the client is told on examining:
+
+| | |
+|---|---|
+| killed by creatures (third time down) | 100 -> 95, insured 99, 950 of 1000 -> 900, insured 940, 3 of 100 -> 1; knives unchanged; insurance gone |
+| by a player and by a stormtrooper of the other side | insured things unchanged and still insured, the others -5% |
+| in a duel, by deathblow and the third time down | nothing |
+| a free death | nothing, no wounds |
+| choosing a facility / ten minutes / leaving the zone dead | 100 wounds on all three pools and 100 battle fatigue each time; the old window does nothing afterwards |
+| stored clone, with 40 wounds everywhere | 40 as before, no battle fatigue; the things lose 5% |
+| deathblow from 28 m, from 12 m | "Your target is out of range for this action.", dead |
+| two players at one insurance terminal | each insures his own; Insure All takes 100 credits for each |
+
+With the original client: the window with the names of the things and their conditions, the marks of the insured ones,
+and one line for the condition of armour and weapon. A death by a Tusken, who finishes whom he knocks out: the uninsured
+shirt 95/100, the insured trousers 99/100, each 100 wounds; after a duel nothing but the wounds.
+
+Known and left:
+
+- Starting items should never wear out, but nothing in the data says which they are.
+- What a bad condition does to armour, wear by use and repairs are still to do.
+- Who leaves the zone dead sees no window about it when he comes back.
+- Who leaves while incapacitated still wakes up at a cloning facility without paying: he hasn't died.
+
+### 98. Terrain negotiation and the Burst Run skills did nothing — fixed, to test in play
+
+Everybody climbed as slowly as somebody without any skill, crawled at 1 m/s, and paid the full cost for Burst Run;
+the squad leader's skills for his group did nothing either (`docs/COMBAT.md`, "Terrain negotiation and Burst Run").
+Now they count, also right after the login, when a skill is learned or given up, and when the group or its leader
+changes. All servers have to come from the same build: the ChatServer's message about a group says who leads it.
+
+Found on the way: the ends of Burst Run and of its rest kept a pointer to the player, who may have left by then.
+
+Tested with two scripted players: 20 points, with the leader's 25, another leader, both giving their skill up,
+crawling with 60, 95 and over 100, the cost with 20 and 45. Not tested: a leader on another planet, the
+original client.
 
 ### 53. A krayt dragon gives up the chase quickly — fixed, to test
 

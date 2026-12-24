@@ -103,7 +103,7 @@ Service::Service(NetworkManager* networkManager, bool serverservice, uint32 id, 
 #endif //WIN32
 
     // Create our socket descriptors
-    SOCKET mLocalSocket = socket(PF_INET, SOCK_DGRAM, 0);
+    mLocalSocket = socket(PF_INET, SOCK_DGRAM, 0);
 
     // Bind to our listen address and port. Every socket used to bind to
     // INADDR_ANY whatever the address configured, so the internal cluster
@@ -211,6 +211,11 @@ Service::~Service(void)
 
 void Service::Process()
 {
+    if(_useNewConnection())
+    {
+        LOG(WARNING) << "Connected again to " << mUplinkAddress << " on port " << mUplinkPort;
+    }
+
     //we only ever get here with a connected session
 
     // Get the current count of Sessions to be processed.  We can't just check to see if the queue is empty, since
@@ -272,6 +277,13 @@ void Service::Process()
                 session->setClient(0);
             }
             //}
+
+            // the one we have opened ourselves: we need another
+            if(session->getOutgoing() && session == mSocketReadThread->getOutgoingSession())
+            {
+                LOG(WARNING) << "Lost the connection to " << mUplinkAddress << " on port " << mUplinkPort << ", connecting again";
+                mSocketReadThread->NewOutgoingConnection(mUplinkAddress.c_str(), mUplinkPort, true);
+            }
 
             // We're now dis connected.
             session->setStatus(SSTAT_Disconnected);
@@ -338,28 +350,41 @@ void Service::Connect(NetworkClient* client, const int8* address, uint16 port)
 
 	LOG(INFO) << "New connection to " << address << " on port " << port;
 
-    // Setup our new connection object and pass it to SocketReadThread.  This is temporary until there is time to implemnt
-    // a queue/async connect method.  FIXME:  Make queue based, async using NetworkCallback for status changes.
-
-    // We want this to be a blocking call for now, so loop waiting for change in session status from Connecting.
-    mSocketReadThread->NewOutgoingConnection(address, port);
+    mUplink = client;
+    mUplinkAddress = address;
+    mUplinkPort = port;
+    mSocketReadThread->NewOutgoingConnection(address, port, false);
 
     // don't want a hard loop pegging the cpu.
-    while(1)
+    while(!_useNewConnection())
     {
-        if(mSocketReadThread->getNewConnectionInfo()->mSession)
+        // answered and closed again at once
+        Session* session = mSocketReadThread->getOutgoingSession();
+        if(session && session->getStatus() > SSTAT_Connected)
         {
-            if(mSocketReadThread->getNewConnectionInfo()->mSession->getStatus() == SSTAT_Connected)
-            {
-                break;
-            }
+            mSocketReadThread->NewOutgoingConnection(address, port, true);
         }
 
         boost::this_thread::sleep(boost::posix_time::milliseconds(10));
     }
+}
 
-    client->setSession(mSocketReadThread->getNewConnectionInfo()->mSession);
-    mSocketReadThread->getNewConnectionInfo()->mSession->setClient(client);
+//======================================================================================================================
+//
+// Somebody has answered: from now on the client sends there. False if there is nothing new.
+//
+bool Service::_useNewConnection(void)
+{
+    Session* session = mUplink ? mSocketReadThread->getOutgoingSession() : NULL;
+
+    if(!session || session == mUplink->getSession() || session->getStatus() != SSTAT_Connected)
+    {
+        return false;
+    }
+
+    session->setClient(mUplink);
+    mUplink->setSession(session);
+    return true;
 }
 
 //======================================================================================================================

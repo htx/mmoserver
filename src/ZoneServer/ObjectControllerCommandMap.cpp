@@ -70,7 +70,8 @@ ObjectControllerCommandMap::ObjectControllerCommandMap(Database* database) :
                                "accuracy_bonus,healthcost_multiplier,actioncost_multiplier,mindcost_multiplier,"
                                "posture_up_chance,stun_duration,dizzy_duration,blind_duration,"
                                "area_shape,area_length,area_width,attacker_end_posture,"
-                               "delay_chance,delay_duration,delay_in_cover,hit_parts"
+                               "delay_chance,delay_duration,delay_in_cover,hit_parts,"
+                               "bleed_percent,bleed_duration,bleed_parts,fire_percent,fire_duration,maxrangetotarget"
                                " FROM command_table");
    
 }
@@ -113,7 +114,7 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
 {
     ObjectControllerCmdProperties* commandProperties;
 
-    DataBinding* binding = mDatabase->createDataBinding(45);
+    DataBinding* binding = mDatabase->createDataBinding(51);
     binding->addField(DFT_bstring,offsetof(ObjectControllerCmdProperties,mCommandStr),64,0);
     binding->addField(DFT_bstring,offsetof(ObjectControllerCmdProperties,mAbilityStr),64,1);
     binding->addField(DFT_uint64,offsetof(ObjectControllerCmdProperties,mStates),8,2);
@@ -159,6 +160,12 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
     binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mDelayDuration),4,42);
     binding->addField(DFT_uint8,offsetof(ObjectControllerCmdProperties,mDelayInCover),1,43);
     binding->addField(DFT_uint8,offsetof(ObjectControllerCmdProperties,mHitParts),1,44);
+    binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mBleedPercent),4,45);
+    binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mBleedDuration),4,46);
+    binding->addField(DFT_uint8,offsetof(ObjectControllerCmdProperties,mBleedParts),1,47);
+    binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mFirePercent),4,48);
+    binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mFireDuration),4,49);
+    binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mMaxRangeToTarget),4,50);
 
     uint64 count = result->getRowCount();
 

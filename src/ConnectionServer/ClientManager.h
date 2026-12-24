@@ -76,6 +76,9 @@ public:
     // handle server down
     void						handleServerDown(uint32 serverId);
 
+    // the ChatServer is there (again)
+    void						handleChatServerUp(void);
+
 private:
     void						_processClientIdMsg(ConnectionClient* client, Message* message);
     void                        _processSelectCharacter(ConnectionClient* client, Message* message);
@@ -85,6 +88,7 @@ private:
 
 
     void                        _notifyClientDisconnected(ConnectionClient* client);
+    void                        _tellChatServer(void);
     void                        _processAllowedChars(DatabaseCallback* callback,ConnectionClient* client, const char* key);
 
     Service*                    mClientService;
@@ -94,6 +98,9 @@ private:
 
     boost::recursive_mutex		mServiceMutex;
     PlayerClientMap             mPlayerClientMap;
+
+    uint64                      mTellChatTime;      // when to tell a new ChatServer the next thing, or 0
+    std::map<uint32,uint64>     mToldChatServer;    // whom it has heard of: account and character
 
 	uint32_t					mClusterId;
 };

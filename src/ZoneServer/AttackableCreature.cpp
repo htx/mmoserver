@@ -27,7 +27,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ZoneServer/AttackableCreature.h"
 #include "ZoneServer/Faction.h"
-#include "Common/LineOfSight.h"
 #include "ZoneServer/BuildingCollision.h"
 #include "Common/CellRoute.h"
 #include "Common/FightingSpot.h"
@@ -59,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/NonPersistentNpcFactory.h"
 #include "ZoneServer/ResourceContainer.h"
+#include "ZoneServer/Sight.h"
 #include "ZoneServer/ScoutManager.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/Tutorial.h"
@@ -535,7 +535,7 @@ bool AttackableCreature::isTargetWithinWeaponRange(void) const
     if (CreatureObject* targetCreature = dynamic_cast<CreatureObject*>(this->getTarget()))
     {
         inRange = gWorldManager->objectsInRange(this->getId(), targetCreature->getId(), this->_reachTo(targetCreature))
-                  && _canSee(targetCreature);
+                  && Sight::canSee(this, targetCreature);
     }
     /*
     if (inRange)
@@ -859,7 +859,7 @@ AttackableCreature* AttackableCreature::_nearestEnemy(float range)
             continue;
         }
         float distance = glm::distance(getWorldPosition(), other->getWorldPosition());
-        if (distance <= nearestDistance && _canSee(other))
+        if (distance <= nearestDistance && Sight::canSee(this, other))
         {
             nearest = other;
             nearestDistance = distance;
@@ -1187,7 +1187,7 @@ void AttackableCreature::_chaseIndoors(CreatureObject* target)
     glm::vec3 myWorld = getWorldPosition();
     glm::vec3 hisWorld = target->getWorldPosition();
     float distance = glm::length(glm::vec2(hisWorld.x - myWorld.x, hisWorld.z - myWorld.z));
-    bool seen = _canSee(target);
+    bool seen = Sight::canSee(this, target);
     bool meIn = getParentId() != 0;
     bool heIn = target->getParentId() != 0;
     Object* mine = const_cast<Object*>(getRootParent());
@@ -1359,81 +1359,7 @@ bool AttackableCreature::_sameBuilding(const Object* other) const
 bool AttackableCreature::_inReach(CreatureObject* other) const
 {
     return glm::distance(getWorldPosition(), other->getWorldPosition()) <= _reachTo(other)
-           && _canSee(other);
-}
-
-// Line of sight outdoors (KNOWN_ISSUES #66): a hill or ridge between them
-// (the heightmap), or a building's outer walls (BuildingCollision), hides
-// the other. Both must be outdoors; inside buildings nothing is known yet,
-// so it sees. Eyes and the aim point are a
-// little above the ground at each end.
-bool AttackableCreature::_canSee(const CreatureObject* other) const
-{
-    if (!other)
-    {
-        return true;
-    }
-    if (getParentId() != 0 || other->getParentId() != 0)
-    {
-        // Indoors (pathfinding, indoors): in the same cell, or through a
-        // doorway between the two cells (outdoors being cell 0). Without the
-        // building's layout, as before: it sees.
-        bool meIn = getParentId() != 0;
-        bool heIn = other->getParentId() != 0;
-        Object* mine = const_cast<Object*>(getRootParent());
-        Object* his = const_cast<Object*>(other->getRootParent());
-        if (meIn && heIn && mine != his)
-        {
-            return false;
-        }
-        Object* building = meIn ? mine : his;
-        if (!gBuildingCollision->layoutOf(building))
-        {
-            return true;
-        }
-        int a = meIn ? BuildingCollision::cellIndex(building, getParentId()) : 0;
-        int b = heIn ? BuildingCollision::cellIndex(building, other->getParentId()) : 0;
-        glm::vec3 pa = meIn ? mPosition : BuildingCollision::toBuilding(building, mPosition);
-        glm::vec3 pb = heIn ? other->mPosition : BuildingCollision::toBuilding(building, other->mPosition);
-        pa.y += 1.5f;
-        pb.y += 1.0f;
-        return a >= 0 && b >= 0 && gBuildingCollision->seesBetween(building, a, pa, b, pb);
-    }
-    const float kEyeHeight = 1.5f;
-    const float kAimHeight = 1.0f;
-    common::SightPoint eye {mPosition.x, mPosition.y + kEyeHeight, mPosition.z};
-    common::SightPoint aim {other->mPosition.x, other->mPosition.y + kAimHeight, other->mPosition.z};
-    // The terrain only with a heightmap (heightmaps are optional); the
-    // buildings either way.
-    if (Heightmap::isHeightmapCacheAvaliable()
-            && common::TerrainHides(eye, aim, [](float x, float z) { return gHeightmap->getCachedHeight(x, z); }))
-    {
-        return false;
-    }
-    // A building's outer walls (KNOWN_ISSUES #66, stage 2).
-    glm::vec3 from(eye.x, eye.y, eye.z);
-    glm::vec3 to(aim.x, aim.y, aim.z);
-    uint64 blocker = 0;
-    bool blocked = gBuildingCollision->blocksSight(from, to, &blocker);
-    // The sight log, while line of sight is tested: a sight line by a
-    // building, at most every 10 s for each creature, so a shot through
-    // a wall can be told from one past it.
-    uint64 near = blocked ? blocker : gBuildingCollision->footprintBetween(from, to);
-    if (near)
-    {
-        static std::map<uint64, uint64> lastLogged;
-        uint64 now = gWorldManager->GetCurrentGlobalTick();
-        uint64& last = lastLogged[getId()];
-        if (now - last >= 10000)
-        {
-            last = now;
-            LOG(WARNING) << "Sight: " << getId() << " at " << mPosition.x << ", " << mPosition.z
-                         << (blocked ? " can't see " : " sees ") << other->getId() << " at " << other->mPosition.x
-                         << ", " << other->mPosition.z << (blocked ? ": the walls of " : " across the footprint of ")
-                         << near << " (" << gBuildingCollision->describe(near) << ")";
-        }
-    }
-    return !blocked;
+           && Sight::canSee(this, other);
 }
 
 // The nearest creature or player it can reach now: one already fighting it
@@ -1450,7 +1376,7 @@ CreatureObject* AttackableCreature::_nearestReachable(void)
             continue;
         }
         float distance = glm::distance(getWorldPosition(), other->getWorldPosition()) - other->getBodyReach();
-        if (distance <= nearestDistance && _canSee(other))
+        if (distance <= nearestDistance && Sight::canSee(this, other))
         {
             nearest = other;
             nearestDistance = distance;
@@ -1538,7 +1464,7 @@ void AttackableCreature::_chase(void)
     // Close enough to strike: stay, a little short of the weapon's reach.
     // Not while a hill hides the target: it comes on until it can see it
     // (KNOWN_ISSUES #66), up to close quarters.
-    bool seen = _canSee(target);
+    bool seen = Sight::canSee(this, target);
     if (distance <= reach * 0.9f && seen)
     {
         _makeRoom(target, reach);

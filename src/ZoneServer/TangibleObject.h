@@ -142,6 +142,13 @@ public:
     void				setDamage(uint32 damage) {
         mDamage = damage;
     }
+    // "95/100", what is left of the condition and the whole of it
+    std::string			getConditionText() const;
+    // Items have their condition twice: here, and most as the attribute "condition", where a
+    // crafted one's is. Takes that over if it has numbers, and makes both the same.
+    void				readCondition();
+    // How much is left of it from now on, in the database too.
+    void				setConditionIncDB(uint32 left);
 
     virtual uint32		getCategoryBazaar() {
         return 0;

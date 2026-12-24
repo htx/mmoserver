@@ -42,6 +42,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/utils.h"
 
 #include "Common/atMacroString.h"
+#include "Common/PlayerNames.h"
 
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
@@ -650,6 +651,12 @@ void ChatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
         BString	name;
         Player*	player = asyncContainer->mReceiver;
 
+        // he has disconnected meanwhile and is gone
+        if (getPlayerByAccId(asyncContainer->mClient->getAccountId()) != player)
+        {
+            break;
+        }
+
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_bstring,0,64);
 
@@ -691,6 +698,12 @@ void ChatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
     {
         BString	name;
         Player*	player = asyncContainer->mReceiver;
+
+        // he has disconnected meanwhile and is gone
+        if (getPlayerByAccId(asyncContainer->mClient->getAccountId()) != player)
+        {
+            break;
+        }
 
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_bstring,0,64);
@@ -1186,6 +1199,10 @@ void ChatManager::_processCreateRoom(Message* message,DispatchClient* client)
         size_t dot = fullPath.find('.', prefix.size());
         roomName = (dot == std::string::npos) ? std::string() : fullPath.substr(dot + 1);
     }
+
+    // everybody sees them in the list of rooms
+    roomName = common::CleanName(roomName, 64);
+    title = common::CleanName(title.getAnsi() ? title.getAnsi() : "", 255).c_str();
 
     LOG(INFO) << "Create chat room: path '" << fullPath << "', name '" << roomName << "', galaxy '" << mGalaxyName.getAnsi() << "'";
 

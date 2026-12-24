@@ -134,7 +134,6 @@ public:
     void			setPropertyValue(uint8 propertyIndex,uint8 valueIndex,int32 propertyValue);
     int32			updatePropertyValue(uint8 propertyIndex,uint8 valueIndex,int32 propertyDelta,bool damage = false,bool sendUpdate = true, bool debuff = false);
     void			performSpecialAction(float healthCost, float actionCost, float mindCost, uint8 valueIndex);
-    void			updateAllWounds(int32 propertyDelta);
     void			updatePrimaryWounds(int32 propertyDelta);
 
     void			calcAllModifiedHitPoints();
@@ -148,6 +147,11 @@ public:
     }
 
     void			updateRegenRates();
+
+    // The seconds until every empty main pool would have regenerated to 1 from
+    // what the last hit took too much; and what the player wakes up with then.
+    float			secondsToRecover();
+    void			recover();
 
     int32			getHealthRegenRate();
     int32			getActionRegenRate();

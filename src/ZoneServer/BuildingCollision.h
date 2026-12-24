@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <vector>
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "Common/FloorMap.h"
 #include "Common/Footprint.h"
@@ -42,8 +43,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 class Object;
 
-// The buildings' outer walls, for line of sight outdoors (KNOWN_ISSUES #66,
-// stage 2). Each building's object template names a portal layout (.pob);
+// The buildings' outer walls and rooms, for line of sight (ZoneServer/Sight.h;
+// KNOWN_ISSUES #66). Each building's object template names a portal layout (.pob);
 // the list of which is navigation/building_layouts.txt
 // (tools/client/building_layouts.py), and the layouts are the client's own
 // files under navigation/ (data/navigation, linked next to the servers by
@@ -61,16 +62,12 @@ public:
     // its world snapshot, which the server has no objects for.
     void init(const std::string& folder, const std::string& planet);
 
-    // Whether a building's outer walls stand between two outdoor points;
-    // `blocker`, when given, gets the building that does.
+    // Whether a building's outer walls or a piece of scenery stand between
+    // two outdoor points; `blocker`, when given, gets which.
     bool blocksSight(const glm::vec3& from, const glm::vec3& to, uint64_t* blocker = nullptr);
 
-    // The building or piece of scenery whose footprint the way on the
-    // ground from `from` to `to` goes through, or 0 (for the sight log).
-    uint64_t footprintBetween(const glm::vec3& from, const glm::vec3& to);
-
-    // What an id from blocksSight or footprintBetween is: a building's
-    // template, or a piece of scenery's.
+    // What an id from blocksSight is: a building's template, or a piece of
+    // scenery's.
     std::string describe(uint64_t id);
 
     // A world position in a building's own coordinates (its layout's), as
@@ -106,11 +103,6 @@ public:
     static int cellIndex(Object* building, uint64_t cellId);
     static uint64_t cellId(Object* building, int index);
 
-    // Whether a line between two points in a building (its coordinates),
-    // in cells a and b, can be seen along: in the same cell, or through a
-    // doorway between the two (cell 0 being outdoors).
-    bool seesBetween(const Object* building, int a, const glm::vec3& pa, int b, const glm::vec3& pb);
-
     // Walking inside a cell (pathfinding, indoors): the next point from
     // `from` toward `to` (both in the building's coordinates) over the
     // cell's floor, round its walls and fixtures, at the floor's height;
@@ -118,9 +110,16 @@ public:
     bool nextStepInCell(const Object* building, int cell, const glm::vec3& from, const glm::vec3& to, glm::vec3* next);
 
 private:
+    // A front door (or a window), and how near it the outer walls don't count.
+    struct Door
+    {
+        common::LayoutPortal portal;
+        float porch;
+    };
     struct Outside
     {
         std::vector<common::LayoutTriangle> walls;
+        std::vector<Door> doors;
         glm::vec3 lo;
         glm::vec3 hi;
         float radius;  // around the building's origin, on the ground
@@ -148,6 +147,8 @@ private:
         glm::vec3 lo;
         glm::vec3 hi;
         std::shared_ptr<Footprint> footprint;
+        // A fence, a lamp post, a railing: one sees past or through it.
+        bool open = false;
         // Whether it is one of the server's own buildings (whose walls come
         // from their layouts): -1 not yet known.
         int server = -1;
@@ -181,6 +182,16 @@ private:
                          std::vector<std::pair<uint64_t, const Footprint*>>* out);
 
     const Outside* _outside(const std::string& model);
+    // The buildings with outer walls, for the many sight lines of a fight:
+    // made anew when a building has come or gone (WorldManager's count).
+    struct Standing
+    {
+        uint64_t id;
+        glm::vec3 centre;
+        glm::quat turn;  // from the world's directions to the building's
+        const Outside* outside;
+    };
+    const std::vector<Standing>& _standing();
 
     std::string mFolder;
     std::map<std::string, std::string> mLayouts;                 // template -> .pob
@@ -193,6 +204,8 @@ private:
     std::unordered_map<int64_t, std::vector<uint32_t>> mGrid;    // 16 m cell -> pieces in it
     std::vector<uint32_t> mSeen;                                 // per piece, the query that saw it last
     uint32_t mQuery = 0;
+    std::vector<Standing> mStanding;
+    uint32_t mStandingChanges = 0;
 };
 
 #define gBuildingCollision BuildingCollision::Instance()

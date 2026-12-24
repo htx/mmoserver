@@ -190,7 +190,7 @@ bool WorldManager::addObject(Object* object,bool manual)
 		case ObjType_Structure:
 		{
 	
-			mStructureList.push_back(object->getId());
+			addStructure(object->getId());
 			if(gStructureManager)
 				gStructureManager->places().add(object);
 			
@@ -202,7 +202,7 @@ bool WorldManager::addObject(Object* object,bool manual)
 
 		case ObjType_Building:
 		{
-			mStructureList.push_back(object->getId());
+			addStructure(object->getId());
 			if(gStructureManager)
 				gStructureManager->places().add(object);
 			BuildingObject* building = dynamic_cast<BuildingObject*>(object);
@@ -448,15 +448,7 @@ void WorldManager::destroyObject(Object* object)
 			// somebody may still have its windows open
 			gUIManager->forgetCallback(object);
 
-			//remove it out of the worldmanagers structurelist now that it is deleted
-			ObjectIDList::iterator itStruct = mStructureList.begin();
-			while(itStruct != mStructureList.end())
-			{
-				if((*itStruct)==object->getId())
-					itStruct = mStructureList.erase(itStruct);
-				else
-					itStruct++;
-			}
+			removeStructure(object->getId());
 			
 		}
 		break;
@@ -478,15 +470,7 @@ void WorldManager::destroyObject(Object* object)
 			}
 			if(building)
 			{				
-				//remove it out of the worldmanagers structurelist now that it is deleted
-				ObjectIDList::iterator itStruct = mStructureList.begin();
-				while(itStruct != mStructureList.end())
-				{
-					if((*itStruct)==object->getId())
-						itStruct = mStructureList.erase(itStruct);
-					else
-						itStruct++;
-				}
+				removeStructure(object->getId());
 			
 			}
 			
@@ -675,32 +659,23 @@ bool WorldManager::_handleGeneralObjectTimers(uint64 callTime, void* ref)
         }
     }
 
-    PlayerObjectReviveMap::iterator reviveIt = mPlayerObjectReviveMap.begin();
-    while (reviveIt != mPlayerObjectReviveMap.end())
+    std::vector<uint64> expired;
+    for (const auto& revive : mPlayerObjectReviveMap)
     {
-        //  The timer has expired?
-        if (callTime >= ((*reviveIt).second))
+        if (callTime >= revive.second)
         {
-
-            PlayerObject* player = dynamic_cast<PlayerObject*>(getObjectById((*reviveIt).first));
-            if (player)
-            {
-                // Yes, handle it.
-                // Send the player to closest cloning facility.
-                player->cloneAtNearestCloningFacility();
-
-                // The cloning request removes itself from here, have to restart the iteration.
-                reviveIt = mPlayerObjectReviveMap.begin();
-            }
-            else
-            {
-                // Remove the invalid object...
-                mPlayerObjectReviveMap.erase(reviveIt++);
-            }
+            expired.push_back(revive.first);
         }
-        else
+    }
+    for (uint64 id : expired)
+    {
+        // Taken out first: a player who died, left and came back is on his feet
+        // and has no cloning facility to go to.
+        mPlayerObjectReviveMap.erase(id);
+        PlayerObject* player = dynamic_cast<PlayerObject*>(getObjectById(id));
+        if (player && player->isDead())
         {
-            ++reviveIt;
+            player->cloneAtNearestCloningFacility();
         }
     }
     return (true);

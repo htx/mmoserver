@@ -16,7 +16,10 @@ repository), which the zone servers read:
     # comment
     shape <index> <triangles>
     x y z x y z x y z            one line a triangle, in the object's coordinates
-    object <id> <shape> x y z qx qy qz qw <template>
+    object <id> <shape> x y z qx qy qz qw <template> [open]
+
+"open": it is in a walker's way, but hides nobody: narrower than a metre, or
+in see_through.txt beside this script.
 
 Objects whose appearance has no collision are left out. Buildings
 (object/building/) are in, their outer walls from their portal layouts' first
@@ -294,7 +297,21 @@ def scenery(planet, read):
     return shapes, objects
 
 
+def see_through():
+    """The templates that hide nobody, whatever their collision says."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "see_through.txt")
+    with open(path) as f:
+        return {line.strip() for line in f if line.strip() and not line.startswith("#")}
+
+
+def narrow(tris):
+    """Less than a metre wide both ways: nobody can hide behind it."""
+    return all(max(p[k] for t in tris for p in t) - min(p[k] for t in tris for p in t) < 1.0 for k in (0, 2))
+
+
 def write(path, planet, shapes, objects):
+    templates = see_through()
+    thin = [narrow(tris) for tris in shapes]
     with open(path, "w") as f:
         f.write("# The scenery's collision on %s, from the client (tools/client/scenery.py)\n" % planet)
         for i, tris in enumerate(shapes):
@@ -302,8 +319,9 @@ def write(path, planet, shapes, objects):
             for tri in tris:
                 f.write(" ".join("%.3f" % c for p in tri for c in p) + "\n")
         for oid, shape, pos, rot, template in objects:
-            f.write("object %d %d %.3f %.3f %.3f %.6f %.6f %.6f %.6f %s\n" % ((oid, shape) + tuple(pos) + tuple(rot)
-                                                                            + (template,)))
+            mark = " open" if thin[shape] or template in templates else ""
+            f.write("object %d %d %.3f %.3f %.3f %.6f %.6f %.6f %.6f %s%s\n" % ((oid, shape) + tuple(pos) + tuple(rot)
+                                                                              + (template, mark)))
 
 
 def main(argv):

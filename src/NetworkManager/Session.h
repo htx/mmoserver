@@ -89,6 +89,8 @@ public:
     Session(void);
     ~Session(void);
 
+    void                        dropAll(void);
+
     void                        ProcessReadThread(void);
     void                        ProcessWriteThread(void);
 
@@ -213,6 +215,15 @@ public:
         mMaxUnreliableSize = size;
     }
 
+    // One we have opened ourselves (Service::Connect). later: to ask for the first time in 5 seconds.
+    void                        setOutgoing(bool later)                         {
+        mOutgoing = true;
+        mConnectLater = later;
+    }
+    bool                        getOutgoing(void) const                         {
+        return mOutgoing;
+    }
+
     void						  setServerService(bool yes) {
         mServerService = yes;
     }
@@ -239,6 +250,10 @@ private:
     void                        _processDataChannelAck(Packet* packet);
     void                        _processFragmentedPacket(Packet* packet);
     void						  _processRoutedFragmentedPacket(Packet* packet);
+    void                        _addFragment(Packet* packet, PacketQueue& fragments, uint32& totalSize, uint32& currentSize, bool always);
+    void                        _dropFragments(PacketQueue& fragments);
+    void                        _logMalformed(Packet* packet, const char* what);
+    void                        _dropMalformed(Packet* packet, const char* what);
     void                        _processPingPacket(Packet* packet);
 
     void                        _processConnectCommand(void);
@@ -288,18 +303,17 @@ private:
     uint32                      mEncryptKey;
     uint32                      mRequestId;
     uint32                      mOutgoingConnectionId = 0;   // the id our own SessionRequest carries
+    uint32                      mConnectRequests = 0;
+    bool                        mOutgoing = false;
+    bool                        mConnectLater = false;
     uint32                      mOutgoingPingSequence;
 
     // Incoming fragmented packet processing.
     uint32                      mFragmentedPacketTotalSize;
     uint32                      mFragmentedPacketCurrentSize;
-    uint16					  mFragmentedPacketStartSequence;
-    uint16					  mFragmentedPacketCurrentSequence;
 
     uint32                      mRoutedFragmentedPacketTotalSize;
     uint32                      mRoutedFragmentedPacketCurrentSize;
-    uint16					  mRoutedFragmentedPacketStartSequence;
-    uint16					  mRoutedFragmentedPacketCurrentSequence;
 
     uint64                      mConnectStartEvent;       // For SCOM_Connect commands
     uint64                      mLastConnectRequestSent;

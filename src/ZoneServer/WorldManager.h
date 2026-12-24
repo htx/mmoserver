@@ -344,6 +344,12 @@ public:
     ObjectIDList*			getStructureList(){
         return &mStructureList; 
     }
+    void					addStructure(uint64 id);
+    void					removeStructure(uint64 id);
+    // Goes up whenever a structure has come or gone.
+    uint32					getStructureChanges() const {
+        return mStructureChanges;
+    }
     // delete Player off of the accountmap
     void					removePlayerfromAccountMap(uint64 playerID);
 
@@ -533,6 +539,7 @@ private:
     NpcDormantHandlers			mNpcDormantHandlers;
     NpcReadyHandlers			mNpcReadyHandlers;
     ObjectIDList			    mStructureList;
+    uint32					    mStructureChanges = 0;
     ObjectMap					mObjectMap;
     PlayerAccMap				mPlayerAccMap;
     PlayerMovementUpdateMap		mPlayerMovementUpdateMap;

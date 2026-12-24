@@ -151,7 +151,7 @@ enum zone_opcodes
     opIsmGroupInviteRequest			= 0x944F2822,	//[Both]	<uint32 target>
     opIsmGroupInviteResponse		= 0x3FDF93DF,	//[Both]	<bool success>
     opIsmGroupUnInvite				= 0x384CBE2C,	//[Both]	<uint32 target>
-    opIsmGroupCREO6deltaGroupId		= 0xF923A570,	//[CH->ZO]	<uint32 target><uint64 groupId>
+    opIsmGroupCREO6deltaGroupId		= 0xF923A570,	//[CH->ZO]	<uint32 target><uint64 groupId><uint64 leader>
     opIsmGroupDisband				= 0xEFF47552,	//[ZO->CH]
     opIsmGroupLeave					= 0x2629856B,	//[ZO->CH]
     opIsmGroupLootModeRequest		= 0xAD02C6DA,	//[ZO->CH]	<>

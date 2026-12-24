@@ -282,8 +282,14 @@ void ObjectController::_handleDeathBlow(uint64 targetId,Message* message,ObjectC
                 if (!player->isIncapacitated() && !player->isDead())
                 {
                     // A duel, or the civil war (both Special Forces, opposing sides).
-                    if (target->checkDuelList(player) || areFactionEnemies(player, target))
+                    if (playersMayFight(player, target))
                     {
+                        // From close by (16 m in the client's command table).
+                        if (glm::distance(player->getWorldPosition(), target->getWorldPosition()) > cmdProperties->mMaxRangeToTarget)
+                        {
+                            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), player);
+                            return;
+                        }
                         // here we go... KILL HIM!
 						gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "death_blow"), player);
                         target->die(player->getId());
@@ -315,39 +321,6 @@ void ObjectController::_handleLoot(uint64 targetId, Message *message, ObjectCont
 
     return;
 }
-//=============================================================================================================================
-//
-// Selected the pre-designated coining facility.
-//
-
-void ObjectController::cloneAtPreDesignatedFacility(PlayerObject* player, SpawnPoint* spawnPoint)
-{
-    if (player)
-    {
-        // Copy wounds data from clone to character-table.
-
-        // There is noo need to do it, we will save the correct in DB when we store the player data.
-        // And... pick a better name for the sp_.. below... like updateWoundsWithCloneData-something....
-        // int8 sql_sp[128];
-        // (gWorldManager->getDatabase())->ExecuteProcedureAsync(NULL,NULL,sql_sp);
-
-        // Update player objct with new data for wounds.
-        ObjControllerAsyncContainer* asyncContainer;
-        asyncContainer = new ObjControllerAsyncContainer(OCQuery_CloneAtPreDes);
-        asyncContainer->playerObject = player;
-        asyncContainer->anyPtr = (void*)spawnPoint;
-
-        int8 sql[256];
-        sprintf(sql,"SELECT health_wounds,strength_wounds,constitution_wounds,action_wounds,quickness_wounds,"
-                "stamina_wounds,mind_wounds,focus_wounds,willpower_wounds"
-                " FROM %s.character_clone"
-                " WHERE"
-                " (character_id = %" PRIu64 ");",mDatabase->galaxy(),player->getId());
-
-        mDatabase->executeSqlAsync(this,asyncContainer,sql);
-    }
-}
-
 //=============================================================================================================================
 //
 //	Loot a creature of all items and credits, if possible.

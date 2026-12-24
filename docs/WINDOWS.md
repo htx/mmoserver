@@ -41,7 +41,9 @@ This finds Visual Studio, builds the dependencies with vcpkg, builds the
 servers (`windows-debug` preset) and runs the unit tests. Options:
 `-Release` (the `windows-release` preset) and `-Clean`. Zones other than the
 tutorial need their heightmaps: `-Heightmaps tatooine,lok` or `-Heightmaps all`
-(`tools\heightmaps\README.md`). From `cmd.exe`,
+(`tools\heightmaps\README.md`). Walls stop shots with your client's `.tre`
+files in `data\client`, or `-Client <client folder>` once
+(`data\client\README.md`; needs Python 3). From `cmd.exe`,
 `build_server.bat` takes the same options. If PowerShell refuses to run the
 script, run it as `powershell -ExecutionPolicy Bypass -File .\build_server.ps1`.
 

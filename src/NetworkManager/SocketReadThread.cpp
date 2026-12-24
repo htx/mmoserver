@@ -153,10 +153,12 @@ void SocketReadThread::run(void)
     while(!mExit)
     {
         // Check to see if *WE* are about to connect to a remote server
+        boost::mutex::scoped_lock connectLock(mSocketReadMutex);
         if(mNewConnection.mPort != 0)
         {
             LOG(INFO) << "Connecting to remote server";
             Session* newSession = mSessionFactory->CreateSession();
+            newSession->setOutgoing(mNewConnection.mLater);
             newSession->setCommand(SCOM_Connect);
             newSession->setAddress(inet_addr(mNewConnection.mAddress));
             newSession->setPort(htons(mNewConnection.mPort));
@@ -167,14 +169,12 @@ void SocketReadThread::run(void)
             mNewConnection.mSession = newSession;
             mNewConnection.mPort = 0;
 
-            // Add the new session to the main process list
-            {
-                boost::mutex::scoped_lock lk(mSocketReadMutex);
+            // Add the new session to the main process list, in place of the one we had there
+            mAddressSessionMap[hash] = newSession;
 
-                mAddressSessionMap.insert(std::make_pair(hash,newSession));
-            }
             mSocketWriteThread->NewSession(newSession);
         }
+        connectLock.unlock();
 
         // Reset our internal members so we can use the packet again.
         mReceivePacket->Reset();
@@ -225,6 +225,13 @@ void SocketReadThread::run(void)
                 LOG(INFO) << "Socket Read Thread Received Size > mMessageMaxSize: " << recvLen;
             }
 
+            // Nothing is that short. The lengths below are what is left without type, flag and crc:
+            // they must not go below 0.
+            if(recvLen < 2)
+            {
+                continue;
+            }
+
             // Get our remote Address and port
             address		= from.sin_addr.s_addr;
             port		= from.sin_port;
@@ -237,14 +244,15 @@ void SocketReadThread::run(void)
 
             uint8  packetTypeLow	= mReceivePacket->peekUint8();
             uint16 packetType		= mReceivePacket->getUint16();
+            const bool whole		= recvLen >= 5;	// type, compression flag and crc
 
             boost::mutex::scoped_lock lk(mSocketReadMutex);
 
             AddressSessionMap::iterator i = mAddressSessionMap.find(hash);
 
-            // A SessionRequest with a new request id from an address whose session is connected:
-            // the peer restarted on the same address and port (a zone server restarted while
-            // its old session had not timed out yet). Retire the old session the way a remote
+            // A SessionRequest with a new request id from an address that has a session: the peer
+            // started over on the same address and port (a zone server that was restarted, or that
+            // had heard nothing from us for a minute). Retire the old session the way a remote
             // disconnect does (the application is told, e.g. the connection server unregisters
             // the old zone) and give the request a new session, instead of answering it from the
             // old one, whose keys and sequence numbers the new peer doesn't share.
@@ -253,13 +261,17 @@ void SocketReadThread::run(void)
                 Session* old = (*i).second;
                 uint32 requestId;
                 memcpy(&requestId, mReceivePacket->getData() + 6, sizeof(requestId));
-                if(old->getStatus() == SSTAT_Connected && requestId != old->getRequestId())
+                if(old->getStatus() >= SSTAT_Connected && requestId != old->getRequestId())
                 {
                     LOG(WARNING) << "Service " << mSessionFactory->getService()->getId() << ": new session request from "
-                        << inet_ntoa(from.sin_addr) << ", " << ntohs(port) << " while its session is connected: the peer restarted, replacing the session";
+                        << inet_ntoa(from.sin_addr) << ", " << ntohs(port) << " while its session is still there: the peer started over, replacing the session";
+
                     mAddressSessionMap.erase(i);
-                    old->setStatus(SSTAT_Disconnecting);
-                    mSessionFactory->getService()->AddSessionToProcessQueue(old);
+                    if(old->getStatus() == SSTAT_Connected)
+                    {
+                        old->setStatus(SSTAT_Disconnecting);
+                        mSessionFactory->getService()->AddSessionToProcessQueue(old);
+                    }
                     i = mAddressSessionMap.end();
                 }
             }
@@ -271,7 +283,7 @@ void SocketReadThread::run(void)
             else
             {
                 // We should only be creating a new session if it's a session request packet
-                if(packetType == SESSIONOP_SessionRequest)
+                if(packetType == SESSIONOP_SessionRequest && recvLen >= 10)
                 {
                     session = mSessionFactory->CreateSession();
                     session->setSocketReadThread(this);
@@ -321,6 +333,11 @@ void SocketReadThread::run(void)
                 case SESSIONOP_DataOrder4:
                 case SESSIONOP_Ping:
                 {
+                    if(!whole)
+                    {
+                        continue;
+                    }
+
                     // Before we do anything else, check the CRC.
                     uint32 packetCrc = mCompCryptor->GenerateCRC(mReceivePacket->getData(), recvLen - 2, session->getEncryptKey());  // - 2 crc
 
@@ -356,6 +373,11 @@ void SocketReadThread::run(void)
                 case SESSIONOP_DataFrag3:
                 case SESSIONOP_DataFrag4:
                 {
+                    if(!whole)
+                    {
+                        continue;
+                    }
+
                     // Before we do anything else, check the CRC.
                     uint32 packetCrc = mCompCryptor->GenerateCRC(mReceivePacket->getData(), recvLen - 2, session->getEncryptKey());
 
@@ -367,7 +389,6 @@ void SocketReadThread::run(void)
                         // CRC mismatch.  Dropping packet.
 
                        LOG(INFO) << "Socket Read Thread: Reliable Packet dropped." << packetType << " CRC mismatch.";
-                        mCompCryptor->Decrypt(mReceivePacket->getData() + 2, recvLen - 4, session->getEncryptKey());  // don't hardcode the header buffer or CRC len.
                         continue;
                     }
 
@@ -416,7 +437,7 @@ void SocketReadThread::run(void)
                 } //end switch(sessionOp)
             }
             // Validate that our data is actually fastpath
-            else if(packetTypeLow < 0x0d && session != NULL) // highest fastpath I've seen is 0x0b -tmr
+            else if(whole && packetTypeLow < 0x0d && session != NULL) // highest fastpath I've seen is 0x0b -tmr
             {
                 // Before we do anything else, check the CRC.
                 uint32	packetCrc	= mCompCryptor->GenerateCRC(mReceivePacket->getData(), recvLen - 2, session->getEncryptKey());
@@ -473,16 +494,25 @@ void SocketReadThread::run(void)
 
 //======================================================================================================================
 
-void SocketReadThread::NewOutgoingConnection(const int8* address, uint16 port)
+void SocketReadThread::NewOutgoingConnection(const int8* address, uint16 port, bool later)
 {
     // This will only handle a single connect call at a time right now.  At some point it would be good to make this a
-    // queue so we can process these async.  This is NOT thread safe, and won't be.  Only should be called by the Service.
+    // queue so we can process these async.  Only should be called by the Service.
+
+    boost::mutex::scoped_lock lk(mSocketReadMutex);
 
     // Init our NewConnection object
-    LOG(INFO) << "New connection to " << address << " on port " << port;
-    strcpy(mNewConnection.mAddress, address);
-    mNewConnection.mPort = port;
+    strncpy(mNewConnection.mAddress, address, sizeof(mNewConnection.mAddress) - 1);
     mNewConnection.mSession = 0;
+    mNewConnection.mLater = later;
+    mNewConnection.mPort = port;
+}
+
+//======================================================================================================================
+Session* SocketReadThread::getOutgoingSession(void)
+{
+    boost::mutex::scoped_lock lk(mSocketReadMutex);
+    return mNewConnection.mSession;
 }
 
 //======================================================================================================================
@@ -502,6 +532,19 @@ void SocketReadThread::RemoveAndDestroySession(Session* session)
     boost::mutex::scoped_lock lk(mSocketReadMutex);
 
     AddressSessionMap::iterator iter = mAddressSessionMap.find(hash);
+
+    // One we have opened ourselves is the way to all players, and who still knows it (the clients of
+    // those who are being logged out) may use it any time. So it is emptied, but it stays: like that
+    // it takes nothing more. There is one of them for each connection that was lost.
+    if(session->getOutgoing())
+    {
+        if(iter != mAddressSessionMap.end() && (*iter).second == session)
+        {
+            mAddressSessionMap.erase(iter);
+        }
+        session->dropAll();
+        return;
+    }
 
     if(iter != mAddressSessionMap.end() && (*iter).second != session)
     {

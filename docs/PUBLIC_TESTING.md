@@ -86,6 +86,16 @@ The full rules are in `docs/FACTIONS.md`.
 - **Line of sight:** a creature or NPC can't hit you while a hill, a dune,
   a building or a city's walls, pillars and archways are between you; it
   comes on until it can see you. Archways and doorways can be shot through.
+  The same for you: "You cannot see your target." If you get that with the
+  target in plain view, tell us where you both stood (`/loc`) and what it was.
+- **Weapon certificates (new):** with a weapon you haven't learned to use you do next to no
+  damage and have no specials; examining it says "Certified: No". Tell us any weapon that says so
+  although your skills should cover it, or that nobody can learn.
+- **Death costs something (new):** after your three free deaths, clothes, armour and tools lose 5% of their
+  condition when you are cloned, and only 1% if you insured them at a cloning facility (100 credits each, new after
+  every death). Killed by the other side of the civil war, insured things lose nothing; in a duel nothing does. A window
+  lists what it was. Store your clone data at a terminal to be spared the 100 wounds. Tell us
+  anything that loses condition and shouldn't.
 - **Pathfinding (new):** a creature or NPC chasing you goes round buildings
   and walls, out of recesses and courtyards, rather than through them. It
   follows you into a building by its door, room to room over the floor
@@ -127,8 +137,12 @@ The full rules are in `docs/FACTIONS.md`.
 
 ### Combat
 
-- **Incapacitation:** the first incap in 10 minutes lasts 30 s, the
-  second 60 s, and the third kills.
+- **Incapacitation (new):** how long you lie depends on how much the last hit
+  did too much, 3 to 50 s. The third time in 10 minutes kills.
+- **Bleeding and fire (new):** Health, Action and Mind Shot, Bleeding Shot and a few
+  melee and saber moves bleed every 20 s, Torso Shot and the flamethrower's
+  specials burn every 10 s. Neither kills. Swimming puts a fire out, First Aid treats bleeding.
+  Tell us if one feels far too strong or too weak.
 - **Area and cone specials** hit everything in their reach.
 - **Combat ends** when your last opponent dies; you shouldn't need
   `/peace`.

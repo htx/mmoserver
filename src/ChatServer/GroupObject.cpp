@@ -175,7 +175,7 @@ void GroupObject::removeMember(Player* player)
 
             // tell the zone to send the groupId delta
             // FIXME: player's network client is already dead!!
-            gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, player);
+            gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, player);
 
             // remove from list
             mMembers.erase(listIt);
@@ -187,6 +187,7 @@ void GroupObject::removeMember(Player* player)
             {
                 // TODO: delegate zone for handling inrange sys messages
                 gChatMessageLib->sendGroupSystemMessage(getLeader()->getName(), BString("new_leader"), NULL, this, true);
+                _tellZonesLeader();
             }
             else // if he wasnt leader,
             {
@@ -223,7 +224,7 @@ void GroupObject::disband()
     {
         targetPlayer = (Player*)(*listIt);
         gChatMessageLib->sendChatOnDestroyRoom(targetPlayer->getClient(), mChannel, 0);
-        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, targetPlayer);
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, targetPlayer);
         gChatMessageLib->sendSceneDestroyObject(mId, targetPlayer);
         gChatMessageLib->sendSystemMessage(targetPlayer, L"@group:disbanded");
         targetPlayer->setGroupId(0);
@@ -267,9 +268,21 @@ void GroupObject::changeLeader(Player* player)
 
     // send the delta to everyone
     broadcastDeltaResetAll();
+    _tellZonesLeader();
 
     // send the sys message to everyone
     gChatMessageLib->sendGroupSystemMessage(getLeader()->getName(), BString("new_leader"), NULL, this, true);
+}
+
+//======================================================================================================================
+
+// The zones have to know whose skills count for the group.
+void GroupObject::_tellZonesLeader()
+{
+    for (Player* member : mMembers)
+    {
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(mId, getLeader()->getCharId(), member);
+    }
 }
 
 //======================================================================================================================
@@ -295,7 +308,7 @@ void GroupObject::sendCreate(Player* player)
     gChatMessageLib->sendSceneCreateObjectByCrc(mId, 0x788cf998, player);
     sendBaseline(player);
     gChatMessageLib->sendSceneEndBaselines(mId, player);
-    gChatMessageLib->sendIsmGroupCREO6deltaGroupId(mId, player);
+    gChatMessageLib->sendIsmGroupCREO6deltaGroupId(mId, getLeader()->getCharId(), player);
     gChatMessageLib->sendChatOnCreateRoom(player->getClient(), mChannel, 0);
     sendGroupLocationNotification(player);
     broadcastPlayerZoneNotification(player);
@@ -308,7 +321,7 @@ void GroupObject::sendUpdate(Player* player)	// Used when entering a new locatio
     gChatMessageLib->sendSceneCreateObjectByCrc(mId, 0x788cf998, player);
     sendBaseline(player);
     gChatMessageLib->sendSceneEndBaselines(mId, player);
-    gChatMessageLib->sendIsmGroupCREO6deltaGroupId(mId, player);
+    gChatMessageLib->sendIsmGroupCREO6deltaGroupId(mId, getLeader()->getCharId(), player);
     sendGroupLocationNotification(player);
     broadcastPlayerZoneNotification(player);
 }

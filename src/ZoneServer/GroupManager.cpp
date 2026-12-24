@@ -32,6 +32,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <algorithm>
 #include <sstream>
 
+#include <cppconn/resultset.h>
+
 #include "Utils/utils.h"
 
 #include "DatabaseManager/Database.h"
@@ -51,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/MissionObject.h"
 #include "ZoneServer/ObjectFactory.h"
 #include "ZoneServer/PlayerObject.h"
+#include "ZoneServer/SkillEnums.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/UIManager.h"
 #include "ZoneServer/WaypointObject.h"
@@ -148,6 +151,19 @@ void GroupManager::_processIsmGroupCREO6deltaGroupId(Message* message, DispatchC
 
     //this makes the player a member of the group
     uint64 id = message->getUint64();
+    const uint64 leaderId = message->getUint64();
+
+    // The group has another leader, nothing else is new for this member.
+    if(id != 0 && player->getGroupId() == id)
+    {
+        GroupObject* own = getGroupObject(id);
+        const Uint64List* members = own ? own->getPlayerList() : NULL;
+        if(members && std::find(members->begin(), members->end(), player->getId()) != members->end())
+        {
+            _setLeader(own, leaderId);
+            return;
+        }
+    }
 
     //did he just leave the group - is the id zero ?
     if(id == 0)
@@ -173,6 +189,7 @@ void GroupManager::_processIsmGroupCREO6deltaGroupId(Message* message, DispatchC
     if(id == 0)
     {
         _updateGroupWaypoint(player, NULL);
+        player->refreshMovement();
     }
 
     if(id != 0)
@@ -193,6 +210,8 @@ void GroupManager::_processIsmGroupCREO6deltaGroupId(Message* message, DispatchC
             addGroupObject(group);
             group->addPlayer(player->getId());
         }
+        _setLeader(group, leaderId);
+        player->refreshMovement();
 
         // joined while playing music: a band playing another song stops it ("You must play
         // the same song as the band.")
@@ -394,6 +413,84 @@ MissionObject* GroupManager::getZoneGroupMission(const std::vector<PlayerObject*
     }
     return std::max_element(missions.begin(), missions.end(),
         [] (const std::pair<MissionObject*, uint32>& a, const std::pair<MissionObject*, uint32>& b) { return a.second < b.second; })->first;
+}
+
+//=======================================================================================================================
+
+int32 GroupManager::getLeaderBurstRun(PlayerObject* player)
+{
+    GroupObject* group = player->getGroupId() ? getGroupObject(player->getGroupId()) : NULL;
+    return group ? group->getLeaderBurstRun() : 0;
+}
+
+int32 GroupManager::getLeaderSlopeMove(PlayerObject* player)
+{
+    GroupObject* group = player->getGroupId() ? getGroupObject(player->getGroupId()) : NULL;
+    return group ? group->getLeaderSlopeMove() : 0;
+}
+
+//=======================================================================================================================
+
+void GroupManager::skillsChanged(PlayerObject* player)
+{
+    GroupObject* group = player->getGroupId() ? getGroupObject(player->getGroupId()) : NULL;
+    if(group && group->getLeader() == player->getId())
+    {
+        _leaderKnown(group, player->getId(), player->getSkillModValue(SMod_group_burst_run), player->getSkillModValue(SMod_group_slope_move));
+    }
+    player->refreshMovement();
+}
+
+//=======================================================================================================================
+
+void GroupManager::_setLeader(GroupObject* group, uint64 leaderId)
+{
+    if(group->getLeader() == leaderId)
+    {
+        return;
+    }
+    if(PlayerObject* leader = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(leaderId)))
+    {
+        _leaderKnown(group, leaderId, leader->getSkillModValue(SMod_group_burst_run), leader->getSkillModValue(SMod_group_slope_move));
+        return;
+    }
+
+    // On another planet: what his skills give, from the database. Until it answers,
+    // the old leader's don't count any more.
+    _leaderKnown(group, leaderId, 0, 0);
+    const uint64 groupId = group->getId();
+    std::stringstream sql;
+    sql << "SELECT CAST(COALESCE(SUM(IF(m.skillmod_id = " << SMod_group_burst_run << ", m.value, 0)), 0) AS SIGNED),"
+        << " CAST(COALESCE(SUM(IF(m.skillmod_id = " << SMod_group_slope_move << ", m.value, 0)), 0) AS SIGNED)"
+        << " FROM " << mDatabase->galaxy() << ".character_skills s JOIN " << mDatabase->galaxy() << ".skills_skillmods m ON m.skill_id = s.skill_id"
+        << " WHERE s.character_id = " << leaderId;
+    mDatabase->executeAsyncSql(sql, [this, groupId, leaderId] (DatabaseResult* result) {
+        if(!result || !result->getResultSet() || !result->getResultSet()->next())
+        {
+            return;
+        }
+        GroupObject* group = getGroupObject(groupId);
+        if(group && group->getLeader() == leaderId)
+        {
+            _leaderKnown(group, leaderId, result->getResultSet()->getInt(1), result->getResultSet()->getInt(2));
+        }
+    });
+}
+
+//=======================================================================================================================
+
+void GroupManager::_leaderKnown(GroupObject* group, uint64 leaderId, int32 burstRun, int32 slopeMove)
+{
+    const bool same = group->getLeaderSlopeMove() == slopeMove;
+    group->setLeader(leaderId, burstRun, slopeMove);
+    if(same)
+    {
+        return;
+    }
+    for(PlayerObject* member : getZoneMembers(group->getId()))
+    {
+        member->refreshMovement();
+    }
 }
 
 //=======================================================================================================================

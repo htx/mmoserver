@@ -85,6 +85,14 @@ public:
 
     GroupObject*		getGroupObject(uint64 id);
 
+    // What the skills of his group's leader add for this player, on whatever
+    // planet the leader is; 0 without a group.
+    int32				getLeaderBurstRun(PlayerObject* player);
+    int32				getLeaderSlopeMove(PlayerObject* player);
+    // Somebody has learned or dropped a skill: his movement, and his group's
+    // if he leads one.
+    void				skillsChanged(PlayerObject* player);
+
     void				addGroupObject(GroupObject* group) {
         mGroupList.push_back(group);
     }
@@ -100,6 +108,10 @@ private:
     void				_processIsmGroupLootModeResponse(Message* message, DispatchClient* client);
     void				_processIsmGroupLootMasterResponse(Message* message, DispatchClient* client);
     void				_processIsmGroupInviteInRangeRequest(Message* message, DispatchClient* client);
+
+    // Who leads the group now: his skills count from here on.
+    void				_setLeader(GroupObject* group, uint64 leaderId);
+    void				_leaderKnown(GroupObject* group, uint64 leaderId, int32 burstRun, int32 slopeMove);
 
     // The waypoint "Nearest mission for group" in a member's datapad: made,
     // moved, or taken away (mission NULL).

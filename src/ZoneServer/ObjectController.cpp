@@ -1219,39 +1219,6 @@ void ObjectController::initProcessValidators()
 
 //=============================================================================
 
-bool ObjectController::_consumeHam(ObjectControllerCmdProperties* cmdProperties)
-{
-    if(CreatureObject* creature	= dynamic_cast<CreatureObject*>(mObject))
-    {
-        if(Ham* ham = creature->getHam())
-        {
-            if(cmdProperties->mHealthCost)
-            {
-                ham->updatePropertyValue(HamBar_Health,HamProperty_CurrentHitpoints,-cmdProperties->mHealthCost);
-            }
-
-            if(cmdProperties->mActionCost)
-            {
-                ham->updatePropertyValue(HamBar_Action,HamProperty_CurrentHitpoints,-cmdProperties->mActionCost);
-            }
-
-            if(cmdProperties->mMindCost)
-            {
-                ham->updatePropertyValue(HamBar_Mind,HamProperty_CurrentHitpoints,-cmdProperties->mMindCost);
-            }
-        }
-        else
-        {
-            return(false);
-        }
-
-        return(true);
-    }
-
-    return(false);
-}
-//=============================================================================
-
 bool ObjectController::waitsUntilUp(const ObjectControllerCmdProperties* cmdProperties) const
 {
     const PlayerObject* player = dynamic_cast<const PlayerObject*>(mObject);
@@ -1316,6 +1283,12 @@ uint32 ObjectController::getPostureValidator(uint64 posture)
 		case CreaturePosture_Crouched: postureValidator = kLocoValidKneeling; break;
 		case CreaturePosture_Upright: postureValidator = kLocoValidStanding; break;
 		case CreaturePosture_KnockedDown: postureValidator = kLocoValidKnockedDown; break;
+		case CreaturePosture_Incapacitated: postureValidator = kLocoValidIncapacitated; break;
+		case CreaturePosture_Dead: postureValidator = kLocoValidDead; break;
+		case CreaturePosture_LyingDown: postureValidator = kLocoValidLyingDown; break;
+		case CreaturePosture_SkillAnimating: postureValidator = kLocoValidSkillAnimating; break;
+		case CreaturePosture_DrivingVehicle: postureValidator = kLocoValidDrivingVehicle; break;
+		case CreaturePosture_RidingCreature: postureValidator = kLocoValidRidingCreature; break;
 	}
 	return postureValidator;
 }

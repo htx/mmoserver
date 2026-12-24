@@ -125,7 +125,9 @@ ConnectionServer::ConnectionServer(int argc, char* argv[]) :
 
     mClusterId = configuration_variables_map_["ClusterId"].as<uint32_t>();
 
-    mDatabase->executeProcedureAsync(0, 0, "CALL %s.sp_GalaxyStatusUpdate(%u, %u);",mDatabase->galaxy(), 1, mClusterId); // Set status to online
+    // Not async, nor in the ServerManager: a server that has been waiting for us is here at once, and "loading" may
+    // not overtake its "online".
+    mDatabase->destroyResult(mDatabase->executeProcedure("CALL %s.sp_GalaxyStatusUpdate(%u, %u);",mDatabase->galaxy(), 1, mClusterId)); // Set status to loading
     
 
     mDatabase->executeProcedureAsync(0, 0, "CALL %s.sp_ServerStatusUpdate('connection', NULL, NULL, NULL);",mDatabase->galaxy());

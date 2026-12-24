@@ -98,6 +98,12 @@ void WorldManager::savePlayer(uint32 accId, bool remove, WMLogOut logout_type, C
         return;
     }
 
+    // Who leaves the zone dead wakes up at the nearest cloning facility (destroyObject).
+    // It costs the same as if he had chosen it.
+    if(remove && player_object->isDead()) {
+        player_object->payForDeath(false);
+    }
+
     // @TODO These functions should all return future<bool> and at the end a
     // PlayerSavedEvent created with a conditional on the completion of all
     // the futures.
@@ -283,6 +289,12 @@ PlayerObject*	WorldManager::getPlayerByAccId(uint32 accId)
 
 void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
 {
+    // once is enough: after /logout his client disconnects as well
+    if(std::find(mPlayersToRemove.begin(),mPlayersToRemove.end(),playerObject) != mPlayersToRemove.end())
+    {
+        return;
+    }
+
     uint32 timeOut = gWorldConfig->getConfiguration<uint32>("Zone_Player_Logout",300);
 
     // Halt the tutorial scripts, if running.
@@ -459,7 +471,7 @@ void WorldManager::addPlayerObjectForTimedCloning(uint64 playerId, uint64 when)
 {
     uint64 expireTime = Anh_Utils::Clock::getSingleton()->getLocalTime();
 
-    mPlayerObjectReviveMap.insert(std::make_pair(playerId, expireTime + when));
+    mPlayerObjectReviveMap[playerId] = expireTime + when;
 }
 
 //======================================================================================================================

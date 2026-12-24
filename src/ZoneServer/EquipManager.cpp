@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "MessageLib/MessageLib.h"
 
+#include "ZoneServer/CombatManager.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/Inventory.h"
@@ -263,6 +264,12 @@ bool EquipManager::EquipItem(Object* object)
     {
         gMessageLib->sendWeaponIdUpdate(owner);
         owner->updateCombatLevel();
+
+        Weapon* weapon = dynamic_cast<Weapon*>(item);
+        if(weapon && !gCombatManager->isCertified(owner, weapon))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "no_proficiency"), owner);
+        }
     }
 
     return true;

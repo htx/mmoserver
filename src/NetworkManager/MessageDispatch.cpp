@@ -103,9 +103,42 @@ NetworkClient* MessageDispatch::handleSessionConnect(Session* session, Service* 
 
 
 //======================================================================================================================
+//
+// The way to all players is gone (Service::Connect opens a new one). None of them is told about any
+// more, so it is as if each had disconnected. Who comes back logs in again.
+//
 void MessageDispatch::handleSessionDisconnect(NetworkClient* client)
 {
+    AccountClientMap clients;
+    for(AccountClientMap::iterator iter = mAccountClientMap.begin(); iter != mAccountClientMap.end();)
+    {
+        // one without a session isn't a player
+        if((*iter).second->getSession())
+        {
+            clients.insert(*iter);
+            mAccountClientMap.erase(iter++);
+        }
+        else
+        {
+            ++iter;
+        }
+    }
 
+    LOG(WARNING) << "Lost the connection to the players: " << clients.size() << " are logged out";
+
+    MessageCallbackMap::iterator handler = mMessageCallbackMap.find(opClusterClientDisconnect);
+    for(AccountClientMap::iterator iter = clients.begin(); handler != mMessageCallbackMap.end() && iter != clients.end(); ++iter)
+    {
+        gMessageFactory->StartMessage();
+        gMessageFactory->addUint32(opClusterClientDisconnect);
+        gMessageFactory->addUint32(0);                        // Reason: Disconnected
+        Message* message = gMessageFactory->EndMessage();
+        message->setAccountId((*iter).first);
+        message->setIndex(4);
+
+        (*handler).second(message, (*iter).second);
+        message->setPendingDelete(true);
+    }
 }
 
 //======================================================================================================================

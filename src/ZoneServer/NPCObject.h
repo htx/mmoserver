@@ -173,6 +173,7 @@ public:
     Npc_AI_State	getAiState(void) const;
 
     void	updateDamage(uint64 playerId, uint64 groupId, int32 damage, uint8 attackerPosture, float attackerDistance);
+    void				updateLootDamage(uint64 playerId, int32 damage);
     bool	attackerHaveAggro(uint64 attackerId);
     void	updateAggro(uint64 playerId, uint64 groupId, uint8 attackerPosture);
     void	updateAttackersXp(void);

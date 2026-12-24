@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Weapon.h"
+#include "CombatManager.h"
 #include "PlayerObject.h"
 #include "WorldManager.h"
 #include "ZoneOpcodes.h"
@@ -58,18 +59,25 @@ void Weapon::sendAttributes(PlayerObject* playerObject)
     gMessageFactory->addUint32(opAttributeListMessage);
     gMessageFactory->addUint64(mId);
 
-    gMessageFactory->addUint32(1 + mAttributeMap.size());
+    // one line for the condition: most have it among their attributes
+    const bool ownLine = !hasAttribute("condition");
+    gMessageFactory->addUint32((ownLine ? 1 : 0) + mAttributeMap.size());
 
     wchar_t tempValue[64];
     BString	value;
 
     swprintf(tempValue, 20, L"%u/%u",mMaxCondition - mDamage,mMaxCondition);
 
-    gMessageFactory->addString(BString("condition"));
-    gMessageFactory->addString(tempValue);
+    if(ownLine)
+    {
+        gMessageFactory->addString(BString("condition"));
+        gMessageFactory->addString(tempValue);
+    }
 
     AttributeMap::iterator			mapIt;
     AttributeOrderList::iterator	orderIt = mAttributeOrderList.begin();
+    // Empty in the data: it depends on who looks.
+    const uint32 certifiedKey = BString("weapon_cert_status").getCrc();
 
     while(orderIt != mAttributeOrderList.end())
     {
@@ -77,7 +85,10 @@ void Weapon::sendAttributes(PlayerObject* playerObject)
 
         gMessageFactory->addString(gWorldManager->getAttributeKey((*mapIt).first));
 
-        value = (*mapIt).second.c_str();
+        if((*mapIt).first == certifiedKey)
+            value = gCombatManager->isCertified(playerObject, this) ? "Yes" : "No";
+        else
+            value = (*mapIt).second.c_str();
         value.convert(BSTRType_Unicode16);
 
         gMessageFactory->addString(value);

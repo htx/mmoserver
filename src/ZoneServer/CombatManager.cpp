@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CombatManager.h"
 #include "Faction.h"
+#include "Heightmap.h"
 #include "LairObject.h"
 
 #include "AttackableCreature.h"
@@ -35,7 +36,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
 #include "PlayerObject.h"
+#include "Sight.h"
 #include "SkillManager.h"
+#include "SkillEnums.h"
+#include "GroupManager.h"
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
 #include "Weapon.h"
@@ -44,6 +48,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldConfig.h"
 
 #include "Common/WornArmor.h"
+#include "Common/MovementSkills.h"
 #include "MessageLib/MessageLib.h"
 
 #include "DatabaseManager/Database.h"
@@ -55,6 +60,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <algorithm>
 #include <cstdlib>
+#include <set>
 #include <vector>
 //=========================================================================================
 
@@ -64,11 +70,19 @@ CombatManager*	CombatManager::mSingleton	= NULL;
 namespace {
 // Marks the query for the weapon models' damage types.
 int kDamageTypesQuery;
+// Marks the query for the weapons' certificates.
+int kCertificatesQuery;
 
 struct ModelDamageType
 {
     BString	model;
     BString	type;
+};
+
+struct Certificate
+{
+    uint32	itemType;
+    uint32	skillId;
 };
 } // namespace
 
@@ -86,6 +100,7 @@ CombatManager::CombatManager(Database* database) :
         "INNER JOIN %s.attributes a ON (a.id = d.attribute_id) "
         "WHERE a.name = 'cat_wpn_damage.wpn_damage_type' AND d.attribute_value NOT IN ('', '-')",
         mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy());
+    mDatabase->executeSqlAsync(this, &kCertificatesQuery, "SELECT item_type, skill_id FROM %s.weapon_certificates", mDatabase->galaxy());
 
     // The rules come with the scripts (ZoneServer). Without them, attacks fall
     // back to the old fixed rules.
@@ -145,6 +160,20 @@ void CombatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
             mDamageTypes[row.model.getAnsi()] = row.type.getAnsi();
         }
         mDatabase->destroyDataBinding(typeBinding);
+        return;
+    }
+    if (ref == &kCertificatesQuery)
+    {
+        DataBinding* certificateBinding = mDatabase->createDataBinding(2);
+        certificateBinding->addField(DFT_uint32, offsetof(Certificate, itemType), 4, 0);
+        certificateBinding->addField(DFT_uint32, offsetof(Certificate, skillId), 4, 1);
+        for (uint64 i = 0; i < result->getRowCount(); i++)
+        {
+            Certificate row;
+            result->getNextRow(certificateBinding, &row);
+            mCertificates[row.itemType].push_back(row.skillId);
+        }
+        mDatabase->destroyDataBinding(certificateBinding);
         return;
     }
 
@@ -426,25 +455,35 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
         return fail(kRefused, 0);
     }
 
+    // The specials belong to weapons one has learned to use.
+    PlayerObject* player = dynamic_cast<PlayerObject*>(attacker);
+    if (player && cmdProperties->mCmdCrc != opOCattack && !isCertified(player, weapon))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("cbt_spam", "no_ability"), player);
+        return fail(kRefused, 0);
+    }
+
     // if we are out of range, skip this attack: the client tells the player
     // (cmd_err target_range_prose) from the queue's status.
-    if (!mRules.inRange(buildWeapon(weapon), betweenBodies(glm::distance(attacker->mPosition, defender->mPosition), attacker, defender)))
+    if (!mRules.inRange(buildWeapon(weapon), betweenBodies(attacker, defender)))
     {
         return fail(4, 0);
     }
 
-    // Auto-attack tries again every second: that is told now and then only. Not
-    // for a corpse and the like: those end the attack below.
-    if (_canFight(attacker, defender) && _tooClose(attacker, defender, cmdProperties, weapon))
+    // Not for a corpse and the like: those end the attack below.
+    if (_canFight(attacker, defender))
     {
-        const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-        PlayerObject* player = dynamic_cast<PlayerObject*>(attacker);
-        if (player && (cmdProperties->mCmdCrc != opOCattack || mTimedStates.Ends(player->getId(), kToldTooClose) <= now))
+        if (_tooClose(attacker, defender, cmdProperties, weapon))
         {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "prone_ranged_too_close"), player);
-            mTimedStates.Set(player->getId(), kToldTooClose, now + 10000);
+            _tellWhy(attacker, cmdProperties, "prone_ranged_too_close", kToldTooClose);
+            return fail(kRefused, 0);
         }
-        return fail(kRefused, 0);
+        // Behind a hill or a wall: the swing is skipped as well, and the fight
+        // goes on as soon as the target is in view.
+        if (!_seesTarget(attacker, defender, cmdProperties))
+        {
+            return fail(kRefused, 0);
+        }
     }
 
     if(!_verifyCombatState(attacker,defender->getId()))
@@ -662,9 +701,11 @@ const char* postureName(uint64 posture)
 
 } // namespace
 
-float CombatManager::betweenBodies(float distance, const CreatureObject* one, const CreatureObject* other)
+float CombatManager::betweenBodies(const CreatureObject* one, const CreatureObject* other)
 {
-    return std::max(distance - one->getBodyReach() - other->getBodyReach(), 0.0f);
+    // In the world: one of them may be in a building, whose rooms have
+    // coordinates of their own.
+    return std::max(glm::distance(one->getWorldPosition(), other->getWorldPosition()) - one->getBodyReach() - other->getBodyReach(), 0.0f);
 }
 
 // Heavy weapons are told by their model: half of them are in the group of the
@@ -839,6 +880,21 @@ CombatWeapon CombatManager::buildWeapon(Weapon* weapon)
     return w;
 }
 
+bool CombatManager::isCertified(PlayerObject* player, Weapon* weapon) const
+{
+    const auto skills = mCertificates.find(weapon->getItemType());
+    if (skills == mCertificates.end())
+    {
+        return true;
+    }
+    return std::any_of(skills->second.begin(), skills->second.end(), [player] (uint32 id) {
+        // A species' own skill counts whether or not the player has got it: those that
+        // came through the tutorial haven't.
+        const SpeciesList& species = gSkillManager->getSkillById(id)->mSpeciesRequired;
+        return player->checkSkill(id) || std::find(species.begin(), species.end(), player->getRaceId()) != species.end();
+    });
+}
+
 void CombatManager::sendWeaponRanges(PlayerObject* player)
 {
     Weapon* weapon = dynamic_cast<Weapon*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
@@ -937,6 +993,11 @@ bool isRanged(Weapon* weapon)
     return (weapon->getGroup() & (WeaponGroup_Rifle | WeaponGroup_Pistol | WeaponGroup_Carbine | WeaponGroup_Flamethrower | WeaponGroup_Launcher | WeaponGroup_Thrown)) != 0;
 }
 
+uint8 barOf(const std::string& pool)
+{
+    return pool == "action" ? HamBar_Action : pool == "mind" ? HamBar_Mind : HamBar_Health;
+}
+
 // A CSR in god mode (/setGodMode) takes no harm.
 bool isGodPlayer(CreatureObject* creature)
 {
@@ -975,7 +1036,7 @@ uint32 CombatManager::getDefaultAttackAnimation(Weapon* weapon, CreatureObject* 
     }
 
     // A strong hit, for who takes it, shakes it more: a tenth of the pool. Reconstructed.
-    const uint8 bar = outcome.pool == "action" ? HamBar_Action : outcome.pool == "mind" ? HamBar_Mind : HamBar_Health;
+    const uint8 bar = barOf(outcome.pool);
     const bool strong = defender->getCreoGroup() != CreoGroup_AttackableObject
         && outcome.damage * 10 >= defender->getHam()->getPropertyValue(bar, HamProperty_MaxHitpoints);
 
@@ -1111,6 +1172,10 @@ void CombatManager::_damagePools(CreatureObject* defender, MainPools damage, uin
     {
         return;
     }
+    if (playerId)
+    {
+        defender->setLastHitBy(playerId);
+    }
     const int32 total = damage[0] + damage[1] + damage[2];
     const bool object = defender->getCreoGroup() == CreoGroup_AttackableObject;
     if (object)
@@ -1157,7 +1222,8 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
         for (ObjectSet::iterator it = around.begin(); it != around.end(); ++it)
         {
             CreatureObject* creature = dynamic_cast<CreatureObject*>(*it);
-            if (creature && creature->getCreoGroup() != CreoGroup_AttackableObject && _canFight(attacker, creature))
+            if (creature && creature->getCreoGroup() != CreoGroup_AttackableObject && _canFight(attacker, creature)
+                    && Sight::canSee(attacker, creature))
             {
                 targets.push_back(creature);
             }
@@ -1190,9 +1256,13 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
             tell(attacker, "combat_effects", "taunt_no_player");
             return false;
         }
-        if (glm::distance(attacker->mPosition, target->mPosition) > range)
+        if (glm::distance(attacker->getWorldPosition(), target->getWorldPosition()) > range)
         {
             gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), attacker);
+            return false;
+        }
+        if (!_seesTarget(attacker, target, cmdProperties))
+        {
             return false;
         }
         targets.push_back(target);
@@ -1226,7 +1296,7 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
         CombatAttack attack;
         attack.attacker = buildSide(attacker);
         attack.defender = buildSide(defender);
-        attack.distance = glm::distance(attacker->mPosition, defender->mPosition);
+        attack.distance = glm::distance(attacker->getWorldPosition(), defender->getWorldPosition());
         bool landed = false;
         float chance = 0, duration = 0;
         if (!mRules.move(name, attack, cmdProperties->mIntimidateChance, landed, chance, duration))
@@ -1303,8 +1373,8 @@ void CombatManager::timeState(uint64 creatureId, uint64 state, uint64 durationMs
 void CombatManager::statesCleared(uint64 creatureId)
 {
     mTimedStates.Drop(creatureId);
-    mBleeds.erase(std::remove_if(mBleeds.begin(), mBleeds.end(),
-        [creatureId] (const Bleed& bleed) { return bleed.creatureId == creatureId; }), mBleeds.end());
+    mLasting.erase(std::remove_if(mLasting.begin(), mLasting.end(),
+        [creatureId] (const Lasting& lasting) { return lasting.creatureId == creatureId; }), mLasting.end());
     mBuffs.erase(std::remove_if(mBuffs.begin(), mBuffs.end(),
         [creatureId] (const TimedBuff& buff) { return buff.creatureId == creatureId && stateBuff(buff.name); }), mBuffs.end());
     mCoverSpots.erase(creatureId);
@@ -1331,6 +1401,15 @@ void CombatManager::flatCosts(CreatureObject* creature, const ObjectControllerCm
     case opOCtumbletoprone:
     case opOCtumbletostanding:
         break;
+    case opOCburstrun:
+        if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
+        {
+            const int32 skill = player->getSkillModValue(SMod_burst_run) + gGroupManager->getLeaderBurstRun(player);
+            health = common::BurstRunCost(health, skill);
+            action = common::BurstRunCost(action, skill);
+            mind = common::BurstRunCost(mind, skill);
+        }
+        return;
     default:
         return;
     }
@@ -1504,7 +1583,7 @@ bool CombatManager::handleAim(PlayerObject* player, uint64 targetId, ObjectContr
     // Everyone around reads who is aimed at, if it is somebody to shoot at.
     CreatureObject* target = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId));
     if (_canFight(player, target)
-        && mRules.inRange(attack.weapon, betweenBodies(glm::distance(player->mPosition, target->mPosition), player, target)))
+        && mRules.inRange(attack.weapon, betweenBodies(player, target)))
     {
         gMessageLib->sendCombatSpam(player, target, 0, "cbt_spam", "aim");
     }
@@ -1572,8 +1651,8 @@ bool CombatManager::handleTumble(PlayerObject* player, uint64 targetId, uint32 p
     CreatureObject* target = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId));
     Weapon* weapon = dynamic_cast<Weapon*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
     if (posture != CreaturePosture_Upright && weapon && isRanged(weapon) && _canFight(player, target)
-        && mRules.inRange(buildWeapon(weapon), betweenBodies(glm::distance(player->mPosition, target->mPosition), player, target))
-        && !_tooClose(player, target, &roll, weapon)
+        && mRules.inRange(buildWeapon(weapon), betweenBodies(player, target))
+        && !_tooClose(player, target, &roll, weapon) && Sight::canSee(player, target)
         && _verifyCombatState(player, target->getId()))
     {
         roll.mAnimationCrc = BString("fire_acrobatic").getCrc();
@@ -1665,198 +1744,234 @@ void CombatManager::_endAim(CreatureObject* attacker, Weapon* weapon)
     }
 }
 
-void CombatManager::applyWounds(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId, uint32 xpType)
+void CombatManager::applyWounds(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome, uint32 xpType)
 {
     if (defender->getCreoGroup() == CreoGroup_AttackableObject || defender->isIncapacitated() || defender->isDead()
             || isGodPlayer(defender))
     {
         return;
     }
-
-    const uint8 bar = outcome.pool == "action" ? HamBar_Action : outcome.pool == "mind" ? HamBar_Mind : HamBar_Health;
-    if (outcome.wound > 0)
+    for (const auto& wound : outcome.wounds)
     {
-        defender->getHam()->updatePropertyValue(bar, HamProperty_Wounds, outcome.wound, false, true);
-        LOG(INFO) << "Combat wound " << outcome.wound << " " << outcome.pool << " on " << defender->getId();
+        defender->getHam()->updatePropertyValue(barOf(wound.first), HamProperty_Wounds, wound.second, false, true);
+        _addFatigue(defender, outcome.fatigue);
+        LOG(INFO) << "Combat wound " << wound.second << " " << wound.first << " on " << defender->getId();
     }
-    // Also from a hit that was dodged or countered, which leaves no wound.
-    if (outcome.bleed > 0 && outcome.bleedInterval > 0 && outcome.bleedDuration > 0)
+    // One text for a hit, whichever of its wounds has something to tell first.
+    const char* text = nullptr;
+    for (const CombatLasting& lasting : outcome.lasting)
     {
-        _startBleeding(defender, bar, outcome.bleed, outcome.bleedInterval, outcome.bleedDuration, playerId, xpType);
+        const char* started = _startLasting(attacker, defender, lasting, xpType);
+        text = text ? text : started;
     }
-
-    // Battle fatigue only matters to players (it hampers wound healing).
-    // The rules give fractions (a quarter a hit); they add up until whole.
-    if (outcome.fatigue > 0 && defender->getType() == ObjType_Player)
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(defender); player && text)
     {
-        float& carry = mFatigueCarry[defender->getId()];
-        carry += outcome.fatigue;
-        int32 whole = static_cast<int32>(carry);
-        carry -= static_cast<float>(whole);
-        if (whole > 0)
-        {
-            defender->getHam()->updateBattleFatigue(whole, true);
-        }
+        gMessageLib->SendSystemMessage(::common::OutOfBand("dot_message", text), player);
+    }
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(attacker); player && outcome.lastingResisted)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("dot_message", "dot_resisted", 0, defender->getId(), 0), player);
+    }
+}
+
+// Battle fatigue only matters to players (it hampers wound healing). The rules
+// give fractions; they add up until whole.
+void CombatManager::_addFatigue(CreatureObject* creature, float fatigue)
+{
+    if (fatigue <= 0 || creature->getType() != ObjType_Player)
+    {
+        return;
+    }
+    float& carry = mFatigueCarry[creature->getId()];
+    carry += fatigue;
+    const int32 whole = static_cast<int32>(carry);
+    carry -= static_cast<float>(whole);
+    if (whole > 0)
+    {
+        creature->getHam()->updateBattleFatigue(whole, true);
+        gMessageLib->sendCombatSpam(creature, creature, whole, "cbt_spam", "shock_wound");
     }
 }
 
 bool CombatManager::isBleeding(CreatureObject* creature) const
 {
-    for (size_t i = 0; i < mBleeds.size(); ++i)
-    {
-        if (mBleeds[i].creatureId == creature->getId())
-        {
-            return true;
-        }
-    }
-    return false;
+    return _suffers(creature->getId(), false);
 }
 
-void CombatManager::_startBleeding(CreatureObject* creature, uint8 bar, int32 perTick, float interval, float duration,
-                                   uint64 playerId, uint32 xpType)
+bool CombatManager::_suffers(uint64 creatureId, bool fire) const
 {
-    if (isGodPlayer(creature))
-    {
-        return;
-    }
-    uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-    uint64 expires = now + static_cast<uint64>(duration * 1000.0f);
-    bool wasBleeding = isBleeding(creature);
-
-    // A new wound to a pool that bleeds already: the stronger bleed, for the
-    // longer time. A weaker one earns only the time it adds.
-    for (size_t i = 0; i < mBleeds.size(); ++i)
-    {
-        if (mBleeds[i].creatureId == creature->getId() && mBleeds[i].bar == bar)
-        {
-            Bleed& bleed = mBleeds[i];
-            const bool longer = expires > bleed.expires;
-            bleed.expires = std::max(bleed.expires, expires);
-            if (perTick > bleed.perTick)
-            {
-                bleed.perTick = perTick;
-                bleed.credits.clear();
-            }
-            if (!bleed.credits.empty() && bleed.credits.back().playerId == playerId && bleed.credits.back().xpType == xpType)
-            {
-                bleed.credits.back().until = bleed.expires;
-            }
-            else if (bleed.credits.empty() || longer)
-            {
-                bleed.credits.push_back({ bleed.expires, playerId, xpType });
-            }
-            return;
-        }
-    }
-    uint64 intervalMs = static_cast<uint64>(interval * 1000.0f);
-    Bleed bleed = { creature->getId(), bar, perTick, intervalMs, now + intervalMs, expires, { { expires, playerId, xpType } } };
-    mBleeds.push_back(bleed);
-    LOG(INFO) << "Bleeding " << perTick << " every " << interval << " s for " << duration << " s, bar "
-              << static_cast<uint32>(bar) << " on " << creature->getId();
-
-    if (!wasBleeding)
-    {
-        gStateManager.setCurrentActionState(creature, CreatureState_Bleeding);
-        if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
-        {
-            gMessageLib->SendSystemMessage(L"You are bleeding!", player);
-        }
-    }
+    return std::any_of(mLasting.begin(), mLasting.end(),
+        [&] (const Lasting& lasting) { return lasting.creatureId == creatureId && lasting.fire == fire; });
 }
 
-void CombatManager::_tickBleeding(uint64 now)
+const char* CombatManager::_startLasting(CreatureObject* attacker, CreatureObject* creature, const CombatLasting& lasting, uint32 xpType)
 {
-    for (size_t i = 0; i < mBleeds.size(); )
+    // Droids and vehicles don't bleed (notes, 17 March 2004).
+    if (!lasting.fire && creature->getMachine())
     {
-        Bleed& bleed = mBleeds[i];
-        CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(bleed.creatureId));
-        // Incapacitation and death end it; so does its time running out.
-        bool over = !creature || creature->isIncapacitated() || creature->isDead() || bleed.expires <= now;
-        if (!over && bleed.nextTick <= now)
+        return nullptr;
+    }
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    const uint64 interval = static_cast<uint64>(lasting.interval * 1000.0f);
+    PlayerObject* attackingPlayer = dynamic_cast<PlayerObject*>(attacker);
+    const Lasting fresh = { creature->getId(), attacker->getId(), attackingPlayer ? attackingPlayer->getId() : 0, xpType,
+        lasting.fire, barOf(lasting.pool), lasting.damage, interval, now + interval, lasting.ticks,
+        lasting.wound, lasting.fatigue, lasting.woundsGrow, 0 };
+
+    const char* text = lasting.fire ? "start_fire" : "start_bleeding";
+    if (_suffers(fresh.creatureId, fresh.fire))
+    {
+        text = lasting.fire ? "increase_fire" : "increase_bleeding";
+    }
+    auto own = std::find_if(mLasting.begin(), mLasting.end(), [&] (const Lasting& other)
+        { return other.creatureId == fresh.creatureId && other.attackerId == fresh.attackerId && other.fire == fresh.fire
+              && (other.fire || other.bar == fresh.bar); });
+    if (own == mLasting.end())
+    {
+        mLasting.push_back(fresh);
+    }
+    // A weaker one changes nothing, any other begins anew in its place (wiki,
+    // Bleeds and Fire Dots).
+    else if (fresh.damage < own->damage)
+    {
+        return nullptr;
+    }
+    else
+    {
+        text = fresh.damage > own->damage ? text : nullptr;
+        *own = fresh;
+    }
+    LOG(INFO) << (fresh.fire ? "Fire " : "Bleeding ") << fresh.damage << " every " << lasting.interval << " s, " << fresh.ticks
+              << " times, bar " << static_cast<uint32>(fresh.bar) << " on " << fresh.creatureId << " by " << fresh.attackerId;
+
+    const CreatureState state = fresh.fire ? CreatureState_OnFire : CreatureState_Bleeding;
+    if (!creature->states.checkState(state))
+    {
+        gStateManager.setCurrentActionState(creature, state);
+    }
+    return text;
+}
+
+void CombatManager::_tickLasting(uint64 now)
+{
+    // What ended, by creature and whether it is the fire.
+    std::set<std::pair<uint64, bool> > ended;
+    for (Lasting& lasting : mLasting)
+    {
+        CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(lasting.creatureId));
+        // Incapacitation and death end it, and water puts a fire out ("submerse a
+        // player avatar in a static body of water", notes, 17 March 2004).
+        if (!creature || creature->isIncapacitated() || creature->isDead()
+                || (lasting.fire && !creature->getParentId() && gHeightmap
+                    && gHeightmap->isWater(creature->mPosition.x, creature->mPosition.z)))
         {
-            bleed.nextTick += bleed.interval;
-            const uint64 id = bleed.creatureId;
-            const uint8 bar = bleed.bar;
-            mTimedStates.End(id, kDelayed);
-            // "XP rewards in combat now correctly reflect amount of damage that
-            // was done by dots" (Publish 6 notes, 11 February 2004).
-            if (NPCObject* npc = dynamic_cast<NPCObject*>(creature))
-            {
-                while (bleed.credits.size() > 1 && bleed.credits.front().until <= now)
-                {
-                    bleed.credits.erase(bleed.credits.begin());
-                }
-                MainPools drained = {};
-                drained[bar == HamBar_Action ? 1 : bar == HamBar_Mind ? 2 : 0] = bleed.perTick;
-                npc->creditDamage(bleed.credits.front().playerId, bleed.credits.front().xpType, drained);
-            }
-            creature->getHam()->updatePropertyValue(bar, HamProperty_CurrentHitpoints, -bleed.perTick, true);
-            // The drain may have incapacitated or killed it, which ends its
-            // bleeds (statesCleared): another one is in this place then.
-            if (i >= mBleeds.size() || mBleeds[i].creatureId != id || mBleeds[i].bar != bar)
-            {
-                continue;
-            }
-            creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(id));
-            over = !creature || creature->isIncapacitated() || creature->isDead();
+            lasting.ticks = 0;
         }
-        if (!over)
+        else if (lasting.nextTick <= now)
         {
-            ++i;
-            continue;
+            lasting.nextTick += lasting.interval;
+            --lasting.ticks;
+            _tick(lasting, creature);
         }
-        uint64 creatureId = mBleeds[i].creatureId;
-        mBleeds[i] = mBleeds.back();
-        mBleeds.pop_back();
-        _bleedingEnded(creatureId);
+        if (lasting.ticks <= 0)
+        {
+            ended.insert(std::make_pair(lasting.creatureId, lasting.fire));
+        }
+    }
+    mLasting.erase(std::remove_if(mLasting.begin(), mLasting.end(),
+        [] (const Lasting& lasting) { return lasting.ticks <= 0; }), mLasting.end());
+    for (const auto& one : ended)
+    {
+        _lastingEnded(one.first, one.second);
     }
 }
 
-void CombatManager::_bleedingEnded(uint64 creatureId)
+// "Dots no longer incapacitate the target. If a given dot pulse would reduce the
+// target to less than one, the pool is instead taken down to 1" (notes, 13
+// November 2003).
+void CombatManager::_tick(Lasting& lasting, CreatureObject* creature)
 {
-    for (size_t i = 0; i < mBleeds.size(); ++i)
+    Ham* ham = creature->getHam();
+    const int32 damage = std::min(lasting.damage, ham->getPropertyValue(lasting.bar, HamProperty_CurrentHitpoints) - 1);
+    if (damage > 0)
     {
-        if (mBleeds[i].creatureId == creatureId)
+        mTimedStates.End(lasting.creatureId, kDelayed);
+        // "XP rewards in combat now correctly reflect amount of damage that was
+        // done by dots" (notes, 11 February 2004).
+        if (NPCObject* npc = dynamic_cast<NPCObject*>(creature))
         {
-            return;
+            MainPools drained = {};
+            drained[lasting.bar == HamBar_Action ? 1 : lasting.bar == HamBar_Mind ? 2 : 0] = damage;
+            npc->creditDamage(lasting.playerId, lasting.xpType, drained);
+            npc->updateLootDamage(lasting.playerId, damage);
         }
+        ham->updatePropertyValue(lasting.bar, HamProperty_CurrentHitpoints, -damage, true);
     }
-    LOG(INFO) << "Bleeding on " << creatureId << " ended";
+    lasting.woundCarry += lasting.wound * (100 + lasting.woundsGrow * ham->getBattleFatigue()) / 100;
+    const int32 wound = static_cast<int32>(lasting.woundCarry);
+    lasting.woundCarry -= static_cast<float>(wound);
+    if (wound > 0)
+    {
+        // The two other stats of a pool follow it.
+        const uint8 bar = lasting.fire ? lasting.bar : static_cast<uint8>(lasting.bar + 1 + gRandom->getRand() % 2);
+        ham->updatePropertyValue(bar, HamProperty_Wounds, wound, false, true);
+    }
+    _addFatigue(creature, lasting.fatigue);
+    LOG(INFO) << (lasting.fire ? "Fire" : "Bleeding") << " tick " << std::max(damage, 0) << " and wound " << wound << ", bar "
+              << static_cast<uint32>(lasting.bar) << " on " << lasting.creatureId << ", " << lasting.ticks << " to come";
+}
+
+void CombatManager::_lastingEnded(uint64 creatureId, bool fire)
+{
     CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(creatureId));
-    if (!creature)
+    if (!creature || _suffers(creatureId, fire))
     {
         return;
     }
-    if (creature->states.checkState(CreatureState_Bleeding))
+    LOG(INFO) << (fire ? "Fire" : "Bleeding") << " on " << creatureId << " ended";
+    const CreatureState state = fire ? CreatureState_OnFire : CreatureState_Bleeding;
+    if (creature->states.checkState(state))
     {
-        gStateManager.removeActionState(creature, CreatureState_Bleeding);
+        gStateManager.removeActionState(creature, state);
     }
     PlayerObject* player = dynamic_cast<PlayerObject*>(creature);
     if (player && !player->isIncapacitated() && !player->isDead())
     {
-        gMessageLib->SendSystemMessage(L"You have stopped bleeding.", player);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("dot_message", fire ? "stop_fire" : "stop_bleeding"), player);
     }
 }
 
-bool CombatManager::stopBleeding(CreatureObject* creature)
+bool CombatManager::treatBleeding(CreatureObject* creature, int32 amount)
 {
-    bool found = false;
-    for (size_t i = 0; i < mBleeds.size(); )
+    std::vector<Lasting*> bleeding;
+    for (Lasting& lasting : mLasting)
     {
-        if (mBleeds[i].creatureId == creature->getId())
+        if (lasting.creatureId == creature->getId() && !lasting.fire)
         {
-            mBleeds[i] = mBleeds.back();
-            mBleeds.pop_back();
-            found = true;
-            continue;
+            bleeding.push_back(&lasting);
         }
-        ++i;
     }
-    if (found)
+    std::sort(bleeding.begin(), bleeding.end(), [] (const Lasting* a, const Lasting* b) { return a->damage > b->damage; });
+    for (Lasting* lasting : bleeding)
     {
-        _bleedingEnded(creature->getId());
+        const int32 taken = std::min(amount, lasting->damage);
+        lasting->wound -= lasting->wound * taken / lasting->damage;
+        lasting->damage -= taken;
+        amount -= taken;
     }
-    return found;
+    const uint64 id = creature->getId();
+    mLasting.erase(std::remove_if(mLasting.begin(), mLasting.end(),
+        [id] (const Lasting& lasting) { return lasting.creatureId == id && lasting.damage <= 0; }), mLasting.end());
+    if (!isBleeding(creature))
+    {
+        _lastingEnded(id, false);
+        return true;
+    }
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("dot_message", "decrease_bleeding"), player);
+    }
+    return false;
 }
 
 //======================================================================================================================
@@ -1867,7 +1982,11 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 	attack.attacker = buildSide(attacker);
 	attack.defender = buildSide(defender);
 	attack.weapon = buildWeapon(weapon);
-	attack.distance = betweenBodies(glm::distance(attacker->mPosition, defender->mPosition), attacker, defender);
+	if (PlayerObject* player = dynamic_cast<PlayerObject*>(attacker))
+	{
+		attack.weapon.certified = isCertified(player, weapon);
+	}
+	attack.distance = betweenBodies(attacker, defender);
 	if (cmdProperties->mDamageMultiplier)
 	{
 		attack.damageMultiplier = cmdProperties->mDamageMultiplier;
@@ -1889,6 +2008,11 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 		attack.pools.push_back("mind");
 	}
 	attack.parts = cmdProperties->mHitParts;
+	attack.bleedPercent = cmdProperties->mBleedPercent;
+	attack.bleedDuration = cmdProperties->mBleedDuration;
+	attack.bleedParts = cmdProperties->mBleedParts;
+	attack.firePercent = cmdProperties->mFirePercent;
+	attack.fireDuration = cmdProperties->mFireDuration;
 
 	// A special (anything but the default attack, 0xa8fef90a): its to-hit
 	// modifier, costs and effects (command_table, migration 010).
@@ -1915,6 +2039,37 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 		}
 	}
 	return attack;
+}
+
+void CombatManager::_tellWhy(CreatureObject* attacker, ObjectControllerCmdProperties* cmdProperties, const char* text, uint64 told)
+{
+	const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+	PlayerObject* player = dynamic_cast<PlayerObject*>(attacker);
+	if (player && (cmdProperties->mCmdCrc != opOCattack || mTimedStates.Ends(player->getId(), told) <= now))
+	{
+		gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", text), player);
+		mTimedStates.Set(player->getId(), told, now + 10000);
+	}
+}
+
+bool CombatManager::_seesTarget(CreatureObject* attacker, CreatureObject* target, ObjectControllerCmdProperties* cmdProperties)
+{
+	std::string why;
+	if (Sight::canSee(attacker, target, &why))
+	{
+		// Out of view again later on, he hears of it at once.
+		mTimedStates.End(attacker->getId(), kToldUnseen);
+		return true;
+	}
+	if (cmdProperties->mCmdCrc != opOCattack || mTimedStates.Ends(attacker->getId(), kToldUnseen) <= Anh_Utils::Clock::getSingleton()->getLocalTime())
+	{
+		// For whoever reports a target in plain view that was refused.
+		const glm::vec3 a = attacker->getWorldPosition(), b = target->getWorldPosition();
+		LOG(INFO) << "Sight: " << attacker->getId() << " at " << a.x << ", " << a.y << ", " << a.z << " (" << attacker->getParentId()
+		          << ") can't see " << target->getId() << " at " << b.x << ", " << b.y << ", " << b.z << " (" << target->getParentId() << "): " << why;
+	}
+	_tellWhy(attacker, cmdProperties, "cansee_fail", kToldUnseen);
+	return false;
 }
 
 bool CombatManager::_tooClose(CreatureObject* attacker, CreatureObject* defender, ObjectControllerCmdProperties* cmdProperties, Weapon* weapon)
@@ -1982,7 +2137,8 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
 
     // A cone points from the attacker at the main target and widens to its
     // width at its far end, wherever that is. Reconstructed.
-    glm::vec3 forward = defender->mPosition - attacker->mPosition;
+    const glm::vec3 from = attacker->getWorldPosition();
+    glm::vec3 forward = defender->getWorldPosition() - from;
     forward.y = 0;
     if (glm::length(forward) > 0.001f)
     {
@@ -1999,7 +2155,7 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
         {
             continue;
         }
-        glm::vec3 offset = other->mPosition - attacker->mPosition;
+        glm::vec3 offset = other->getWorldPosition() - from;
         offset.y = 0;
         if (glm::length(offset) > farthest)
         {
@@ -2013,6 +2169,11 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
             {
                 continue;
             }
+        }
+        // Not those behind a wall: nobody starts a fight with them either.
+        if (!Sight::canSee(attacker, other))
+        {
+            continue;
         }
         if (_verifyCombatState(attacker, other->getId()))
         {
@@ -2122,14 +2283,14 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 		{
 			if (player)
 			{
-                npc->updateDamage(player->getId(), player->getGroupId(), -multipliedDamage, player->states.getPosture(), glm::distance(defender->mPosition, player->mPosition));
+                npc->updateDamage(player->getId(), player->getGroupId(), -multipliedDamage, player->states.getPosture(), glm::distance(defender->getWorldPosition(), player->getWorldPosition()));
 			}
 		}
 
 		const uint64 playerId = player ? player->getId() : 0;
 		const uint32 xpType = player ? experienceType(weapon) : 0;
 		applyDamage(defender, outcome, playerId, xpType);
-		applyWounds(defender, outcome, playerId, xpType);
+		applyWounds(attacker, defender, outcome, xpType);
 		// ... and more creatures come out of it.
 		if (lair)
 		{
@@ -2152,10 +2313,10 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
             }
         }
     }
-    // Dodged or countered: only the bleeding.
+    // Dodged or countered: only bleeding and fire.
     else if (outcome.hit)
     {
-        applyWounds(defender, outcome);
+        applyWounds(attacker, defender, outcome, dynamic_cast<PlayerObject*>(attacker) ? experienceType(weapon) : 0);
     }
 
 
@@ -2555,7 +2716,7 @@ bool CombatManager::_expireStates(uint64 callTime, void* ref)
 		}
 	}
 
-	_tickBleeding(now);
+	_tickLasting(now);
 
 	for (size_t i = 0; i < mBuffs.size(); )
 	{

@@ -182,6 +182,9 @@ public sealed record CombatWeapon
 
     /// <summary>In percent.</summary>
     public double WoundChance { get; init; }
+
+    /// <summary>Whether its wielder has learned its use. Creatures have.</summary>
+    public bool Certified { get; init; } = true;
 }
 
 /// <summary>An effect of a special: its chance in percent, and its seconds (0: the usual).</summary>
@@ -222,10 +225,32 @@ public sealed record CombatAttack
     public int Parts { get; init; } = 1;
 
     public IReadOnlyDictionary<CombatEffect, EffectChance> Effects { get; init; } = none;
+
+    /// <summary>The bleeding and the fire the special causes, if it does (Health Shot, Torso Shot).</summary>
+    public LastingShare Bleeding { get; init; }
+    public LastingShare Fire { get; init; }
 }
 
-/// <summary>The bleeding a wound causes: points for each tick, seconds between ticks and in all.</summary>
-public readonly record struct Bleeding(int Amount, double Interval, double Duration);
+/// <summary>
+/// The bleeding or fire of a special: how much of the hit each tick does, in percent; the seconds it lasts;
+/// and into how many wounds it is split, each somewhere by itself (Bleeding Shot).
+/// </summary>
+public readonly record struct LastingShare(double Percent, double Duration, int Parts = 1);
+
+public enum LastingKind
+{
+    Bleeding,
+    Fire
+}
+
+/// <summary>
+/// Bleeding or fire on one pool: the points of each tick, the seconds between two and how many there are.
+/// Each tick also wounds, bleeding one of the pool's other two stats, fire the pool itself, and leaves
+/// battle fatigue; fractions add up. WoundsGrow: percent more wounds for each point of battle fatigue
+/// the target has.
+/// </summary>
+public readonly record struct LastingDamage(LastingKind Kind, Pool Pool, int Damage, double Interval, int Ticks,
+    double Wound, double Fatigue = 0, double WoundsGrow = 0);
 
 /// <summary>
 /// What one body part took: the damage to each pool, and what the armour there kept out (less than
@@ -239,7 +264,7 @@ public sealed record AttackResult
 
     /// <summary>
     /// Of a hit: blocked, which <see cref="Damage"/> has in it already, or dodged or countered,
-    /// which leaves no damage and no wound. <see cref="Effects"/> and <see cref="Bleeding"/> land all the same.
+    /// which leaves no damage and no wounds. <see cref="Effects"/> and <see cref="Lasting"/> land all the same.
     /// </summary>
     public Defense Defense { get; init; }
 
@@ -261,12 +286,17 @@ public sealed record AttackResult
     /// <summary>Seconds until the next attack.</summary>
     public double Delay { get; init; }
 
-    /// <summary>A wound to <see cref="Pool"/>.</summary>
-    public int Wound { get; init; }
-    public Bleeding Bleeding { get; init; }
+    /// <summary>The wounds it leaves, one after the other. At most four.</summary>
+    public IReadOnlyList<(Pool Pool, int Points)> Wounds { get; init; } = [];
 
-    /// <summary>Battle fatigue the defender gains; fractions add up.</summary>
+    /// <summary>Battle fatigue the defender gains with each of the wounds; fractions add up.</summary>
     public double Fatigue { get; init; }
+
+    /// <summary>The bleeding and fire it starts, at most four.</summary>
+    public IReadOnlyList<LastingDamage> Lasting { get; init; } = [];
+
+    /// <summary>The special's bleeding or fire didn't take hold.</summary>
+    public bool LastingResisted { get; init; }
 
     /// <summary>The effects that landed, and their seconds. At most eight.</summary>
     public IReadOnlyList<(CombatEffect Effect, double Duration)> Effects { get; init; } = [];
@@ -305,6 +335,23 @@ public readonly record struct RangeField(char Type, double Value)
     public static RangeField Float(double value) => new('f', value);
 }
 
+/// <summary>What killed a player.</summary>
+public enum DeathCause
+{
+    /// <summary>A creature, an NPC or anything else.</summary>
+    Ordinary,
+    /// <summary>The other side of the civil war, players and NPCs.</summary>
+    Faction,
+    /// <summary>A player he had a duel with.</summary>
+    Duel,
+}
+
+/// <summary>
+/// What a clone costs: wounds of health, action and mind each, battle fatigue, how much of
+/// their whole condition his things lose, in percent, and whether insured ones stay insured.
+/// </summary>
+public readonly record struct CloneCost(int Wounds, int BattleFatigue, double Wear, double InsuredWear, bool StaysInsured);
+
 /// <summary>
 /// The combat rules: the zone asks these for every attack. One script
 /// (data/script/combat/rules.cs) has them. No waiting here, and nothing of
@@ -331,8 +378,16 @@ public abstract class CombatRules
     /// <summary>What the client is told about the weapon, at most eight fields; null: nothing.</summary>
     public abstract IReadOnlyList<RangeField>? ClientRanges(CombatWeapon weapon);
 
-    /// <summary>The count-th incapacitation in the window: whether it kills, else its seconds.</summary>
-    public abstract (bool Dies, int Seconds) Incap(int count);
+    /// <summary>An incapacitation: whether it kills, else its seconds.</summary>
+    /// <param name="count">Which one it is in the window, from 1.</param>
+    /// <param name="recovery">The seconds its pools need to regenerate from what the last hit took too much.</param>
+    public abstract (bool Dies, int Seconds) Incap(int count, double recovery);
+
+    /// <summary>What a clone costs its player.</summary>
+    /// <param name="cause">What killed him.</param>
+    /// <param name="stored">He chose the facility where his clone data is stored.</param>
+    /// <param name="free">One of a new player's free deaths.</param>
+    public abstract CloneCost Clone(DeathCause cause, bool stored, bool free);
 
     /// <summary>For how many seconds incapacitations are counted.</summary>
     public abstract int IncapWindow { get; }

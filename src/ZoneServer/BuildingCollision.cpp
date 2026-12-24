@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/BuildingCollision.h"
 
 #include "Common/GridPath.h"
+#include "Common/RoomSight.h"
 
 #include <algorithm>
 #include <cmath>
@@ -89,6 +90,46 @@ void BuildingCollision::init(const std::string& folder, const std::string& plane
                  << folder << "building_layouts.txt";
 }
 
+// The outer walls are closed where the doorways are, some a porch's depth in
+// front of the door. How near a front door they block no sight: as far as the
+// walls that stand right before its middle, and a metre more.
+static float Porch(const common::LayoutPortal& door, const std::vector<common::LayoutTriangle>& walls)
+{
+    const float kDeepest = 5.0f;
+    if (door.outline.size() < 3)
+    {
+        return 0.0f;
+    }
+    glm::vec3 middle(0.0f);
+    for (const common::LayoutPoint& p : door.outline)
+    {
+        middle += glm::vec3(p.x, p.y, p.z) / float(door.outline.size());
+    }
+    auto from = [&](size_t k) {
+        return glm::vec3(door.outline[k].x, door.outline[k].y, door.outline[k].z) - middle;
+    };
+    glm::vec3 ahead = glm::cross(from(0), from(1));
+    if (glm::length(ahead) < 1e-4f)
+    {
+        return 1.0f;
+    }
+    ahead = glm::normalize(ahead) * kDeepest;
+    float depth = 0.0f;
+    for (const common::LayoutTriangle& wall : walls)
+    {
+        for (const glm::vec3& end : {middle + ahead, middle - ahead})
+        {
+            float at = 0.0f;
+            if (common::SegmentHitsTriangle(common::LayoutPoint{middle.x, middle.y, middle.z},
+                                            common::LayoutPoint{end.x, end.y, end.z}, wall, &at))
+            {
+                depth = std::max(depth, at * kDeepest);
+            }
+        }
+    }
+    return depth + 1.0f;
+}
+
 const BuildingCollision::Outside* BuildingCollision::_outside(const std::string& model)
 {
     auto layout = mLayouts.find(model);
@@ -118,6 +159,14 @@ const BuildingCollision::Outside* BuildingCollision::_outside(const std::string&
     {
         outside = std::make_shared<Outside>();
         outside->walls = pob.cells[0].collision;
+        for (const common::LayoutLink& link : pob.cells[0].links)
+        {
+            if (link.portal >= 0 && size_t(link.portal) < pob.portals.size())
+            {
+                const common::LayoutPortal& portal = pob.portals[size_t(link.portal)];
+                outside->doors.push_back(Door{portal, Porch(portal, outside->walls)});
+            }
+        }
         outside->lo = glm::vec3(1e9f);
         outside->hi = glm::vec3(-1e9f);
         float radius = 0.0f;
@@ -306,6 +355,8 @@ void BuildingCollision::_loadScenery(const std::string& path)
             {
                 continue;
             }
+            std::string mark;
+            piece.open = (row >> mark) && mark == "open";
             rotation = glm::normalize(rotation);
             piece.lo = glm::vec3(1e9f);
             piece.hi = glm::vec3(-1e9f);
@@ -363,6 +414,7 @@ void BuildingCollision::_piecesNear(const glm::vec3& a, const glm::vec3& b, std:
     {
         return;
     }
+    _standing();
     if (++mQuery == 0)
     {
         std::fill(mSeen.begin(), mSeen.end(), 0);
@@ -394,7 +446,7 @@ void BuildingCollision::_piecesNear(const glm::vec3& a, const glm::vec3& b, std:
                     mSeen[index] = mQuery;
                     Piece& piece = mPieces[index];
                     // A snapshot building the server has itself is left to
-                    // its layout (looked up once, the world loaded by then).
+                    // its layout.
                     if (piece.server < 0)
                     {
                         piece.server = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(piece.id)) ? 1 : 0;
@@ -436,23 +488,48 @@ float DistanceToSegment(const glm::vec3& a, const glm::vec3& b, const glm::vec3&
 
 }  // namespace
 
+const std::vector<BuildingCollision::Standing>& BuildingCollision::_standing()
+{
+    if (mStandingChanges != gWorldManager->getStructureChanges())
+    {
+        mStandingChanges = gWorldManager->getStructureChanges();
+        mStanding.clear();
+        for (uint64 id : *gWorldManager->getStructureList())
+        {
+            BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(id));
+            const Outside* outside = building ? _outside(building->getModelString().getAnsi()) : nullptr;
+            if (outside)
+            {
+                mStanding.push_back(Standing{id, building->mPosition,
+                                             glm::inverse(glm::normalize(building->mDirection)), outside});
+            }
+        }
+        // Asked anew: a zone's creatures may fight before its buildings are loaded.
+        for (Piece& piece : mPieces)
+        {
+            piece.server = -1;
+        }
+    }
+    return mStanding;
+}
+
 bool BuildingCollision::blocksSight(const glm::vec3& from, const glm::vec3& to, uint64_t* blocker)
 {
-    ObjectIDList* structures = gWorldManager->getStructureList();
-    for (uint64 id : *structures)
+    const float west = std::min(from.x, to.x), east = std::max(from.x, to.x);
+    const float south = std::min(from.z, to.z), north = std::max(from.z, to.z);
+    for (const Standing& standing : _standing())
     {
-        BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(id));
-        if (!building)
+        // Most are nowhere near: a planet may have thousands of houses.
+        const Outside* outside = standing.outside;
+        const float radius = outside->radius;
+        if (standing.centre.x + radius < west || standing.centre.x - radius > east
+                || standing.centre.z + radius < south || standing.centre.z - radius > north
+                || DistanceToSegment(from, to, standing.centre) > radius)
         {
             continue;
         }
-        const Outside* outside = _outside(building->getModelString().getAnsi());
-        if (!outside || DistanceToSegment(from, to, building->mPosition) > outside->radius)
-        {
-            continue;
-        }
-        glm::vec3 a = toBuilding(building, from);
-        glm::vec3 b = toBuilding(building, to);
+        glm::vec3 a = standing.turn * (from - standing.centre);
+        glm::vec3 b = standing.turn * (to - standing.centre);
         // Both ends past the same side of its walls' box: it can't be between.
         if ((a.x < outside->lo.x && b.x < outside->lo.x) || (a.x > outside->hi.x && b.x > outside->hi.x)
                 || (a.y < outside->lo.y && b.y < outside->lo.y) || (a.y > outside->hi.y && b.y > outside->hi.y)
@@ -464,11 +541,19 @@ bool BuildingCollision::blocksSight(const glm::vec3& from, const glm::vec3& to, 
         common::LayoutPoint q {b.x, b.y, b.z};
         for (const common::LayoutTriangle& t : outside->walls)
         {
-            if (common::SegmentHitsTriangle(p, q, t))
+            float at = 0.0f;
+            if (common::SegmentHitsTriangle(p, q, t, &at))
             {
+                const glm::vec3 where = a + (b - a) * at;
+                if (std::any_of(outside->doors.begin(), outside->doors.end(), [&](const Door& door) {
+                        return common::NearDoorway(door.portal, common::LayoutPoint{where.x, where.y, where.z}, door.porch);
+                    }))
+                {
+                    continue;
+                }
                 if (blocker)
                 {
-                    *blocker = id;
+                    *blocker = standing.id;
                 }
                 return true;
             }
@@ -481,7 +566,7 @@ bool BuildingCollision::blocksSight(const glm::vec3& from, const glm::vec3& to, 
     common::LayoutPoint q {to.x, to.y, to.z};
     for (const Piece* piece : pieces)
     {
-        if (!SegmentHitsBox(from, to, piece->lo, piece->hi))
+        if (piece->open || !SegmentHitsBox(from, to, piece->lo, piece->hi))
         {
             continue;
         }
@@ -529,22 +614,6 @@ void BuildingCollision::_footprintsNear(const glm::vec3& a, const glm::vec3& b,
             out->push_back(std::make_pair(piece->id, piece->footprint.get()));
         }
     }
-}
-
-uint64_t BuildingCollision::footprintBetween(const glm::vec3& from, const glm::vec3& to)
-{
-    std::vector<std::pair<uint64_t, const Footprint*>> near;
-    _footprintsNear(from, to, &near);
-    common::GroundPoint a {from.x, from.z};
-    common::GroundPoint b {to.x, to.z};
-    for (const auto& f : near)
-    {
-        if (common::SegmentEnters(a, b, f.second->block) >= 0.0f)
-        {
-            return f.first;
-        }
-    }
-    return 0;
 }
 
 bool BuildingCollision::wayRound(const glm::vec3& from, const glm::vec3& to, glm::vec3* next)
@@ -820,39 +889,6 @@ uint64_t BuildingCollision::cellId(Object* building, int index)
 {
     std::vector<uint64_t> ids = SortedCells(building);
     return (index >= 1 && size_t(index) <= ids.size()) ? ids[size_t(index) - 1] : 0;
-}
-
-bool BuildingCollision::seesBetween(const Object* building, int a, const glm::vec3& pa, int b, const glm::vec3& pb)
-{
-    if (a == b)
-    {
-        return true;
-    }
-    const common::PortalLayout* layout = layoutOf(building);
-    if (!layout || a < 0 || size_t(a) >= layout->cells.size())
-    {
-        return false;
-    }
-    common::LayoutPoint p {pa.x, pa.y, pa.z};
-    common::LayoutPoint q {pb.x, pb.y, pb.z};
-    for (const common::LayoutLink& link : layout->cells[size_t(a)].links)
-    {
-        if (link.cell != b || !link.passable || link.portal < 0 || size_t(link.portal) >= layout->portals.size())
-        {
-            continue;
-        }
-        // Through the doorway's outline (a fan of triangles from its first
-        // point).
-        const std::vector<common::LayoutPoint>& outline = layout->portals[size_t(link.portal)].outline;
-        for (size_t k = 2; k < outline.size(); ++k)
-        {
-            if (common::SegmentHitsTriangle(p, q, common::LayoutTriangle{outline[0], outline[k - 1], outline[k]}))
-            {
-                return true;
-            }
-        }
-    }
-    return false;
 }
 
 bool BuildingCollision::nextStepInCell(const Object* building, int cell, const glm::vec3& from, const glm::vec3& to,

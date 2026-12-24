@@ -311,23 +311,6 @@ void Ham::setPropertyValue(uint8 propertyIndex,uint8 valueIndex, int32 propertyV
 
 //===========================================================================
 //
-// Updates HAM after general change of wounds, like when cloning.
-// Note: The wounds may already have been updated by a DB request (directly into member vars), in this case we use a "propertyDelta" of zero.
-//
-
-void Ham::updateAllWounds(int32 propertyDelta)
-{
-    for (uint8 barIndex = HamBar_Health; barIndex <= HamBar_Willpower; barIndex++)
-    {
-        if (mHamBars[barIndex]->updateWounds(propertyDelta))
-        {
-            gMessageLib->sendCurrentHitpointDeltasCreo6_Single(mParent, barIndex);
-        }
-    }
-}
-
-//===========================================================================
-//
 // Updates wounds on the primary stats only, like when cloning.
 //
 
@@ -419,6 +402,13 @@ int32 Ham::updatePropertyValue(uint8 barIndex,uint8 valueIndex,int32 propertyDel
         int32 oV = mHamBars[barIndex]->getCurrentHitPoints();//make sure we can check whether the object changed
 
         mod = mHamBars[barIndex]->updateWounds(propertyDelta);//check our delta and get the modified (checked and applied) value
+
+        // Health, action and mind fill up again by themselves, the other six are
+        // as high as their wounds let them be.
+        if (mod < 0 && std::find(std::begin(kMainPoolBars), std::end(kMainPoolBars), barIndex) == std::end(kMainPoolBars))
+        {
+            mHamBars[barIndex]->updateCurrentHitpoints(-mod);
+        }
 
         if((oV != mHamBars[barIndex]->getCurrentHitPoints())&& sendUpdate)
         {
@@ -749,6 +739,44 @@ void Ham::updateRegenRates()
             mActionRegenRate = (mActionRegenRate/10) + 1;
             mMindRegenRate = (mMindRegenRate/10) + 1;
         }
+    }
+}
+
+//===========================================================================
+
+float Ham::secondsToRecover()
+{
+    struct { HamProperty& pool; HamProperty& stat; float divider; } pools[] = {
+        { mHealth, mConstitution, gWorldConfig->mHealthRegenDivider },
+        { mAction, mStamina, gWorldConfig->mActionRegenDivider },
+        { mMind, mWillpower, gWorldConfig->mMindRegenDivider },
+    };
+    float seconds = 0;
+    for (auto& each : pools)
+    {
+        if (each.pool.getCurrentHitPoints() <= 0)
+        {
+            const float rate = std::max(each.stat.getCurrentHitPoints(), 1) / each.divider;
+            seconds = std::max(seconds, (each.pool.getOverkill() + 1) / rate);
+        }
+    }
+    return seconds;
+}
+
+void Ham::recover()
+{
+    std::vector<uint8> changed;
+    for (uint8 bar : kMainPoolBars)
+    {
+        if (mHamBars[bar]->getCurrentHitPoints() <= 0)
+        {
+            mHamBars[bar]->setCurrentHitPoints(1);
+            changed.push_back(bar);
+        }
+    }
+    if (!changed.empty())
+    {
+        gMessageLib->sendCurrentHitpointDeltasCreo6(mParent, changed);
     }
 }
 

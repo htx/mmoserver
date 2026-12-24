@@ -214,9 +214,9 @@ void ObjectController::_handleTendWound(uint64 targetId,Message* message,ObjectC
 // firstaid
 //
 
-// Stops bleeding (Medic, Injury Treatment II). The guide says bleeding runs
-// "until it is cured" (p. 85) without naming the cure; First Aid is the
-// medic's command for it.
+// Stops bleeding (Medic, Injury Treatment II): "It now reduces bleeding at a rate of
+// 3 times the medic's injury treatment" (notes, 13 November 2003), so strong bleeding
+// takes several.
 void ObjectController::_handleFirstAid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
     PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
@@ -241,7 +241,8 @@ void ObjectController::_handleFirstAid(uint64 targetId,Message* message,ObjectCo
     }
     if (!gCombatManager->isBleeding(Target))
     {
-        gMessageLib->SendSystemMessage(isSelf ? L"You are not bleeding." : L"Your target is not bleeding.", Medic);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", isSelf ? "healing_response_78" : "healing_response_80",
+                                                            0, Target->getId(), 0), Medic);
         return;
     }
     Ham* ham = Medic->getHam();
@@ -255,10 +256,10 @@ void ObjectController::_handleFirstAid(uint64 targetId,Message* message,ObjectCo
         ham->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -cmdProperties->mMindCost);
     }
     gMessageLib->sendCreatureAnimation(Medic, BString(isSelf ? "heal_self" : "heal_other"));
-    gCombatManager->stopBleeding(Target);
+    const bool stopped = gCombatManager->treatBleeding(Target, 3 * std::max(Medic->getSkillModValue(SMod_healing_injury_treatment), 1));
     if (!isSelf)
     {
-        gMessageLib->SendSystemMessage(L"You stop your target's bleeding.", Medic);
+        gMessageLib->SendSystemMessage(stopped ? L"You stop your target's bleeding." : L"You lessen your target's bleeding.", Medic);
     }
 }
 

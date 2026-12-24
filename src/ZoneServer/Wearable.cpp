@@ -58,23 +58,16 @@ void Wearable::sendAttributes(PlayerObject* playerObject)
     gMessageFactory->addUint32(opAttributeListMessage);
     gMessageFactory->addUint64(mId);
 
-    // Crafted armour has its condition as an attribute; "###/###" stands for the
-    // object's own. One line, whichever it is.
+    // The condition first, and once: most have it among their attributes, too.
     const uint32 conditionKey = BString("condition").getCrc();
-    const AttributeMap::const_iterator own = mAttributeMap.find(conditionKey);
-    const bool crafted = own != mAttributeMap.end() && own->second.find_first_of("123456789") != std::string::npos;
 
-    gMessageFactory->addUint32(static_cast<uint32>(mAttributeMap.size()) + (own == mAttributeMap.end() ? 1 : 0));
+    gMessageFactory->addUint32(static_cast<uint32>(mAttributeMap.size()) + (hasAttribute("condition") ? 0 : 1));
 
-    wchar_t tempValue[64];
-    BString	value;
-
-    swprintf(tempValue,64, L"%u/%u",mMaxCondition - mDamage,mMaxCondition);
-    value = crafted ? own->second.c_str() : "";
+    BString	value = getConditionText().c_str();
     value.convert(BSTRType_Unicode16);
 
     gMessageFactory->addString(BString("condition"));
-    gMessageFactory->addString(crafted ? value : BString(tempValue));
+    gMessageFactory->addString(value);
 
     AttributeMap::iterator			mapIt;
     AttributeOrderList::iterator	orderIt = mAttributeOrderList.begin();

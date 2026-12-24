@@ -107,6 +107,8 @@ public :
 
 private :
 
+    void				_tellZonesLeader();
+
     uint64				mId;
     PlayerList			mMembers;
     uint16				mMemberCount;

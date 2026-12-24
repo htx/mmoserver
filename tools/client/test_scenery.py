@@ -141,6 +141,20 @@ class SceneryTest(unittest.TestCase):
         self.assertTrue(any(line.startswith("object 1 0 10.000 0.000 20.000 0.000000 0.000000 0.000000 1.000000 ")
                             for line in lines))
 
+    def test_what_hides_nobody_is_marked_open(self):
+        shapes, objects = scenery.scenery("tatooine", self.read)
+        fence = (9, objects[0][1], (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
+                 "object/static/structure/dantooine/shared_dant_fence_8m.iff")
+        shapes.append([((0, 0, 0), (0.9, 0, 0.9), (0, 3, 0))])
+        post = (10, len(shapes) - 1, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), "object/static/structure/shared_post.iff")
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "scenery_tatooine.txt")
+            scenery.write(path, "tatooine", shapes, objects + [fence, post])
+            last = {line.split()[1]: line.endswith(" open") for line in open(path) if line.startswith("object")
+                    for line in [line.rstrip("\n")]}
+        # The wall and the pillar (1 m) hide; a fence from see_through.txt and a narrow post don't.
+        self.assertEqual({"1": False, "4": False, "9": True, "10": True}, last)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -432,9 +432,6 @@ public:
     bool _sameBuilding(const Object* other) const;
     AttackableCreature* _nearestEnemy(float range);
     bool _inReach(CreatureObject* other) const;
-    // Whether nothing it knows of stands between it and the other (the
-    // terrain, outdoors; KNOWN_ISSUES #66).
-    bool _canSee(const CreatureObject* other) const;
     // Points a walking step (roaming, going home) round the walls in the
     // way to `destination`, keeping its length (pathfinding); true while
     // it is going round them.

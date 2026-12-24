@@ -60,6 +60,7 @@ public:
 
     int8              mAddress[256];
     uint16            mPort;
+    bool              mLater;
     Session*          mSession;
 };
 
@@ -73,12 +74,12 @@ public:
 
     virtual void					run();
 
-    void                          NewOutgoingConnection(const int8* address, uint16 port);
+    // later: not at once, but in 5 seconds
+    void                          NewOutgoingConnection(const int8* address, uint16 port, bool later);
     void                          RemoveAndDestroySession(Session* session);
 
-    NewConnection*                getNewConnectionInfo(void)  {
-        return &mNewConnection;
-    };
+    // the last one we have opened ourselves; NULL until the thread has made it
+    Session*                      getOutgoingSession(void);
     bool                          getIsRunning(void)          {
         return mIsRunning;
     }

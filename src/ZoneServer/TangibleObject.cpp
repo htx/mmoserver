@@ -28,6 +28,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "DatabaseManager/Database.h"
 
+#include <algorithm>
+#include <cstdio>
+
 
 
 
@@ -197,6 +200,45 @@ void TangibleObject::setCustomNameIncDB(const int8* name)
     db->executePreparedAsync(0, 0,
         std::string("UPDATE ") + db->galaxy() + ".items SET customName=? WHERE id=" + std::to_string(this->getId()),
         {mCustomName.getAnsi()});
+}
+
+//=============================================================================
+
+std::string TangibleObject::getConditionText() const
+{
+    return std::to_string(mMaxCondition - std::min(mDamage, mMaxCondition)) + "/" + std::to_string(mMaxCondition);
+}
+
+//=============================================================================
+
+void TangibleObject::readCondition()
+{
+    if(!hasAttribute("condition"))
+        return;
+
+    // "950/1000", or "1000" for both. "###/###" in the templates: the object's own counts.
+    uint32 left = 0, whole = 0;
+    const int numbers = sscanf(getAttribute<std::string>("condition").c_str(), "%u/%u", &left, &whole);
+    if(numbers == 1)
+        whole = left;
+    if(numbers >= 1 && whole > 0)
+    {
+        mMaxCondition = whole;
+        mDamage = whole - std::min(left, whole);
+    }
+    setAttribute("condition", getConditionText());
+}
+
+//=============================================================================
+
+void TangibleObject::setConditionIncDB(uint32 left)
+{
+    mDamage = mMaxCondition - std::min(left, mMaxCondition);
+    Database* db = gWorldManager->getDatabase();
+    db->executeSqlAsync(0, 0, "UPDATE %s.items SET maxCondition=%u, damage=%u WHERE id=%" PRIu64 "",
+        db->galaxy(), mMaxCondition, mDamage, this->getId());
+    if(hasAttribute("condition"))
+        setAttributeIncDB("condition", getConditionText());
 }
 
 //=============================================================================

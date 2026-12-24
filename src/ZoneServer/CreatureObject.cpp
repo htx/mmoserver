@@ -814,7 +814,7 @@ void CreatureObject::incap()
         ++mIncapCount;
         bool incapKills = false;
         int incapSeconds = 0;
-        if (!gCombatManager || !gCombatManager->rules().incap(mIncapCount, incapKills, incapSeconds))
+        if (!gCombatManager || !gCombatManager->rules().incap(mIncapCount, mHam.secondsToRecover(), incapKills, incapSeconds))
         {
             incapKills = mIncapCount >= (uint8)gWorldConfig->getConfiguration<uint32>("Player_Incapacitation",3);
             incapSeconds = gWorldConfig->getBaseIncapTime();
@@ -839,8 +839,13 @@ void CreatureObject::incap()
             mCurrentIncapTime = static_cast<uint64>(incapSeconds) * 1000;
             LOG(INFO) << "Player " << getId() << " incapacitated (" << static_cast<int>(mIncapCount) << " in the window) for " << incapSeconds << " s";
             gMessageLib->sendIncapTimerUpdate(this);
+            if (player)
+            {
+                gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "victim_incapacitated"), player);
+            }
 
             // schedule recovery event
+            mIncapEnds = localTime + mCurrentIncapTime;
             mObjectController.addEvent(new IncapRecoveryEvent(),mCurrentIncapTime);
 
             // reset states
@@ -897,6 +902,8 @@ void CreatureObject::die(uint64 killerId)
         player->disableAutoAttack();
         player->getController()->clearCombatQueue();
         gTradeManager->abortTrade(player);
+        // before the duel is over
+        player->killedBy(dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(killerId ? killerId : mLastHitBy)));
     }
 
     // reset ham regeneration

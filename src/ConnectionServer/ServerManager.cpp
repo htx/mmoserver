@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ConnectionDispatchClient.h"
 #include "MessageRouter.h"
 
+#include "NetworkManager/NetworkClient.h"
 #include "NetworkManager/Session.h"
 #include "NetworkManager/Service.h"
 
@@ -156,6 +157,11 @@ NetworkClient* ServerManager::handleSessionConnect(Session* session, Service* se
 
         DLOG(INFO) << "*** Backend server connected id: " << mServerAddressMap[serverAddress.mId].mId;
 
+        if(serverAddress.mId == CR_Chat)
+        {
+            mClientManager->handleChatServerUp();
+        }
+
         // If this is one of the servers we're waiting for, then update our count
         if(mServerAddressMap[serverAddress.mId].mActive)
         {
@@ -163,8 +169,7 @@ NetworkClient* ServerManager::handleSessionConnect(Session* session, Service* se
             ++mTotalConnectedServers;
             if(mTotalConnectedServers == mTotalActiveServers)
             {
-                mDatabase->executeProcedureAsync(0, 0, "CALL %s.sp_GalaxyStatusUpdate(%u, %u);",mDatabase->galaxy(), 2, mClusterId); // Set status to online
-               
+                mDatabase->destroyResult(mDatabase->executeProcedure("CALL %s.sp_GalaxyStatusUpdate(%u, %u);",mDatabase->galaxy(), 2, mClusterId)); // Set status to online
             }
         }
     }
@@ -205,15 +210,12 @@ void ServerManager::handleSessionDisconnect(NetworkClient* client)
     if(mServerAddressMap[connClient->getServerId()].mActive)
     {
         --mTotalConnectedServers;
-        mDatabase->executeProcedureAsync(0, 0, "CALL %s.sp_GalaxyStatusUpdate(%u, %u);",mDatabase->galaxy(), 1, mClusterId); // Set status to online
-        
+        mDatabase->destroyResult(mDatabase->executeProcedure("CALL %s.sp_GalaxyStatusUpdate(%u, %u);",mDatabase->galaxy(), 1, mClusterId)); // Set status to loading
     }
 
     DLOG(INFO) << "Servermanager handle server down";
     mClientManager->handleServerDown(connClient->getServerId());
 
-    connClient->getSession()->setStatus(SSTAT_Destroy);
-    connClient->getSession()->getService()->AddSessionToProcessQueue(connClient->getSession());
 
 
     delete(client);

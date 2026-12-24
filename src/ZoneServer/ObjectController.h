@@ -85,8 +85,7 @@ enum OCQueryType
     OCQuery_AddIgnore		= 3,
     OCQuery_RemoveIgnore	= 4,
     OCQuery_Nope			= 5,
-    OCQuery_FindFriend		= 7,
-    OCQuery_CloneAtPreDes	= 8
+    OCQuery_FindFriend		= 7
 };
 
 //=======================================================================
@@ -255,9 +254,6 @@ public:
     // destroy an object
     void					destroyObject(uint64 objectId);
     static bool					_mayDestroy(PlayerObject* player, uint64 objectId);
-
-    // Cloning at pre-designated facility
-    void					cloneAtPreDesignatedFacility(PlayerObject* player, SpawnPoint* spawnPoint);
 
     // Loot all.
     void					lootAll(uint64 targetId, PlayerObject* playerObject);
@@ -786,10 +782,6 @@ private:
 		void	_findInRangeObjectsInside(bool updateAll);
 		bool	_updateInRangeObjectsInside();
 		bool	_destroyOutOfRangeObjects(ObjectSet* inRangeObjects);
-
-
-		// ham
-		bool	_consumeHam(ObjectControllerCmdProperties* cmdProperties);
 
 
 		boost::pool<boost::default_user_allocator_malloc_free>		mCmdMsgPool;

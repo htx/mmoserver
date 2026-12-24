@@ -429,7 +429,6 @@ public:
 	void				sendPerformanceId(CreatureObject* creatureObject);
 	void				UpdateEntertainerPerfomanceCounter(CreatureObject* creatureObject);
 	void				sendListenToId(PlayerObject* playerObject);
-	void				sendTerrainNegotiation(CreatureObject* creatureObject);
 	void				sendMoodString(CreatureObject* creatureObject,BString animation);
 	void				sendWeaponIdUpdate(CreatureObject* creatureObject);
 	void				sendCombatLevelUpdate(CreatureObject* creatureObject);

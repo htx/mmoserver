@@ -225,7 +225,7 @@ void GroupManager::_processGroupInviteResponse(Message* message, DispatchClient*
         // the group has died im the mean time
         // lets tell zone to update groupId of this guy
         // and tell him the group is no more
-        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0,player);
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, player);
         gChatMessageLib->sendSystemMessage(player, L"@group:disbanded");
         return;
     }
@@ -548,7 +548,7 @@ void GroupManager::_processGroupBaselineRequest(Message* message, DispatchClient
     if(group == NULL)
     {
         gChatMessageLib->sendSystemMessage(player, L"@group:disbanded");
-        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0,player);
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, player);
         return;
     }
 
@@ -575,7 +575,7 @@ void GroupManager::_processGroupLootModeRequest(Message* message, DispatchClient
     if(group == NULL)
     {
         gChatMessageLib->sendSystemMessage(player, L"@group:disbanded");
-        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0,player);
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, player);
         return;
     }
 
@@ -605,7 +605,7 @@ void GroupManager::_processGroupLootModeResponse(Message* message, DispatchClien
     if(group == NULL)
     {
         gChatMessageLib->sendSystemMessage(player, L"@group:disbanded");
-        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0,player);
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, player);
         return;
     }
 
@@ -636,7 +636,7 @@ void GroupManager::_processGroupLootMasterRequest(Message* message, DispatchClie
     if(group == NULL)
     {
         gChatMessageLib->sendSystemMessage(player, L"@group:disbanded");
-        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0,player);
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, player);
         return;
     }
 
@@ -679,7 +679,7 @@ void GroupManager::_processGroupLootMasterResponse(Message* message, DispatchCli
     if(group == NULL)
     {
         gChatMessageLib->sendSystemMessage(player, L"@group:disbanded");
-        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0,player);
+        gChatMessageLib->sendIsmGroupCREO6deltaGroupId(0, 0, player);
         return;
     }
 

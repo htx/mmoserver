@@ -88,7 +88,7 @@ void StructureManager::handleObjectReady(Object* object,DispatchClient* client)
 
 		//add structure to the mainObjectMap, do not create yet
 		gWorldManager->addObject(structure,true);
-		gWorldManager->getStructureList()->push_back(structure->getId());
+		gWorldManager->addStructure(structure->getId());
 		mPlaces.add(structure);
 
 		addStructureforConstruction(structure->getId());

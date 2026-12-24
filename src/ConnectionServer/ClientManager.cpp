@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "Common/ServerOnlyMessages.h"
+#include "Utils/clock.h"
 #include "Utils/logger.h"
 
 #include "DatabaseManager/DataBinding.h"
@@ -45,6 +46,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 #include "NetworkManager/MessageOpcodes.h"
 
+namespace {
+
+const uint32 opChatNotifySceneReady = 0x75C4DD84;	// what the zones send (ZoneOpcodes.h)
+
+}
+
 //======================================================================================================================
 
 ClientManager::ClientManager(Service* service, Database* database, MessageRouter* router, ConnectionDispatch* dispatch, uint32_t cluster_id) :
@@ -52,7 +59,8 @@ ClientManager::ClientManager(Service* service, Database* database, MessageRouter
     mDatabase(database),
     mMessageRouter(router),
     mConnectionDispatch(dispatch),
-	mClusterId(cluster_id)
+	mClusterId(cluster_id),
+    mTellChatTime(0)
 {
     // Set our member variables
     mMessageRouter->setClientManager(this);
@@ -80,7 +88,74 @@ ClientManager::~ClientManager(void)
 
 void ClientManager::Process(void)
 {
+    if(mTellChatTime && Anh_Utils::Clock::getSingleton()->getLocalTime() >= mTellChatTime)
+    {
+        _tellChatServer();
+    }
+}
 
+//======================================================================================================================
+//
+// It knows nobody yet: those who play already are told to it. In a second: if we were the ones who stood still, many of
+// them are just being disconnected.
+//
+void ClientManager::handleChatServerUp(void)
+{
+    boost::recursive_mutex::scoped_lock lk(mServiceMutex);
+    for(PlayerClientMap::iterator it = mPlayerClientMap.begin(); it != mPlayerClientMap.end(); ++it)
+    {
+        (*it).second->setKnownToChat(false);
+    }
+
+    mToldChatServer.clear();
+    mTellChatTime = Anh_Utils::Clock::getSingleton()->getLocalTime() + 1000;
+}
+
+//======================================================================================================================
+//
+// The same it hears when somebody connects and picks a character, and (5 seconds later, when it has got the
+// character's name and friends from the database) when he has loaded the scene.
+//
+void ClientManager::_tellChatServer(void)
+{
+    boost::recursive_mutex::scoped_lock lk(mServiceMutex);
+
+    std::map<uint32,uint64> told;
+    told.swap(mToldChatServer);
+    const bool ready = !told.empty();
+
+    for(PlayerClientMap::iterator it = mPlayerClientMap.begin(); it != mPlayerClientMap.end(); ++it)
+    {
+        ConnectionClient* client = (*it).second;
+        const uint64 characterId = client->getCharacterId();
+
+        if(ready ? !characterId || told[(*it).first] != characterId : client->isKnownToChat())
+        {
+            continue;
+        }
+
+        gMessageFactory->StartMessage();
+        gMessageFactory->addUint32(ready ? opChatNotifySceneReady : opClusterClientConnect);
+        if(!ready)
+        {
+            gMessageFactory->addUint64(characterId);
+            gMessageFactory->addUint32(client->getServerId() - 8);  // server ids for zones are planetId + 8;
+            mToldChatServer[(*it).first] = characterId;
+            client->setKnownToChat(true);
+        }
+        Message* message = gMessageFactory->EndMessage();
+        message->setAccountId((*it).first);
+        message->setDestinationId(CR_Chat);
+        message->setRouted(true);
+        mMessageRouter->RouteMessage(message, client);
+    }
+
+    mTellChatTime = 0;
+    if(!mToldChatServer.empty())
+    {
+        LOG(INFO) << "Told the ChatServer about " << mToldChatServer.size() << " players";
+        mTellChatTime = Anh_Utils::Clock::getSingleton()->getLocalTime() + 5000;
+    }
 }
 
 //======================================================================================================================
@@ -379,6 +454,7 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
     }
 
     client->setServerId(serverId + 8);  // server ids for zones are planetId + 8;
+    client->setCharacterId(characterId);
 
     // send an opClusterClientConnect message to zone server.
     gMessageFactory->StartMessage();
@@ -403,6 +479,7 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
     chatMessage->setAccountId(client->getAccountId());
     chatMessage->setDestinationId(CR_Chat);
     chatMessage->setRouted(true);
+    client->setKnownToChat(true);
     mMessageRouter->RouteMessage(chatMessage, client);
 
     // Now send the SelectCharacter message off to the zone server.
@@ -577,6 +654,7 @@ void ClientManager::_handleQueryAuth(ConnectionClient* client, DatabaseResult* r
         adminMessage->setAccountId(client->getAccountId());
         adminMessage->setDestinationId(CR_Chat);
         adminMessage->setRouted(true);
+        client->setKnownToChat(true);
         mMessageRouter->RouteMessage(adminMessage, client);
 
         gMessageFactory->StartMessage();

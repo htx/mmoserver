@@ -35,8 +35,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/Database.h"
 #include "Utils/utils.h"
 
+#include <algorithm>
 #include <cassert>
 #include <limits>
+#include <memory>
 
 //=============================================================================
 
@@ -131,172 +133,79 @@ void Inventory::handleObjectReady(Object* object,DispatchClient* client)
 }
 
 //=============================================================================
-//
-// Build a list with uninsured items. (in inventory or equipped, that are un-insured, but can be insured)
-//
-// The list is sorted by the "@item_n:survey_tool_wind" names,
-// making item of same "family" be grouped toghter.
-//
 
-void Inventory::getUninsuredItems(SortedInventoryItemList* insuranceList)
+static void addWithContent(Object* object, std::vector<Item*>& items)
 {
-    // Clear the insurance list.
-    insuranceList->clear();
-
-    ObjectIDList::iterator invObjectIt = getObjects()->begin();
-
-    // Items inside inventory and child objects.
-    while (invObjectIt != getObjects()->end())
+    Item* item = dynamic_cast<Item*>(object);
+    if (!item)
     {
-        Object* object = gWorldManager->getObjectById((*invObjectIt));
-        if (object&&object->hasInternalAttribute("insured"))
-        {
-            if (!object->getInternalAttribute<bool>("insured"))
-            {
-                // Add the item to the insurance list.
-
-                // Handle the list.
-                if (object->hasAttribute("original_name"))
-                {
-                    SortedInventoryItemList::iterator it = insuranceList->begin();
-                    BString itemName((int8*)object->getAttribute<std::string>("original_name").c_str());
-                    for (uint32 index = 0; index < insuranceList->size(); index++)
-                    {
-                        if (Anh_Utils::cmpistr(itemName.getAnsi(), (*it).first.getAnsi()) < 0)
-                        {
-                            break;
-                        }
-                        it++;
-                    }
-                    insuranceList->insert(it, std::make_pair(itemName,object->getId()));
-                }
-            }
-        }
-        invObjectIt++;
-    }
-
-    // Items equipped by the player.
-    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(this->getParentId()));
-    if(!player)
         return;
-
-    ObjectList* objList = player->getEquipManager()->getEquippedObjects();
-
-    ObjectList::iterator equippedObjectIt = objList->begin();
-
-    while (equippedObjectIt != objList->end())
-    {
-        Object* object = (*equippedObjectIt);
-        if (object&&object->hasInternalAttribute("insured"))
-        {
-            if (!object->getInternalAttribute<bool>("insured"))
-            {
-                // Add the item to the insurance list.
-
-                // Handle the list.
-                if (object->hasAttribute("original_name"))
-                {
-                    SortedInventoryItemList::iterator it = insuranceList->begin();
-                    BString itemName((int8*)object->getAttribute<std::string>("original_name").c_str());
-                    for (uint32 index = 0; index < insuranceList->size(); index++)
-                    {
-                        if (Anh_Utils::cmpistr(itemName.getAnsi(), (*it).first.getAnsi()) < 0)
-                        {
-                            break;
-                        }
-                        it++;
-                    }
-                    insuranceList->insert(it, std::make_pair(itemName,object->getId()));
-                }
-            }
-        }
-        equippedObjectIt++;
     }
-    delete objList;
+    items.push_back(item);
+    // Bags; not a factory's crate, what is packed in it stays new.
+    if (item->getItemFamily() == ItemFamily_Wearable)
+    {
+        for (uint64 id : *item->getObjects())
+        {
+            addWithContent(gWorldManager->getObjectById(id), items);
+        }
+    }
+}
+
+std::vector<Item*> Inventory::belongings()
+{
+    std::vector<Item*> items;
+    for (uint64 id : *getObjects())
+    {
+        addWithContent(gWorldManager->getObjectById(id), items);
+    }
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(this->getParentId())))
+    {
+        const std::unique_ptr<ObjectList> worn(player->getEquipManager()->getEquippedObjects());
+        for (Object* object : *worn)
+        {
+            addWithContent(object, items);
+        }
+    }
+    return items;
+}
+
+//=============================================================================
+
+bool Inventory::wearsOut(Item* item)
+{
+    const uint32 family = item->getItemFamily();
+    return family == ItemFamily_Wearable || family == ItemFamily_SurveyTools || family == ItemFamily_CraftingTools;
 }
 
 //=============================================================================
 //
-// Build a list with insured items. (in inventory or equipped)
+// Those that wear out, by name, so that the same kinds are together.
 //
-// The list is sorted by the "@item_n:survey_tool_wind" names,
-// making item of same "family" be grouped toghter.
-//
+
+void Inventory::_insurable(bool insured, SortedInventoryItemList* list)
+{
+    list->clear();
+    for (Item* item : belongings())
+    {
+        if (wearsOut(item) && item->hasInternalAttribute("insured") && item->getInternalAttribute<bool>("insured") == insured
+                && item->hasAttribute("original_name"))
+        {
+            list->push_back(std::make_pair(BString(item->getAttribute<std::string>("original_name").c_str()), item->getId()));
+        }
+    }
+    std::stable_sort(list->begin(), list->end(), [] (const auto& a, const auto& b)
+        { return Anh_Utils::cmpistr(a.first.getAnsi(), b.first.getAnsi()) < 0; });
+}
+
+void Inventory::getUninsuredItems(SortedInventoryItemList* insuranceList)
+{
+    _insurable(false, insuranceList);
+}
 
 void Inventory::getInsuredItems(SortedInventoryItemList* insuranceList)
 {
-    // Clear the insurance list.
-    insuranceList->clear();
-
-    ObjectIDList::iterator invObjectIt = getObjects()->begin();
-
-    // Items inside inventory and child objects.
-    while (invObjectIt != getObjects()->end())
-    {
-        Object* object = gWorldManager->getObjectById((*invObjectIt));
-        if (object&&object->hasInternalAttribute("insured"))
-        {
-            if (object->getInternalAttribute<bool>("insured"))
-            {
-                // Add the item to the insurance list.
-
-                // Handle the list.
-                if (object->hasAttribute("original_name"))
-                {
-                    SortedInventoryItemList::iterator it = insuranceList->begin();
-                    BString itemName((int8*)object->getAttribute<std::string>("original_name").c_str());
-                    for (uint32 index = 0; index < insuranceList->size(); index++)
-                    {
-                        if (Anh_Utils::cmpistr(itemName.getAnsi(), (*it).first.getAnsi()) < 0)
-                        {
-                            break;
-                        }
-                        it++;
-                    }
-                    insuranceList->insert(it, std::make_pair(itemName,object->getId()));
-                }
-            }
-        }
-        invObjectIt++;
-    }
-
-    // Items equipped by the player.
-    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(this->getParentId()));
-    if(!player)
-        return;
-
-    ObjectList* objList = player->getEquipManager()->getEquippedObjects();
-    ObjectList::iterator equippedObjectIt = objList->begin();
-
-    while (equippedObjectIt != objList->end())
-    {
-        Object* object = (*equippedObjectIt);
-        if (object->hasInternalAttribute("insured"))
-        {
-            if (object->getInternalAttribute<bool>("insured"))
-            {
-                // Add the item to the insurance list.
-
-                // Handle the list.
-                if (object->hasAttribute("original_name"))
-                {
-                    SortedInventoryItemList::iterator it = insuranceList->begin();
-                    BString itemName((int8*)object->getAttribute<std::string>("original_name").c_str());
-                    for (uint32 index = 0; index < insuranceList->size(); index++)
-                    {
-                        if (Anh_Utils::cmpistr(itemName.getAnsi(), (*it).first.getAnsi()) < 0)
-                        {
-                            break;
-                        }
-                        it++;
-                    }
-                    insuranceList->insert(it, std::make_pair(itemName,object->getId()));
-                }
-            }
-        }
-        equippedObjectIt++;
-    }
-    delete objList;
+    _insurable(true, insuranceList);
 }
 
 //=============================================================================

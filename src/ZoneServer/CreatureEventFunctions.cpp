@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
 #include "StateManager.h"
+#include "Utils/clock.h"
 
 //=============================================================================
 //
@@ -38,15 +39,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 void CreatureObject::onIncapRecovery(const IncapRecoveryEvent* event)
 {
-	if (isDead())
+	// Forget it: he is dead, or up again as a clone, or has been knocked out anew
+	// since, which has a timer of its own.
+	if (!isIncapacitated() || Anh_Utils::Clock::getSingleton()->getLocalTime() + 1000 < mIncapEnds)
 	{
-		// Forget it, you are dead!
 		return;
 	}
 
 	if (this->getType() == ObjType_Player)
 	{
 		mCurrentIncapTime = 0;
+		mHam.recover();
 		gMessageLib->sendIncapTimerUpdate(this);
         // unblock so we can transition out
         this->states.unblock();

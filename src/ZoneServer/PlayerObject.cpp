@@ -26,8 +26,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "PlayerObject.h"
+#include "Faction.h"
 #include "FactionManager.h"
 #include "Common/FactionRules.h"
+#include "Common/MovementSkills.h"
 
 #include <algorithm>
 #include "CombatManager.h"
@@ -46,6 +48,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "GroupManager.h"
 #include "GroupObject.h"
 #include "Inventory.h"
+#include "Item.h"
 #include "ContainerManager.h"
 
 #include "ActionStateEvent.h"
@@ -54,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SampleEvent.h"
 #include "SchematicGroup.h"
 #include "SchematicManager.h"
+#include "SkillEnums.h"
 #include "SpawnPoint.h"
 #include "StateManager.h"
 #include "StructureManager.h"
@@ -249,7 +253,14 @@ PlayerObject::~PlayerObject()
     }
     mDuelList.clear();
 
-
+    // Those who challenged him and got no answer still have him on theirs.
+    for (const auto& entry : *gWorldManager->getPlayerAccMap())
+    {
+        if (PlayerObject* other = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(entry.second->getId())))
+        {
+            other->removeFromDuelList(this);
+        }
+    }
 
     // update defender lists
     ObjectIDList::iterator defenderIt = mDefenders.begin();
@@ -1088,6 +1099,35 @@ bool PlayerObject::checkIgnoreList(uint32 nameCrc) const
 
     return(false);
 }
+void PlayerObject::updateMovementProperties()
+{
+    CreatureObject::updateMovementProperties();
+
+    const int32 skill = getSkillModValue(SMod_slope_move) + (gGroupManager ? gGroupManager->getLeaderSlopeMove(this) : 0);
+    // 0 for who can't move at all
+    if (mCurrentTerrainNegotiation > 0.0f)
+    {
+        mCurrentTerrainNegotiation = common::UphillSpeed(skill, mBaseTerrainNegotiation);
+    }
+    // 0 for who is in cover and can't sneak
+    if (states.checkPosture(CreaturePosture_Prone) && mCurrentRunSpeedLimit > 0.0f)
+    {
+        mCurrentRunSpeedLimit = common::CrawlSpeed(skill, mCurrentRunSpeedLimit, mBaseRunSpeedLimit);
+        mCurrentAcceleration = common::CrawlSpeed(skill, mCurrentAcceleration, mBaseAcceleration);
+    }
+}
+
+void PlayerObject::refreshMovement()
+{
+    updateMovementProperties();
+    if (isConnected())
+    {
+        gMessageLib->sendUpdateMovementProperties(this);
+    }
+}
+
+//=============================================================================
+
 PlayerList PlayerObject::getInRangeGroupMembers(bool self)
 {
     PlayerList						members;
@@ -1226,6 +1266,12 @@ void PlayerObject::handleUIEvent(uint32 action,int32 element,BString inputStr,UI
 
         if ((lb) && (lb->getBuildingList()->size() > 0))
         {
+            // His time to choose was over and he is cloned already.
+            if (!isDead())
+            {
+                break;
+            }
+
             // No selection: the top of the list (the stored clone, or else
             // the nearest facility).
             if (element < 0 || element >= static_cast<int32>(lb->getBuildingList()->size()))
@@ -1240,23 +1286,10 @@ void PlayerObject::handleUIEvent(uint32 action,int32 element,BString inputStr,UI
                     if (building->getId() == getPreDesignatedCloningFacilityId())
                     {
                         // Clone at the pre-designated facility (the stored clone)...
-                        mObjectController.cloneAtPreDesignatedFacility(this, sp);
+                        clone(sp->mCellId,sp->mDirection,sp->mPosition,true);
                     }
                     else
                     {
-                        if (this->mNewPlayerExemptions == 0)
-                        {
-                            // Fill the pools first: a wound can't exceed the
-                            // pool's current points, and death left health at 0.
-                            this->getHam()->restoreMainPools();
-
-                            // Add wounds...
-                            this->getHam()->updatePrimaryWounds(100);
-
-                            // .. and some BF
-                            this->getHam()->updateBattleFatigue(100, true);
-                        }
-
                         // Clone
                         clone(sp->mCellId,sp->mDirection,sp->mPosition);
                     }
@@ -1737,62 +1770,13 @@ void PlayerObject::clone(uint64 parentId, const glm::quat& dir, const glm::vec3&
     }
     states.setPosture(CreaturePosture_Upright);
     states.setLocomotion(CreatureLocomotion_Standing);
-    mHam.restoreMainPools();
+    payForDeath(preDesignatedFacility);
     // The civil war: a member clones on leave (docs/FACTIONS.md).
     if (gFactionManager)
     {
         gFactionManager->cloned(this);
     }
     gMessageLib->sendCurrentHitpointDeltasCreo6_Full(this);
-
-    // Handle free deaths for newbies.
-    if (mNewPlayerExemptions > 0)
-    {
-        // No insurance loss, no decay.
-        --mNewPlayerExemptions;
-        mNewPlayerMessage = true;		//We will send a message when we re-spawn.
-    }
-    else
-    {
-        if(!preDesignatedFacility)
-        {
-            //this seems ot be handled already somewhere
-            //uddate wounds
-            //getHam()->updateAllWounds(100);
-            //getHam()->updateBattleFatigue(100,true);
-        }
-
-        // Update / remove insurance of items in inventory (or equppied).
-        if (Inventory* inventory = dynamic_cast<Inventory*>(mEquipManager.getEquippedObject(CreatureEquipSlot_Inventory)))
-        {
-            SortedInventoryItemList insuranceList;
-            inventory->getInsuredItems(&insuranceList);
-
-            SortedInventoryItemList::iterator it;
-            it = insuranceList.begin();
-
-            while (it != insuranceList.end())
-            {
-                if (Object* object = gWorldManager->getObjectById((*it).second))
-                {
-                    if (TangibleObject* tangibleObject = dynamic_cast<TangibleObject*>(object))
-                    {
-                        // Remove insurance.
-                        tangibleObject->setInternalAttribute("insured","0");
-                        gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.item_attributes SET value=0 WHERE item_id=%" PRIu64 " AND attribute_id=%u",gWorldManager->getDatabase()->galaxy(),tangibleObject->getId(), 1270);
-
-
-                        tangibleObject->setTypeOptions(tangibleObject->getTypeOptions() & ~((uint32)4));
-
-                        // Update insurance status.
-                        (void)gMessageLib->sendUpdateTypeOption(tangibleObject, this);
-                    }
-                }
-
-                ++it;
-            }
-        }
-    }
 
     // Update defenders, if any,  NOW when I'm gone...
     
@@ -1820,6 +1804,94 @@ void PlayerObject::clone(uint64 parentId, const glm::quat& dir, const glm::vec3&
     }
     
     gWorldManager->warpPlanet(this,pos,parentId,dir);
+}
+
+//=============================================================================
+
+void PlayerObject::killedBy(CreatureObject* killer)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(killer);
+    mOwesForDeath = true;
+    // Both agreed to it: his own challenge without an answer is no duel.
+    mDeathCause = player && checkDuelList(player) && player->checkDuelList(this) ? DeathCause::Duel
+        : areFactionEnemies(killer, this) ? DeathCause::Faction : DeathCause::Ordinary;
+}
+
+//=============================================================================
+
+void PlayerObject::payForDeath(bool storedClone)
+{
+    // Filled first: a wound can't exceed what is in the pool, and death left one empty.
+    mHam.restoreMainPools();
+    if (!mOwesForDeath)
+    {
+        return;
+    }
+    mOwesForDeath = false;
+
+    // The free deaths of a new player.
+    const bool freeDeath = mNewPlayerExemptions > 0;
+    if (freeDeath)
+    {
+        --mNewPlayerExemptions;
+        mNewPlayerMessage = true;		//We will send a message when we re-spawn.
+    }
+
+    CloneCost cost;
+    if (!gCombatManager || !gCombatManager->rules().clone(mDeathCause, storedClone, freeDeath, cost))
+    {
+        LOG(WARNING) << "Player " << getId() << " pays nothing for his death: no combat rules";
+        return;
+    }
+    if (cost.wounds > 0)
+    {
+        mHam.updatePrimaryWounds(cost.wounds);
+    }
+    if (cost.battleFatigue > 0)
+    {
+        mHam.updateBattleFatigue(cost.battleFatigue, true);
+    }
+
+    mWornOut.clear();
+    Inventory* inventory = dynamic_cast<Inventory*>(mEquipManager.getEquippedObject(CreatureEquipSlot_Inventory));
+    for (Item* item : inventory ? inventory->belongings() : std::vector<Item*>())
+    {
+        const bool insured = item->hasInternalAttribute("insured") && item->getInternalAttribute<bool>("insured");
+        const double percent = insured ? cost.insuredWear : cost.wear;
+        const uint32 left = item->getMaxCondition() - std::min(item->getDamage(), item->getMaxCondition());
+        // Never down to 0: death alone doesn't destroy anything.
+        if (Inventory::wearsOut(item) && percent > 0 && left > 1)
+        {
+            const uint32 loss = std::max(1u, static_cast<uint32>(item->getMaxCondition() * percent / 100 + 0.5));
+            item->setConditionIncDB(left > loss ? left - loss : 1);
+            const std::string name = item->getCustomName().getLength() ? item->getCustomName().getAnsi()
+                : std::string("@") + item->getNameFile().getAnsi() + ":" + item->getName().getAnsi();
+            mWornOut.push_back((name + " " + item->getConditionText()).c_str());
+        }
+        if (insured && !cost.staysInsured)
+        {
+            item->setInternalAttribute("insured","0");
+            gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.item_attributes SET value=0 WHERE item_id=%" PRIu64 " AND attribute_id=%u",gWorldManager->getDatabase()->galaxy(),item->getId(), 1270);
+            item->setTypeOptions(item->getTypeOptions() & ~((uint32)4));
+            (void)gMessageLib->sendUpdateTypeOption(item, this);
+        }
+    }
+    LOG(INFO) << "Player " << getId() << " is cloned, killed by " << (mDeathCause == DeathCause::Duel ? "a duel"
+        : mDeathCause == DeathCause::Faction ? "the other side" : "something") << (storedClone ? ", stored clone" : "")
+        << (freeDeath ? ", a free death" : "") << ": " << cost.wounds << " wounds, " << mWornOut.size() << " things lose condition";
+}
+
+//=============================================================================
+
+void PlayerObject::tellWear()
+{
+    if (mWornOut.empty())
+    {
+        return;
+    }
+    gUIManager->createNewListBox(this, "wear", "Item Condition", "Your death has cost these things condition. Insured ones lose less.",
+        mWornOut, this);
+    mWornOut.clear();
 }
 
 //=============================================================================
@@ -1891,15 +1963,6 @@ void PlayerObject::cloneAtNearestCloningFacility(void)
     {
         if (SpawnPoint* sp = mNearestCloningFacility->getRandomSpawnPoint())
         {
-            if (mNewPlayerExemptions == 0)
-            {
-                // Add wounds...
-                mHam.updatePrimaryWounds(100);
-
-                // .. and some BF
-                mHam.updateBattleFatigue(100, true);
-            }
-
             // Clone
             clone(sp->mCellId,sp->mDirection,sp->mPosition);
         }

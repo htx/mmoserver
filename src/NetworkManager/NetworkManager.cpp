@@ -70,8 +70,9 @@ void NetworkManager::Process(void)
 
         if(service)
         {
-            service->Process();
+            // before, not after: what comes in meanwhile has to put it into the queue again
             service->setQueued(false);
+            service->Process();
         }
     }
 

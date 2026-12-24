@@ -75,10 +75,30 @@ public:
         }
     }
 
+    // The leader (a character, maybe on another planet) and the skill mods of
+    // his that count for the whole group, as last known.
+    uint64				getLeader() const	{
+        return mLeader;
+    }
+    int32				getLeaderBurstRun() const	{
+        return mLeaderBurstRun;
+    }
+    int32				getLeaderSlopeMove() const	{
+        return mLeaderSlopeMove;
+    }
+    void				setLeader(uint64 id, int32 burstRun, int32 slopeMove)	{
+        mLeader = id;
+        mLeaderBurstRun = burstRun;
+        mLeaderSlopeMove = slopeMove;
+    }
+
 private:
 
     Uint64List		mPlayerList;
     uint64			mId;
+    uint64			mLeader = 0;
+    int32			mLeaderBurstRun = 0;
+    int32			mLeaderSlopeMove = 0;
 };
 
 

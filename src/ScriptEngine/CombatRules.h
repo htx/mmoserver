@@ -102,6 +102,7 @@ struct CombatWeapon
     float       actionCost;
     float       mindCost;
     float       woundChance;    // % chance a hit wounds, 0 if unknown
+    bool        certified = true;   // whether its wielder has learned its use
 };
 
 // An effect a special can apply: its chance (%) and duration (seconds).
@@ -138,6 +139,13 @@ struct CombatAttack
     float           actionCost;
     float           mindCost;
     std::map<std::string, CombatEffect> effects;    // "knockdown", "stun"...
+    // The special's bleeding and fire: how much of the hit each tick does (%, 0:
+    // none), for how many seconds, and into how many wounds the bleeding is split.
+    float           bleedPercent = 0;
+    float           bleedDuration = 0;
+    int             bleedParts = 1;
+    float           firePercent = 0;
+    float           fireDuration = 0;
 };
 
 // What one body part took: the damage to each pool, and what the armour there
@@ -151,32 +159,58 @@ struct CombatBodyHit
     int         absorbed;
 };
 
+// Bleeding or fire on one pool. Each tick wounds as well: bleeding one of the pool's
+// other two stats, fire the pool.
+struct CombatLasting
+{
+    bool        fire;
+    std::string pool;       // "health", "action", "mind"
+    int         damage;     // of a tick
+    float       interval;   // seconds between two
+    int         ticks;
+    float       wound;      // of a tick; fractions add up
+    float       fatigue;    // battle fatigue, likewise
+    float       woundsGrow; // % more wounds for each point of battle fatigue the target has
+};
+
 struct CombatOutcome
 {
-    CombatOutcome() : ok(false), hit(false), chance(0), averted(0), damage(0), pool("health"), delay(2.0f), wound(0), fatigue(0)
-        , bleed(0), bleedInterval(0), bleedDuration(0) {}
+    CombatOutcome() : ok(false), hit(false), chance(0), averted(0), damage(0), pool("health"), delay(2.0f), fatigue(0) {}
 
     bool        ok;         // false if the script failed; the rest are defaults then
     bool        hit;
     float       chance;     // %
     // "block", "dodge" or "counterattack" for a hit that was; after the last two
-    // there is no damage and no wound, but effects and bleeding may have landed.
+    // there is no damage and no wounds, but effects, bleeding and fire may have landed.
     std::string defense;
     int         averted;    // what a dodged or countered hit would have done, for the log
     int         damage;     // after the armour
     std::string pool;       // "health", "action", "mind": the one that takes the most
     float       delay;      // seconds to the next attack
-    int         wound;      // wound to that pool
-    float       fatigue;    // battle fatigue the defender gains (fractions add up)
-    int         bleed;          // the wounded pool loses this per tick...
-    float       bleedInterval;  // ...every this many seconds...
-    float       bleedDuration;  // ...for this many seconds
+    std::vector<std::pair<std::string, int> > wounds;   // pool, points
+    float       fatigue;    // battle fatigue the defender gains with each wound (fractions add up)
+    std::vector<CombatLasting>  lasting;
+    bool        lastingResisted = false;    // the special's bleeding or fire didn't take hold
     // The effects that landed: name ("knockdown", "stun"...), seconds.
     std::vector<std::pair<std::string, float> > effects;
     // The effects that were resisted.
     std::vector<std::string>    resisted;
     // The damage by body parts; none: all of it to the one pool.
     std::vector<CombatBodyHit>  bodyHits;
+};
+
+// What killed a player, in the order of DeathCause in src/Scripting/Combat.cs.
+enum class DeathCause { Ordinary, Faction, Duel };
+
+// What a clone costs: wounds of health, action and mind each, battle fatigue, and how
+// many percent of their whole condition his things lose.
+struct CloneCost
+{
+    int     wounds = 0;
+    int     battleFatigue = 0;
+    double  wear = 0;
+    double  insuredWear = 0;
+    bool    staysInsured = true;
 };
 
 class CombatRules
@@ -196,8 +230,13 @@ public:
     bool            costs(const CombatAttack& attack, int& health, int& action, int& mind);
     // The count-th incap within the window (1 for the first): whether it
     // kills, else its length in seconds; and the window's length in seconds.
-    bool            incap(int count, bool& dies, int& seconds);
+    // recovery: the seconds the pools need to regenerate from what the last hit
+    // took too much.
+    bool            incap(int count, double recovery, bool& dies, int& seconds);
     bool            incapWindow(int& seconds);
+    // What a clone costs. stored: at the facility that has his clone data; free: one
+    // of a new player's free deaths.
+    bool            clone(DeathCause cause, bool stored, bool free, CloneCost& cost);
     // Someone dizzy changes posture: whether it falls, and after how many
     // seconds a creature tries again.
     bool            dizzyFall(bool& falls, float& seconds);

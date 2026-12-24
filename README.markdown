@@ -51,6 +51,7 @@ and stages `config/`, `script/` and `logs/` next to the servers in
 | `-t` | Run the unit tests |
 | `--vcpkg` | Build the dependencies with vcpkg instead of using system packages |
 | `--heightmaps LIST` | Download heightmaps: `tatooine,naboo` or `all` |
+| `--client FOLDER` | Read the buildings' walls and floors from this client; needed once |
 
 Existing files in `bin/config` are kept on rebuilds, so local settings such as
 database credentials survive.
@@ -92,17 +93,18 @@ default:
 They come from the [0.7.0 release][3] and are checked against
 `tools/heightmaps/SHA256SUMS`. More: [tools/heightmaps/README.md](tools/heightmaps/README.md).
 
-### Navigation data (optional) ###
+### Your client's files (optional) ###
 
-Creatures can't see or shoot through buildings and a city's walls, and find
-their way round them and through buildings' rooms, when the zone servers
-have the buildings' layouts, their floors and the scenery's collision. These are your own client's files and
-are never in the repository: extract them into `data/navigation`, list
-which layout each building uses and the scenery's collision, as
-`data/navigation/README.md` says (`tools/client/tre.py`,
-`tools/client/building_layouts.py` and `tools/client/scenery.py`). Without
-them the servers still run; only hills and dunes block sight.
-`build_server.sh` links the folder next to the servers.
+Nobody can shoot through buildings and a city's walls, and creatures find
+their way round them and through buildings' rooms, when the zone servers know
+the buildings' walls and floors. The build reads them from your own pre-CU
+client: copy its `.tre` files to `data/client`, or name its folder once:
+
+    ./build_server.sh --client <client folder>
+
+Without a client the servers still run; only hills and dunes block sight.
+More: [data/client/README.md](data/client/README.md) and
+[data/navigation/README.md](data/navigation/README.md).
 
 ## Running ##
 

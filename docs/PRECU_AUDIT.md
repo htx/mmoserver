@@ -66,7 +66,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Poison and disease (damage over time) | Missing | |
 | Duels | Code | |
 | Incapacitation, death, cloning | Tested | #24 |
-| Insurance and item decay | Partial | `InsuranceTerminal.cpp` exists; decay on death not checked |
+| Insurance and item decay | Partial | On death: `docs/COMBAT.md`, "Death and cloning" (#97). Not by use, and no repairs |
 | Loot from creatures and NPCs | Partial | Loot windows work (#10, #17); 996 loot templates, never checked against the guides |
 
 ### Factions and PvP

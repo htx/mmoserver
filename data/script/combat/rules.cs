@@ -18,7 +18,8 @@ namespace Scripts.Combat;
 /// Attack Speed 53400, Stats 74805, Kneel 51148, Knockdown 51630, State
 /// Defenses 51629, Stun 51599, Blind 51601, Dizzy 78568, Intimidate 1 51176 and
 /// 2 51037, Delayed 51597, Secondary Defenses 51663, Center of Being 79146; Aim,
-/// Take Cover, Prone and Ranged Defense, read 23 December 2026. Players collected
+/// Take Cover, Prone and Ranged Defense, read 23 December 2026; Bleeds, Fire Dots, Wounds,
+/// Battle Fatigue and Incapacitation, read 24 December 2026. Players collected
 /// them from the live game; few say for which publish. Numbers marked
 /// "reconstructed" are ours, chosen to fit the rules, and are the ones to tune.
 ///
@@ -167,6 +168,9 @@ public sealed class Rules : CombatRules
     // "hidden modifier for the profession", the same for the three professions
     // in its examples. For all of them: reconstructed.
     private const double PlayerDamage = 1.5;
+    // What is left with a weapon the player hasn't learned to use: "a massive damage
+    // penalty (probably 99%)" (wiki, Weapon Certifications).
+    private const double UncertifiedDamage = 0.01;
     // Between players: "constant, currently 75%" less.
     private const double PlayerVersusPlayer = 0.25;
     // Melee attacks on a kneeling target, or one on the ground (wiki, Kneel
@@ -396,43 +400,88 @@ public sealed class Rules : CombatRules
 
     // Wounds and battle fatigue ----------------------------------------------------
 
-    // A hit wounds with the weapon's wound chance (p. 389: "Wound%"); a wound
-    // lowers the pool's maximum until healed (p. 86). The guide gives no wound
-    // size: a tenth of the damage, at least 1. Reconstructed.
-    private const double WoundFraction = 0.1;
+    // A hit wounds with the weapon's wound chance (p. 389: "Wound%"), any with at least
+    // 5% ("one guess": wiki, Wounds), and a wound lowers the pool's maximum until it is
+    // healed (p. 86). It nearly always leaves three of a single point, each in any of the
+    // three pools and each with a point of battle fatigue, as in the combat logs of the
+    // wiki's pages Wounds and Battle Fatigue. They have a few larger ones too (3 and 4
+    // points), which nobody could explain: not done.
+    private const double MinWoundChance = 5;
+    private const int WoundsPerHit = 3;
+    private const int WoundPoints = 1;
     // The wound chance of a weapon without one, by group, in percent: bare
     // hands use the vibroknuckler's 8% (p. 390). Reconstructed.
     private static readonly Dictionary<WeaponGroup, double> DefaultWoundChance = new() { [Unarmed] = 8 };
 
-    // Battle fatigue is gained through combat; it does not affect combat but
-    // hampers the healing of wounds (p. 86). The guide gives no rate: each hit
-    // taken adds FatiguePerHit (a quarter: four hits make 1, out of 1000)
-    // times FatigueModifier. The server keeps the fractions. Reconstructed;
-    // FatigueModifier is the knob for a server that wants it faster (2) or
-    // slower (0.5), 0 turns it off.
-    private const double FatiguePerHit = 0.25;
+    // Battle fatigue doesn't affect the fight but hampers the healing of wounds (p. 86).
+    // FatigueModifier is the knob for a server that wants it faster (2) or slower (0.5),
+    // 0 turns it off.
+    private const double FatiguePerWound = 1;
     private const double FatigueModifier = 1;
 
-    // Every wound makes the wounded pool bleed ("All moves that cause Health,
-    // Action, or Mind wounds also cause bleeding to the affected stat", p. 75).
-    // Bleeding slowly drains the pool until it is cured or runs its course,
-    // and can incapacitate (p. 85). The guide gives no amounts: every
-    // BleedInterval seconds for BleedDuration seconds the pool loses
-    // BleedFraction of the wound, at least 1. Reconstructed.
-    private const double BleedFraction = 0.5;
-    private const double BleedInterval = 5;
-    private const double BleedDuration = 30;
+    // Bleeding and fire --------------------------------------------------------------
+
+    // What a special makes of its hit is in the command table: how much of it each tick
+    // does and for how long (migration 157, with the sources). Bleeding ticks every 20
+    // seconds, fire every 10 (wiki, Bleeds and Fire Dots; "Mindshots 101" by
+    // WayneInAustin, for Bounty Hunters' fire "Bounty Hunter 9 (Source)").
+    private const double BleedInterval = 20;
+    private const double FireInterval = 10;
+
+    // "Players have at least a 5% chance to resist any dot no matter what" (wiki, Dot
+    // Application Chance). The resistances of clothes and food aren't done: no item here
+    // has them.
+    private const double LastingChance = 95;
+
+    // Any other hit now and then starts a bleeding of one point a tick, more often with a
+    // weapon that wounds easily: "thought to be around 5%", "a wound chance mod of 100%
+    // would make the base chance at 10%", "probably lasts 120 seconds" (wiki, Bleeds).
+    // Players knew it of Head Shot 3 and Conceal Shot. The wiki has it for players'
+    // attacks; creatures' as well: reconstructed.
+    private const double OrdinaryBleedChance = 5;
+    private const int OrdinaryBleed = 1;
+    private const double OrdinaryBleedDuration = 120;
+
+    // Bleeding also wounds one of the pool's other two stats with every tick (wiki, Bleeds
+    // and Wounds; the client: "can wreak havoc with a target's Health pool drain and
+    // regeneration rates"). How much is the wiki's own proposal: all of them together a
+    // fifth of one tick, and at least 1 each time.
+    private const double BleedWounds = 0.2;
+
+    // Fire wounds its pool: each tick 2% of the hit, and 1% more of that for each point of
+    // battle fatigue the target has ("All you want to know about Commando specials",
+    // Zhorx, August 2004; the second part is "my guess" there). The battle fatigue it leaves,
+    // 7.5% of the tick, the wiki took over from the diseases (Fire Dots).
+    private const double FireWounds = 0.02;
+    private const double FireWoundsGrow = 1;
+    private const double FireFatigue = 0.075;
 
     // Incapacitation ---------------------------------------------------------------
 
     // Three incaps within any 10 minutes (600 seconds) kill (p. 85).
     public override int IncapWindow => 600;
     private const int IncapDeath = 3;
-    // How long each incap in the window lasts, in seconds; past the end of the
-    // list the last entry repeats. The guide's picture of the incap timer
-    // (p. 85) reads 52 s, so it is not a fixed 30 s; how it grows is
-    // reconstructed: the first incap is short, the next one longer.
-    private static readonly int[] IncapTimes = [30, 60];
+    // It lasts as long as the pool needs to regenerate from what the hit took too much back
+    // to 1 ("appears to be": wiki, Incapacitation), but "no incap goes over 99 or so
+    // seconds" (TheNymon, "Padawan survival guide", 2004), and half of that since the notes
+    // of 10 February 2005 ("Decreased Incapacitation Time by 50%"). That the halving came
+    // after the limit, and the least there is: reconstructed ("you get up with a couple of
+    // seconds", wiki, Incapacitation 4 (Source)).
+    private const double LongestRecovery = 99;
+    private const double IncapShare = 0.5;
+    private const int ShortestIncap = 3;
+
+    // Cloning ----------------------------------------------------------------------
+
+    // Without stored clone data 100 wounds of health, action and mind each and 100 battle
+    // fatigue (wiki, Cloning).
+    private const int CloneWounds = 100;
+    private const int CloneFatigue = 100;
+    // Things lose 5% of their whole condition, insured ones 1%, and none if insured in a
+    // "faction death" (the client's kb_begin_d:insurance; notes of 13 November 2003), which
+    // leaves them insured, too (kb_combat_d:insurance; notes of 11 February 2004).
+    private const double CloneWear = 5;
+    private const double InsuredWear = 1;
 
     // Attack time ------------------------------------------------------------------
 
@@ -470,7 +519,10 @@ public sealed class Rules : CombatRules
         before *= defense == Defense.Block ? 1 - BlockedDamage : 1;
         (int damage, List<BodyHit> bodyHits, Pool pool) = BodyHits(attack, before);
         var (effects, resisted) = Effects(attack);
-        int wound = Wound(attack.Weapon, damage, Roll());
+        // "Weapon DoT effects now only work if you are certified to use the weapon" (the
+        // notes of 11 February 2004); wounds as well: reconstructed.
+        List<(Pool, int)> wounds = attack.Weapon.Certified ? Wounds(attack.Weapon) : [];
+        var (lasting, lastingResisted) = attack.Weapon.Certified ? Lasting(attack, damage, before, pool) : ([], false);
         AttackResult result = new()
         {
             Hit = true,
@@ -482,13 +534,14 @@ public sealed class Rules : CombatRules
             BodyHits = bodyHits,
             Effects = effects,
             Resisted = resisted,
-            Wound = wound,
-            Bleeding = wound <= 0 ? default : new Bleeding(Math.Max(1, (int)(wound * BleedFraction)), BleedInterval, BleedDuration),
-            Fatigue = FatiguePerHit * FatigueModifier
+            Wounds = wounds,
+            Fatigue = FatiguePerWound * FatigueModifier,
+            Lasting = lasting,
+            LastingResisted = lastingResisted
         };
-        // Neither damage nor wound, but the effects and the bleeding.
+        // Neither damage nor wounds, but the effects, the bleeding and the fire.
         return defense is Defense.Dodge or Defense.Counterattack
-            ? result with { Averted = Math.Max(1, Rounded(before)), Damage = 0, BodyHits = [], Wound = 0, Fatigue = 0 }
+            ? result with { Averted = Math.Max(1, Rounded(before)), Damage = 0, BodyHits = [], Wounds = [] }
             : result;
     }
 
@@ -650,6 +703,7 @@ public sealed class Rules : CombatRules
                 _ => 1
             };
         }
+        damage *= weapon.Certified ? 1 : UncertifiedDamage;
         damage *= Is(attacker, "stunned") ? 1 - StunnedDamageLoss : 1;
         damage *= Is(attacker, "intimidated") ? 1 - IntimidatedDamageLoss : 1;
         return damage * ThroughToughness(defender, weapon);
@@ -819,11 +873,81 @@ public sealed class Rules : CombatRules
         return (landed, resisted);
     }
 
-    // The wound a hit for this much damage leaves.
-    private static int Wound(CombatWeapon weapon, int damage, double roll)
+    // The wounds a hit leaves.
+    private static List<(Pool, int)> Wounds(CombatWeapon weapon)
     {
+        List<(Pool, int)> wounds = [];
         double chance = weapon.WoundChance > 0 ? weapon.WoundChance : DefaultWoundChance.GetValueOrDefault(weapon.Group);
-        return damage <= 0 || roll * 100 >= chance ? 0 : Math.Max(1, (int)(damage * WoundFraction));
+        if (Roll() * 100 < Math.Max(chance, MinWoundChance))
+        {
+            for (int i = 0; i < WoundsPerHit; i++)
+            {
+                wounds.Add(((Pool)(int)(Roll() * 3), WoundPoints));
+            }
+        }
+        return wounds;
+    }
+
+    // The bleeding and fire a hit starts: a special's own, or now and then a little of its
+    // own accord. The armour has taken its share of the bleeding ("armor and resists are
+    // taken into account on the initial hit, then the bleeds are some percentage of" it:
+    // wiki, Mind Shot II 3 (Source), 16 June 2004), and none of a flamethrower's fire ("10%
+    // of the initial damage before armor and resists": Flame Single 1). Torso Shot's
+    // is of the "damage dealt" (wiki, Torso Shot).
+    private static (List<LastingDamage> Started, bool Resisted) Lasting(CombatAttack attack, int damage, double before, Pool pool)
+    {
+        List<LastingDamage> started = [];
+        if (attack.Defender.Kind == CombatantKind.Object)
+        {
+            return (started, false);
+        }
+        (LastingShare bleeding, LastingShare fire) = (attack.Bleeding, attack.Fire);
+        if (bleeding.Percent <= 0 && fire.Percent <= 0)
+        {
+            if (Roll() * 100 < OrdinaryBleedChance * (1 + attack.Weapon.WoundChance / 100))
+            {
+                started.Add(Bleeds(pool, OrdinaryBleed, OrdinaryBleedDuration));
+            }
+            return (started, false);
+        }
+        if (Roll() * 100 >= LastingChance)
+        {
+            return (started, true);
+        }
+        if (bleeding.Percent > 0)
+        {
+            int[] shares = new int[3];
+            int parts = Math.Clamp(bleeding.Parts, 1, MaxParts);
+            // One in the pool that was hit; several find their pools as scatter attacks do.
+            for (int i = 0; i < parts; i++)
+            {
+                shares[(int)(parts == 1 ? pool : HitLocation(attack, Roll()).Pool)]++;
+            }
+            for (int i = 0; i < shares.Length; i++)
+            {
+                if (shares[i] > 0)
+                {
+                    started.Add(Bleeds((Pool)i, damage * bleeding.Percent / 100 * shares[i] / parts, bleeding.Duration));
+                }
+            }
+        }
+        if (fire.Percent > 0)
+        {
+            double hit = attack.Weapon.Group == Flamethrower ? before : damage;
+            int tick = Math.Max(1, Rounded(hit * fire.Percent / 100));
+            started.Add(new LastingDamage(LastingKind.Fire, pool, tick, FireInterval, TicksIn(fire.Duration, FireInterval),
+                hit * FireWounds, tick * FireFatigue * FatigueModifier, FireWoundsGrow));
+        }
+        return (started, false);
+    }
+
+    private static int TicksIn(double duration, double interval) => Math.Max(1, Rounded(duration / interval));
+
+    private static LastingDamage Bleeds(Pool pool, double damage, double duration)
+    {
+        int tick = Math.Max(1, Rounded(damage));
+        int ticks = TicksIn(duration, BleedInterval);
+        return new LastingDamage(LastingKind.Bleeding, pool, tick, BleedInterval, ticks, Math.Max(1, tick * BleedWounds / ticks));
     }
 
     public override MoveReach? ReachOf(string move) =>
@@ -900,9 +1024,26 @@ public sealed class Rules : CombatRules
             : new BuffResult("center_of_being", efficacy, duration);
     }
 
-    public override (bool Dies, int Seconds) Incap(int count) => count >= IncapDeath
+    public override (bool Dies, int Seconds) Incap(int count, double recovery) => count >= IncapDeath
         ? (true, 0)
-        : (false, IncapTimes[Math.Clamp(count, 1, IncapTimes.Length) - 1]);
+        : (false, Math.Max(ShortestIncap, (int)Math.Ceiling(Math.Min(recovery, LongestRecovery) * IncapShare)));
+
+    // A duel costs no wear at all: ours, the original had none only for insured things.
+    public override CloneCost Clone(DeathCause cause, bool stored, bool free)
+    {
+        if (free)
+        {
+            return new CloneCost(0, 0, 0, 0, StaysInsured: true);
+        }
+        int wounds = stored ? 0 : CloneWounds;
+        int fatigue = stored ? 0 : CloneFatigue;
+        return cause switch
+        {
+            DeathCause.Duel => new CloneCost(wounds, fatigue, 0, 0, StaysInsured: true),
+            DeathCause.Faction => new CloneCost(wounds, fatigue, CloneWear, 0, StaysInsured: true),
+            _ => new CloneCost(wounds, fatigue, CloneWear, InsuredWear, StaysInsured: false),
+        };
+    }
 
     // How many units a harvest of a table quantity gives, and the scout XP.
     public override (int Amount, int Experience) Harvest(int quantity, int skill)

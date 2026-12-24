@@ -8,6 +8,9 @@ data/heightmaps/
 # The client's floors and path graphs (data/navigation/README.md)
 data/navigation/*
 !data/navigation/README.md
+# Your own client's archives (data/client/README.md)
+data/client/*
+!data/client/README.md
 docs/latex/
 docs/html/
 ipch/

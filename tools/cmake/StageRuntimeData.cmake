@@ -24,18 +24,21 @@ endforeach()
 file(REMOVE_RECURSE "${BIN_DIR}/script")
 file(COPY "${SOURCE_DIR}/data/script" DESTINATION "${BIN_DIR}")
 
-# Heightmaps are large; link to them instead of copying. A directory junction
-# needs no administrator rights or developer mode, unlike a symbolic link.
-if(EXISTS "${SOURCE_DIR}/data/heightmaps" AND NOT EXISTS "${BIN_DIR}/heightmaps")
-    if(WIN32)
-        file(TO_NATIVE_PATH "${BIN_DIR}/heightmaps" _link)
-        file(TO_NATIVE_PATH "${SOURCE_DIR}/data/heightmaps" _target)
-        execute_process(COMMAND cmd /c mklink /J "${_link}" "${_target}"
-            OUTPUT_QUIET RESULT_VARIABLE _result)
-        if(NOT _result EQUAL 0)
-            message(WARNING "Could not link ${_link} to ${_target}")
+# Heightmaps are large, and so are the client's buildings (data/navigation):
+# link to them instead of copying. A directory junction needs no administrator
+# rights or developer mode, unlike a symbolic link.
+foreach(_folder heightmaps navigation)
+    if(EXISTS "${SOURCE_DIR}/data/${_folder}" AND NOT EXISTS "${BIN_DIR}/${_folder}")
+        if(WIN32)
+            file(TO_NATIVE_PATH "${BIN_DIR}/${_folder}" _link)
+            file(TO_NATIVE_PATH "${SOURCE_DIR}/data/${_folder}" _target)
+            execute_process(COMMAND cmd /c mklink /J "${_link}" "${_target}"
+                OUTPUT_QUIET RESULT_VARIABLE _result)
+            if(NOT _result EQUAL 0)
+                message(WARNING "Could not link ${_link} to ${_target}")
+            endif()
+        else()
+            file(CREATE_LINK "${SOURCE_DIR}/data/${_folder}" "${BIN_DIR}/${_folder}" SYMBOLIC)
         endif()
-    else()
-        file(CREATE_LINK "${SOURCE_DIR}/data/heightmaps" "${BIN_DIR}/heightmaps" SYMBOLIC)
     endif()
-endif()
+endforeach()

@@ -159,6 +159,7 @@ uint8 HamProperty::updateCurrentHitpoints(int32 hp,bool damage)
     // target can be left at 0 without being incapacitated or killed.
     else if(mCurrentHitPoints <= 0)
     {
+        mOverkill = -mCurrentHitPoints;
         mCurrentHitPoints = 0;
 
         // in case of damage we incap

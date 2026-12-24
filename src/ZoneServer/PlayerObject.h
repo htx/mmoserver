@@ -50,6 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <map>
 
 class BazaarTerminal;
+enum class DeathCause;		// ScriptEngine/CombatRules.h
 class BuildingObject;
 class Tutorial;
 class TravelTerminal;
@@ -356,6 +357,11 @@ class PlayerObject : public CreatureObject
 
         //mounts
         bool				checkIfMounted() { return mMounted; }
+
+        // With what his skills and his group's leader add (Common/MovementSkills.h).
+        virtual void		updateMovementProperties();
+        // The same, and tells his client.
+        void				refreshMovement();
         void				setMounted(bool mounted) { mMounted = mounted; }
 
         MountObject*		getMount() { return mMount; }
@@ -432,6 +438,14 @@ class PlayerObject : public CreatureObject
         uint64				getPreDesignatedCloningFacilityId(void);
         void				saveNearestCloningFacility(BuildingObject* nearestCloningFacility);
         void				cloneAtNearestCloningFacility(void);
+        // killer: null if it isn't there any more
+        void				killedBy(CreatureObject* killer);
+        // What a clone costs (rules.Clone): wounds, battle fatigue and the condition of
+        // what he has with him; once for each death. storedClone: at the facility that
+        // has his clone data. The pools are full after it but for the wounds.
+        void				payForDeath(bool storedClone);
+        // Shows what lost condition, once he sees something again.
+        void				tellWear();
 
         // newbie
         uint8				getNewPlayerExemptions(void);
@@ -598,6 +612,9 @@ class PlayerObject : public CreatureObject
         bool				mMountCalled;
         bool				mMounted;
         bool				mNewPlayerMessage;
+        bool				mOwesForDeath = false;
+        DeathCause			mDeathCause{};
+        BStringVector		mWornOut;
         
         bool				mTrading;
         bool				mIsForaging;

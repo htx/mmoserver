@@ -16,11 +16,12 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 // (pages and revisions: rules.cs) say, with examples worked out by hand. The
 // dice are fixed where a result depends on them. An attack rolls for the hit, the
 // damage, the block, dodge or counterattack of who has the skill for it (bare hands
-// also for which), each body part, each effect that has a chance, and the wound, in
-// this order.
+// also for which), each body part, each effect that has a chance, the wound (three more
+// for where), and for bleeding or fire, in this order.
 
 #include <algorithm>
 #include <initializer_list>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -304,6 +305,30 @@ TEST_F(CombatRulesTest, PlayersHitHarderButNotEachOther) {
     EXPECT_EQ(38, attack(a).damage);            // 100 x 1.5 x 0.25 = 37.5
     a.attacker.kind = "creature";
     EXPECT_EQ(100, attack(a).damage);
+}
+
+// "Probably 99%" less with a weapon one hasn't learned to use, and its bleeding "will
+// not go off" (wiki, Weapon Certifications). A hit is a hit all the same, and does 1.
+TEST_F(CombatRulesTest, AWeaponNotLearnedDoesNextToNothing) {
+    CombatAttack a = cdefAttack();
+    a.attacker.kind = "player";
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
+    a.weapon.woundChance = 100;
+    const CombatOutcome learned = attack(a);
+    EXPECT_EQ(1500, learned.damage);
+    EXPECT_FALSE(learned.wounds.empty());
+    EXPECT_FALSE(learned.lasting.empty());
+
+    a.weapon.certified = false;
+    const CombatOutcome not_learned = attack(a);
+    EXPECT_EQ(15, not_learned.damage);
+    EXPECT_TRUE(not_learned.wounds.empty());
+    EXPECT_TRUE(not_learned.lasting.empty());
+    EXPECT_FLOAT_EQ(learned.chance, not_learned.chance);
+    EXPECT_FLOAT_EQ(learned.delay, not_learned.delay);
+
+    a.weapon.minDamage = a.weapon.maxDamage = 50;
+    EXPECT_EQ(1, attack(a).damage);
 }
 
 // 10-20 every 4 s; a Novice Brawler has +15 damage and +5 speed.
@@ -862,6 +887,8 @@ TEST_F(CombatRulesTest, ABlockHalvesAndADodgeAvoids) {
     a.weapon.woundChance = 100;
     a.special = true;
     a.effects["stun"] = CombatEffect(100, 45);
+    a.bleedPercent = 20;
+    a.bleedDuration = 120;
     a.defender.skillMods = {{"dodge", 105}, {"block", 105}, {"counterattack", 105}};
     a.defender.weapon = "polearm";
     CombatOutcome outcome = attack(a);
@@ -869,8 +896,9 @@ TEST_F(CombatRulesTest, ABlockHalvesAndADodgeAvoids) {
     EXPECT_EQ("block", outcome.defense);
     EXPECT_EQ(50, outcome.damage);
     EXPECT_EQ(0, outcome.averted);
-    EXPECT_EQ(5, outcome.wound);
-    EXPECT_EQ(2, outcome.bleed);
+    EXPECT_EQ(3u, outcome.wounds.size());
+    ASSERT_EQ(1u, outcome.lasting.size());
+    EXPECT_EQ(10, outcome.lasting.front().damage);
     EXPECT_EQ((Effects{{"stun", 45.0f}}), outcome.effects);
     for (const auto& avoided : {std::make_pair("pistol", "dodge"), std::make_pair("carbine", "counterattack")}) {
         a.defender.weapon = avoided.first;
@@ -880,11 +908,10 @@ TEST_F(CombatRulesTest, ABlockHalvesAndADodgeAvoids) {
         EXPECT_EQ(0, outcome.damage);
         EXPECT_EQ(100, outcome.averted);
         EXPECT_TRUE(outcome.bodyHits.empty());
-        EXPECT_EQ(0, outcome.wound);
-        EXPECT_EQ(5, outcome.bleed);        // as if it had made its wound of 10
-        EXPECT_EQ("health", outcome.pool);
-        EXPECT_FLOAT_EQ(30, outcome.bleedDuration);
-        EXPECT_FLOAT_EQ(0, outcome.fatigue);
+        EXPECT_TRUE(outcome.wounds.empty());
+        ASSERT_EQ(1u, outcome.lasting.size());
+        EXPECT_EQ(20, outcome.lasting.front().damage);     // of the hit it would have been
+        EXPECT_EQ("health", outcome.lasting.front().pool);
         EXPECT_FLOAT_EQ(4, outcome.delay);
         EXPECT_EQ((Effects{{"stun", 45.0f}}), outcome.effects);
     }
@@ -901,7 +928,8 @@ TEST_F(CombatRulesTest, ABlockHalvesAndADodgeAvoids) {
     a.defender.weapon = "pistol";
     outcome = attack(a);
     EXPECT_EQ(100, outcome.averted);
-    EXPECT_EQ(1, outcome.bleed);                // half a wound of 3
+    ASSERT_EQ(1u, outcome.lasting.size());
+    EXPECT_EQ(6, outcome.lasting.front().damage);          // 30 got through
 }
 
 // Food for "dodge" makes attacks miss, also for who has no skill for it (wiki,
@@ -983,27 +1011,130 @@ TEST_F(CombatRulesTest, TheDizzyFallSixTimesInTen) {
     EXPECT_FLOAT_EQ(30, seconds);
 }
 
-// A wound with the weapon's chance (p. 389), a tenth of the damage; every
-// wound bleeds (p. 75); every hit tires.
-TEST_F(CombatRulesTest, HitsWoundBleedAndTire) {
+// With the weapon's wound chance (p. 389), or 5% if that is less: three of a single
+// point, each somewhere else, each with a point of battle fatigue, whatever the hit
+// did (the combat logs of the wiki's pages Wounds and Battle Fatigue).
+TEST_F(CombatRulesTest, AFewHitsLeaveThreeSmallWounds) {
+    typedef std::vector<std::pair<std::string, int> > Wounds;
     CombatAttack a = cdefAttack();
-    a.weapon.minDamage = a.weapon.maxDamage = 100;
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
     a.weapon.woundChance = 9;
-    CombatOutcome outcome = attack(a, {0, 0, 0, 0.08});
-    EXPECT_EQ(10, outcome.wound);
-    EXPECT_EQ(5, outcome.bleed);
-    EXPECT_FLOAT_EQ(5, outcome.bleedInterval);
-    EXPECT_FLOAT_EQ(30, outcome.bleedDuration);
-    EXPECT_FLOAT_EQ(0.25f, outcome.fatigue);
-    outcome = attack(a, {0, 0, 0, 0.09});
-    EXPECT_EQ(0, outcome.wound);
-    EXPECT_EQ(0, outcome.bleed);
-    EXPECT_FLOAT_EQ(0.25f, outcome.fatigue);
+    CombatOutcome outcome = attack(a, {0, 0, 0, 0.08, 0.1, 0.4, 0.9, 0.9});
+    EXPECT_EQ((Wounds{{"health", 1}, {"action", 1}, {"mind", 1}}), outcome.wounds);
+    EXPECT_FLOAT_EQ(1, outcome.fatigue);
+    EXPECT_TRUE(attack(a, {0, 0, 0, 0.09, 0.9}).wounds.empty());
+    a.weapon.woundChance = 1;
+    EXPECT_EQ(3u, attack(a, {0, 0, 0, 0.049}).wounds.size());
+    EXPECT_EQ(0u, attack(a, {0, 0, 0, 0.051}).wounds.size());
     // Bare hands: the vibroknuckler's 8% (p. 390).
     CombatAttack fists;
-    fists.weapon.minDamage = fists.weapon.maxDamage = 30;
-    EXPECT_EQ(3, attack(fists, {0, 0, 0, 0.07}).wound);
-    EXPECT_EQ(0, attack(fists, {0, 0, 0, 0.09}).wound);
+    EXPECT_EQ(3u, attack(fists, {0, 0, 0, 0.079}).wounds.size());
+    EXPECT_EQ(0u, attack(fists, {0, 0, 0, 0.081}).wounds.size());
+}
+
+// Any hit has a small chance, a little more with a weapon that wounds easily, of a
+// bleeding of 1 point a tick (wiki, Bleeds).
+TEST_F(CombatRulesTest, AnOrdinaryHitSeldomBleeds) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
+    CombatOutcome outcome = attack(a, {0, 0, 0.99, 0.9, 0.049});
+    ASSERT_EQ(1u, outcome.lasting.size());
+    const CombatLasting bleeding = outcome.lasting.front();
+    EXPECT_FALSE(bleeding.fire);
+    EXPECT_EQ("mind", bleeding.pool);
+    EXPECT_EQ(1, bleeding.damage);
+    EXPECT_FLOAT_EQ(20, bleeding.interval);
+    EXPECT_EQ(6, bleeding.ticks);
+    EXPECT_FLOAT_EQ(1, bleeding.wound);
+    EXPECT_FLOAT_EQ(0, bleeding.fatigue);
+    EXPECT_TRUE(attack(a, {0, 0, 0.99, 0.9, 0.051}).lasting.empty());
+    a.weapon.woundChance = 50;
+    EXPECT_EQ(1u, attack(a, {0, 0, 0.99, 0.9, 0.074}).lasting.size());
+    EXPECT_EQ(0u, attack(a, {0, 0, 0.99, 0.9, 0.076}).lasting.size());
+    // Lairs have nothing to bleed.
+    a.defender.kind = "object";
+    EXPECT_TRUE(attack(a).lasting.empty());
+}
+
+// "If a 1000 point damage hit was incurred, 200 of this would be allocated to the size of
+// each tick", 6 ticks for Mind Shot 1 and 9 for Mind Shot 2, of what the armour lets
+// through (wiki, Bleeds, Mind Shot II 1 and 3 (Source)). The wounds: the wiki's example
+// for 200 a tick (Wounds).
+TEST_F(CombatRulesTest, SpecialsBleedForAFifthOfTheHit) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
+    a.special = true;
+    a.pools = {"mind"};
+    a.bleedPercent = 20;
+    a.bleedDuration = 120;
+    CombatOutcome outcome = attack(a, {0, 0, 0, 0.9, 0.949});
+    ASSERT_EQ(1u, outcome.lasting.size());
+    EXPECT_FALSE(outcome.lastingResisted);
+    EXPECT_FALSE(outcome.lasting.front().fire);
+    EXPECT_EQ("mind", outcome.lasting.front().pool);
+    EXPECT_EQ(200, outcome.lasting.front().damage);
+    EXPECT_EQ(6, outcome.lasting.front().ticks);
+    EXPECT_NEAR(6.67, outcome.lasting.front().wound, 0.01);
+    a.bleedDuration = 180;
+    EXPECT_EQ(9, attack(a, {0, 0, 0, 0.9, 0}).lasting.front().ticks);
+    // One in twenty is resisted, and then there isn't the ordinary one either.
+    outcome = attack(a, {0, 0, 0, 0.9, 0.951, 0});
+    EXPECT_TRUE(outcome.lasting.empty());
+    EXPECT_TRUE(outcome.lastingResisted);
+    // Armour of 50% leaves 500.
+    a.defender.armor["energy"] = 50;
+    EXPECT_EQ(100, attack(a, {0, 0, 0, 0.9, 0}).lasting.front().damage);
+}
+
+// "Bleed one pool for the full effectiveness, bleed one pool for 1/3 and another for 2/3,
+// or bleed each pool for 1/3" (wiki, Bleeding Shot).
+TEST_F(CombatRulesTest, BleedingShotBleedsUpToThreePools) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 1500;
+    a.special = true;
+    a.bleedPercent = 20;
+    a.bleedDuration = 120;
+    a.bleedParts = 3;
+    const auto bleeding = [&](double first, double second, double third) {
+        std::map<std::string, int> pools;
+        for (const CombatLasting& one : attack(a, {0, 0, 0, 0.9, 0, first, second, third}).lasting) {
+            pools[one.pool] += one.damage;
+        }
+        return pools;
+    };
+    EXPECT_EQ((std::map<std::string, int>{{"health", 100}, {"action", 100}, {"mind", 100}}), bleeding(0, 0.6, 0.9));
+    EXPECT_EQ((std::map<std::string, int>{{"health", 200}, {"mind", 100}}), bleeding(0, 0.9, 0));
+    EXPECT_EQ((std::map<std::string, int>{{"action", 300}}), bleeding(0.6, 0.6, 0.6));
+}
+
+// Torso Shot's ticks are 60% of the hit after the armour, a flamethrower's 10% of the hit
+// before it: "10.000 damage in spam, 0 BF. The tick will be 1000 damage and 200 wound.
+// 100 BF: 400 wound" (wiki, Torso Shot, Flame Single 1).
+TEST_F(CombatRulesTest, FireBurnsAndWounds) {
+    CombatAttack a = cdefAttack();
+    a.weapon.minDamage = a.weapon.maxDamage = 10000;
+    a.defender.armor["energy"] = 50;
+    a.special = true;
+    a.pools = {"health"};
+    a.firePercent = 60;
+    a.fireDuration = 60;
+    CombatOutcome outcome = attack(a, {0, 0, 0, 0.9, 0});
+    ASSERT_EQ(1u, outcome.lasting.size());
+    CombatLasting fire = outcome.lasting.front();
+    EXPECT_TRUE(fire.fire);
+    EXPECT_EQ("health", fire.pool);
+    EXPECT_EQ(3000, fire.damage);
+    EXPECT_FLOAT_EQ(10, fire.interval);
+    EXPECT_EQ(6, fire.ticks);
+    EXPECT_FLOAT_EQ(100, fire.wound);
+
+    a.weapon.group = "flamethrower";
+    a.firePercent = 10;
+    fire = attack(a, {0, 0, 0, 0.9, 0}).lasting.front();
+    EXPECT_EQ(1000, fire.damage);
+    EXPECT_FLOAT_EQ(200, fire.wound);
+    EXPECT_FLOAT_EQ(1, fire.woundsGrow);
+    EXPECT_FLOAT_EQ(75, fire.fatigue);
 }
 
 TEST_F(CombatRulesTest, BrawlerMovesRollTheirChance) {
@@ -1231,19 +1362,66 @@ TEST_F(CombatRulesTest, HarvestGivesTheTableQuantityPlusSkill) {
     EXPECT_EQ(0, amount);
 }
 
-// Three incaps within any 10 minutes kill (p. 85).
-TEST_F(CombatRulesTest, IncapsGrowLongerAndTheThirdKills) {
+// The time to regenerate from what the hit took too much, at most 99 seconds, halved since
+// the notes of 10 February 2005 (wiki, Incapacitation). Three within any 10 minutes kill
+// (p. 85).
+TEST_F(CombatRulesTest, IncapsLastAsLongAsTheHitWasHardAndTheThirdKills) {
     bool dies = true;
     int seconds = 0;
-    ASSERT_TRUE(rules_.incap(1, dies, seconds));
+    ASSERT_TRUE(rules_.incap(1, 40, dies, seconds));
     EXPECT_FALSE(dies);
-    EXPECT_EQ(30, seconds);
-    ASSERT_TRUE(rules_.incap(2, dies, seconds));
-    EXPECT_EQ(60, seconds);
-    ASSERT_TRUE(rules_.incap(3, dies, seconds));
+    EXPECT_EQ(20, seconds);
+    ASSERT_TRUE(rules_.incap(2, 41, dies, seconds));
+    EXPECT_FALSE(dies);
+    EXPECT_EQ(21, seconds);
+    ASSERT_TRUE(rules_.incap(1, 0.2, dies, seconds));
+    EXPECT_EQ(3, seconds);
+    ASSERT_TRUE(rules_.incap(2, 1000, dies, seconds));
+    EXPECT_EQ(50, seconds);
+    ASSERT_TRUE(rules_.incap(3, 1, dies, seconds));
     EXPECT_TRUE(dies);
     ASSERT_TRUE(rules_.incapWindow(seconds));
     EXPECT_EQ(600, seconds);
+}
+
+// "Certain items in your inventory take 5% damage. Insuring an item will reduce this to 1% damage
+// (or 0% if you suffer a Faction death)" (the client, kb_begin_d:insurance). 100 wounds and 100
+// battle fatigue without stored clone data (wiki, Cloning).
+TEST_F(CombatRulesTest, DeathCostsConditionAndWounds) {
+    CloneCost cost;
+    ASSERT_TRUE(rules_.clone(DeathCause::Ordinary, false, false, cost));
+    EXPECT_EQ(100, cost.wounds);
+    EXPECT_EQ(100, cost.battleFatigue);
+    EXPECT_DOUBLE_EQ(5, cost.wear);
+    EXPECT_DOUBLE_EQ(1, cost.insuredWear);
+    EXPECT_FALSE(cost.staysInsured);
+
+    ASSERT_TRUE(rules_.clone(DeathCause::Ordinary, true, false, cost));     // stored clone data
+    EXPECT_EQ(0, cost.wounds);
+    EXPECT_EQ(0, cost.battleFatigue);
+    EXPECT_DOUBLE_EQ(5, cost.wear);
+
+    ASSERT_TRUE(rules_.clone(DeathCause::Faction, false, false, cost));
+    EXPECT_EQ(100, cost.wounds);
+    EXPECT_DOUBLE_EQ(5, cost.wear);
+    EXPECT_DOUBLE_EQ(0, cost.insuredWear);
+    EXPECT_TRUE(cost.staysInsured);
+}
+
+TEST_F(CombatRulesTest, DuelsAndFreeDeathsCostNoCondition) {
+    CloneCost cost;
+    ASSERT_TRUE(rules_.clone(DeathCause::Duel, false, false, cost));
+    EXPECT_EQ(100, cost.wounds);
+    EXPECT_DOUBLE_EQ(0, cost.wear);
+    EXPECT_DOUBLE_EQ(0, cost.insuredWear);
+    EXPECT_TRUE(cost.staysInsured);
+
+    ASSERT_TRUE(rules_.clone(DeathCause::Ordinary, false, true, cost));
+    EXPECT_EQ(0, cost.wounds);
+    EXPECT_EQ(0, cost.battleFatigue);
+    EXPECT_DOUBLE_EQ(0, cost.wear);
+    EXPECT_DOUBLE_EQ(0, cost.insuredWear);
+    EXPECT_TRUE(cost.staysInsured);
 }
 
 TEST(CombatRulesWithoutScriptsTest, SaysSo) {
@@ -1260,6 +1438,8 @@ TEST(CombatRulesWithoutScriptsTest, SaysSo) {
     float seconds = 7;
     EXPECT_FALSE(rules.dizzyFall(falls, seconds));
     EXPECT_FALSE(rules.effectRest(seconds));
+    CloneCost cost;
+    EXPECT_FALSE(rules.clone(DeathCause::Ordinary, false, false, cost));
     EXPECT_FLOAT_EQ(7, seconds);
     int which = 0;
     std::string name;

@@ -1304,15 +1304,19 @@ bool MessageLib::sendUpdateMovementProperties(PlayerObject* playerObject)
     mMessageFactory->addUint64(playerObject->getId());
     mMessageFactory->addUint32(opCREO);
     mMessageFactory->addUint8(4);
-    mMessageFactory->addUint32(26);
+    mMessageFactory->addUint32(32);
 
-    mMessageFactory->addUint16(4);
+    mMessageFactory->addUint16(5);
 
     mMessageFactory->addUint16(5);
     mMessageFactory->addFloat(object->getCurrentSpeedModifier());
 
     mMessageFactory->addUint16(7);
     mMessageFactory->addFloat(object->getCurrentRunSpeedLimit());
+
+    // his own: riding, his client takes the mount's from its template
+    mMessageFactory->addUint16(9);
+    mMessageFactory->addFloat(playerObject->getCurrentTerrainNegotiation());
 
     mMessageFactory->addUint16(10);
     mMessageFactory->addFloat(object->getCurrentTurnRate());
@@ -1695,28 +1699,6 @@ void MessageLib::sendGroupIdUpdateDeltasCreo6(uint64 groupId, const PlayerObject
     mMessageFactory->addUint64(groupId);  // new id
 
     (target->getClient())->SendChannelA(mMessageFactory->EndMessage(),target->getAccountId(),CR_Client,5);
-}
-
-//======================================================================================================================
-//
-// Creature Deltas Type 4
-// update: terrain negotiation
-//
-
-void MessageLib::sendTerrainNegotiation(CreatureObject* creatureObject)
-{
-    mMessageFactory->StartMessage();
-    mMessageFactory->addUint32(opDeltasMessage);
-    mMessageFactory->addUint64(creatureObject->getId());
-    mMessageFactory->addUint32(opCREO);
-    mMessageFactory->addUint8(4);
-    mMessageFactory->addUint32(8);
-
-    mMessageFactory->addUint16(1);
-    mMessageFactory->addUint16(9);
-    mMessageFactory->addFloat(creatureObject->getCurrentTerrainNegotiation());
-
-    _sendToInRange(mMessageFactory->EndMessage(),creatureObject,5);
 }
 
 //======================================================================================================================

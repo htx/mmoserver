@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "WanderManager.h"
 
+#include <algorithm>
 #include <cassert>
 
 #include <cppconn/resultset.h>
@@ -343,6 +344,18 @@ bool	WorldManager::_handleTick(uint64 callTime,void* ref)
 //======================================================================================================================
 //
 //
+
+void WorldManager::addStructure(uint64 id)
+{
+    mStructureList.push_back(id);
+    ++mStructureChanges;
+}
+
+void WorldManager::removeStructure(uint64 id)
+{
+    mStructureList.erase(std::remove(mStructureList.begin(), mStructureList.end(), id), mStructureList.end());
+    ++mStructureChanges;
+}
 
 Object*	WorldManager::getObjectById(uint64 objId)
 {

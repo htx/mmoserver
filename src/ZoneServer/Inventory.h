@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 typedef std::vector<std::pair<BString,uint64> >	SortedInventoryItemList;
 class CreatureObject;
+class Item;
 class PlayerObject;
 
 //=============================================================================
@@ -86,9 +87,16 @@ public:
 
     void			getUninsuredItems(SortedInventoryItemList* insuranceList);
     void			getInsuredItems(SortedInventoryItemList* insuranceList);
+    // Everything the owner has with him: in here, worn, and in bags of either.
+    std::vector<Item*>	belongings();
+    // Clothes, armour and tools lose condition when their owner is cloned (docs/COMBAT.md,
+    // "Death and cloning"), and only for them there is insurance.
+    static bool		wearsOut(Item* item);
     bool			itemExist(uint32 familyId, uint32 typeId);
 
 private:
+
+    void				_insurable(bool insured, SortedInventoryItemList* list);
 
     CreatureObject*		mParent;
     uint32				mObjectLoadCounter;

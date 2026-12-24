@@ -102,11 +102,8 @@ int CompCryptor::Decompress(int8* inData, uint32 inLen, int8* outData, uint32 ou
     // compress our data and get it's final size.
     inflate(mStreamData, Z_FINISH);
     uint32 outBytes = mStreamData->total_out;
-    if (outBytes)
-    {
-        // We only call this on a successful decompression.
-        inflateEnd(mStreamData);
-    }
+    // Also if nothing came out: what inflateInit took is lost otherwise.
+    inflateEnd(mStreamData);
 
     return outBytes;
 }

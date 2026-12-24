@@ -114,7 +114,8 @@ public:
     void sendIsmInviteRequest(Player* sender, Player* target) const;
     void sendIsmGroupLootModeResponse(Player* target) const;
     void sendIsmGroupLootMasterResponse(Player* target) const;
-    void sendIsmGroupCREO6deltaGroupId(uint64 groupId, Player* target) const;
+    // The player is in this group now, led by leaderId (a character); 0, 0: in none.
+    void sendIsmGroupCREO6deltaGroupId(uint64 groupId, uint64 leaderId, Player* target) const;
     void sendIsmInviteInRangeRequest(Player* sender, Player* target);
 
     void sendFriendOnlineStatus(Player* player,Player* playerFriend,uint8 status, BString category, BString name) const;

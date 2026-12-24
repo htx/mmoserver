@@ -26,6 +26,11 @@ Run the unit tests after building.
 .PARAMETER Heightmaps
 Download heightmaps first: planet names, or 'all'. Example: -Heightmaps tatooine,lok
 
+.PARAMETER Client
+Read the buildings' shapes from this client's folder, so that walls stop shots
+(needs Python 3). Needed once, the folder is remembered; not at all with the
+client's .tre files in data\client.
+
 .PARAMETER KeepGoing
 Keep compiling after errors, to see all of them at once.
 
@@ -45,6 +50,7 @@ param(
     [switch]$Clean,
     [switch]$Test,
     [string[]]$Heightmaps,
+    [string]$Client,
     [switch]$KeepGoing,
     [switch]$Solution
 )
@@ -122,6 +128,19 @@ if ($Heightmaps) {
     $planets = @($Heightmaps | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
     if ($planets -contains 'all') { $planets = @() }
     & (Join-Path $basedir 'tools\heightmaps\download.ps1') @planets
+}
+
+# --- The client's buildings ---------------------------------------------------------
+# The servers do without them, so what goes wrong here doesn't fail the build.
+$python = @('py', 'python3', 'python') | Where-Object { Get-Command $_ -ErrorAction SilentlyContinue } | Select-Object -First 1
+if ($python) {
+    $navigation = @('-I', (Join-Path $basedir 'tools\client\navigation.py'))
+    if ($Client) { $navigation += (Resolve-Path $Client).Path }
+    & $python @navigation
+    if ($LASTEXITCODE -ne 0) { Write-Warning "The buildings' shapes could not be read; walls may not stop shots." }
+}
+elseif ($Client) {
+    Write-Warning "Python 3 is needed to read the client: winget install Python.Python.3.13"
 }
 
 # --- Build ------------------------------------------------------------------------

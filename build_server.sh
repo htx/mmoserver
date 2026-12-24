@@ -36,6 +36,9 @@ Options:
                      packages. Uses \$VCPKG_ROOT, or clones vcpkg into build/vcpkg
   --heightmaps LIST  Download heightmaps first: a comma-separated list of planets
                      or "all" (50-90 MB each, 680 MB in all)
+  --client FOLDER    Read the buildings' shapes from this client, so that walls
+                     stop shots. Needed once, the folder is remembered; not at all
+                     with the client's .tre files in data/client
   -h, --help         Show this help and exit
 EOF
 }
@@ -45,6 +48,7 @@ release=
 run_tests=
 use_vcpkg=
 heightmaps=
+client=
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -55,6 +59,13 @@ while [[ $# -gt 0 ]]; do
         --heightmaps)
             [[ $# -ge 2 ]] || { echo "error: --heightmaps needs a value" >&2; exit 2; }
             heightmaps=$2
+            shift
+            ;;
+        --client)
+            [[ $# -ge 2 ]] || { echo "error: --client needs a folder" >&2; exit 2; }
+            client=$2
+            [[ -d $client ]] || { echo "error: no such client folder: $client" >&2; exit 2; }
+            client=$(cd "$client" && pwd)
             shift
             ;;
         -h|--help) usage; exit 0 ;;
@@ -214,7 +225,10 @@ if [[ -d $basedir/data/heightmaps ]]; then
     ln -sfn "$basedir/data/heightmaps" "$bin_dir/heightmaps"
 fi
 # So is the navigation data (the client's building layouts, from your own
-# client: data/navigation/README.md).
+# client: data/navigation/README.md). The servers do without it, so what goes
+# wrong here doesn't fail the build.
+python3 -I "$basedir/tools/client/navigation.py" ${client:+"$client"} ||
+    echo "warning: the buildings' shapes could not be read; walls may not stop shots" >&2
 if [[ -d $basedir/data/navigation ]]; then
     ln -sfn "$basedir/data/navigation" "$bin_dir/navigation"
 fi

@@ -47,7 +47,7 @@ class ConnectionClient : public NetworkClient
 {
 public:
 
-    ConnectionClient(void) : mState(CCSTATE_QueryAuth), mCharsAllowed(0), mCurrentChars(0), mAccountId(0), mServerId(0), mReplaced(false) {};
+    ConnectionClient(void) : mState(CCSTATE_QueryAuth), mCharsAllowed(0), mCurrentChars(0), mAccountId(0), mServerId(0), mCharacterId(0), mKnownToChat(false), mReplaced(false) {};
     ~ConnectionClient(void) {};
 
     ConnectionClientState         getState(void)                            {
@@ -82,6 +82,22 @@ public:
         mCurrentChars = currentChars;
     }
 
+    // The character he plays; 0 before he has picked one.
+    uint64                        getCharacterId(void)                      {
+        return mCharacterId;
+    }
+    void                          setCharacterId(uint64 id)                 {
+        mCharacterId = id;
+    }
+
+    // Whether the ChatServer has heard of it since it is there.
+    bool                          isKnownToChat(void)                       {
+        return mKnownToChat;
+    }
+    void                          setKnownToChat(bool known)                {
+        mKnownToChat = known;
+    }
+
     // A newer connection of the same account took over this one.
     bool                          isReplaced(void)                          {
         return mReplaced;
@@ -97,6 +113,8 @@ private:
     uint32					mCurrentChars;
     uint32                  mAccountId;
     uint32                  mServerId;
+    uint64                  mCharacterId;
+    bool                    mKnownToChat;
     bool                    mReplaced;
 };
 

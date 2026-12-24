@@ -722,7 +722,7 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
     }
     attack.weapon.minDamage = static_cast<float>(attackerNpc->getMinDamage());
     attack.weapon.maxDamage = static_cast<float>(attackerNpc->getMaxDamage());
-    attack.distance = CombatManager::betweenBodies(glm::distance(attacker->getWorldPosition(), defender->getWorldPosition()), attacker, defender);
+    attack.distance = CombatManager::betweenBodies(attacker, defender);
     const int special = _chooseSpecial(attackerNpc, defender, attack);
 
     CombatOutcome outcome = gCombatManager->rules().attack(attack);
@@ -745,8 +745,9 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
     }
     if (CombatManager::doesDamage(defense))
     {
+        defender->setLastHitBy(attacker->getId());
         gCombatManager->applyDamage(defender, outcome);
-        gCombatManager->applyWounds(defender, outcome);
+        gCombatManager->applyWounds(attacker, defender, outcome);
         /*
         if (defender->isIncapacitated())
         {
@@ -804,10 +805,10 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         }
         */
     }
-    // Dodged or countered: only the bleeding.
+    // Dodged or countered: only bleeding and fire.
     else if (outcome.hit)
     {
-        gCombatManager->applyWounds(defender, outcome);
+        gCombatManager->applyWounds(attacker, defender, outcome);
     }
 
     // animations

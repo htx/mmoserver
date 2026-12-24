@@ -89,6 +89,11 @@ public:
     }
     uint8	updateCurrentHitpoints(int32 hp,bool damage = false);
 
+    // How far the last damage went below 0.
+    int32	getOverkill() const {
+        return mOverkill;
+    }
+
     int32	getMaxHitPoints() {
         return mMaxHitPoints;
     }
@@ -149,6 +154,7 @@ private:
     int32		mModifiedHitPoints;//max hitpoints available after BF and wounds have been catered for
     int32		mModifier;
     int32		mWounds;
+    int32		mOverkill = 0;
 };
 
 #endif

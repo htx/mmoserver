@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
 
+#include "Common/PlayerNames.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
@@ -350,13 +351,14 @@ void PlayerStructure::handleUIEvent(uint32 action,int32 element,BString inputStr
 
         inputStr.convert(BSTRType_ANSI);
 
-        if(!inputStr.getLength())
+        // no answer, or OK on the name the window showed: it keeps its name
+        if(!inputStr.getLength() || ::common::NameReference(getNameFile().getAnsi(), getName().getAnsi()) == inputStr.getAnsi())
         {
-            //hmmm no answer - remain as it is?
             return;
         }
 
-        if(inputStr.getLength() > 68)
+        const std::string newName = ::common::CleanName(inputStr.getAnsi(), 68);
+        if(inputStr.getLength() > 68 || newName.empty())
         {
             //hmmm no answer - remain as it is?
             gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_valid_name"), player);
@@ -364,8 +366,7 @@ void PlayerStructure::handleUIEvent(uint32 action,int32 element,BString inputStr
 
         }
 
-        //inputStr.convert(BSTRType_Unicode16);
-        this->setCustomName(inputStr.getAnsi());
+        this->setCustomName(newName.c_str());
 
         gMessageLib->sendNewHarvesterName(this);
 
@@ -383,7 +384,7 @@ void PlayerStructure::handleUIEvent(uint32 action,int32 element,BString inputStr
         Database* db = gWorldManager->getDatabase();
         db->executePreparedAsync(0, 0,
             std::string("UPDATE ") + db->galaxy() + ".structures SET structures.name = ? WHERE structures.ID = " + std::to_string(this->getId()),
-            {inputStr.getAnsi()});
+            {newName});
         
 
     }
