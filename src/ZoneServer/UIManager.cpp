@@ -133,6 +133,14 @@ void UIManager::_processEventNotification(Message* message,DispatchClient* clien
         return;
     }
 
+    // Only who has the window open answers it. What it does is done with his credits and
+    // things, and the numbers of windows are easily guessed.
+    if(!window->getOwner() || window->getOwner()->getAccountId() != client->getAccountId())
+    {
+        LOG(WARNING) << "Account " << client->getAccountId() << " answered window " << windowId << " of somebody else";
+        return;
+    }
+
     // the window stays open while its callback runs: a window the callback opens doesn't
     // close it (handleEvent removes it afterwards)
     uint32 handling = mHandlingWindowId;

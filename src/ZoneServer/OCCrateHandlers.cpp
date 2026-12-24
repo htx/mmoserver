@@ -76,9 +76,9 @@ void	ObjectController::_ExtractObject(uint64 targetId,Message* message,ObjectCon
 
     //get the crates containing container  we can use the unified interface thks to virtual functions :)
     TangibleObject* tO = dynamic_cast<TangibleObject* >(gWorldManager->getObjectById(crate->getParentId()));
-    if(!tO)
+    if(!tO || !checkContainingContainer(crate->getParentId(),playerObject->getId()))
     {
-        assert(false && "ObjectController::_ExtractObject inventory must be a tangible object");
+        LOG(INFO) << "Taking something out of crate " << targetId << " by " << playerObject->getId() << " refused";
         return;
     }
 

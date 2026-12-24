@@ -43,6 +43,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "WorldConfig.h"
 
+#include "Common/WornArmor.h"
 #include "MessageLib/MessageLib.h"
 
 #include "DatabaseManager/Database.h"
@@ -552,6 +553,7 @@ const char* weaponGroupName(uint32 group)
     case WeaponGroup_Flamethrower:	return "flamethrower";
     case WeaponGroup_Saber:			return "saber";
     case WeaponGroup_Launcher:		return "launcher";
+    case WeaponGroup_Thrown:		return "thrown";
     default:						return "unarmed";
     }
 }
@@ -636,57 +638,14 @@ CombatArmor armorOf(Object* object)
     return armor;
 }
 
-// The armour a player wears, by the part of the body it covers. A piece covers the
-// parts whose slots the client's data gives it: an Ubese jacket the upper arms too,
-// a Wookiee's chest plate also the head, chitin, R.I.S. and Mabari gloves the
-// forearms. What is worn on the chest over something else counts.
+// The armour a player wears, by the part of the body it covers.
 std::map<std::string, Item*> wornArmor(PlayerObject* player)
 {
-    static const struct { const char* part; CreatureEquipSlot slot; } kParts[] = {
-        { "head", CreatureEquipSlot_Hat }, { "chest", CreatureEquipSlot_Chest1 }, { "chest", CreatureEquipSlot_Chest2 },
-        { "left_bicep", CreatureEquipSlot_Bicep_Left }, { "right_bicep", CreatureEquipSlot_Bicep_Right },
-        { "left_bracer", CreatureEquipSlot_Bracer_Lower_Left }, { "right_bracer", CreatureEquipSlot_Bracer_Lower_Right },
-        { "hands", CreatureEquipSlot_Gloves }, { "legs", CreatureEquipSlot_Pants1 }, { "feet", CreatureEquipSlot_Shoes },
-    };
-    std::map<std::string, Item*> worn;
-    for (const auto& part : kParts)
-    {
-        Item* item = dynamic_cast<Item*>(player->getEquipManager()->getEquippedObject(part.slot));
-        if (item && item->hasAttribute("armor_rating") && armorLevel(item->getAttribute<std::string>("armor_rating")) > 0)
-        {
-            worn[part.part] = item;
-        }
-    }
-    const auto chest = worn.find("chest");
-    if (chest != worn.end())
-    {
-        Item* const item = chest->second;
-        const std::string model = item->getModelString().getAnsi();
-        const bool wookiee = model.find("armor_kashyyykian_") != std::string::npos;
-        if (wookiee || model.find("_jacket") != std::string::npos)
-        {
-            // Not where there is a piece of its own.
-            worn.insert(std::make_pair("left_bicep", item));
-            worn.insert(std::make_pair("right_bicep", item));
-        }
-        if (wookiee)
-        {
-            worn.insert(std::make_pair("head", item));
-        }
-    }
-    const auto hands = worn.find("hands");
-    if (hands != worn.end())
-    {
-        Item* const item = hands->second;
-        const std::string model = item->getModelString().getAnsi();
-        if (model.find("armor_chitin_") != std::string::npos || model.find("armor_ris_") != std::string::npos
-            || model.find("armor_zam_") != std::string::npos)
-        {
-            worn.insert(std::make_pair("left_bracer", item));
-            worn.insert(std::make_pair("right_bracer", item));
-        }
-    }
-    return worn;
+    return common::ArmorByPart<Item>([player](uint64 slot) -> Item* {
+        Item* item = dynamic_cast<Item*>(player->getEquipManager()->getEquippedObject(static_cast<CreatureEquipSlot>(slot)));
+        const bool armor = item && item->hasAttribute("armor_rating") && armorLevel(item->getAttribute<std::string>("armor_rating")) > 0;
+        return armor ? item : NULL;
+    });
 }
 
 const char* postureName(uint64 posture)
@@ -975,7 +934,7 @@ const StateBuff* stateBuff(const std::string& name)
 
 bool isRanged(Weapon* weapon)
 {
-    return (weapon->getGroup() & (WeaponGroup_Rifle | WeaponGroup_Pistol | WeaponGroup_Carbine | WeaponGroup_Flamethrower | WeaponGroup_Launcher)) != 0;
+    return (weapon->getGroup() & (WeaponGroup_Rifle | WeaponGroup_Pistol | WeaponGroup_Carbine | WeaponGroup_Flamethrower | WeaponGroup_Launcher | WeaponGroup_Thrown)) != 0;
 }
 
 // A CSR in god mode (/setGodMode) takes no harm.

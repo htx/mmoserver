@@ -294,6 +294,17 @@ void SpatialIndexManager::RemoveObjectFromWorld(PlayerObject *removePlayer)
 {
     DLOG(INFO) << "SpatialIndexManager::RemoveObjectFromWorld:: Player : " << removePlayer->getId();
 
+    // Buildings stay known to who has left them, as long as he is around. When he logs
+    // out there, they have to forget him: the next thing moved inside was told to a
+    // player who didn't exist any more, and the zone crashed.
+    ObjectListType around;
+    getGrid()->GetViewingRangeCellContents(removePlayer->getGridBucket(), &around, Bucket_Objects);
+    for(Object* object : around)	{
+        if(object->getType() == ObjType_Building)	{
+            gContainerManager->unRegisterPlayerFromBuilding(static_cast<BuildingObject*>(object), removePlayer);
+        }
+    }
+
     //remove us from the grid
     _RemoveObjectFromGrid(removePlayer);
 
@@ -915,19 +926,12 @@ void SpatialIndexManager::createInWorld(PlayerObject* player)
         return;
     }
 
-    //we *should* already be registered as known watcher to the building
-
     //add the Creature to the cell we are in
     cell->addObjectSecure(player);
 
-    //iterate through all the cells and add the player as listener
-    CellObjectList::iterator cellIt = building->getCellList()->begin();
-
-    CellObjectList* cell_list = building->getCellList();
-
-    std::for_each(cell_list->begin(), cell_list->end(), [player] (CellObject* cell) {
-        gContainerManager->registerPlayerToContainer(cell, player);
-    });
+    //the building and all its cells, as for one who walks in: the building tells its
+    //cells when he is out of sight
+    gContainerManager->registerPlayerToBuilding(building, player);
 }
 
 

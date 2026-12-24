@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 
 #include "WorldConfig.h"
+#include "Bank.h"
 #include "PlayerStructureTerminal.h"
 #include "FactoryFactory.h"
 #include "nonPersistantObjectFactory.h"
@@ -56,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Deed.h"
 #include "StructureHeightmapAsyncContainer.h"
 #include "Trade.h"
+#include "TreasuryManager.h"
 #include "Heightmap.h"
 
 #include "Common/OutOfBand.h"
@@ -660,6 +662,72 @@ BString StructureManager::getCode()
 
 //======================================================================================================================
 //
+// What would be lost if the structure were destroyed now, as the client's text that asks
+// to take it out first (player_structure); empty if nothing. The database is asked, not only the
+// zone: a factory's hoppers are loaded when somebody opens them, and a harvester's are
+// filled by the ChatServer. What the zone knows comes first, for what is still being
+// written.
+//
+std::string StructureManager::whatIsLeftIn(PlayerStructure* structure)
+{
+	if(BuildingObject* building = dynamic_cast<BuildingObject*>(structure))
+	{
+		for(Object* object : building->getAllCellChilds())
+		{
+			TangibleObject* tangible = dynamic_cast<TangibleObject*>(object);
+			if(tangible && (tangible->getTangibleGroup() == TanGroup_Item || tangible->getTangibleGroup() == TanGroup_ResourceContainer || tangible->getTangibleGroup() == TanGroup_Container))
+				return "clear_building_for_delete";
+		}
+	}
+
+	if(FactoryObject* factory = dynamic_cast<FactoryObject*>(structure))
+	{
+		TangibleObject* input = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(factory->getIngredientHopper()));
+		TangibleObject* output = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(factory->getOutputHopper()));
+
+		if(factory->getManSchemID())
+			return "remove_schematic_for_delete";
+		if(input && input->getObjects()->size())
+			return "clear_input_hopper_for_delete";
+		if(output && output->getObjects()->size())
+			return "clear_output_hopper_for_delete";
+	}
+
+	// Less than a unit of a resource can't be taken out of a harvester.
+	const std::string db = mDatabase->galaxy();
+	const std::string id = std::to_string(structure->getId());
+	const std::string inCells = " x INNER JOIN " + db + ".structure_cells c ON (c.id = x.parent_id) WHERE c.parent_id = " + id + ")";
+	const std::string inHopper = " x INNER JOIN " + db + ".items h ON (h.id = x.parent_id) WHERE h.parent_id = " + id + " AND h.item_type = ";
+	std::stringstream sql;
+	sql << "SELECT CASE"
+		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".items" << inCells
+		<< " OR EXISTS (SELECT 1 FROM " << db << ".resource_containers" << inCells
+		<< " OR EXISTS (SELECT 1 FROM " << db << ".containers" << inCells
+		<< " OR EXISTS (SELECT 1 FROM " << db << ".persistent_npcs n INNER JOIN " << db << ".structure_cells c ON (c.id = n.parentId) WHERE c.parent_id = " << id << ")"
+		<< " THEN 'clear_building_for_delete'"
+		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".factories WHERE ID = " << id << " AND ManSchematicID <> 0) THEN 'remove_schematic_for_delete'"
+		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".items" << inHopper << "2773) OR EXISTS (SELECT 1 FROM " << db << ".resource_containers" << inHopper << "2773) THEN 'clear_input_hopper_for_delete'"
+		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".items" << inHopper << "2774) OR EXISTS (SELECT 1 FROM " << db << ".resource_containers" << inHopper << "2774) THEN 'clear_output_hopper_for_delete'"
+		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".harvesters WHERE ID = " << id << " AND active <> 0) THEN 'destroy_deactivate_first'"
+		<< " WHEN EXISTS (SELECT 1 FROM " << db << ".harvester_resources WHERE ID = " << id << " AND quantity >= 1) THEN 'destroy_empty_hopper'"
+		<< " ELSE '' END";
+
+	// what can't be asked isn't destroyed
+	std::string answer = "structure_destroy_failed";
+	if(DatabaseResult* result = mDatabase->executeSynchSql("%s", sql.str().c_str()))
+	{
+		if(result->getResultSet() && result->getResultSet()->next())
+			answer = result->getResultSet()->getString(1);
+		mDatabase->destroyResult(result);
+	}
+
+	if(!answer.empty())
+		LOG(INFO) << "Structure " << structure->getId() << " isn't destroyed: " << answer;
+	return answer;
+}
+
+//======================================================================================================================
+//
 // Handle deletion of destroyed Structures / building fences and other stuff
 //
 
@@ -685,6 +753,21 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 		{
 			// he may have left the zone since he confirmed it
 			PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById( structure->getTTS()->playerId ));
+
+			// Something can have been put into it since. From here on nothing can: it
+			// is gone before the zone does anything else.
+			const std::string left = whatIsLeftIn(structure);
+			if(!left.empty())
+			{
+				if(player)
+				{
+					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", left), player);
+				}
+				structure->toggleStateOff(PlayerStructureState_Destroy);
+				it = objectList->erase(it);
+				continue;
+			}
+
 			if(structure->canRedeed())
 			{	
 				Inventory* inventory	= player ? dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
@@ -701,16 +784,24 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 					continue;
 				}
 
-				gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "deed_reclaimed"), player);
-
 				//update the deeds attributes and set the new owner id (owners inventory = characterid +1)
-				StructureManagerAsyncContainer* asyncContainer;
-				asyncContainer = new StructureManagerAsyncContainer(Structure_UpdateStructureDeed, 0);
-				asyncContainer->mPlayerId		= structure->getOwner();
-				asyncContainer->mStructureId	= structure->getId();
-				int8 sql[150];
-				sprintf(sql, "select %s.sf_DefaultHarvesterUpdateDeed(%" PRIu64 ",%" PRIu64 ")", mDatabase->galaxy(),  structure->getId(),structure->getOwner()+1);
-				mDatabase->executeSqlAsync(this,asyncContainer,sql);
+				StructureManagerAsyncContainer asyncContainer(Structure_UpdateStructureDeed, 0);
+				asyncContainer.mPlayerId	= structure->getOwner();
+				asyncContainer.mStructureId	= structure->getId();
+				DatabaseResult* result = mDatabase->executeSynchSql("SELECT %s.sf_DefaultHarvesterUpdateDeed(%" PRIu64 ",%" PRIu64 ")", mDatabase->galaxy(), structure->getId(), structure->getOwner()+1);
+				if(!result)
+				{
+					// the structure stays, and can be destroyed another time
+					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "deed_reclaimed_failed"), player);
+					structure->toggleStateOff(PlayerStructureState_Destroy);
+					it = objectList->erase(it);
+					continue;
+				}
+
+				_HandleStructureRedeedCallBack(&asyncContainer, result);
+				mDatabase->destroyResult(result);
+				it = objectList->erase(it);
+				continue;
 
 			}
 			else
@@ -1392,26 +1483,13 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 		{		
 			if(owner)
 			{
-				FactoryObject* factory = dynamic_cast<FactoryObject*>(gWorldManager->getObjectById(command.StructureId));
-			
-				if(factory)
+				// asked again when it goes (_handleStructureObjectTimers)
+				PlayerStructure* structure = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(command.StructureId));
+				const std::string left = structure ? whatIsLeftIn(structure) : "";
+				if(!left.empty())
 				{
-					if(factory->getManSchemID())
-					{
-						gMessageLib->SendSystemMessage(L"You need to remove the manufacturing schematic before destroying the structure", player);
-						return;
-					}
-
-					TangibleObject* hopper = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(factory->getIngredientHopper()));
-					if(hopper&&hopper->getObjects()->size())	{
-						gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure","clear_input_hopper_for_delete"),player);
-						return;
-					}
-					hopper = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(factory->getOutputHopper()));
-					if(hopper&&hopper->getObjects()->size())	{
-						gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure","clear_output_hopper_for_delete"),player);
-						return;
-					}
+					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", left), player);
+					return;
 				}
 
 				gStructureManager->getDeleteStructureMaintenanceData(command.StructureId, command.PlayerId);
@@ -1601,6 +1679,61 @@ void StructureManager::depositPower(PlayerObject* player, PlayerStructure* struc
 
         gMessageLib->sendResourceContainerUpdateAmount(container, player);
         mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=amount-%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),units,container->getId());
+    }
+}
+
+//=======================================================================================================================
+//
+// The answer of the maintenance window: the bank pays, then the cash. The amount is only
+// what the client says; what is in the pool can't be taken out again.
+//
+void StructureManager::payMaintenance(PlayerObject* player, PlayerStructure* structure, int64 amount)
+{
+    Bank* bank = dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+    if(!bank || amount == 0)
+        return;
+
+    const int64 fromBank = std::min<int64>(amount, bank->credits());
+    if(amount < 0 || structure->getCurrentMaintenance() + amount > std::numeric_limits<int32>::max()
+        || !gTreasuryManager->changeCredits(player, fromBank - amount, -fromBank))
+    {
+        LOG(INFO) << "Maintenance of " << amount << " for structure " << structure->getId() << " from " << player->getId() << " refused";
+        gMessageLib->SendSystemMessage(OutOfBand("player_structure", "insufficient_funds"), player);
+        return;
+    }
+
+    // a damaged structure is repaired from the pool first
+    const int64 pool = structure->getCurrentMaintenance() + amount;
+    const int64 damage = structure->getDamage();
+    const int64 cost = damage ? structure->getRepairCost() : 0;
+    const int64 repair = std::min(pool, cost * damage);
+
+    // The database adds to its own value, which the ChatServer charges every hour.
+    if(repair != amount)
+    {
+        uint64 changed = 0;
+        if(DatabaseResult* result = mDatabase->executeSynchSql("UPDATE %s.structure_attributes SET value = GREATEST(0, CAST(value AS SIGNED) + (%" PRId64 "))"
+            " WHERE structure_id=%" PRIu64 " AND attribute_id=382", mDatabase->galaxy(), amount - repair, structure->getId()))
+        {
+            changed = result->getChangedRows();
+            mDatabase->destroyResult(result);
+        }
+        if(!changed)
+        {
+            LOG(ERR) << "No maintenance paid for structure " << structure->getId() << ": it has no pool";
+            gTreasuryManager->changeCredits(player, amount - fromBank, fromBank);
+            gMessageLib->SendSystemMessage(OutOfBand("error_message", "bank_error"), player);
+            return;
+        }
+    }
+    structure->setCurrentMaintenance(static_cast<uint32>(pool - repair));
+
+    if(damage)
+    {
+        const uint32 left = cost ? static_cast<uint32>((cost * damage - repair) / cost) : 0;
+        mDatabase->executeSqlAsync(0,0,"UPDATE %s.structures s SET s.condition= %u WHERE s.ID=%" PRIu64 "",mDatabase->galaxy(),left,structure->getId());
+        structure->setDamage(left);
+        gMessageLib->sendHarvesterCurrentConditionUpdate(structure);
     }
 }
 

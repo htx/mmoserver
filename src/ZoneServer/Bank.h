@@ -50,18 +50,20 @@ public:
     /// Returns the current credits in this bank account.
     int credits() const;
 
-    /// Sets the current bank credits to a specific amount.
-    void credits(int credits);
-
-    /** Updates the current bank credits by a specific amount.
+    /** Adds to the bank credits, or takes from them (a negative amount).
     *
-    * Depending on whether the amount passed in is positive or negative, this
-    * method provides a means to increase or decrease the amount of credits in
-    * a bank account.
+    * The database gets the change, never a total: others add to the account
+    * too (TreasuryManager::changeCredits).
     *
     * \param amount The amount to increase/decrease the bank credits by.
+    * \return False, and nothing has changed, if there is not enough in the
+    *   account or it can't take that much.
     */
     bool updateCredits(int32_t amount);
+
+    /// Reads the credits from the database, after somebody else changed them
+    /// there, and shows them to the owner.
+    void refresh();
 
     /// Sets the owner of this bank account.
     void owner(PlayerObject* owner);

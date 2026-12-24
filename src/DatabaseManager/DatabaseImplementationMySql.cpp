@@ -137,14 +137,19 @@ DatabaseResult* DatabaseImplementationMySql::executeSql(const std::string& sql, 
         //DLOG(INFO) << sql;
 
         sql::Statement* statement = connection_->createStatement();    
-        statement->execute(sql);
+        // asked before the result set: asking for that forgets it
+        const uint64_t changed = statement->execute(sql) ? 0 : statement->getUpdateCount();
         
         sql::ResultSet* result_set = statement->getResultSet();
         result_set = result_set ? result_set : nullptr;
 
         result = new(ResultPool::ordered_malloc()) DatabaseResult(*this, statement, result_set, procedure);
+        result->setChangedRows(changed);
     } catch(const sql::SQLException& e) {
         LOG(FATAL) << e.what();
+        // It may have been the connection: looked at before it is used again,
+        // or everything else would fail on it too until it was idle for a while.
+        last_used_ = std::chrono::steady_clock::time_point();
     }
 
     return result;
@@ -161,18 +166,28 @@ DatabaseResult* DatabaseImplementationMySql::executePrepared(const std::string& 
         for (size_t i = 0; i < params.size(); ++i) {
             statement->setString(static_cast<unsigned int>(i + 1), params[i]);
         }
-        statement->execute();
 
-        sql::ResultSet* result_set = statement->getResultSet();
+        // The connector tells how many rows a prepared statement has changed only this
+        // way; to be asked for it afterwards is an error.
+        const std::string verb = sql.substr(0, 6);
+        const bool changes = verb == "UPDATE" || verb == "INSERT" || verb == "DELETE" || verb == "REPLAC";
+        const uint64_t changed = changes ? statement->executeUpdate() : 0;
+        if (!changes) {
+            statement->execute();
+        }
+
+        sql::ResultSet* result_set = changes ? nullptr : statement->getResultSet();
 
         // A PreparedStatement is a Statement: the result owns and frees it.
         result = new(ResultPool::ordered_malloc()) DatabaseResult(*this, statement.release(), result_set, procedure);
         result->setPrepared();
+        result->setChangedRows(changed);
     } catch(const sql::SQLException& e) {
         // The values come from players: a value the database refuses (too
         // long for its column, say) fails this query, not the server.
         LOG(ERR) << "Prepared statement failed: " << e.what() << " (MySQL error "
                  << e.getErrorCode() << "): " << sql;
+        last_used_ = std::chrono::steady_clock::time_point();	// as above
     }
 
     return result;

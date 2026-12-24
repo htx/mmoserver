@@ -112,7 +112,6 @@ public:
 
     void					deleteObjectFromDB(Object* object);
     void					deleteObjectFromDB(uint64 id);
-    void					GiveNewOwnerInDB(Object* object, uint64 ID);
     void					createIteminInventory(ObjectFactoryCallback* ofCallback,uint64 ObjectId, TangibleGroup  Group);
 
     void					releaseAllPoolsMemory();

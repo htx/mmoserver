@@ -46,6 +46,15 @@ public:
     void		handleEvent(Message* message);
     void		sendCreate();
 
+    // What the window showed when it was opened, left and right. What was moved is
+    // the difference to that: the amounts themselves can have changed since.
+    uint32		getLeftStart() const {
+        return mLeftStart;
+    }
+    uint32		getRightStart() const {
+        return mRightStart;
+    }
+
 private:
 
     void		_initChildren();
@@ -56,6 +65,8 @@ private:
     BString		mRightTitle;
     BString		mLeftValue;
     BString		mRightValue;
+    uint32		mLeftStart;
+    uint32		mRightStart;
     uint8		mLbType;
 };
 

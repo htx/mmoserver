@@ -60,6 +60,7 @@ BEGIN
 --
 
   DECLARE owner BIGINT(20) DEFAULT NULL;
+  DECLARE kind INTEGER DEFAULT NULL;
   DECLARE weekly INTEGER DEFAULT NULL;
   DECLARE decayRate INTEGER DEFAULT 0;
   DECLARE maxCondition INTEGER DEFAULT 0;
@@ -73,9 +74,14 @@ BEGIN
   -- a missing row leaves the variable as it was
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
-  SELECT s.owner, st.maint_cost_wk, st.decay_rate, st.max_condition
-    FROM structures s INNER JOIN structure_type_data st ON (s.type = st.type)
-    WHERE s.ID = hID INTO owner, weekly, decayRate, maxCondition;
+  -- Locked before anything is read: an owner's structures are charged side by
+  -- side, and with what one had read the database refused the other's change
+  -- of his bank ("Record has changed since last read"): an hour for free.
+  SELECT s.owner, s.type FROM structures s WHERE s.ID = hID INTO owner, kind FOR UPDATE;
+  SELECT b.credits FROM banks b WHERE b.id = owner + 4 INTO bank FOR UPDATE;
+
+  SELECT st.maint_cost_wk, st.decay_rate, st.max_condition
+    FROM structure_type_data st WHERE st.type = kind INTO weekly, decayRate, maxCondition;
   IF weekly IS NULL OR weekly <= 0 THEN
     RETURN 5;
   END IF;
@@ -96,7 +102,6 @@ BEGIN
   UPDATE structure_attributes sa SET sa.value = '0'
     WHERE sa.structure_id = hID AND sa.attribute_id = 382;
 
-  SELECT b.credits FROM banks b WHERE b.id = owner + 4 INTO bank;
   IF bank >= shortfall THEN
     UPDATE banks SET credits = credits - shortfall WHERE id = owner + 4;
     RETURN 1;

@@ -39,6 +39,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/Database.h"
 #include "ScriptEngine/ScriptEngine.h"
 
+#include <algorithm>
+
 
 
 //=============================================================================
@@ -282,6 +284,7 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
 
             int32 creditsInInventory = inventoryObject->getCredits();
             int32 creditsAtBank = bankObject->credits();
+            const int32 fromCash = std::min(creditsInInventory, mInsuranceFee);
 
             if (mSortedInsuranceList.size() ==  0)
             {
@@ -328,20 +331,14 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
                     // You have insufficient funds to insure your %TT.
                     gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "prose_nsf_insure", L"", selectedItemm.getUnicode16(), L""), playerObject);
                 }
+                // the cash first, the rest from the bank
+                else if(!gTreasuryManager->changeCredits(playerObject, -fromCash, fromCash - mInsuranceFee))
+                {
+                    // An attempt to insure your %TT has failed. Most likely, this is due to lack of funds.
+                    gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "prose_insure_fail", L"", selectedItemm.getUnicode16(), L""), playerObject);
+                }
                 else
                 {
-                    int32 delta = creditsInInventory - mInsuranceFee;
-
-                    if(delta >= 0)
-                    {
-                        inventoryObject->updateCredits(-mInsuranceFee);
-                    }
-                    else if(delta < 0 && creditsAtBank >= (-delta))
-                    {
-                        inventoryObject->updateCredits(mInsuranceFee + delta);
-                        bankObject->updateCredits(delta);
-                    }
-
                     // The credits is drawn from the player inventory and/or bank.
                     // System message: You successfully make a payment of %DI credits to %TO.
                     gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_pay_acct_success", "", "", "", "", "terminal_name", "terminal_insurance", mInsuranceFee), playerObject);
@@ -359,11 +356,6 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
                     // You successfully insure your %TT.
                     gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_insure_success", L"", selectedItemm.getUnicode16(), L""), playerObject);
                 }
-                /*else
-                {
-                	// An attempt to insure your %TT has failed. Most likely, this is due to lack of funds.
-                	gMessageLib->sendSystemMessage(playerObject,L"","error_message","prose_insure_fail", "","", L"", 0, "", "", selectedItemm);
-                }*/
             }
         }
         break;

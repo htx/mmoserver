@@ -1288,6 +1288,27 @@ bool MessageLib::sendCreateAuctionItemResponseMessage(PlayerObject* targetPlayer
 
 //======================================================================================================================
 //
+// something is fetched from the bazaar; 0: he has it, else why not
+//
+bool MessageLib::sendRetrieveAuctionItemResponseMessage(PlayerObject* targetPlayer,uint64 AuctionId,uint32 error)
+{
+    if(!targetPlayer || !targetPlayer->isConnected())
+    {
+        return(false);
+    }
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opRetrieveAuctionItemResponseMessage);
+    mMessageFactory->addUint64(AuctionId);
+    mMessageFactory->addUint32(error);
+
+    (targetPlayer->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetPlayer->getAccountId(),  CR_Client, 6);
+
+    return(true);
+}
+
+//======================================================================================================================
+//
 // updates an object parent<->child relationship
 //
 bool MessageLib::broadcastContainmentMessage(uint64 objectId,uint64 parentId,uint32 linkType,PlayerObject* targetPlayer)

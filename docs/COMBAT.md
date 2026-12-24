@@ -117,8 +117,8 @@ hits a standing target with 66 + (10 + 30) / 2 = 86% at 15 m and with
 Heavy weapons and lightsabers have mods of their own (`heavy_acid_beam_accuracy`,
 `onehandlightsaber_speed`), which take the place of their group's:
 `CombatManager::buildWeapon` knows them by the weapon's model. The acid and the
-lightning rifle and the particle beam are in the rifles' weapon group, but use
-no rifle mods.
+lightning rifle are in the rifles' weapon group, but use no rifle mods.
+Grenades are thrown weapons (`thrown_accuracy`, `thrown_speed`; group 1024).
 
 The interface already carries what the next parts need, and the rules or the
 zone don't use yet: the target's level.
@@ -221,10 +221,11 @@ www.swglostera.com/jedi-archives), whose worked examples are unit tests; the
 guide's p. 388 and pp. 394-395 say the same in short.
 
 - **Only the piece on the part that is hit counts** (`CombatManager`, `wornArmor`).
-  A piece covers what its slots in the client's data cover: an Ubese jacket also
-  both upper arms, a Wookiee's chest plate also those and the head, chitin, R.I.S. and
-  Mabari gloves the forearms. Where such a part has a piece of its own, that one counts. Belts, bandoliers, the marine
-  backpack and the Ubese shirt protect from nothing.
+  A piece covers what its slots in the client's data cover (`Common/WornArmor.h`; the
+  slots since migration 151): an Ubese jacket also both upper arms, a Wookiee's chest
+  plate also those and the head, chitin, R.I.S. and Mabari gloves the forearms, unless
+  a bracer is worn there. Belts, bandoliers, the marine backpack and the Ubese shirt
+  protect from nothing.
 - **Three lists**, as examining shows them (`cat_armor_*` attributes): a special protection
   takes the place of the effectiveness for its damage type; what the piece is vulnerable
   to goes through, and the weapon's rating doesn't count either. Creatures' armour

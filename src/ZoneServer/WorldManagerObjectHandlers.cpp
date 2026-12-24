@@ -319,7 +319,7 @@ void WorldManager::destroyObject(Object* object)
 			// whatever the way out was, the partner of a trade must not wait for him
 			gTradeManager->abortTrade(player);
 			// what he is just handing over leaves with him, the database knows whose it is
-			player->getTrade()->putBackOffered();
+			player->getTrade()->putBackEverything();
 
 			// remove us from the player map
 			gWorldManager->removePlayerfromAccountMap(player->getId());

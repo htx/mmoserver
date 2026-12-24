@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DataBinding.h"
 #include "DatabaseManager/DatabaseResult.h"
 
+#include <limits>
 #include <sstream>
 
 #include <cppconn/resultset.h>
@@ -121,29 +122,83 @@ std::shared_ptr<RadialMenu> TreasuryManager::bankBuildTerminalRadialMenu(Creatur
 
 //======================================================================================================================
 
+//
+// Changes a player's cash and bank credits together, or neither. The database
+// decides and gets the change, not a total: a tip, a sale or the hourly
+// maintenance changes the same account from elsewhere, and a total written from
+// here would undo it. False, and nothing has changed, if there is not enough of
+// one, or more than either can hold.
+//
+bool TreasuryManager::changeCredits(PlayerObject* playerObject, int64 cash, int64 bankCredits)
+{
+    Bank*		bank		= dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+    Inventory*	inventory	= dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+
+    if(!bank || !inventory)
+    {
+        return false;
+    }
+    if(!cash && !bankCredits)
+    {
+        return true;
+    }
+
+    // what is already spent here may not be written there yet
+    if(inventory->getCredits() + cash < 0)
+    {
+        return false;
+    }
+
+    const int8* galaxy = mDatabase->galaxy();
+    DatabaseResult* result = mDatabase->executeSynchSql(
+        "UPDATE %s.inventories i INNER JOIN %s.banks b ON (b.id = %" PRIu64 ")"
+        " SET i.credits = CAST(i.credits AS SIGNED) + (%" PRId64 "), b.credits = CAST(b.credits AS SIGNED) + (%" PRId64 ")"
+        " WHERE i.id = %" PRIu64
+        " AND CAST(i.credits AS SIGNED) + (%" PRId64 ") BETWEEN 0 AND 2147483647"
+        " AND CAST(b.credits AS SIGNED) + (%" PRId64 ") BETWEEN 0 AND 2147483647",
+        galaxy, galaxy, bank->getId(), cash, bankCredits, inventory->getId(), cash, bankCredits);
+    const bool done = result && result->getChangedRows() > 0;
+    if(result)
+    {
+        mDatabase->destroyResult(result);
+    }
+
+    if(!done)
+    {
+        LOG(INFO) << "Credits of " << playerObject->getId() << " not changed: cash " << inventory->getCredits() << " by " << cash
+                  << ", bank " << bank->credits() << " by " << bankCredits;
+    }
+    else if(cash)
+    {
+        inventory->setCredits(static_cast<int32>(inventory->getCredits() + cash));
+        gMessageLib->sendInventoryCreditsUpdate(playerObject);
+    }
+
+    // also when it was refused: what is shown here may be wrong
+    bank->refresh();
+    return done;
+}
+
+//======================================================================================================================
+
+void TreasuryManager::bankChanged(uint64 playerId, PlayerObject* here)
+{
+    if(PlayerObject* playerObject = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId)))
+    {
+        playerObject->refreshBankCredits();
+        return;
+    }
+
+    gMessageLib->sendBankChanged(here, playerId);
+}
+
+//======================================================================================================================
+
 void TreasuryManager::bankDepositAll(PlayerObject* playerObject)
 {
     if(Inventory* inventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)))
     {
-        if(Bank* bank	= dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank)))
-        {
-            int32 credits = inventory->getCredits();
-            if(credits > 0)
-            {
-                // bank credits = bank + inventory.
-                // inventory = 0
-                inventory->updateCredits(-credits);
-                bank->credits(bank->credits() + credits);
-                saveAndUpdateBankCredits(playerObject);
-
-                gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_deposit_success", 0, 0, 0, credits), playerObject);
-            }
-            else
-            {
-                //There has been an error during an attempt to deposit funds to your bank account. Verify you have sufficient funds for the desired transaction.
-                gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "bank_deposit"), playerObject);
-            }
-        }
+        bankTransfer(inventory->getCredits(), playerObject);
     }
 }
 
@@ -153,101 +208,38 @@ void TreasuryManager::bankWithdrawAll(PlayerObject* playerObject)
 {
     if(Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank)))
     {
-        if(Inventory* inventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)))
+        // all there is, not all that was shown
+        bank->refresh();
+        const int32 credits = bank->credits();
+        if(credits > 0)
         {
-            const int32 credits = bank->credits();
-
-            // inventory credits = bank + inventory.
-            // bank = 0
-            if(credits > 0 && inventory->updateCredits(credits))
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_withdraw_success", 0, 0, 0, credits), playerObject);
-
-                bank->credits(0);
-                saveAndUpdateBankCredits(playerObject);
-            }
-            else
-            {
-                //There has been an error during an attempt to withdraw funds from your bank account. Verify you have sufficient funds for the desired transaction.
-                gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "bank_withdraw"), playerObject);
-            }
+            bankTransfer(-static_cast<int64>(credits), playerObject);
+        }
+        else
+        {
+            //There has been an error during an attempt to withdraw funds from your bank account. Verify you have sufficient funds for the desired transaction.
+            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "bank_withdraw"), playerObject);
         }
     }
 }
 
 //======================================================================================================================
 
-void TreasuryManager::bankTransfer(int32 inventoryMoneyDelta, int32 bankMoneyDelta, PlayerObject* playerObject)
-{
-    Bank*		bank		= dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-    Inventory*	inventory	= dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+// Cash into the bank, or, with a negative amount, out of it.
 
-    if(!bank || !inventory)
+void TreasuryManager::bankTransfer(int64 toBank, PlayerObject* playerObject)
+{
+    const bool deposit = toBank >= 0;
+
+    if(!toBank || !changeCredits(playerObject, -toBank, toBank))
     {
+        //There has been an error during an attempt to deposit funds to (withdraw funds from) your bank account. Verify you have sufficient funds for the desired transaction.
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", deposit ? "bank_deposit" : "bank_withdraw"), playerObject);
         return;
     }
 
-    // do we deposit or withdraw?
-    if(bankMoneyDelta > 0)
-    {
-        // we deposit
-
-        // update the deposit amount
-        // in case our inventory cash
-        // changed since the window popped
-        bankMoneyDelta -= (bankMoneyDelta + inventoryMoneyDelta);
-
-        // do we still have enough money?
-        if(bankMoneyDelta < 1)
-        {
-            // transaction error
-            // - we dont have enough money
-            // - deposit equals zero
-            return;
-        }
-
-        // ok, update the treasury
-        if(!inventory->updateCredits(-bankMoneyDelta))
-        {
-            return;
-        }
-        bank->credits(bank->credits() + bankMoneyDelta);
-
-        // system message
-        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_deposit_success", 0, 0, 0, bankMoneyDelta), playerObject);
-
-    }
-    else
-    {
-        // we withdraw
-
-        // update the withdraw amount
-        // in case our bank cash
-        // changed since the window popped
-        inventoryMoneyDelta -= (bankMoneyDelta + inventoryMoneyDelta);
-
-        // do we still have enough money?
-        if(inventoryMoneyDelta < 1)
-        {
-            // transaction error
-            // - we dont have enough money
-            // - withdraw equals zero
-            return;
-        }
-
-        // ok, update the treasury
-        if(inventoryMoneyDelta > bank->credits() || !inventory->updateCredits(inventoryMoneyDelta))
-        {
-            return;
-        }
-        bank->credits(bank->credits() - inventoryMoneyDelta);
-
-        // system message
-        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_withdraw_success", 0, 0, 0, inventoryMoneyDelta), playerObject);
-    }
-
-    // save to the db (the cash has been, with its change only: see Inventory::updateCredits)
-    saveAndUpdateBankCredits(playerObject);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", deposit ? "prose_deposit_success" : "prose_withdraw_success",
+        0, 0, 0, static_cast<int32>(deposit ? toBank : -toBank)), playerObject);
 }
 
 //======================================================================================================================
@@ -483,15 +475,6 @@ void TreasuryManager::bankJoin(PlayerObject* playerObject)
 
 //======================================================================================================================
 
-void TreasuryManager::saveAndUpdateBankCredits(PlayerObject* playerObject)
-{
-    mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.banks SET credits=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->credits(), playerObject->getId() + 4));
-
-    gMessageLib->sendBankCreditsUpdate(playerObject);
-}
-
-//======================================================================================================================
-
 void TreasuryManager::bankTipOffline(int32 amount,PlayerObject* playerObject,BString targetName)
 {
 
@@ -499,11 +482,9 @@ void TreasuryManager::bankTipOffline(int32 amount,PlayerObject* playerObject,BSt
     //check whether we have sufficient funds
     //dont forget the surcharge
     Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-    int32 credits = bank->credits();
-
     int32 surcharge = (int32)((amount/100)*5);
 
-    if((amount + surcharge) > credits)
+    if(static_cast<int64>(amount) + surcharge > bank->credits())
     {
         BString uniName = targetName;
         uniName.convert(BSTRType_Unicode16);
@@ -512,47 +493,16 @@ void TreasuryManager::bankTipOffline(int32 amount,PlayerObject* playerObject,BSt
         return;
     }
     //now get the player
-    std::string sql = std::string("SELECT id FROM ") + mDatabase->galaxy() + ".characters WHERE firstname like ?";
+    std::string sql = std::string("SELECT id FROM ") + mDatabase->galaxy() + ".characters WHERE firstname = ?";
 
     TreasuryManagerAsyncContainer* asyncContainer;
     asyncContainer = new TreasuryManagerAsyncContainer(TREMQuery_BankTipgetId,playerObject->getClient());
     asyncContainer->amount = amount;
     asyncContainer->surcharge = surcharge;
     asyncContainer->targetName = targetName;
-    asyncContainer->player = playerObject;
+    asyncContainer->playerId = playerObject->getId();
 
     mDatabase->executePreparedAsync(this, asyncContainer, sql, {targetName.getAnsi()});
-}
-
-//======================================================================================================================
-
-void TreasuryManager::bankTipOnline(int32 amount, PlayerObject* playerObject, PlayerObject* targetObject )
-{
-    //check if we have enough money
-    int32 surcharge = (int32)((amount/100)*5);
-
-    if((amount+surcharge) > dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getCredits())
-    {
-        BString s;
-        s = targetObject->getFirstName();
-        s.convert(BSTRType_Unicode16);
-        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_tip_nsf_cash", L"", s.getUnicode16(), L"", amount), playerObject);
-        return;
-    }
-
-    Bank* playerBank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-    Bank* targetBank = dynamic_cast<Bank*>(targetObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-
-    playerBank->credits(playerBank->credits() - (amount+surcharge));
-    targetBank->credits(targetBank->credits() + amount);
-
-    saveAndUpdateBankCredits(playerObject);
-    saveAndUpdateBankCredits(targetObject);
-
-    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_tip_pass_self", 0, targetObject->getId(), 0, amount), playerObject);
-    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_tip_pass_target", 0, playerObject->getId(), 0, amount), targetObject);
-
-    gMessageLib->sendBanktipMail(playerObject,targetObject,amount);
 }
 
 //======================================================================================================================
@@ -583,31 +533,64 @@ void TreasuryManager::inventoryTipOnline(int32 amount, PlayerObject* playerObjec
     Inventory* targetInventory = dynamic_cast<Inventory*>(targetObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
 
     // more than he can carry
-    if(!targetInventory->updateCredits(amount))
+    if(static_cast<int64>(targetInventory->getCredits()) + amount > std::numeric_limits<int32>::max())
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "tip_error"), playerObject);
         return;
     }
-    playerInventory->updateCredits(-amount);
+
+    // one statement: if one side can't be written, the other isn't either
+    playerInventory->setCredits(playerInventory->getCredits() - amount);
+    targetInventory->setCredits(targetInventory->getCredits() + amount);
+    gMessageLib->sendInventoryCreditsUpdate(playerObject);
+    gMessageLib->sendInventoryCreditsUpdate(targetObject);
+    mDatabase->executeSqlAsync(NULL, NULL, "UPDATE %s.inventories f INNER JOIN %s.inventories t ON (t.id = %" PRIu64 ")"
+        " SET f.credits = f.credits - %i, t.credits = t.credits + %i WHERE f.id = %" PRIu64, mDatabase->galaxy(), mDatabase->galaxy(),
+        targetInventory->getId(), amount, amount, playerInventory->getId());
 
     gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_tip_pass_self", 0, targetObject->getId(), 0, amount), playerObject);
     gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_tip_pass_target", 0, playerObject->getId(), 0, amount), targetObject);
 }
 
 //======================================================================================================================
-//we confirmed that we are content with the surcharge and go on
-//reuse the asynccontainer
-void TreasuryManager::handleBankTipSurchargeConfirmed(TreasuryManagerAsyncContainer* asyncContainer)
+// The sender agreed to the surcharge. One statement moves the credits: both accounts
+// change, or neither does, whatever else happens to them meanwhile.
+//
+void TreasuryManager::handleBankTipSurchargeConfirmed(TreasuryManagerAsyncContainer* asyncContainer, PlayerObject* playerObject)
 {
-    Transaction* mTransaction = mDatabase->startTransaction(this,asyncContainer);
-    int8 sql[256];
-    sprintf(sql,"UPDATE %s.banks SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),(asyncContainer->amount + asyncContainer->surcharge), asyncContainer->player->getId() + 4);
-    mTransaction->addQuery(sql);
-    sprintf(sql,"UPDATE %s.banks SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),asyncContainer->amount, asyncContainer->targetId + BANK_OFFSET);
-    mTransaction->addQuery(sql);
-    mTransaction->execute();
+    const int8* galaxy = mDatabase->galaxy();
+    const uint32 total = asyncContainer->amount + asyncContainer->surcharge;
 
+    DatabaseResult* result = mDatabase->executeSynchSql(
+        "UPDATE %s.banks f INNER JOIN %s.banks t ON (t.id = %" PRIu64 ")"
+        " SET f.credits = f.credits - %u, t.credits = t.credits + %u"
+        " WHERE f.id = %" PRIu64 " AND f.credits >= %u AND t.credits + %u <= 2147483647",
+        galaxy, galaxy, asyncContainer->targetId + BANK_OFFSET, total, asyncContainer->amount,
+        playerObject->getId() + BANK_OFFSET, total, asyncContainer->amount);
+    const bool done = result && result->getChangedRows() > 0;
+    if(result)
+    {
+        mDatabase->destroyResult(result);
+    }
 
+    playerObject->refreshBankCredits();
+
+    if(!done)
+    {
+        LOG(INFO) << "Bank tip of " << asyncContainer->amount << " from " << playerObject->getId() << " to " << asyncContainer->targetId << " refused";
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "bank_error"), playerObject);
+        return;
+    }
+
+    // the ChatServer writes the mails and tells the recipient, on whatever planet
+    gMessageLib->sendBankTipDustOff(playerObject, asyncContainer->targetId, asyncContainer->amount, asyncContainer->targetName);
+
+    if(asyncContainer->surcharge)
+    {
+        //CAVE galaxy id is hardcoded!!!!!!1
+        mDatabase->executeProcedureAsync(this, new TreasuryManagerAsyncContainer(TREMQuery_BankTipUpdateGalaxyAccount, 0),
+            "CALL %s.sp_GalaxyAccountDepositCredits(%u, %u, %" PRIu64 ", %u)", galaxy, 2, Account_TipSurcharge, playerObject->getId(), asyncContainer->surcharge);
+    }
 }
 
 //======================================================================================================================
@@ -642,7 +625,7 @@ void TreasuryManager::handleUIEvent(uint32 action,int32 element,BString inputStr
             // This is the OK.  (action == 0)
 
             TreasuryManagerAsyncContainer* asynContainer = (TreasuryManagerAsyncContainer*) window->getAsyncContainer();
-            handleBankTipSurchargeConfirmed(asynContainer);
+            handleBankTipSurchargeConfirmed(asynContainer, playerObject);
         }
     }
     break;
@@ -668,30 +651,38 @@ void TreasuryManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result
 
     case TREMQuery_BankTipgetId:
     {
-        if(!result->getRowCount())
+        // he may have left the zone since
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(asynContainer->playerId));
+        if(!player)
         {
-            gMessageLib->SendSystemMessage(L"You may only /tip or /tip bank to other players.", asynContainer->player);
-            return;
+            break;
         }
 
-        uint64 id;
+        uint64 id = 0;
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_uint64,0,8);
         result->getNextRow(binding,&id);
+        mDatabase->destroyDataBinding(binding);
+
+        if(!id || id == player->getId())
+        {
+            gMessageLib->SendSystemMessage(L"You may only /tip or /tip bank to other players.", player);
+            break;
+        }
 
         //ok we just established that our target exists
         //we now need to update the bank on the db side
-        TreasuryManagerAsyncContainer* asyncContainer = new TreasuryManagerAsyncContainer(TREMQuery_BankTipTransaction,asynContainer->player->getClient());
+        TreasuryManagerAsyncContainer* asyncContainer = new TreasuryManagerAsyncContainer(TREMQuery_NULL,player->getClient());
 
         asyncContainer->amount		= asynContainer->amount;
         asyncContainer->surcharge	= asynContainer->surcharge;
-        asyncContainer->player		= asynContainer->player;
+        asyncContainer->playerId	= asynContainer->playerId;
         asyncContainer->targetId	= id;
         asyncContainer->targetName = asynContainer->targetName;
 
         //=======================================================
         //now remind the other player of the surcharge
-        gUIManager->createNewMessageBox(this,"","@base_player:tip_wire_title","@base_player:tip_wire_prompt",asynContainer->player, SUI_Window_Trade_BankTip_ConfirmSurcharge, SUI_MB_OKCANCEL,asyncContainer);
+        gUIManager->createNewMessageBox(this,"","@base_player:tip_wire_title","@base_player:tip_wire_prompt",player, SUI_Window_Trade_BankTip_ConfirmSurcharge, SUI_MB_OKCANCEL,asyncContainer);
 
         break;
 
@@ -699,52 +690,17 @@ void TreasuryManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result
     }
     break;
 
-    case TREMQuery_BankTipTransaction:
-    {
-        uint32 error;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-        result->getNextRow(binding,&error);
-
-        if (error == 0)
-        {
-            Bank* bank = dynamic_cast<Bank*>(asynContainer->player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-
-            //update our own bankaccount
-            bank->credits(bank->credits() - asynContainer->amount);
-
-            gMessageLib->sendBankCreditsUpdate(asynContainer->player);
-            gMessageLib->sendBankTipDustOff(asynContainer->player,asynContainer->targetId,asynContainer->amount,asynContainer->targetName);
-            //notify the chatserver for the EMails and the off zone accounts
-
-            int8 sql[1024];
-
-            //CAVE galaxy id is hardcoded!!!!!!1
-            int8 galaxyId = 2;
-
-            sprintf(sql, "CALL %s.sp_GalaxyAccountDepositCredits(%u, %u, %" PRIu64 ",%u", mDatabase->galaxy(), galaxyId, Account_TipSurcharge, asynContainer->player->getId(), asynContainer->surcharge);
-            TreasuryManagerAsyncContainer* asyncContainer = new TreasuryManagerAsyncContainer(TREMQuery_BankTipUpdateGalaxyAccount,0);
-
-            mDatabase->executeProcedureAsync(this,asyncContainer,sql);
-
-        }
-        else
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "bank_error"), asynContainer->player);
-        }
-    }
-    break;
-
     case TREMQuery_BankTipUpdateGalaxyAccount:
     {
-        uint32 error;
+        uint32 error = 0;
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_uint32,0,4);
         result->getNextRow(binding,&error);
+        mDatabase->destroyDataBinding(binding);
 
         if (error > 0)
         {
-            DLOG(INFO) << "TreasuryManager::Account_TipSurcharge: error " << error;
+            LOG(WARNING) << "TreasuryManager::Account_TipSurcharge: error " << error;
         }
     }
     break;

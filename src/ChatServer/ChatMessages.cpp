@@ -105,106 +105,6 @@ void ChatMessageLib::sendChatonPersistantMessage(DispatchClient* client, uint64 
     client->SendChannelA(newMessage, client->getAccountId(), CR_Client, 3);
 }
 
-//======================================================================================================================
-
-void ChatMessageLib::sendCancelAuctionMail(DispatchClient* client, uint64 Sender, uint64 Receiver, int8 ItemName[128]) const
-{
-
-    if(!client)
-        client = mClient;
-
-    atMacroString* aMS = new atMacroString();
-
-    aMS->addMBstf("auction","seller_fail");
-    aMS->addTO(BString(ItemName));
-    aMS->addTextModule();
-
-    gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opSendSystemMailMessage);
-    gMessageFactory->addUint64(Sender);
-    gMessageFactory->addUint64(Receiver);
-    gMessageFactory->addString(BString("auctioner"));
-    gMessageFactory->addString(BString("@auction:subject_auction_unsuccessful"));
-    gMessageFactory->addUint32(0);//Unicode msg text in this case empty
-
-    gMessageFactory->addString(aMS->assemble());
-
-    Message* newMessage = gMessageFactory->EndMessage();
-    client->SendChannelA(newMessage, client->getAccountId(), CR_Chat, 6);
-
-    delete(aMS);
-}
-
-//=======================================================================================================================
-
-void ChatMessageLib::sendBidderCancelAuctionMail(DispatchClient* client, uint64 mSender, uint64 mReceiver, int8 mItemName[128]) const
-{
-
-    atMacroString* aMS = new atMacroString();
-
-    aMS->addMBstf("auction","buyer_canceled");
-    aMS->addTO(BString(mItemName));
-    aMS->addTextModule();
-
-
-    gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opSendSystemMailMessage);
-    gMessageFactory->addUint64(mSender);
-    gMessageFactory->addUint64(mReceiver);
-    gMessageFactory->addString(BString("auctioner"));
-    gMessageFactory->addString(BString("@auction:subject_auction_cancelled"));
-    gMessageFactory->addUint32(0);//Msg text in this case empty
-    gMessageFactory->addString(aMS->assemble());
-
-    Message* newMessage = gMessageFactory->EndMessage();
-    client->SendChannelA(newMessage, client->getAccountId(), CR_Chat, 6);
-
-    delete(aMS);
-
-}
-
-//=======================================================================================================================
-
-void ChatMessageLib::SendRetrieveAuctionItemResponseMessage(DispatchClient* client, uint64 mItemId, uint32 error) const
-{
-    gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opRetrieveAuctionItemResponseMessage);
-    gMessageFactory->addUint64(mItemId);
-    gMessageFactory->addUint32(error);
-    Message* newMessage = gMessageFactory->EndMessage();
-    client->SendChannelA(newMessage, client->getAccountId(),  CR_Client, 6);
-}
-
-//=======================================================================================================================
-
-void ChatMessageLib::sendSoldInstantMail(DispatchClient* client,uint64 Sender, uint64 Receiver, int8 ItemName[128], int8 pBuyerName[128], int8 pRegion[128], uint32 pCredits) const
-{
-    //seller_success       Your auction of %TO has been sold to %TT for %DI credits
-
-    atMacroString* aMS = new atMacroString();
-
-    aMS->addMBstf("auction","seller_success");
-    aMS->addTO(BString(ItemName));
-    aMS->addTT(BString(pBuyerName));
-    aMS->addDI(pCredits);
-    aMS->addTextModule();
-
-    gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opSendSystemMailMessage);
-    gMessageFactory->addUint64(Sender);
-    gMessageFactory->addUint64(Receiver);
-    gMessageFactory->addString(BString("auctioner"));
-    gMessageFactory->addString(BString("@auction:subject_instant_seller"));
-    gMessageFactory->addUint32(0);
-    gMessageFactory->addString(aMS->assemble());
-    delete(aMS);
-
-
-    Message* newMessage = gMessageFactory->EndMessage();
-    client->SendChannelA(newMessage, client->getAccountId(), CR_Chat, 6);
-
-}
-
 //=======================================================================================================================
 
 void ChatMessageLib::ItemExpiredMail(DispatchClient* client, uint64 Receiver, int8 ItemName[128]) const
@@ -268,31 +168,6 @@ void ChatMessageLib::sendSoldAuctionMail(DispatchClient* client,uint64 Sender, u
     gMessageFactory->addString(aMS->assemble());
     delete(aMS);
 
-
-    Message* newMessage = gMessageFactory->EndMessage();
-    client->SendChannelA(newMessage, client->getAccountId(), CR_Chat, 6);
-
-}
-
-//=======================================================================================================================
-
-void ChatMessageLib::sendAuctionOutbidMail(DispatchClient* client, uint64 Sender, uint64 Receiver, int8 ItemName[128]) const
-{
-    atMacroString* aMS = new atMacroString();
-
-    aMS->addMBstf("auction","bidder_outbid");
-    aMS->addTO(BString(ItemName));
-    aMS->addTextModule();
-
-    gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opSendSystemMailMessage);
-    gMessageFactory->addUint64(Sender);
-    gMessageFactory->addUint64(Receiver);
-    gMessageFactory->addString(BString("auctioner"));
-    gMessageFactory->addString(BString("@auction:subject_auction_outbid"));
-    gMessageFactory->addUint32(0);
-    gMessageFactory->addString(aMS->assemble());
-    delete(aMS);
 
     Message* newMessage = gMessageFactory->EndMessage();
     client->SendChannelA(newMessage, client->getAccountId(), CR_Chat, 6);

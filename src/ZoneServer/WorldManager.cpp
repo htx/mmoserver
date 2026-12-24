@@ -392,6 +392,14 @@ bool WorldManager::_handleDisconnectUpdate(uint64 callTime,void* ref)
     {
         PlayerObject* playerObject = (*it);
 
+        // While the database decides about a trade or business at the bazaar he stays: back in
+        // the zone before it has answered, he would have what he had before.
+        if(playerObject->getTrade()->isWaiting())
+        {
+            ++it;
+            continue;
+        }
+
         // we timed out, so save + remove it
         if(--*(playerObject->getDisconnectTime()) <= 0 && playerObject->isLinkDead())
         {

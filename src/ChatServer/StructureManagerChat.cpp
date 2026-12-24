@@ -186,6 +186,9 @@ void StructureManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseRe
 
         result->getNextRow(binding,&st);
 
+        // the bank has paid, or was emptied: the owner sees it
+        gTradeManagerChat->bankChanged(st.owner);
+
         // Last mail less than 24 hours ago: don't send another. (It read
         // lastMail < now + 24h, always true, so these mails never went.)
         if(gTradeManagerChat->getGlobalTickCount() < st.lastMail + (24ull*3600*1000))
@@ -259,6 +262,9 @@ void StructureManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseRe
 
         result->getNextRow(binding,&st);
 
+        // the bank has paid, or was emptied: the owner sees it
+        gTradeManagerChat->bankChanged(st.owner);
+
         // Last mail less than 24 hours ago: don't send another. (It read
         // lastMail < now + 24h, always true, so these mails never went.)
         if(gTradeManagerChat->getGlobalTickCount() < st.lastMail + (24ull*3600*1000))
@@ -329,6 +335,9 @@ void StructureManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseRe
         }
 
         result->getNextRow(binding,&st);
+
+        // the bank has paid, or was emptied: the owner sees it
+        gTradeManagerChat->bankChanged(st.owner);
 
         // Last mail less than 24 hours ago: don't send another. (It read
         // lastMail < now + 24h, always true, so these mails never went.)

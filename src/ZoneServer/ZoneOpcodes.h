@@ -88,8 +88,6 @@ enum zone_opcodes
     opAuctionQueryHeadersResponseMessage=	0xFA500E52,
     opCreateAuctionMessage				=   0xAD47021D,
     opCreateImmediateAuctionMessage		=   0x1E9CE308,
-    opProcessSendCreateItem				=   0x4E5468E8,
-    opDeductMoneyMessage				=	0x10000000,
     opCreateAuctionMessageResponseMessage=  0xE61CC92,
     opGetAuctionDetails					=	0xD36EFAE4,
     opGetAuctionDetailsResponse			=	0xFE0E644B,
@@ -98,7 +96,6 @@ enum zone_opcodes
     opRetrieveAuctionItemMessage		=	0x12B0D449,
     opRetrieveAuctionItemResponseMessage=	0x9499EF8C,
     opBidAuctionResponseMessage			=	0x8FCBEF4A,
-    opProcessCreateAuction				=	0xAC2FD41D,
 
     opLogoutMessage						=	0x42FD19DD,
 
@@ -172,7 +169,13 @@ enum zone_opcodes
     // Fake code, crc-based an the word "opIsmGroupSay".
     opIsmGroupSay					= 0x39360616,	//[ZO->CH]  // Fake code, crc-based on the word "opIsmGroupSay".
     opChatNotifySceneReady			= 0x75C4DD84,	//[ZO ->CH] // Fake code, crc-based on the word "chatcmdsceneready".
-    opBankTipDeduct					= 0x723BF836,
+    opBankTipDeduct					= 0x723BF836,	// not sent any more; a zone before opIsmBankChanged adds what it says to the bank
+    opIsmBankChanged				= 0x1E33D16F,	//[ZO->CH->ZO]	<uint64 characterId>	crc-based on its name
+
+    // the bazaar; crc-based on their names. The player is the one whose connection they come through
+    opIsmTradeBuy					= 0x538D5162,	//[CH->ZO]	<uint64 listing><uint64 place><uint32 price he was shown>
+    opIsmTradeFetch					= 0x932BAF26,	//[CH->ZO]	<uint64 listing><uint64 place>
+    opIsmTradeDone					= 0x059D769A,	//[ZO->CH]	<uint64 line in trade_log>
 
     // admin inter server messages
     opIsmBroadcastPlanet			= 0x3F9D6D6E,	//[ZO->CH]

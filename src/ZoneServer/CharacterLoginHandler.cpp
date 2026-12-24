@@ -100,8 +100,8 @@ void loadLearnedCommands(Database* database, uint64 id)
 // and giving it back takes a few queries in no certain order. The zone he goes
 // to could load his inventory before they are through, so he has to finish or
 // cancel first.
-// It is the same with a trade both have given their OK to, for the moment the
-// database needs. Any other open trade ends here.
+// It is the same with a trade both have given their OK to and with business at
+// the bazaar, for the moment the database needs. Any other open trade ends here.
 bool mayLeaveZone(PlayerObject* player)
 {
     if(player->getCraftingSession() && !player->getCraftingSession()->isFinished())
@@ -111,7 +111,7 @@ bool mayLeaveZone(PlayerObject* player)
         return false;
     }
 
-    if(player->getTrade()->isCompleting())
+    if(player->getTrade()->isWaiting())
     {
         LOG(INFO) << "Transfer refused: player " << player->getId() << " is completing a trade";
         gMessageLib->SendSystemMessage(L"You cannot travel until your trade is completed.", player);
@@ -333,6 +333,14 @@ void	CharacterLoginHandler::_processSelectCharacter(Message* message, DispatchCl
             //did finish loading or even with a properly logged in player ...
             //loading this player a second time and logging it out at the same time will lead to desaster
             LOG(WARNING) << "CharacterLoginHandler::_processSelectCharacter account " << client->getAccountId() << " is spamming logins";
+            return;
+        }
+
+        // not before the database has answered (WorldManager::_handleDisconnectUpdate)
+        if(playerObject->getTrade()->isWaiting())
+        {
+            LOG(INFO) << "CharacterLoginHandler: " << playerId << " has to wait until " << playerObject->getId() << " has completed a trade";
+            playerZoneList.erase(playerId);
             return;
         }
 

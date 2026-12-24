@@ -35,3 +35,10 @@ TEST_F(PasswordTest, DamagedHashIsWrong) {
     EXPECT_EQ(password::Check::Wrong, password::check("$argon2id$garbage", "secret", true));
     EXPECT_EQ(password::Check::Wrong, password::check("", "secret", false));
 }
+
+TEST_F(PasswordTest, RandomHexIsNewEachTime) {
+    const std::string one = password::randomHex(16);
+    EXPECT_EQ(32u, one.size());
+    EXPECT_EQ(std::string::npos, one.find_first_not_of("0123456789abcdef"));
+    EXPECT_NE(one, password::randomHex(16));
+}

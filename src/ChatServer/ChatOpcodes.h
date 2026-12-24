@@ -49,16 +49,20 @@ enum chat_opcodes
     opCommoditiesTypeListResponse		=   0xD4E937FC,
 
     //inter Server Kommunikation
-    opDeductMoneyMessage				= 0x10000000,
+    opDeductMoneyMessage				= 0x10000000,	// the bazaar before opIsmTradeBuy; none of these three is sent any more,
+    opProcessSendCreateItem				= 0x4E5468E8,	// but an older server would believe them
+    opProcessCreateAuction				= 0xAC2FD41D,
+    opIsmTradeBuy						= 0x538D5162,	//[CH->ZO]	<uint64 listing><uint64 place><uint32 price he was shown>
+    opIsmTradeFetch						= 0x932BAF26,	//[CH->ZO]	<uint64 listing><uint64 place>
+    opIsmTradeDone						= 0x059D769A,	//[ZO->CH]	<uint64 line in trade_log>
     opBidAuctionAcceptedMessage			= 0x8737A639,
     opSendSystemMailMessage				= 0x7B08578E,
-    opProcessSendCreateItem				= 0x4E5468E8,
-    opProcessCreateAuction				= 0xAC2FD41D,
     opFindFriendCreateWaypoint			= 0xdda2b297,
     opFindFriendRequestPosition			= 0x35d536d9,
     opFindFriendSendPosition			= 0x7347c6bf,
     opBankTipDustOff					= 0x4516EDA7,
-    opBankTipDeduct						= 0x723BF836,
+    opBankTipDeduct						= 0x723BF836,	// not sent any more; a zone before opIsmBankChanged adds what it says to the bank
+    opIsmBankChanged					= 0x1E33D16F,	//[ZO->CH->ZO]	<uint64 characterId>
 
     opIsmHarvesterUpdate				= 0x8F603896,	//[ZO->CH]
 

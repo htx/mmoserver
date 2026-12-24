@@ -92,6 +92,7 @@ public sealed class Rules : CombatRules
         [Carbine] = "carbine",
         [Rifle] = "rifle",
         [Flamethrower] = "heavy_flame_thrower",
+        [Thrown] = "thrown",
         [Unarmed] = "unarmed",
         [OneHandMelee] = "onehandmelee",
         [TwoHandMelee] = "twohandmelee",
@@ -100,11 +101,11 @@ public sealed class Rules : CombatRules
 
     private static string SkillOf(WeaponGroup group, string skill) => skill != "" ? skill : GroupSkills.GetValueOrDefault(group, "");
 
-    private static bool IsRanged(WeaponGroup group) => group is Pistol or Carbine or Rifle or Launcher or Flamethrower;
+    private static bool IsRanged(WeaponGroup group) => group is Pistol or Carbine or Rifle or Launcher or Flamethrower or Thrown;
 
     // A weapon without range data (items made before the weapon data was
     // added) gets these, from the guide's typical weapon of the group
-    // (pp. 390-393): the CDEF pistol, carbine and rifle, a melee weapon.
+    // (pp. 390-393): the CDEF pistol, carbine and rifle, a grenade, a melee weapon.
     private static (double Mid, double Max) DefaultRanges(WeaponGroup group) => group switch
     {
         Pistol => (15, 64),
@@ -112,6 +113,7 @@ public sealed class Rules : CombatRules
         Rifle => (50, 64),
         Launcher => (50, 64),
         Flamethrower => (10, 20),
+        Thrown => (20, 32),
         _ => (3, 5)
     };
 

@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <boost/thread/mutex.hpp>
 
 #include <queue>
+#include <string>
 #include <vector>
 
 #include <memory>
@@ -49,7 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 typedef std::queue<uint32> TimerEventQueue;
 
-class AuctionClass;
+class atMacroString;
 class ChatManager;
 class CommoditiesClass;
 class Database;
@@ -65,7 +66,34 @@ struct Bazaar;
 typedef std::vector<Bazaar*>		BazaarList;
 //typedef std::vector<Timer*>			TimerList;
 typedef std::vector<std::shared_ptr<Timer> > TimerList;
-typedef std::vector<AuctionItem*>	AuctionList;
+
+// A search as AuctionQueryHeadersMessage asks for it
+struct AuctionSearch
+{
+    static const uint32	kPage = 100;	// rows the client shows at a time
+
+    uint32	region;			// TRMRegionType
+    uint32	request;		// the client's number, comes back in the answer
+    uint32	kind;			// TRMAuctionWindowType
+    uint32	category;		// 0 all
+    uint32	lowestPrice;	// 0 any, the highest too
+    uint32	highestPrice;
+    uint64	place;
+    uint16	first;			// row
+};
+
+// A line of trade_log somebody gets a mail about
+struct TradeLine
+{
+    uint64		id;
+    std::string	action;
+    std::string	name;
+    uint32		price;
+    uint64		place;
+    uint64		ownerId;
+    std::string	owner;
+    std::string	buyer;
+};
 
 //======================================================================================================================
 
@@ -93,6 +121,9 @@ public:
         return mGlobalTickCount;
     }
 
+    // after any change of a player's bank credits in the database
+    void				bankChanged(uint64 characterId);
+
     CommoditiesClass*	Commodities;
 
     uint32				TerminalRegionbyID(uint64 id);
@@ -104,18 +135,22 @@ public:
 private:
 
     void				processRetrieveAuctionItemMessage(Message* message,DispatchClient* client);
-    void				processCreateItemMessage(Message* message,DispatchClient* client);
     void				processHandleIsVendorMessage(Message* message,DispatchClient* client);
     void				processHandleopAuctionQueryHeadersMessage(Message* message,DispatchClient* client);
     void				processGetAuctionDetails(Message* message,DispatchClient* client);
     void				processCancelLiveAuctionMessage(Message* message,DispatchClient* client);
     void				processBidAuctionMessage(Message* message,DispatchClient* client);
-    void				ProcessCreateAuction(Message* message,DispatchClient* client);
+    void				ProcessTradeDone(Message* message,DispatchClient* client);
+    void				_sendSearchResult(uint64 playerId, const AuctionSearch& search, DatabaseResult* result);
+    void				_writeDueMails(uint64 logId = 0);
+    void				_writeMail(const TradeLine& line, uint64 receiver);
+    void				_writeSaleMail(const TradeLine& line, uint64 receiver);
+    void				_sendMail(uint64 receiver, const char* subject, atMacroString& text, uint64 tradeLine = 0);
     void				processAuctionBid(TradeManagerAsyncContainer* asynContainer, Player* player);
     void				ProcessRequestTypeList(Message* message,DispatchClient* client);
 
     void				ProcessBankTip(Message* message,DispatchClient* client);
-    void				processAuctionEMails(AuctionItem* AuctionTemp);
+    void				ProcessBankChanged(Message* message,DispatchClient* client);
 
     // process chat timers
     void				handleGlobalTickPreserve();
@@ -131,11 +166,6 @@ private:
     BazaarList					mBazaars;
     AttributesList				mAtrributesList;
 
-    AuctionClass*				auction;
-
-    ListStringStruct*			ListStringHandler;
-    ListStringList				mListStringList;
-
     Database*					mDatabase;
     MessageDispatch*			mMessageDispatch;
     TRMPermissionType			mPermissionTyp;
@@ -144,17 +174,14 @@ private:
 
     ChatManager*				mChatManager;
 
-    uint64      				mGlobalTickCount;
+    uint64      				mGlobalTickCount;	// milliseconds the galaxy has run
+    bool						mClockRuns;			// it is read from the database
+    bool						mExpiring;			// sp_TradeExpire hasn't answered yet
     TimerList					mTimers;
     TimerEventQueue				mTimerEventQueue;
     boost::mutex                mTimerMutex;
     uint64						mTimerQueueProcessTimeLimit;
     uint32						mBazaarMaxBid;
-
-    AuctionList					mAuction;
-
-
-
 };
 
 #endif

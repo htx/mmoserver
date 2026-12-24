@@ -264,7 +264,7 @@ void StructureManager::_HandleUpdateCharacterLots(StructureManagerAsyncContainer
 
 //==================================================================================================
 //
-// this is the callback from updating the structures deed in case the structure redeeded
+// the structure's deed has been updated: the answer of sf_DefaultHarvesterUpdateDeed
 // we use it to create the deed in the inventory and get all the other necessary stuff underway
 // to delete the playerstructure
 
@@ -287,6 +287,7 @@ void StructureManager::_HandleStructureRedeedCallBack(StructureManagerAsyncConta
 	gObjectFactory->deleteObjectFromDB(structure);
 	gSpatialIndexManager->RemoveObjectFromWorld(structure);
 	gWorldManager->destroyObject(structure);
+	UpdateCharacterLots(asynContainer->mPlayerId);
 
 	uint64 deedId;
 	DataBinding* binding = mDatabase->createDataBinding(1);
@@ -314,13 +315,15 @@ void StructureManager::_HandleStructureRedeedCallBack(StructureManagerAsyncConta
 	if(deedId == 1)
 	{
 		DLOG(INFO) << "StructureManager::create deed with not enough maintenance...";
-		gMessageLib->SendSystemMessage(common::OutOfBand("player_structure","structure_destroyed "), player);	
+		gMessageLib->SendSystemMessage(common::OutOfBand("player_structure","structure_destroyed"), player);	
 		mDatabase->destroyDataBinding(binding);
 		return;
 	}
 
 	if(player)
 	{
+		gMessageLib->SendSystemMessage(common::OutOfBand("player_structure","deed_reclaimed"), player);
+
 		//load the deed into the inventory
 		Inventory* inventory = dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
 		if(inventory)
@@ -329,8 +332,6 @@ void StructureManager::_HandleStructureRedeedCallBack(StructureManagerAsyncConta
 			gObjectFactory->createIteminInventory(inventory,deedId,TanGroup_Item);
 		}
 	}
-
-	UpdateCharacterLots(asynContainer->mPlayerId);
 
 	mDatabase->destroyDataBinding(binding);
     

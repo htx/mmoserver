@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 
+#include "Common/ServerOnlyMessages.h"
 #include "Utils/logger.h"
 
 #include "DatabaseManager/DataBinding.h"
@@ -236,8 +237,30 @@ void ClientManager::handleSessionMessage(NetworkClient* client, Message* message
 {
     ConnectionClient* connClient = reinterpret_cast<ConnectionClient*>(client);
 
-    // Assign our account info to this message, then route it.
+    // A packet may carry a routing header, but only the servers have use for
+    // one. A client doesn't choose where its message goes nor whom it is from.
+    message->setRouted(false);
+    message->setDestinationId(0);
     message->setAccountId(connClient->getAccountId());
+
+    message->ResetIndex();
+    uint32 opcode = message->getUint32();
+
+    if (common::IsServerOnlyMessage(opcode))
+    {
+        LOG(WARNING) << "Dropped a message only the servers send, from account " << connClient->getAccountId()
+                     << " on server " << connClient->getServerId() << ": 0x" << std::hex << opcode << std::dec;
+        gMessageFactory->DestroyMessage(message);
+        return;
+    }
+
+    // Who hasn't been let in yet speaks for nobody.
+    if (opcode != opClientIdMsg && connClient->getState() != CCSTATE_AllowedChars)
+    {
+        LOG(INFO) << "Dropped a message sent before its account " << connClient->getAccountId() << " was let in: 0x" << std::hex << opcode << std::dec;
+        gMessageFactory->DestroyMessage(message);
+        return;
+    }
 
     // Dispatch this message to the router
     mMessageRouter->RouteMessage(message, connClient);
@@ -300,10 +323,29 @@ void ClientManager::_processClientIdMsg(ConnectionClient* client, Message* messa
     // We only need the account data that is at the end of the message.
     message->getUint32();  // unknown.
     uint32 dataSize = message->getUint32();
-    message->setIndex(message->getIndex() + (uint16)dataSize - 4);
-    client->setAccountId(message->getUint32());
+    message->setIndex(message->getIndex() + (uint16)dataSize - 20);
 
-    _processAllowedChars(this, client);
+    // the key the LoginServer gave out for this login, and whose it is
+    char key[33];
+    for (int i = 0; i < 16; ++i)
+    {
+        snprintf(key + i * 2, 3, "%02x", message->getUint8());
+    }
+    uint32 accountId = message->getUint32();
+
+    // A connection stays with the account it came with. One that changed it
+    // threw the other account's player out and spoke for them, and left its
+    // first account pointing at nothing once it closed. It asks once: the
+    // answer to a second question could find the connection gone.
+    if (client->getAccountId())
+    {
+        LOG(WARNING) << "Refused account " << accountId << " on the connection of account " << client->getAccountId();
+        return;
+    }
+
+    client->setAccountId(accountId);
+
+    _processAllowedChars(this, client, key);
 }
 
 //======================================================================================================================
@@ -311,17 +353,32 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
 {
     uint64 characterId = message->getUint64();
 
-    DatabaseResult* result = mDatabase->executeSynchSql("SELECT planet_id FROM %s.characters WHERE id=%" PRIu64 ";",mDatabase->galaxy(), characterId);
+    // Only one of the account's own. The zone loads whatever it is told: somebody else's
+    // character was in the world twice, and the zone crashed when one of them left.
+    DatabaseResult* result = mDatabase->executeSynchSql("SELECT planet_id FROM %s.characters WHERE id=%" PRIu64 " AND account_id=%u AND archived=0;",
+        mDatabase->galaxy(), characterId, client->getAccountId());
 
-    uint32 serverId;
-    DataBinding* binding = mDatabase->createDataBinding(1);
-    binding->addField(DFT_uint32, 0, 4);
-    result->getNextRow(binding, &serverId);
+    uint32 serverId = 0;
+    const bool found = result && result->getRowCount();
+    if (found)
+    {
+        DataBinding* binding = mDatabase->createDataBinding(1);
+        binding->addField(DFT_uint32, 0, 4);
+        result->getNextRow(binding, &serverId);
+        mDatabase->destroyDataBinding(binding);
+    }
+    if (result)
+    {
+        mDatabase->destroyResult(result);
+    }
+
+    if (!found)
+    {
+        LOG(WARNING) << "Refused character " << characterId << " to account " << client->getAccountId();
+        return;
+    }
 
     client->setServerId(serverId + 8);  // server ids for zones are planetId + 8;
-
-    mDatabase->destroyDataBinding(binding);
-    mDatabase->destroyResult(result);
 
     // send an opClusterClientConnect message to zone server.
     gMessageFactory->StartMessage();
@@ -455,7 +512,7 @@ void ClientManager::_handleQueryAuth(ConnectionClient* client, DatabaseResult* r
     }
     else
     {
-        LOG(WARNING) << "Refusing account " << client->getAccountId() << ": account not found";
+        LOG(WARNING) << "Refusing account " << client->getAccountId() << ": no such account, or not with the key of its last login";
         client->setState(CCState_End);
         client->Disconnect(10);
         return;
@@ -507,6 +564,7 @@ void ClientManager::_handleQueryAuth(ConnectionClient* client, DatabaseResult* r
         // finally add them to our accountId map.
         boost::recursive_mutex::scoped_lock lk(mServiceMutex);
         mPlayerClientMap.insert(std::make_pair(client->getAccountId(), client));
+        client->setState(CCSTATE_AllowedChars);
         lk.unlock();
 
         // send an opClusterClientConnect message to admin server.
@@ -550,7 +608,7 @@ void ClientManager::_handleQueryAuth(ConnectionClient* client, DatabaseResult* r
 }
 
 //======================================================================================================================
-void ClientManager::_processAllowedChars(DatabaseCallback* callback,ConnectionClient* client)
+void ClientManager::_processAllowedChars(DatabaseCallback* callback,ConnectionClient* client, const char* key)
 {
     // One query for everything the login check needs, so the answers can't
     // arrive out of order. Characters are counted as the character list
@@ -561,8 +619,8 @@ void ClientManager::_processAllowedChars(DatabaseCallback* callback,ConnectionCl
         "SELECT a.account_authenticated, a.account_loggedin, a.account_characters_allowed,"
         " (SELECT COUNT(*) FROM %s.characters c INNER JOIN %s.character_appearance ap ON (ap.character_id = c.id)"
         "   WHERE c.account_id = a.account_id AND c.archived = 0)"
-        " FROM %s.account a WHERE a.account_id = %u;",
-        mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy(), client->getAccountId());
+        " FROM %s.account a WHERE a.account_id = %u AND a.account_login_key = '%s';",
+        mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy(), client->getAccountId(), key);
 }
 
 

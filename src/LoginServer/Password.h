@@ -55,6 +55,9 @@ enum class Check {
 // answer to "stored = SHA1(text)", used only for an old SHA-1 password.
 Check check(const std::string& stored, const std::string& text, bool legacyMatch);
 
+// Bytes nobody can guess, as twice as many hex digits.
+std::string randomHex(size_t bytes);
+
 // Spends the time a check takes, for a login to an account that does not
 // exist, so the reply time does not tell which usernames exist.
 void checkNothing(const std::string& text);

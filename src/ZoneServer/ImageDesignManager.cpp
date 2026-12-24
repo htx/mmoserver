@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "UIManager.h"
 #include "WorldConfig.h"
+#include "TreasuryManager.h"
 #include "WorldManager.h"
 
 #include "ContainerManager.h"
@@ -617,7 +618,7 @@ bool EntertainerManager::migrateStats(PlayerObject* player, const common::Stats&
 
 //======================================================================================================================
 // The customer pays the offer, cash first. The database comes first; until it has answered
-// the credits are off his hands, and nothing is changed (_imageDesignPaid).
+// the cash is off his hands, and nothing is changed (_imageDesignPaid).
 //
 
 void EntertainerManager::_payImageDesign(const ImageDesign& design, PlayerObject* designer, PlayerObject* customer)
@@ -641,8 +642,6 @@ void EntertainerManager::_payImageDesign(const ImageDesign& design, PlayerObject
 
     if(asyncContainer->amountcash)
         customer->getTrade()->updateCash(-asyncContainer->amountcash);
-    if(asyncContainer->amountbank)
-        customer->getTrade()->updateBank(-asyncContainer->amountbank);
 
     transaction->execute();
 }
@@ -672,8 +671,9 @@ void EntertainerManager::_imageDesignPaid(EntertainerManagerAsyncContainer* asyn
 
     if(paid)
     {
-        if(designer)
-            designer->getTrade()->updateBank(design.offer);
+        if(customer)
+            customer->refreshBankCredits();
+        gTreasuryManager->bankChanged(design.designer, customer);
 
         if(customer)
             _completeImageDesign(design, designer, customer);
@@ -688,8 +688,7 @@ void EntertainerManager::_imageDesignPaid(EntertainerManagerAsyncContainer* asyn
     {
         if(asyncContainer->amountcash)
             customer->getTrade()->updateCash(asyncContainer->amountcash);
-        if(asyncContainer->amountbank)
-            customer->getTrade()->updateBank(asyncContainer->amountbank);
+        customer->refreshBankCredits();
 
         gMessageLib->sendIDEndMessage(customer, design, false);
         gMessageLib->SendSystemMessage(L"The payment failed. Nothing has been changed.", customer);

@@ -85,7 +85,7 @@ private:
 
 
     void                        _notifyClientDisconnected(ConnectionClient* client);
-    void                        _processAllowedChars(DatabaseCallback* callback,ConnectionClient* client);
+    void                        _processAllowedChars(DatabaseCallback* callback,ConnectionClient* client, const char* key);
 
     Service*                    mClientService;
     Database*                   mDatabase;

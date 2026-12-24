@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "TreasuryManager.h"
 #include "UIManager.h"
+#include "UITransferBox.h"
 #include "MessageLib/MessageLib.h"
 
 
@@ -130,29 +131,20 @@ void BankTerminal::handleUIEvent(BString strInventoryCash, BString strBankCash, 
     }
 
 
-    // two money movement deltas stands for credits
-    // variations into bank & inventory.
-    // casting as signed cause one will be negative.
-    // when inventoryDelta + bankDelta is not equal to zero,
-    // that means player treasury has changed since
-    // the transfer window opened.
-
-    // we get the money deltas by parsing the string returned
-    // by the SUI window
-
-    strInventoryCash.convert(BSTRType_ANSI);
+    // The window sends what should be in the bank afterwards. The amount is the
+    // difference to what it showed, whatever has changed since it was opened.
+    UITransferBox* transferBox = dynamic_cast<UITransferBox*>(window);
     strBankCash.convert(BSTRType_ANSI);
-
-    int32 inventoryMoneyDelta = atoi(strInventoryCash.getAnsi()) - dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->getCredits();
-    int32 bankMoneyDelta = atoi(strBankCash.getAnsi()) - dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->credits();
-
-    // the amount transfered must be greater than zero
-    if(bankMoneyDelta == 0 || inventoryMoneyDelta == 0)
+    if(!transferBox || !strBankCash.getLength())
     {
         return;
     }
 
-    gTreasuryManager->bankTransfer(inventoryMoneyDelta, bankMoneyDelta, playerObject);
+    const int64 toBank = static_cast<int64>(atoi(strBankCash.getAnsi())) - transferBox->getRightStart();
+    if(toBank)
+    {
+        gTreasuryManager->bankTransfer(toBank, playerObject);
+    }
 }
 
 //=============================================================================

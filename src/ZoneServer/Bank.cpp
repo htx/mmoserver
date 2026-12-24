@@ -27,17 +27,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ZoneServer/Bank.h"
 
-#include <sstream>
+#include <cppconn/resultset.h>
 
 #include "DatabaseManager/Database.h"
+#include "DatabaseManager/DatabaseResult.h"
 
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/PlayerObject.h"
+#include "ZoneServer/TreasuryManager.h"
 #include "ZoneServer/WorldConfig.h"
 #include "ZoneServer/WorldManager.h"
-
-using std::stringstream;
 
 Bank::Bank(PlayerObject* owner)
     : TangibleObject()
@@ -62,26 +62,24 @@ int Bank::credits() const {
 }
 
 
-void Bank::credits(int credits) {
-    credits_ = credits;
+bool Bank::updateCredits(int32_t amount) {
+    return gTreasuryManager->changeCredits(owner_, 0, amount);
 }
 
-bool Bank::updateCredits(int32_t amount) {
-    // No transaction is accepted if it causes the account to go below 0.
-    if (credits_ + amount < 0) {
-        return false;
+
+void Bank::refresh() {
+    Database* database = gWorldManager->getDatabase();
+    DatabaseResult* result = database->executeSynchSql("SELECT credits FROM %s.banks WHERE id=%" PRIu64, database->galaxy(), mId);
+    if (!result) {
+        return;
     }
 
-    credits(credits_ + amount);
+    if (result->getResultSet() && result->getResultSet()->next()) {
+        credits_ = result->getResultSet()->getInt(1);
+    }
+    database->destroyResult(result);
 
     gMessageLib->sendBankCreditsUpdate(owner_);
-
-    stringstream query;
-    query << "UPDATE "<<gWorldManager->getDatabase()->galaxy()<<".banks SET credits=" << credits_ << " WHERE id=" << mId;
-
-    gWorldManager->getDatabase()->executeAsyncSql(query);
-
-    return true;
 }
 
 

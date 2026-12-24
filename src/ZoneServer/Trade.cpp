@@ -145,6 +145,7 @@ Trade::Trade(PlayerObject* playerobject)
     , mCompleting(false)
     , mPlayerObject(playerobject)
     , mteacher(NULL)
+    , mAtBazaar()
     , mMoney(0)
 {
 }
@@ -246,16 +247,6 @@ void Trade::updateCash(uint32 amount)
 
 //=============================================================================
 
-void Trade::updateBank(uint32 amount)
-{
-    Bank* bank = dynamic_cast<Bank*>(mPlayerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-
-    bank->credits(bank->credits() + amount);
-
-    gMessageLib->sendBankCreditsUpdate(mPlayerObject);
-}
-
-//=============================================================================
 //
 // Something can still name a container as its parent when that has let go of it:
 // food that has just been eaten. So the container has to know it too.
@@ -385,39 +376,46 @@ bool Trade::ItemTradeCheck(uint64 ItemId)
 }
 
 //=============================================================================
+//
+// Is this object the one meant, or in it, or the bag it is in, or what that bag
+// is in? Not the inventory and the player himself, though.
+//
 
-bool Trade::isOffered(Object* object)
+bool Trade::_concerns(const TradeItem& item, Object* object)
 {
-    if(mItemTradeList.empty())
-        return false;
-
     Object* holder = object;
     for(int depth = 0; holder && depth < kMaxDepth; ++depth)
     {
-        if(ItemTradeCheck(holder->getId()))
+        if(holder->getId() == item.mId)
             return true;
 
         holder = gWorldManager->getObjectById(holder->getParentId());
     }
 
-    // The bag something offered is in, and what that bag is in; not the
-    // inventory and the player himself, though.
+    holder = gWorldManager->getObjectById(item.mId);
+    if(holder)
+        holder = gWorldManager->getObjectById(item.mTakenFrom ? item.mTakenFrom : holder->getParentId());
+
     Inventory* inventory = inventoryOf(mPlayerObject);
+    for(int depth = 0; holder && holder != inventory && holder != mPlayerObject && depth < kMaxDepth; ++depth)
+    {
+        if(holder == object)
+            return true;
+
+        holder = gWorldManager->getObjectById(holder->getParentId());
+    }
+
+    return false;
+}
+
+//=============================================================================
+
+bool Trade::isOffered(Object* object)
+{
     for(const TradeItem& item : mItemTradeList)
     {
-        holder = gWorldManager->getObjectById(item.mId);
-        if(holder && item.mTakenFrom)
-            holder = gWorldManager->getObjectById(item.mTakenFrom);
-        else if(holder)
-            holder = gWorldManager->getObjectById(holder->getParentId());
-
-        for(int depth = 0; holder && holder != inventory && holder != mPlayerObject && depth < kMaxDepth; ++depth)
-        {
-            if(holder == object)
-                return true;
-
-            holder = gWorldManager->getObjectById(holder->getParentId());
-        }
+        if(_concerns(item, object))
+            return true;
     }
 
     return false;
@@ -427,7 +425,7 @@ bool Trade::isOffered(Object* object)
 
 bool Trade::isHeld(Object* object)
 {
-    return mCompleting && object && isOffered(object);
+    return object && ((mCompleting && isOffered(object)) || (isAtBazaar() && _concerns(mAtBazaar, object)));
 }
 
 //=============================================================================
@@ -493,16 +491,19 @@ bool Trade::checkOffer()
 void Trade::takeOffered()
 {
     for(TradeItem& item : mItemTradeList)
-    {
-        Object* object		= gWorldManager->getObjectById(item.mId);
-        Object* container	= object ? gWorldManager->getObjectById(object->getParentId()) : NULL;
-        if(!container)
-            continue;
+        _takeOut(item);
+}
 
-        item.mTakenFrom = container->getId();
-        container->removeObject(object);
-        object->setParentId(0);
-    }
+void Trade::_takeOut(TradeItem& item)
+{
+    Object* object		= gWorldManager->getObjectById(item.mId);
+    Object* container	= object ? gWorldManager->getObjectById(object->getParentId()) : NULL;
+    if(!container)
+        return;
+
+    item.mTakenFrom = container->getId();
+    container->removeObject(object);
+    object->setParentId(0);
 }
 
 //=============================================================================
@@ -510,23 +511,86 @@ void Trade::takeOffered()
 void Trade::putBackOffered()
 {
     for(TradeItem& item : mItemTradeList)
-    {
-        if(!item.mTakenFrom)
-            continue;
+        _putBack(item);
+}
 
-        Object* object		= gWorldManager->getObjectById(item.mId);
-        Object* container	= gWorldManager->getObjectById(item.mTakenFrom);
-        item.mTakenFrom = 0;
+void Trade::putBackEverything()
+{
+    putBackOffered();
+    _putBack(mAtBazaar);
+}
 
-        if(!container)
-            container = inventoryOf(mPlayerObject);
+void Trade::_putBack(TradeItem& item)
+{
+    if(!item.mTakenFrom)
+        return;
 
-        if(!object || !container)
-            continue;
+    Object* object		= gWorldManager->getObjectById(item.mId);
+    Object* container	= gWorldManager->getObjectById(item.mTakenFrom);
+    item.mTakenFrom = 0;
 
-        object->setParentId(container->getId());
-        container->addObjectSecure(object);
-    }
+    if(!container)
+        container = inventoryOf(mPlayerObject);
+
+    if(!object || !container)
+        return;
+
+    object->setParentId(container->getId());
+    container->addObjectSecure(object);
+}
+
+//=============================================================================
+//
+// He may only sell what he has with him and doesn't wear, a bag only empty.
+//
+
+uint32 Trade::checkSale(TangibleObject* thing)
+{
+    if(!thing)
+        return 2;		// You cannot sell an invalid item.
+
+    // other things have no row of their own that could go to the terminal
+    Item* item = dynamic_cast<Item*>(thing);
+    if(!(item && item->getTangibleGroup() == TanGroup_Item) && !dynamic_cast<ResourceContainer*>(thing))
+        return 21;		// You are not allowed to sell that item.
+
+    if(isOffered(thing))
+        return 19;		// That item is being traded.
+
+    if(dynamic_cast<FactoryCrate*>(gWorldManager->getObjectById(thing->getParentId())))
+        return 20;		// It is in a crate.
+
+    const Place place = _findPlace(thing);
+    if(place == Place_Elsewhere)
+        return 8;		// You cannot sell an item you do not own.
+
+    if(!dynamic_cast<FactoryCrate*>(thing) && !thing->getObjects()->empty())
+        return 22;		// You can only sell empty containers.
+
+    return place == Place_Worn || !_mayBeTraded(thing) ? 21 : 0;
+}
+
+//=============================================================================
+
+void Trade::startAtBazaar(uint64 listing, Object* sold)
+{
+    mAtBazaar.mId			= listing;
+    mAtBazaar.mTakenFrom	= 0;
+
+    if(sold)
+        _takeOut(mAtBazaar);
+}
+
+//=============================================================================
+
+bool Trade::finishAtBazaar(uint64 listing)
+{
+    if(mAtBazaar.mId != listing)
+        return false;
+
+    _putBack(mAtBazaar);
+    mAtBazaar.mId = 0;
+    return true;
 }
 
 //=============================================================================

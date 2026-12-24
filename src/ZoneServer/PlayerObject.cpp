@@ -560,7 +560,7 @@ bool PlayerObject::checkDeductCredits(int32 amount)
 
     if(bank && inventory)
     {
-        return(amount <= bank->credits() + inventory->getCredits());
+        return(amount <= static_cast<int64>(bank->credits()) + inventory->getCredits());
     }
     else
     {
@@ -587,44 +587,6 @@ bool PlayerObject::testCash(int32 amount)
     if(Inventory* inventory = dynamic_cast<Inventory*>(mEquipManager.getEquippedObject(CreatureEquipSlot_Inventory)))
     {
         return(amount <= inventory->getCredits());
-    }
-
-    return(false);
-}
-
-//=============================================================================
-
-bool PlayerObject::deductCredits(int32 amount)
-{
-    if(Bank* bank = dynamic_cast<Bank*>(mEquipManager.getEquippedObject(CreatureEquipSlot_Bank)))
-    {
-        if(Inventory* inventory = dynamic_cast<Inventory*>(mEquipManager.getEquippedObject(CreatureEquipSlot_Inventory)))
-        {
-            if(amount <= bank->credits() + inventory->getCredits())
-            {
-                // bank first
-                if(amount > bank->credits())
-                {
-                    // first empty bank, then inv.
-                    amount -= bank->credits();
-                    bank->credits(0);
-                    inventory->setCredits(inventory->getCredits() - amount);
-                }
-                else
-                {
-                    bank->credits(bank->credits() - amount);
-                }
-
-                gMessageLib->sendBankCreditsUpdate(this);
-                gMessageLib->sendInventoryCreditsUpdate(this);
-
-                return(true);
-            }
-            else
-            {
-                return(false);
-            }
-        }
     }
 
     return(false);
@@ -1227,13 +1189,11 @@ void PlayerObject::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
 //=============================================================================
 
-void PlayerObject::giveBankCredits(uint32 amount)
+void PlayerObject::refreshBankCredits()
 {
     if(Bank* bank = dynamic_cast<Bank*>(mEquipManager.getEquippedObject(CreatureEquipSlot_Bank)))
     {
-        bank->credits(bank->credits() + amount);
-
-        gMessageLib->sendBankCreditsUpdate(this);
+        bank->refresh();
     }
 }
 

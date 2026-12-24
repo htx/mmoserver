@@ -41,7 +41,7 @@ class Mail
 
 public:
 
-    Mail() {
+    Mail() : mTradeLine(0) {
         mAttachments = BString(BSTRType_Unicode16,2048);
     }
     ~Mail() {}
@@ -109,6 +109,15 @@ public:
         mAttachmentSize = size;
     }
 
+    // It is about this line of trade_log, and is written only if its receiver hasn't
+    // got it yet (sf_TradeMail). 0: any other mail.
+    uint64	getTradeLine() {
+        return mTradeLine;
+    }
+    void	setTradeLine(uint64 line) {
+        mTradeLine = line;
+    }
+
 private:
 
     uint32	mId;
@@ -120,6 +129,7 @@ private:
     uint32	mAttachmentSize;
     uint32	mTime;
     uint8	mStatus;
+    uint64	mTradeLine;
     char	mAttachmentRaw[2048];
 };
 

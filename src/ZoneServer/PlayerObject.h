@@ -339,14 +339,14 @@ class PlayerObject : public CreatureObject
         void				setIDPartner(uint64 id){ mIDPartner= id; }
 
         // trade
-        void				giveBankCredits(uint32 amount);
+        // the bank's credits were changed in the database
+        void				refreshBankCredits();
         void	            giveInventoryCredits(uint32 amount);
         Trade*				getTrade(){return mTrade;}
         void				setTradePartner(uint64 id){mTradePartner = id;}
         uint64				getTradePartner(){return mTradePartner;}
         bool				getTradeStatus(){return mTrading;}
         void				setTradeStatus(bool tradeStatus){mTrading = tradeStatus;}
-        bool				deductCredits(int32 amount);
         bool				testCash(int32 amount);
         bool				testBank(int32 amount);
         bool				checkDeductCredits(int32 amount);

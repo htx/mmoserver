@@ -83,7 +83,15 @@ void ObjectController::_handleResourceContainerTransfer(uint64 targetId,Message*
             return;
         }
 
-        if(targetContainer && targetContainer->getResourceId() == selectedContainer->getResourceId())
+        // both have to be where he could take them out
+        if(!targetContainer || targetContainer == selectedContainer || !checkContainingContainer(selectedContainer->getParentId(),playerObject->getId())
+            || !checkContainingContainer(targetContainer->getParentId(),playerObject->getId()))
+        {
+            LOG(INFO) << "Resource transfer of " << targetId << " by " << playerObject->getId() << " refused";
+            return;
+        }
+
+        if(targetContainer->getResourceId() == selectedContainer->getResourceId())
         {
             uint32	targetAmount	= targetContainer->getAmount();
             uint32	selectedAmount	= selectedContainer->getAmount();
@@ -100,9 +108,9 @@ void ObjectController::_handleResourceContainerTransfer(uint64 targetId,Message*
 
                 mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.resource_containers SET amount=%u WHERE id=%" PRIu64 "",mDatabase->galaxy(),newAmount,targetContainer->getId());
 
-                // delete old container
-				TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(selectedContainer->getParentId()));
-				gContainerManager->deleteObject(selectedContainer, container);
+                // Delete the old container. It can stand in a room, which isn't a TangibleObject:
+                // there it stayed, and the resources were in both.
+                gContainerManager->deleteObject(selectedContainer, gWorldManager->getObjectById(selectedContainer->getParentId()));
                 
             }
             // target container full, update both contents
@@ -183,6 +191,12 @@ void ObjectController::_handleResourceContainerSplit(uint64 targetId,Message* me
     if(!parentContainer)
     {
         LOG(INFO) << "Resource split: no container " << parentId;
+        return;
+    }
+
+    if(!checkContainingContainer(selectedContainer->getParentId(),playerObject->getId()) || !checkContainingContainer(parentId,playerObject->getId()))
+    {
+        LOG(INFO) << "Resource split of " << targetId << " into " << parentId << " by " << playerObject->getId() << " refused";
         return;
     }
 

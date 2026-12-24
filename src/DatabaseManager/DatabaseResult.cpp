@@ -45,7 +45,8 @@ DatabaseResult::DatabaseResult(const DatabaseImplementation& impl, sql::Statemen
     , impl_(impl)
     , worker_(nullptr)
     , multi_result_(multi_result)
-    , prepared_(false) {}
+    , prepared_(false)
+    , changed_rows_(0) {}
 
 
 DatabaseResult::~DatabaseResult() {}
@@ -99,6 +100,16 @@ bool DatabaseResult::holdsConnection() const {
 
 uint64_t DatabaseResult::getRowCount() { 
     return result_set_ ? result_set_->rowsCount() : 0; 
+}
+
+
+uint64_t DatabaseResult::getChangedRows() const {
+    return changed_rows_;
+}
+
+
+void DatabaseResult::setChangedRows(uint64_t rows) {
+    changed_rows_ = rows;
 }
 
 #ifdef _WIN32

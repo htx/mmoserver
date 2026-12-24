@@ -78,6 +78,15 @@ Check check(const std::string& stored, const std::string& text, bool legacyMatch
     return Check::RightRehash;
 }
 
+std::string randomHex(size_t bytes)
+{
+    std::string key(bytes, '\0'), hex(bytes * 2 + 1, '\0');
+    randombytes_buf(&key[0], bytes);
+    sodium_bin2hex(&hex[0], hex.size(), reinterpret_cast<const unsigned char*>(key.data()), bytes);
+    hex.resize(bytes * 2);
+    return hex;
+}
+
 void checkNothing(const std::string& text)
 {
     static const std::string dummy = hash("no such account");

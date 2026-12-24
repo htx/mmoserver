@@ -112,7 +112,7 @@ the boxes give is below.
 | Factories and crates | Code | Stored functions (`sf_Factory*`) |
 | Crafting, experimentation, schematics | Code | |
 | Bank, credits, trading between players | Code | Trade window used during tests |
-| Bazaar | Partial | Listing and buying tested on the `bazaar` branch (#2i-#2k); details, retrieve and cancel next |
+| Bazaar | Partial | Selling, buying, fetching, taking back, searching and the mails tested with scripted players (#86, #89, #90); auctions are never awarded |
 | Player vendors | Missing | |
 | Mission terminals: destroy, deliver, survey, crafting, entertainer, recon | Code | `MissionManager.cpp`; bounty, hunting and escort missions missing |
 

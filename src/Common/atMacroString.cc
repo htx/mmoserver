@@ -39,6 +39,7 @@ atMacroString::atMacroString(void)
     mY = 0;
     mZ = 0;
     mCounter = 0;
+    mDI = 0;
     mTUId = 0;
     mTOId = 0;
     mTTId = 0;

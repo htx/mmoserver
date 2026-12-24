@@ -10,11 +10,9 @@ BEGIN
   
   DECLARE tmpCells INT;
   DECLARE structureID BIGINT(20);
-  DECLARE structureCellID BIGINT(20);
   DECLARE attr_id INT;
   DECLARE attr_order INT;
   DECLARE attr_value CHAR(255);
-  DECLARE loop_counter INT DEFAULT 0;
   DECLARE loopEnd INT DEFAULT 0;
   DECLARE startingCellID BIGINT DEFAULT 0;
   DECLARE TerminalOffset INT DEFAULT 0;
@@ -48,46 +46,24 @@ BEGIN
 
   SELECT cellcount FROM structure_type_data WHERE structure_type_data.type = type_id LIMIT 1 INTO tmpCells;
 
-  
-  SELECT MAX(id) FROM structures into structureID;
+  -- The table gives the ids, which never come back. The highest id + 1 was given
+  -- again when the newest house had been destroyed, and what still lay in one of
+  -- its cells was in the next house then.
+  INSERT INTO structures VALUES (NULL, type_id, oX, oY, oZ, oW, inX, inY, inZ, custom_name, privateowner_id, 0, 0, inPlanet, 0);
 
+  SET structureID = LAST_INSERT_ID();
 
-  IF structureID IS NULL THEN SET structureID = 2204928835634;
-    ELSE SET structureID = structureID + 1;
+  INSERT INTO houses VALUES (structureID, 0);
+
+  -- One statement: the ids follow each other, also when somebody else builds.
+  -- A cell's number in the building is counted from the first one.
+  INSERT INTO structure_cells (parent_id)
+    WITH RECURSIVE cell (nr) AS (SELECT 1 UNION ALL SELECT nr + 1 FROM cell WHERE nr < tmpCells)
+    SELECT structureID FROM cell WHERE nr <= tmpCells;
+
+  IF tmpCells > 0 AND (SELECT MAX(id) - MIN(id) + 1 FROM structure_cells WHERE structure_cells.parent_id = structureID) <> tmpCells THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The cells of the new house have no consecutive ids';
   END IF;
-
-  
-  INSERT INTO structures VALUES (structureID, type_id, oX, oY, oZ, oW, inX, inY, inZ, custom_name, privateowner_id, 0, 0, inPlanet, 0);
-
-  INSERT INTO houses VALUES (structureID, 0);  
-
-
-  SELECT MAX(id) FROM structure_cells INTO structureCellID;
-
-  IF structureCellID IS NULL THEN SET structureCellID = 2210000000000;
-    ELSE SET structureCellID = structureCellID + 1;
-  END IF;
-
-  
-  
-
-	SET loop_counter = 0;
-
-	loop1: LOOP
-
-	  IF loop_counter = tmpCells THEN
-      	LEAVE loop1;
-    	ELSE SET loop_counter = loop_counter + 1;
-	  END IF;
-
-  	INSERT INTO structure_cells VALUES (structureCellID, structureID);
-
-    SET structureCellID = structureCellID + 1;
-
-	END LOOP loop1;
-
-  
-  
 
   SELECT id FROM structure_cells WHERE structure_cells.parent_id = structureID ORDER BY id LIMIT 1 INTO startingCellID;
 
@@ -155,8 +131,6 @@ BEGIN
 
   
   
-
-  SELECT MAX(id) FROM structures INTO structureID;
 
   RETURN(structureID);
 

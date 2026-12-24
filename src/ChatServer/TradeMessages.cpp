@@ -96,25 +96,37 @@ void ChatMessageLib::sendIsVendorOwnerResponseMessage(DispatchClient* client, BS
 }
 
 //=======================================================================================================================
-void ChatMessageLib::processSendCreateItem(DispatchClient* client, uint64 mPlayerID, uint64 mItemID,uint32 mItemGroup, uint32 mPlanetID) const
+// The bazaar's messages to a player's zone go through his connection, so the zone knows
+// whose request it is.
+void ChatMessageLib::sendTradeBuy(Player* player, uint64 listing, uint64 place, uint32 price) const
 {
     gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opProcessSendCreateItem);
-    gMessageFactory->addUint64(mPlayerID);
-    gMessageFactory->addUint64(mItemID);
-    gMessageFactory->addUint32(mItemGroup);
+    gMessageFactory->addUint32(opIsmTradeBuy);
+    gMessageFactory->addUint64(listing);
+    gMessageFactory->addUint64(place);
+    gMessageFactory->addUint32(price);
+
     Message* newMessage = gMessageFactory->EndMessage();
-    //planetID+8 is the zones ID
-    client->SendChannelA(newMessage, client->getAccountId(), static_cast<uint8>(mPlanetID)+8, 6);
+    player->getClient()->SendChannelA(newMessage, player->getClient()->getAccountId(), static_cast<uint8>(player->getPlanetId())+8, 6);
+}
+
+//=======================================================================================================================
+void ChatMessageLib::sendTradeFetch(Player* player, uint64 listing, uint64 place) const
+{
+    gMessageFactory->StartMessage();
+    gMessageFactory->addUint32(opIsmTradeFetch);
+    gMessageFactory->addUint64(listing);
+    gMessageFactory->addUint64(place);
+
+    Message* newMessage = gMessageFactory->EndMessage();
+    player->getClient()->SendChannelA(newMessage, player->getClient()->getAccountId(), static_cast<uint8>(player->getPlanetId())+8, 6);
 }
 
 //=======================================================================================================================
 void ChatMessageLib::SendGetAuctionDetailsResponse(TradeManagerAsyncContainer* asynContainer, AttributesList* mAttributesList) const
 {
 
-    BString mDescriptionString;
-    mDescriptionString = asynContainer->mItemDescription->Description;
-    mDescriptionString.convert(BSTRType_Unicode16);
+    BString mDescriptionString = BString::fromUtf8(asynContainer->mItemDescription->Description);
 
     // default reply
     gMessageFactory->StartMessage();
@@ -147,83 +159,19 @@ void ChatMessageLib::SendGetAuctionDetailsResponse(TradeManagerAsyncContainer* a
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//adds the amount for a banktip to a players bank account on the respective zone
+//tells a player's zone that the credits in his bank were changed in the database. It goes
+//through his own connection: the zone drops messages for an account it doesn't have
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 //=======================================================================================================================
-void ChatMessageLib::sendBankTipDeductMessage(DispatchClient* client, uint64 receiverId,   uint32 amount, Player*  mPlayer) const
+void ChatMessageLib::sendBankChanged(Player* player) const
 {
     gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opBankTipDeduct);
-    gMessageFactory->addUint64(receiverId);
-    gMessageFactory->addUint32(amount);
+    gMessageFactory->addUint32(opIsmBankChanged);
+    gMessageFactory->addUint64(player->getCharId());
 
     Message* newMessage = gMessageFactory->EndMessage();
-    client->SendChannelA(newMessage, client->getAccountId(), static_cast<uint8>(mPlayer->getPlanetId())+8 , 6);
-
-
-}
-
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-//gives the zone server information on a won instant
-//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-//=======================================================================================================================
-void ChatMessageLib::sendBazaarTransactionMessage(DispatchClient* client, AuctionItem mAuctionItem, uint64 mBuyerId,   uint32 mTime, Player*  mPlayer, Bazaar* mBazaarInfo) const
-{
-
-    char *token;
-    char separation[] = ".#,";
-    BString mString, planet, x, y, region;
-
-    if (!mBazaarInfo)
-    {
-        planet = "";
-        x = "";
-        y = "";
-        region = "";
-        DLOG(WARNING) << "ChatMessageLib :: Bazaar not found";
-    }
-    else
-    {
-        mString = mBazaarInfo->string;
-
-        token = strtok(mString.getRawData(),separation); //
-        planet = BString(token);
-
-        //we need the first character capped for the EMail but lower case for the waypoint!!
-        //so I scrapped it here and move it to the zone where the EMail gets send
-        //planet.toUpperFirst();
-
-        token = strtok( NULL,separation);
-        region = BString(token);
-        //thats now the terminal name part
-        token = strtok( NULL,separation);
-        //thats now the terminal id part
-        token = strtok( NULL,separation);
-        //x/y
-        token = strtok( NULL,separation);
-        x =  BString(token);
-        token = strtok( NULL,separation);
-        y =  BString(token);
-    }
-
-    gMessageFactory->StartMessage();
-    gMessageFactory->addUint32(opDeductMoneyMessage);
-    gMessageFactory->addUint64(mBuyerId);									// Buyer ID
-    gMessageFactory->addUint64(mAuctionItem.OwnerID);						// Seller ID
-    gMessageFactory->addUint64(mAuctionItem.ItemID);						// Item ID
-    gMessageFactory->addUint32(mAuctionItem.Price);							// Price
-    gMessageFactory->addUint32(mTime);										// Time Left?
-    gMessageFactory->addString(BString(mAuctionItem.Name));					// Item Name
-    gMessageFactory->addString(planet);										// Planet
-    gMessageFactory->addString(region);										// Region
-    gMessageFactory->addString(BString(mAuctionItem.Owner));				// Owner Name
-    gMessageFactory->addString(x);											// x
-    gMessageFactory->addString(y);											// y
-
-    Message* newMessage = gMessageFactory->EndMessage();
-    client->SendChannelA(newMessage, client->getAccountId(), static_cast<uint8>(mPlayer->getPlanetId())+8 , 6);
+    player->getClient()->SendChannelA(newMessage, player->getClient()->getAccountId(), static_cast<uint8>(player->getPlanetId())+8 , 6);
 }
 
 //=======================================================================================================================

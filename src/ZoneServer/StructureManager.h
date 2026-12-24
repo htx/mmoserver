@@ -350,6 +350,7 @@ public:
 
     //PlayerStructures
     void					getDeleteStructureMaintenanceData(uint64 structureId, uint64 playerId);
+    std::string				whatIsLeftIn(PlayerStructure* structure);
 
     void					addNametoPermissionList(uint64 structureId, uint64 playerId, BString name, BString list);
     void					removeNamefromPermissionList(uint64 structureId, uint64 playerId, BString name, BString list);
@@ -395,6 +396,7 @@ public:
     uint32					getCurrentPower(PlayerObject* player);
     // takes it from the energy resources in the inventory
     void					depositPower(PlayerObject* player, PlayerStructure* structure, int64 amount);
+    void					payMaintenance(PlayerObject* player, PlayerStructure* structure, int64 amount);
     void					switchOn(PlayerStructure* structure, PlayerObject* player);
 
     //asynchronously updates the lot count of a player

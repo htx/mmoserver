@@ -127,11 +127,12 @@ BEGIN
 
 
   ##
-  ## Deposit credits into the Galaxy Account (Contraband Scanning Fees, account_id = 34)
+  ## Deposit credits into the Galaxy Account
 
   START TRANSACTION;
 
-  UPDATE swganh.galaxy_account SET account_credits = account_credits + credits WHERE account_id = deposit_account_type;
+  UPDATE swganh.galaxy_account a SET a.account_credits = a.account_credits + credits
+    WHERE a.galaxy_id = galaxy_id AND a.account_type = deposit_account_type;
 
   ##
   ## Update server_logs db

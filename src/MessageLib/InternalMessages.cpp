@@ -238,6 +238,48 @@ bool MessageLib::sendBankTipDustOff(PlayerObject* playerObject, uint64 tipRecipi
 
 //======================================================================================================================
 //
+// Somebody's bank credits were changed here, and he isn't in this zone: the ChatServer
+// tells the zone he is in (TradeManager::_processBankChanged)
+//
+bool MessageLib::sendBankChanged(PlayerObject* playerObject, uint64 characterId)
+{
+    if(!playerObject || !playerObject->isConnected())
+    {
+        return(false);
+    }
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opIsmBankChanged);
+    mMessageFactory->addUint64(characterId);
+
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Chat, 4);
+
+    return(true);
+}
+
+//======================================================================================================================
+//
+// Something was sold: the ChatServer looks at that line in trade_log, writes the mails
+// and shows the seller his credits
+//
+bool MessageLib::sendTradeDone(PlayerObject* playerObject, uint64 logId)
+{
+    if(!playerObject || !playerObject->isConnected())
+    {
+        return(false);
+    }
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opIsmTradeDone);
+    mMessageFactory->addUint64(logId);
+
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Chat, 4);
+
+    return(true);
+}
+
+//======================================================================================================================
+//
 // group loot mode update
 //
 bool MessageLib::sendGroupLootModeResponse(PlayerObject* playerObject,uint32 selection)

@@ -34,11 +34,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 
+#include <cppconn/resultset.h>
+
 #include "Utils/logger.h"
 
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DataBinding.h"
 #include "DatabaseManager/DatabaseResult.h"
+#include "DatabaseManager/TradeCall.h"
 
 #include "Common/atMacroString.h"
 #include "NetworkManager/DispatchClient.h"
@@ -49,10 +52,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/utils.h"
 #include "Utils/Timer.h"
 
-#include <boost/lexical_cast.hpp>
-
+#include <algorithm>
 #include <cstring>
 #include <ctime>
+#include <map>
 
 bool						TradeManagerChatHandler::mInsFlag    = false;
 TradeManagerChatHandler*		TradeManagerChatHandler::mSingleton  = NULL;
@@ -110,6 +113,9 @@ TradeManagerChatHandler::TradeManagerChatHandler(Database* database, MessageDisp
     mBazaarsLoaded = false;
     mBazaarCount = 0;
     mBazaarMaxBid = 20000;
+    mGlobalTickCount = 0;
+    mClockRuns = false;
+    mExpiring = false;
 
     mDatabase = database;
     mChatManager = chatManager;
@@ -121,10 +127,11 @@ TradeManagerChatHandler::TradeManagerChatHandler(Database* database, MessageDisp
     mMessageDispatch->RegisterMessageCallback(opGetAuctionDetails,std::bind(&TradeManagerChatHandler::processGetAuctionDetails, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opCancelLiveAuctionMessage,std::bind(&TradeManagerChatHandler::processCancelLiveAuctionMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opRetrieveAuctionItemMessage,std::bind(&TradeManagerChatHandler::processRetrieveAuctionItemMessage, this, std::placeholders::_1, std::placeholders::_2));
-    mMessageDispatch->RegisterMessageCallback(opProcessCreateAuction,std::bind(&TradeManagerChatHandler::ProcessCreateAuction, this, std::placeholders::_1, std::placeholders::_2));
+    mMessageDispatch->RegisterMessageCallback(opIsmTradeDone,std::bind(&TradeManagerChatHandler::ProcessTradeDone, this, std::placeholders::_1, std::placeholders::_2));
     //mMessageDispatch->RegisterMessageCallback(opGetCommoditiesTypeList,std::bind(&TradeManagerChatHandler::_ProcessRequestTypeList, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opBidAuctionMessage,std::bind(&TradeManagerChatHandler::processBidAuctionMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opBankTipDustOff,std::bind(&TradeManagerChatHandler::ProcessBankTip, this, std::placeholders::_1, std::placeholders::_2));
+    mMessageDispatch->RegisterMessageCallback(opIsmBankChanged,std::bind(&TradeManagerChatHandler::ProcessBankChanged, this, std::placeholders::_1, std::placeholders::_2));
 
     // load our bazaar terminals
     asyncContainer = new TradeManagerAsyncContainer(TRMQuery_LoadBazaar, 0);
@@ -196,7 +203,8 @@ void TradeManagerChatHandler::Shutdown()
     // save our global tick
 
     // @todo Hardcoded galaxy at this time, to be changed.
-    mDatabase->executeProcedureAsync(this, NULL, "CALL %s.sp_ServerGlobalTickUpdate(%u, '%" PRIu64 "');", mDatabase->galaxy(),  2, getGlobalTickCount());
+    if(mClockRuns)
+        mDatabase->executeProcedureAsync(this, NULL, "CALL %s.sp_ServerGlobalTickUpdate(%u, '%" PRIu64 "');", mDatabase->galaxy(),  2, getGlobalTickCount());
     
 
     mMessageDispatch->UnregisterMessageCallback(opIsVendorMessage);
@@ -205,10 +213,11 @@ void TradeManagerChatHandler::Shutdown()
     mMessageDispatch->UnregisterMessageCallback(opCancelLiveAuctionMessage);
     mMessageDispatch->UnregisterMessageCallback(opBidAuctionAcceptedMessage);
     mMessageDispatch->UnregisterMessageCallback(opRetrieveAuctionItemMessage);
-    mMessageDispatch->UnregisterMessageCallback(opProcessCreateAuction);
+    mMessageDispatch->UnregisterMessageCallback(opIsmTradeDone);
     mMessageDispatch->UnregisterMessageCallback(opGetCommoditiesTypeList);
     mMessageDispatch->UnregisterMessageCallback(opBidAuctionMessage);
     mMessageDispatch->UnregisterMessageCallback(opBankTipDustOff);
+    mMessageDispatch->UnregisterMessageCallback(opIsmBankChanged);
 
     mBazaars.clear();
 }
@@ -258,50 +267,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
     switch(asynContainer->mQueryType)
     {
 
-    case TRMQuery_RetrieveAuction:
-    {
-        DataBinding* binding = mDatabase->createDataBinding(3);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,ItemID),8,0);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,BazaarID),8,1);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,ItemTyp),4,2);
-        if (result->getRowCount() == 0) {
-            // Not this player's listing, or gone already.
-            LOG(WARNING) << "Retrieve refused: auction " << asynContainer->AuctionID << " is not owned by " << player->getCharId();
-            gChatMessageLib->SendRetrieveAuctionItemResponseMessage(asynContainer->mClient, asynContainer->AuctionID, 1);
-            mDatabase->destroyDataBinding(binding);
-            break;
-        }
-        AuctionItem AuctionTemp;
-        result->getNextRow(binding,&AuctionTemp);
-        //can we retrieve the item from our terminal???
-        //uint32 mZoneId = player->getPlanetId();
-        uint32 error = 0;
-        if (TerminalRegionbyID(asynContainer->BazaarID) == TerminalRegionbyID(AuctionTemp.BazaarID)) {
-            TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_DeleteAuction,asynContainer->mClient);
-
-            // Delete from commerce_auction
-            mDatabase->executeProcedureAsync(this, asyncContainer, "CALL %s.sp_BazaarAuctionDelete('%" PRIu64 "');", mDatabase->galaxy(),  AuctionTemp.ItemID);
-
-            //send relevant info to Zoneserver for Itemcreation
-            gChatMessageLib->processSendCreateItem(asynContainer->mClient, player->getCharId(),AuctionTemp.ItemID, AuctionTemp.ItemTyp, player->getPlanetId());
-
-        } else {
-            //send error
-            error = 1;
-        }
-        gChatMessageLib->SendRetrieveAuctionItemResponseMessage(asynContainer->mClient,AuctionTemp.ItemID, error);
-
-        mDatabase->destroyDataBinding(binding);
-
-    }
-    break;
-
-    case TRMQuery_CreateAuction:
-    {
-
-    }
-
-    break;
     case TRMQuery_ACKRetrieval:
     {
         //probably we should ponder letting the sf respond with 0 in case of everything ok and !0 in case of error
@@ -318,7 +283,9 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
         binding->addField(DFT_string,offsetof(DescriptionItem, Description), 1024, 1);
         binding->addField(DFT_string,offsetof(DescriptionItem, tang), 128, 2);
 
-        DescriptionItem* mItemDescription = new DescriptionItem;
+        // fetched or deleted in the meantime: empty, but an answer
+        DescriptionItem* mItemDescription = new DescriptionItem();
+        mItemDescription->ItemID = asynContainer->AuctionID;
 
         result->getNextRow(binding, mItemDescription);
 
@@ -532,71 +499,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
     }
     break;
 
-    case TRMQuery_CancelAuction_BidderMail:
-    {
-        AuctionItem Item;
-
-        DataBinding* binding = mDatabase->createDataBinding(3);
-        binding->addField(DFT_uint64,offsetof(AuctionItem, BidderID), 8, 0);
-        binding->addField(DFT_string,offsetof(AuctionItem, Name), 128, 1);
-        binding->addField(DFT_uint32,offsetof(AuctionItem, HighProxy), 4, 2);
-
-        uint64 count = result->getRowCount();
-        if (count == 0) {
-            // Not this player's listing, or gone already.
-            LOG(WARNING) << "Cancel refused: auction " << asynContainer->AuctionID << " is not owned by " << player->getCharId();
-            gChatMessageLib->sendCanceLiveAuctionResponseMessage(asynContainer->mClient, 1, asynContainer->AuctionID);
-            mDatabase->destroyDataBinding(binding);
-            break;
-        }
-        for(uint64 i = 0; i < count; i++) {
-            result->getNextRow(binding,&Item);
-            if (Item.BidderID == 0) {
-                continue;  // the row of a listing without bids
-            }
-            gChatMessageLib->sendBidderCancelAuctionMail(asynContainer->mClient, player->getCharId(), Item.BidderID, Item.Name);
-
-            //TODO
-            //refund the bidders
-        }
-        int8 sql[100];
-        sprintf(sql, "SELECT %s.sf_CancelLiveAuction ('%" PRIu64 "')", mDatabase->galaxy(),  asynContainer->AuctionID);
-
-        TradeManagerAsyncContainer* asyncContainer;
-        asyncContainer = new TradeManagerAsyncContainer(TRMQuery_CancelAuction, asynContainer->mClient);
-
-        asyncContainer->AuctionID = asynContainer->AuctionID;
-        mDatabase->executeSqlAsync(this, asyncContainer, sql);
-        
-        mDatabase->destroyDataBinding(binding);
-    }
-    break;
-
-    case TRMQuery_CancelAuction:
-    {
-        int8 ItemName[128];
-
-        DataBinding* binding = mDatabase->createDataBinding(1);
-
-        binding->addField(DFT_string, 0, 128);
-        uint64 count = result->getRowCount();
-
-        if (count == 1) {
-            result->getNextRow(binding, &ItemName);
-            gChatMessageLib->sendCanceLiveAuctionResponseMessage(asynContainer->mClient, 0, asynContainer->AuctionID);
-
-            //send the relevant EMail
-            gChatMessageLib->sendCancelAuctionMail(asynContainer->mClient, player->getCharId(), player->getCharId(), ItemName);
-            mDatabase->destroyDataBinding(binding);
-        }
-        else
-        {
-            gChatMessageLib->sendCanceLiveAuctionResponseMessage(asynContainer->mClient, 1, asynContainer->AuctionID);
-            LOG(INFO) << "TradeManager::TRMQuery_CancelAuction::Aucction not found : " << asynContainer->AuctionID;
-        }
-    }
-    break;
-
     case TRMQuery_LoadBazaar:
     {
         DataBinding* binding = mDatabase->createDataBinding(4);
@@ -618,184 +520,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
         mBazaarCount += static_cast<uint32>(count);
         mBazaarsLoaded = true;
         mDatabase->destroyDataBinding(binding);
-    }
-    break;
-
-    case TRMQuery_AuctionQuery:
-    {
-        //better check if theres a player???
-        //all auctions that fit the search criteria are loaded into memory - the query
-        //selects them based on the page count
-        //Lists are assembled of every single seller, bazaar and of the auctions
-        //every seller and bazaar name is only send once, regardlass how much
-        //auctions they have
-
-        DataBinding* binding = mDatabase->createDataBinding(18);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,ItemID),8,0);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,OwnerID),8,1);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,BazaarID),8,2);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,AuctionTyp),4,3);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,EndTime),8,4);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,Premium),4,5);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,Category),4,6);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,ItemTyp),4,7);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,Price),4,8);
-        binding->addField(DFT_string,offsetof(AuctionItem,Name),128,9);
-        binding->addField(DFT_string,offsetof(AuctionItem,Description), 1024, 10);
-        binding->addField(DFT_uint16,offsetof(AuctionItem,RegionID), 2, 11);
-        binding->addField(DFT_string,offsetof(AuctionItem,bidder_name), 32, 12);
-        binding->addField(DFT_uint16,offsetof(AuctionItem,PlanetID), 2, 13);
-        binding->addField(DFT_string,offsetof(AuctionItem,SellerName), 32 ,14);
-        binding->addField(DFT_string,offsetof(AuctionItem,BazaarName), 128, 15);
-        binding->addField(DFT_string,offsetof(AuctionItem,HighProxyRaw), 8, 16);
-        binding->addField(DFT_string,offsetof(AuctionItem,HighBidRaw) ,8, 17);
-
-        uint64 count = result->getRowCount();
-
-        auction = new AuctionClass();
-
-        AuctionItem AuctionTemp;
-        //Not sure how to properly read this in. We perform a left join, because
-        //the data is not existing when nobody has bid on the item yet
-
-        strcpy(AuctionTemp.HighBidRaw,"0");
-        strcpy(AuctionTemp.HighProxyRaw,"0");
-
-        AuctionTemp.HighBid = 0;
-        AuctionTemp.HighProxy = 0;
-        for(uint64 i = 0; i < count; i++)
-        {
-            //assemble our string list
-            result->getNextRow(binding,&AuctionTemp);
-            AuctionTemp.HighBid = atoi(AuctionTemp.HighBidRaw);
-            AuctionTemp.HighProxy = atoi(AuctionTemp.HighProxyRaw);
-            auction->AddAuction(AuctionTemp);
-        }
-        //now that the lists are done we need to send the packet
-
-        gMessageFactory->StartMessage();
-        gMessageFactory->addUint32(opAuctionQueryHeadersResponseMessage);
-
-        gMessageFactory->addUint32(asynContainer->BazaarPage);//
-        gMessageFactory->addUint32(asynContainer->BazaarWindow );
-        //total of unique Terminals and unique sellers per terminal
-        //so here goes the total nr of strings
-        gMessageFactory->addUint32(auction->getStringCount());
-        ListStringList::iterator itL = auction->mListStringList.begin();
-        //that are all bazaars, sellers and bidders
-        while(itL != auction->mListStringList.end())
-        {
-            gMessageFactory->addString((*itL)->GetString());
-            itL++;
-        }
-
-        //Nr of unique Auction Names (no auction name more than once)
-        gMessageFactory->addUint32(auction->NameStringCount);
-
-        BString s;
-        NameStringList::iterator itD = auction->mNameStringList.begin();
-        while(itD != auction->mNameStringList.end())
-        {
-            s = (*itD)->GetName();
-            s.convert(BSTRType_Unicode16);
-            gMessageFactory->addString(s);
-            itD++;
-        }
-
-        //finally here the total Nr of auctions
-        gMessageFactory->addUint32(auction->AuctionStringCount);
-        AuctionStringList::iterator itA = auction->mAuctionStringList.begin();
-        while(itA != auction->mAuctionStringList.end())
-        {
-
-            //Item/AuctionID
-            gMessageFactory->addUint64((*itA)->GetAuctionID() );
-            //ListID of the Auctions name
-            gMessageFactory->addUint8(static_cast<uint8>((*itA)->GetNameListID()-1));
-
-            //the Items Price
-            gMessageFactory->addUint32((*itA)->GetPrice());
-
-            //remaining time in seconds
-            uint32 time = static_cast<uint32>((*itA)->GetTime()- (getGlobalTickCount()/1000));
-            gMessageFactory->addUint32(time);
-
-            //auction or instant??
-            gMessageFactory->addUint8((*itA)->GetType());
-
-            //List Id of the auctions bazaar string
-            gMessageFactory->addUint16(static_cast<uint16>((*itA)->GetBazaarListID()-1));
-
-            //Auction Owner ID
-            gMessageFactory->addUint64((*itA)->GetOwnerID());
-
-            //Auction Owner Namestring ID - first name is nr 1
-            gMessageFactory->addUint16(static_cast<uint16>((*itA)->GetSellerListID()-1));
-
-            //Category
-            gMessageFactory->addUint32((*itA)->GetCategory());
-
-            //listplace of the highbidder
-            gMessageFactory->addUint16(static_cast<uint16>((*itA)->GetBidderListID()));
-
-
-            gMessageFactory->addUint32((*itA)->GetBid());	// high bid My High Bid!!!!
-            gMessageFactory->addUint32((*itA)->GetProxy());	// my Proxy
-            gMessageFactory->addUint32((*itA)->GetBid());	// high bid My High Bid!!!!
-
-            gMessageFactory->addUint32((*itA)->GetCategory());// item type for proper text reference
-
-
-            gMessageFactory->addUint8(0);
-            //Ok now heres our bitmask
-            //1
-            //2
-            //4 = Premium
-            //8 = shows Accept bid AND Withdraw sale on own auctions
-            uint8 bitmap = 0;
-            bitmap = (bitmap | 8);//set bit
-            if (player->getCharId() == (*itA)->GetOwnerID()) {
-                //bitmap = (bitmap | 8);//set bit 4
-                if ((*itA)->GetType() == 2) {
-                    bitmap = (bitmap ^ 8);//unset bit 4 when not for sale anymore
-                }
-            }
-            if ((*itA)->GetPremium() == 1)
-                bitmap = (bitmap | 4);//set bit 2;
-            //bitmap = (bitmap | 2);//set bit
-
-
-            //	bitmap = (bitmap | 1);//set bit
-
-
-            gMessageFactory->addUint8(bitmap);//bitmask);
-            gMessageFactory->addUint8(0);
-            gMessageFactory->addUint8(0);
-            gMessageFactory->addUint32(0);
-
-            itA++;
-        }
-
-        gMessageFactory->addUint16(static_cast<uint16>(asynContainer->Itemsstart));
-
-        uint32 pages = asynContainer->Itemsstart + static_cast<uint32>(count);
-        if ((pages-asynContainer->Itemsstart) < 100) {
-            pages = 0;
-        }
-        gMessageFactory->addUint16(static_cast<uint16>(pages));
-
-        gMessageFactory->addUint32(0);
-        gMessageFactory->addUint32(0);
-        gMessageFactory->addUint32(0);
-        gMessageFactory->addUint32(0);
-
-        gMessageFactory->addUint32(0);
-        Message* newMessage = gMessageFactory->EndMessage();
-        asynContainer->mClient->SendChannelA(newMessage, asynContainer->mClient->getAccountId(),  CR_Client, 6);
-
-        delete(auction);
-        mDatabase->destroyDataBinding(binding);
-
     }
     break;
 
@@ -826,151 +550,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
     }
     break;
 
-    case TRMQuery_ExpiredListing:
-    {
-        int8 sql[390];
-
-        //here we get EVERY auction and every instant which has run out of time
-        //we need to set the new Owners for the sold auctions
-        //send the respective EMails
-        //refund money where necessary
-
-        DataBinding* binding = mDatabase->createDataBinding(9);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,ItemID),8,0);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,OwnerID),8,1);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,AuctionTyp),4,2);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,Price),4,3);
-        binding->addField(DFT_string,offsetof(AuctionItem,Name),128,4);
-        binding->addField(DFT_string,offsetof(AuctionItem,bidder_name),32,5);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,BazaarID),8,6);
-        binding->addField(DFT_string,offsetof(AuctionItem,Owner),32,7);
-        binding->addField(DFT_raw,offsetof(AuctionItem,BidderIDRaw),32,8);
-
-
-        AuctionItem* auctionTemp;
-        uint32 count = static_cast<uint32>(result->getRowCount());
-
-        for(uint32 i = 0; i < count; i++)
-        {
-            auctionTemp = new(AuctionItem);
-            //an auction with no bidder will have the bidder_id as NULL and the bidder name empty
-            strcpy(auctionTemp->bidder_name,"");
-            strcpy(auctionTemp->BidderIDRaw,"");
-            auctionTemp->BidderID=0;
-
-            result->getNextRow(binding,auctionTemp);
-
-            using boost::lexical_cast;
-            using boost::bad_lexical_cast;
-
-            try
-            {
-                auctionTemp->BidderID=boost::lexical_cast<uint64>(auctionTemp->BidderIDRaw);
-            }
-            catch(bad_lexical_cast &)
-            {
-                auctionTemp->BidderID	= 0;
-            }
-
-            processAuctionEMails(auctionTemp);
-            mAuction.push_back(auctionTemp);
-        }
-
-        AuctionList::iterator it = mAuction.begin();
-
-        while(it != mAuction.end())
-        {
-            auctionTemp = (*it);
-
-            //do we need to refund money???
-            if(auctionTemp->AuctionTyp == TRMVendor_Auction)
-            {
-                //read in the bidhistory and iterate through the bidders of the auction
-                //refund money to everybody but the winning bidder
-
-                TradeManagerAsyncContainer* asyncContainer;
-                sprintf(sql,"SELECT cbh.proxy_bid, c.id  FROM %s.characters AS c INNER JOIN %s.commerce_bidhistory AS cbh ON (c.firstname = cbh.bidder_name) WHERE cbh.auction_id = %" PRIu64 "",mDatabase->galaxy(),mDatabase->galaxy(),auctionTemp->ItemID);
-                asyncContainer = new TradeManagerAsyncContainer(TRMQuery_ProcessAuctionRefund,NULL);
-                asyncContainer->AuctionTemp = auctionTemp;
-                //mDatabase->ExecuteSqlAsync(this,asyncContainer,sql);
-                //gLogger->log(LogManager::DEBUG, "SQL :: %s", sql); // SQL Debug Log
-
-                //WE NEED THIS WHILE WE HAVE THE ABOVE LINE COMMENTED OUT!!!
-
-				// why the heck is it commented out ?
-                delete asyncContainer;
-            }
-
-            //Update the new owner in case our auction got sold
-            if((auctionTemp->AuctionTyp == TRMVendor_Auction) && (auctionTemp->BidderID != 0))
-            {
-                //set the new Owner
-                TradeManagerAsyncContainer* asyncContainer;
-
-                sprintf(sql,"UPDATE %s.commerce_auction SET owner_id = %" PRIu64 ", bidder_name = '' WHERE auction_id = %" PRIu64 " ",mDatabase->galaxy(),auctionTemp->BidderID,auctionTemp->ItemID);
-                asyncContainer = new TradeManagerAsyncContainer(TRMQuery_NULL,NULL);
-                mDatabase->executeSqlAsync(this,asyncContainer,sql);
-                
-            }
-
-            it++;
-        }
-
-        //now move the auctions in their proper holding areas or delete the ones which have expired their holding date
-        TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_NULL,NULL);
-
-        mDatabase->executeProcedureAsync(this, asyncContainer, "CALL %s.sp_CommerceFindExpiredListing();",mDatabase->galaxy());
-        
-
-    }
-    break;
-
-    case TRMQuery_ProcessAuctionRefund:
-    {
-        DataBinding* binding = mDatabase->createDataBinding(2);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,MyProxy),4,0);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,BidderID),8,1);
-
-        AuctionItem* AuctionTemp;
-        uint64 count = result->getRowCount();
-
-        //iterate through all the bids and refund them
-        //Mind the winning bidder though
-        int8 sql[390];
-        //printf("\n %u bidders to refund minus one buyer\n", count);
-        for(uint64 i = 0; i < count; i++)
-        {
-            AuctionTemp = new(AuctionItem);
-            result->getNextRow(binding,AuctionTemp);
-            // printf("\not not the winner - so refund\n");
-            // let zone handle the refund problem for logged ins in the Object
-            // sometime in the future
-
-            // just update db here - only add credits so this should be rather relaxed
-            if(AuctionTemp->BidderID != asynContainer->AuctionTemp->OwnerID) {
-                TradeManagerAsyncContainer* asyncContainer;
-
-                sprintf(sql,"UPDATE %s.banks SET credits=credits+%" PRId32" WHERE id=%" PRIu64 "",mDatabase->galaxy(),asynContainer->MyProxy, AuctionTemp->BidderID+4);
-                asyncContainer = new TradeManagerAsyncContainer(TRMQuery_NULL,NULL);
-                mDatabase->executeSqlAsync(this,asyncContainer,sql);
-                
-            }
-            SAFE_DELETE(AuctionTemp);
-
-        }
-
-        //now delete the Auctions Bidhistory
-        TradeManagerAsyncContainer* asyncContainer;
-
-        sprintf(sql,"DELETE FROM %s.commerce_bidhistory WHERE auction_id = '%" PRIu64 "' ",mDatabase->galaxy(),asynContainer->AuctionTemp->ItemID);
-        asyncContainer = new TradeManagerAsyncContainer(TRMQuery_NULL,NULL);
-        mDatabase->executeSqlAsync(this,asyncContainer,sql);
-        
-
-        SAFE_DELETE(asyncContainer->AuctionTemp);
-    }
-    break;
-
     case TRMQuery_BidAuction:
     {
         DataBinding* binding = mDatabase->createDataBinding(10);
@@ -987,13 +566,21 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
 
 
         AuctionItem* AuctionTemp = new(AuctionItem);
-        result->getNextRow(binding,AuctionTemp);
+        const bool found = result->getRowCount() > 0;
+        if (found)
+        {
+            result->getNextRow(binding,AuctionTemp);
+        }
 
         mDatabase->destroyDataBinding(binding);
 
-        Player* player = gChatManager->getPlayerbyId(asynContainer->BuyerID);
-
-        Bazaar* bazaarInfo = getBazaarInfo(AuctionTemp->BazaarID);
+        // fetched, bought or taken back in the meantime
+        if (!player || !found || AuctionTemp->AuctionTyp > TRMVendor_Instant)
+        {
+            gChatMessageLib->sendBidAuctionResponse(asynContainer->mClient, 10, asynContainer->AuctionID);	// The purchase failed.
+            SAFE_DELETE(AuctionTemp);
+            break;
+        }
 
         //is it an auction or an instant
         if (AuctionTemp->AuctionTyp == 0)
@@ -1025,17 +612,9 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
 
         if (AuctionTemp->AuctionTyp == 1)
         {
-            //instant
-            //the client checks for the money so we will check for cheating later in the zoneserver
-            //the client sends a retrieve message hereafter so this is only to buy the item
-            //flag it as bought, change the owner and the remaining Time
-            //retrieve is send by client after that
-
-            uint32 time = (3600*24*30)+(static_cast<uint32>(getGlobalTickCount())/1000);
-
-            //let the zoneserver deal with the transaction and send the relevant Emails
-            gChatMessageLib->sendBazaarTransactionMessage(asynContainer->mClient, *AuctionTemp, player->getCharId(), time, player, bazaarInfo);
-
+            // Buying is for his zone to do: it knows where he stands and has his cash. He
+            // buys at the terminal he has opened, for the price he was shown, or not at all.
+            gChatMessageLib->sendTradeBuy(player, AuctionTemp->ItemID, asynContainer->BazaarID, asynContainer->MyBid);
             SAFE_DELETE(AuctionTemp);
 
         }
@@ -1054,6 +633,7 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
         binding->addField(DFT_uint64,offsetof(TradeManagerChatHandler,mGlobalTickCount),8,0);
         result->getNextRow(binding,this);
         mDatabase->destroyDataBinding(binding);
+        mClockRuns = result->getRowCount() > 0;
     }
     break;
 
@@ -1070,155 +650,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
 }
 
 //=======================================================================================================================
-
-void TradeManagerChatHandler::processAuctionEMails(AuctionItem* auctionTemp)
-{
-    Bazaar* mBazaarInfo = getBazaarInfo(auctionTemp->BazaarID);
-
-    char *Token;
-    char separation[] = ".#,";
-    BString mString;
-    mString = mBazaarInfo->string;
-
-    Token = strtok(mString.getRawData(),separation); //
-    BString planet = BString(Token);
-    Token = strtok( NULL,separation);
-    BString region = BString(Token);
-
-    Token = strtok( NULL,separation);
-    //thats now the terminal id part
-    Token = strtok( NULL,separation);
-    //x/y
-    Token = strtok( NULL,separation);
-    float x = float(atoi(Token));
-
-    Token = strtok( NULL,separation);
-    float y = float(atoi(Token));
-
-
-
-    if(auctionTemp->AuctionTyp == TRMVendor_Instant)
-    {
-        //any instant getting here has not been purchased
-        atMacroString* aMS = new atMacroString();
-
-        aMS->addMBstf("auction","seller_fail");
-        aMS->addTO(BString(auctionTemp->Name));
-        aMS->addTextModule();
-
-        Mail* mail = new Mail();
-        mail->setSender(BString("auctioner"));
-        mail->setSubject(BString("@auction:subject_auction_unsuccessful"));
-        mail->setText(BString(""));
-        mail->setStatus(MailStatus_New);
-        mail->setTime(static_cast<uint32>(time(NULL)));
-        mail->setAttachments(aMS->assemble());
-        //attachment is already initialized with an empty string
-        //mail->setAttachments(attachment);
-
-        gChatManager->sendSystemMailMessage(mail,auctionTemp->OwnerID);
-        
-    }
-
-    if(auctionTemp->AuctionTyp == TRMVendor_Auction)
-    {
-        //has it been sold??
-        if(auctionTemp->BidderID == 0)
-        {
-            // no it has not been bought
-
-            atMacroString* aMS = new atMacroString();
-
-            aMS->addMBstf("auction","seller_fail");
-            aMS->addTO(BString(auctionTemp->Name));
-            aMS->addTextModule();
-
-            Mail* mail = new Mail();
-            mail->setSender(BString("auctioner"));
-            mail->setSubject(BString("@auction:subject_auction_unsuccessful"));
-            mail->setText(BString(""));
-            mail->setStatus(MailStatus_New);
-            mail->setTime(static_cast<uint32>(time(NULL)));
-            mail->setAttachments(aMS->assemble());
-
-            gChatManager->sendSystemMailMessage(mail,auctionTemp->OwnerID);
-
-        }
-        else
-        {
-            //EMail to the seller
-            atMacroString* aMS = new atMacroString();
-
-            aMS->addMBstf("auction","seller_success");
-            aMS->addTO(BString(auctionTemp->Name));
-            aMS->addTT(BString(auctionTemp->bidder_name));
-            aMS->addDI(auctionTemp->Price);
-            aMS->addTextModule();
-            aMS->addMBstf("auction","seller_success_location");
-            aMS->addTT(region);
-            aMS->addTO(planet);
-            aMS->addTextModule();
-
-            Mail* mail = new Mail();
-            mail->setSender(BString("auctioner"));
-            mail->setSubject(BString("@auction:subject_auction_seller"));
-            mail->setText(BString(""));
-            mail->setStatus(MailStatus_New);
-            mail->setTime(static_cast<uint32>(time(NULL)));
-            mail->setAttachments(aMS->assemble());
-
-            gChatManager->sendSystemMailMessage(mail,auctionTemp->OwnerID);
-
-            //EMail to the buyer
-            aMS = new atMacroString();
-
-            aMS->addMBstf("auction","buyer_success");
-            aMS->addTO(BString(auctionTemp->Name));
-            aMS->addTT(BString(auctionTemp->Owner));
-            aMS->addDI(auctionTemp->Price);
-            aMS->addTextModule();
-
-            aMS->addMBstf("auction","buyer_success_location");
-            aMS->addTT(region);
-            aMS->addTO(planet);
-            aMS->addTextModule();
-
-            aMS->setPlanetString(planet);
-            aMS->setWP(x,y,0,auctionTemp->Name);
-            aMS->addWaypoint();
-
-            mail= new Mail();
-            mail->setSender(BString("auctioner"));
-            mail->setSubject(BString("@auction:subject_auction_buyer"));
-            mail->setText(BString(""));
-            mail->setStatus(MailStatus_New);
-            mail->setTime(static_cast<uint32>(time(NULL)));
-            mail->setAttachments(aMS->assemble());
-
-            gChatManager->sendSystemMailMessage(mail,auctionTemp->BidderID);
-        }
-    }
-
-    if(auctionTemp->AuctionTyp == TRMVendor_Ended)
-    {
-        //auction is ended and stored longer than the time limit so it gets deleted
-        atMacroString* aMS = new atMacroString();
-
-        aMS->addMBstf("auction","item_expired");
-        aMS->addTO(BString(auctionTemp->Name));
-        aMS->addTextModule();
-
-        Mail* mail= new Mail();
-        mail->setSender(BString("auctioner"));
-        mail->setSubject(BString("@auction:subject_auction_item_expired"));
-        mail->setText(BString(""));
-        mail->setStatus(MailStatus_New);
-        mail->setTime(static_cast<uint32>(time(NULL)));
-        mail->setAttachments(aMS->assemble());
-
-        gChatManager->sendSystemMailMessage(mail,auctionTemp->BidderID);
-    }
-}
 
 void TradeManagerChatHandler::processAuctionBid(TradeManagerAsyncContainer* asynContainer, Player* player)
 {
@@ -1288,7 +719,11 @@ void TradeManagerChatHandler::processAuctionBid(TradeManagerAsyncContainer* asyn
         //unless of course this is the first bid
         if (asynContainer->AuctionTemp->BidderID != 0)
         {
-            gChatMessageLib->sendAuctionOutbidMail(asynContainer->mClient, asynContainer->AuctionTemp->BidderID,asynContainer->AuctionTemp->BidderID, asynContainer->AuctionTemp->Name);
+            atMacroString text;
+            text.addMBstf("auction","bidder_outbid");
+            text.addTO(BString::fromUtf8(asynContainer->AuctionTemp->Name));
+            text.addTextModule();
+            _sendMail(asynContainer->AuctionTemp->BidderID, "@auction:subject_auction_outbid", text);
         }
 
         //determine the new high Bid Proxy and bidder
@@ -1338,50 +773,147 @@ void TradeManagerChatHandler::processAuctionBid(TradeManagerAsyncContainer* asyn
 }
 
 //=======================================================================================================================
-void TradeManagerChatHandler::ProcessCreateAuction(Message* message,DispatchClient* client)
+// A zone has sold something.
+void TradeManagerChatHandler::ProcessTradeDone(Message* message,DispatchClient* client)
 {
-    //we got a packet from zone concerning a started auction...
-    Player* player;
-    PlayerAccountMap::iterator accIt = mChatManager->getPlayerAccountMap().find(client->getAccountId());
-
-    if(accIt != mChatManager->getPlayerAccountMap().end())
-        player = (*accIt).second;
-    else
-    {
-        return;
-    }
-
-    /*uint64	PlayerID	= */message->getUint64();
-    uint64	TerminalID	= message->getUint64();
-    uint64	ItemID		= message->getUint64();
-    uint32	category	= message->getUint32();
-    uint32	Time		= message->getUint32();
-
-    uint64 time = (getGlobalTickCount()/1000)+Time;
-    uint32 RegionID = TerminalRegionbyID(TerminalID);
-
-    //check if we already have a valid category like we have when dealing with resources
-    int8 Query[4096];		//depending on our Auction comments this can become long
-    if (category != 0)
-    {
-        sprintf(Query," UPDATE %s.commerce_auction SET start = '%" PRIu64 "', region_id = '%" PRIu32"', planet_id = '%" PRIu32"',category = '%" PRIu32"' WHERE auction_id = '%" PRIu64 "'",mDatabase->galaxy(), time, RegionID, player->getPlanetId(),category,ItemID);
-    }
-    else
-    {
-        sprintf(Query," UPDATE %s.commerce_auction ca inner join %s.items i ON (i.id = ca.auction_id) inner join %s.item_types it ON (it.id = i.item_type) SET ca.start = '%" PRIu64 "' , ca.region_id = '%" PRIu32"', ca.planet_id = '%" PRIu32"', ca.category = it.bazaar_category  WHERE ca.auction_id = '%" PRIu64 "'", mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),time, RegionID, player->getPlanetId(),ItemID);
-    }
-
-
-    TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_CreateAuction,client);
-    asyncContainer->AuctionID = ItemID;
-    mDatabase->executeSqlAsync(this,asyncContainer,Query);
-    
+    _writeDueMails(message->getUint64());
 }
 
 //=======================================================================================================================
+// The mails about what the trading functions have done, all of them or the ones about this
+// line of trade_log. trade_mails has who gets one. It leaves there as the mail is written,
+// so it does no harm to ask twice, or to begin again after an error.
+void TradeManagerChatHandler::_writeDueMails(uint64 logId)
+{
+    const std::string	galaxy	= mDatabase->galaxy();
+    const std::string	which	= logId ? " WHERE due.log_id = " + std::to_string(logId) : "";
+
+    mDatabase->executePreparedAsync("SELECT l.id, l.action, l.name, l.price, l.place_id, l.owner_id, owner.firstname, buyer.firstname, due.receiver_id FROM "
+        + galaxy + ".trade_mails due INNER JOIN " + galaxy + ".trade_log l ON (l.id = due.log_id) INNER JOIN " + galaxy + ".characters receiver ON (receiver.id = due.receiver_id) LEFT JOIN "
+        + galaxy + ".characters owner ON (owner.id = l.owner_id) LEFT JOIN " + galaxy + ".characters buyer ON (buyer.id = l.payer_id)"
+        + which + " ORDER BY due.log_id LIMIT 200", {}, [this] (DatabaseResult* result)
+    {
+        while(result && result->getResultSet() && result->getResultSet()->next())
+        {
+            std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+
+            TradeLine line;
+            line.id			= row->getUInt64(1);
+            line.action		= row->getString(2);
+            line.name		= row->getString(3);
+            line.price		= row->getUInt(4);
+            line.place		= row->getUInt64(5);
+            line.ownerId	= row->getUInt64(6);
+            line.owner		= row->getString(7);
+            line.buyer		= row->getString(8);
+
+            _writeMail(line, row->getUInt64(9));
+        }
+    });
+}
+
+//=======================================================================================================================
+void TradeManagerChatHandler::_writeMail(const TradeLine& line, uint64 receiver)
+{
+    const bool toOwner = receiver == line.ownerId;
+
+    if(line.action == "buy")
+    {
+        _writeSaleMail(line, receiver);
+
+        // shows the seller his credits, wherever he is
+        if(toOwner)
+        {
+            bankChanged(receiver);
+        }
+        return;
+    }
+
+    atMacroString text;
+    text.addTO(BString::fromUtf8(line.name));
+    if(!toOwner)
+    {
+        // Reconstructed: when the time is over the bidder gets the same mail, from the bazaar.
+        // No auction is awarded yet, and there is no text of its own for that.
+        text.addMBstf("auction","buyer_canceled");
+        text.addTT(line.action == "withdraw" ? line.owner.c_str() : "auctioner");
+        text.addTextModule();
+        _sendMail(receiver, "@auction:subject_auction_cancelled", text, line.id);
+    }
+    else if(line.action == "expired")
+    {
+        text.addMBstf("auction","item_expired");
+        text.addTextModule();
+        _sendMail(receiver, "@auction:subject_auction_item_expired", text, line.id);
+    }
+    else	// taken back, or its time is over: it waits for him
+    {
+        text.addMBstf("auction","seller_fail");
+        text.addTextModule();
+        _sendMail(receiver, "@auction:subject_auction_unsuccessful", text, line.id);
+    }
+}
+
+//=======================================================================================================================
+// Its text comes from the client's own files, with what the attachment fills in.
+void TradeManagerChatHandler::_sendMail(uint64 receiver, const char* subject, atMacroString& text, uint64 tradeLine)
+{
+    Mail* mail = new Mail();
+    mail->setSender(BString("auctioner"));
+    mail->setSubject(BString(subject));
+    mail->setText(BString(""));
+    mail->setStatus(MailStatus_New);
+    mail->setTime(static_cast<uint32>(time(NULL)));
+    mail->setAttachments(text.assemble());
+    mail->setTradeLine(tradeLine);
+
+    gChatManager->sendSystemMailMessage(mail,receiver);
+}
+
+//=======================================================================================================================
+void TradeManagerChatHandler::_writeSaleMail(const TradeLine& line, uint64 receiver)
+{
+    // planet.region.name.id#x,z
+    const Bazaar*		place	= getBazaarInfo(line.place);
+    const std::string	where	= place ? place->string : "";
+    const size_t		dot		= where.find('.');
+    const size_t		hash	= where.rfind('#');
+    const std::string	region	= dot == std::string::npos ? "" : where.substr(dot + 1, where.find('.', dot + 1) - dot - 1);
+    BString				planet	= where.substr(0, dot).c_str();
+    int					x		= 0;
+    int					z		= 0;
+    if(hash != std::string::npos)
+    {
+        sscanf(where.c_str() + hash, "#%d,%d", &x, &z);
+    }
+
+    BString planetName = planet;
+    planetName.toUpperFirst();
+
+    const bool		toSeller = receiver == line.ownerId;
+    atMacroString	text;
+    text.addMBstf("auction",toSeller ? "seller_success" : "buyer_success");
+    text.addTO(BString::fromUtf8(line.name));
+    text.addTT(toSeller ? line.buyer.c_str() : line.owner.c_str());
+    text.addDI(line.price);
+    text.addTextModule();
+    text.addMBstf("auction",toSeller ? "seller_success_location" : "buyer_success_location");
+    text.addTT(region.c_str());
+    text.addTO(planetName);
+    text.addTextModule();
+    if(!toSeller)
+    {
+        text.setPlanetString(planet);
+        text.setWP(static_cast<float>(x), static_cast<float>(z), 0, BString::fromUtf8(line.name));
+        text.addWaypoint();
+    }
+    _sendMail(receiver, toSeller ? "@auction:subject_instant_seller" : "@auction:subject_auction_buyer", text, line.id);
+}
+
+//=======================================================================================================================
+// Fetching is for his zone to do: it knows where he stands and whether he has room.
 void TradeManagerChatHandler::processRetrieveAuctionItemMessage(Message* message,DispatchClient* client)
 {
-    TradeManagerAsyncContainer* asyncContainer;
     PlayerAccountMap::iterator accIt = mChatManager->getPlayerAccountMap().find(client->getAccountId());
 
     // Only for a player logged in (this returned for every one of them).
@@ -1389,21 +921,19 @@ void TradeManagerChatHandler::processRetrieveAuctionItemMessage(Message* message
 		return;
     }
 
-    // squeeze our Packet for all usefull information
-    // ID of the Auction that gets retrieved
+    Player*	player	= (*accIt).second;
+    uint64	listing	= message->getUint64();
+    uint64	place	= message->getUint64();
 
-    uint64	ItemID		= message->getUint64();
-    uint64	TerminalID	= message->getUint64();
+    // The client names the terminal the thing lies at, which can be another one in the
+    // same town. Where he is, is the one he has opened.
+    if(getBazaarInfo(place))
+    {
+        Bazaar* opened = player->getBazaar();
+        place = opened ? opened->id : 0;
+    }
 
-    // Only the listing's owner: the seller, or the winner once an auction
-    // has ended (the Available Items and My Sales windows list by owner).
-    int8 sql[256];
-    sprintf(sql,"SELECT auction_id, bazaar_id, itemtype FROM %s.commerce_auction c  WHERE c.auction_id = %" PRIu64 " AND c.owner_id = %" PRIu64 "",mDatabase->galaxy(), ItemID, (*accIt).second->getCharId());
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_RetrieveAuction, client);
-    asyncContainer->AuctionID = ItemID;
-    asyncContainer->BazaarID = TerminalID;
-    mDatabase->executeSqlAsync(this, asyncContainer, sql);
-    
+    gChatMessageLib->sendTradeFetch(player, listing, place);
 }
 
 //=======================================================================================================================
@@ -1457,8 +987,6 @@ void TradeManagerChatHandler::processBidAuctionMessage(Message* message,Dispatch
 //=======================================================================================================================
 void TradeManagerChatHandler::processCancelLiveAuctionMessage(Message* message,DispatchClient* client)
 {
-    TradeManagerAsyncContainer* asyncContainer;
-
     PlayerAccountMap::iterator accIt = mChatManager->getPlayerAccountMap().find(client->getAccountId());
 
     // Only for a player logged in (this returned for every one of them).
@@ -1466,19 +994,35 @@ void TradeManagerChatHandler::processCancelLiveAuctionMessage(Message* message,D
 		return;
     }
 
-    //ID of the Auction that gets canceled
-    uint64	ItemID		= message->getUint64();
+    const uint64	listing	= message->getUint64();
+    const uint64	ownerId	= (*accIt).second->getCharId();
 
-    //get all the bids on the auction and refunf the affected players
-    //send the EMails
-    // Only the listing's owner. One row per bid, or one row with bidder 0
-    // when there are none; no row when the player doesn't own the listing.
-    int8 sql[512];
-    sprintf(sql,"SELECT COALESCE(ch.id, 0), ca.name, COALESCE(cbh.proxy_bid, 0) FROM %s.commerce_auction AS ca LEFT JOIN %s.commerce_bidhistory AS cbh ON (cbh.auction_id = ca.auction_id AND cbh.bidder_name = ca.bidder_name) LEFT JOIN %s.characters AS ch ON (cbh.bidder_name = ch.firstname) WHERE ca.auction_id = %" PRIu64 " AND ca.owner_id = %" PRIu64 "",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),ItemID,(*accIt).second->getCharId());
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_CancelAuction_BidderMail, client);
-    asyncContainer->AuctionID = ItemID;
-    mDatabase->executeSqlAsync(this,asyncContainer,sql);
-    
+    callTrade(mDatabase, "sf_TradeWithdraw", "withdraw", listing, ownerId, {std::to_string(listing), std::to_string(ownerId)}, [this, listing, ownerId] (int64_t outcome)
+    {
+        uint32 answer = 0;
+        switch(outcome > 0 ? 0 : outcome)
+        {
+            case  0:	break;
+            case -2:	answer = 15;	break;	// That auction has already been completed.
+            case -3:	answer = 8;		break;	// You must be the owner of an item to cancel the sale.
+            default:	answer = 2;		break;	// You can't cancel that item because it is invalid.
+        }
+
+        // he may have logged out
+        Player* player = gChatManager->getPlayerbyId(ownerId);
+        if(player && player->getClient())
+        {
+            gChatMessageLib->sendCanceLiveAuctionResponseMessage(player->getClient(), answer, listing);
+        }
+
+        if(answer)
+        {
+            LOG(INFO) << "Bazaar: " << ownerId << " can't take back " << listing << " (" << outcome << ")";
+            return;
+        }
+
+        _writeDueMails(outcome);
+    });
 }
 
 //=======================================================================================================================
@@ -1498,233 +1042,220 @@ void TradeManagerChatHandler::processGetAuctionDetails(Message* message,Dispatch
 
     //we'll need our item description, the iff data and the rest will be done by the items object
     asyncContainer = new TradeManagerAsyncContainer(TRMQuery_GetDetails,client);
+    asyncContainer->AuctionID = AuctionID;
 
     mDatabase->executeProcedureAsync(this, asyncContainer, "CALL %s.sp_BazaarAuctionDetailsGet(%" PRIu64 ");", mDatabase->galaxy(),  AuctionID);
     
 }
 
 //=======================================================================================================================
+// A player looks for something at a terminal. What only vendors have (searches 6 to 9) is an
+// empty list there.
 void TradeManagerChatHandler::processHandleopAuctionQueryHeadersMessage(Message* message,DispatchClient* client)
 {
-    TradeManagerAsyncContainer* asyncContainer;
-
-    //uint64 time = (getGlobalTickCount()/1000);
-
-    int8 sql[2024];
-    sprintf(sql,"SELECT c.auction_id, owner_id, c.bazaar_id, type, start, premium, category, itemtype, price, name, description, c.region_id, c.bidder_name, c.planet_id, firstname, bazaar_string, cbh.proxy_bid, cbh.max_bid FROM %s.commerce_auction c INNER JOIN %s.characters ch on (c.owner_id = ch.id) INNER join %s.commerce_bazaar cb ON (cb.bazaar_id = c.bazaar_id) left join %s.commerce_bidhistory cbh ON (cbh.bidder_name = c.bidder_name AND cbh.auction_id = c.auction_id) AND c.owner_id = ch.id  WHERE",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy());
-
-    Player* player;
     PlayerAccountMap::iterator accIt = mChatManager->getPlayerAccountMap().find(client->getAccountId());
 
-    if(accIt != mChatManager->getPlayerAccountMap().end())
-        player = (*accIt).second;
-    else
+    if(accIt == mChatManager->getPlayerAccountMap().end())
     {
-		return;
+        return;
     }
 
-    //squeeze our Packet for all usefull information
+    Player*			player	= (*accIt).second;
+    const uint64	playerId	= player->getCharId();
 
-    Query query;
-    query.Region = message->getUint32();
-    query.UpdateCounter = message->getUint32();
-    query.Windowtype = message->getUint32();
-    query.Category = message->getUint32();
-    query.ItemTyp = message->getUint32();
-    //query.searchstring;
-    query.searchstring.setType(BSTRType_Unicode16);
-    message->getStringUnicode16(query.searchstring);
-    query.unknown = message->getUint32();
-    query.minprice = message->getUint32();
-    query.maxprice = message->getUint32();
-    query.entrancefee = message->getUint8();
-    query.vendorID = message->getUint64();
-    query.unknown2 = message->getUint8();
-    query.start = message->getUint16();//nr of 1st auction to show
+    AuctionSearch search;
+    search.region		= message->getUint32();
+    search.request		= message->getUint32();
+    search.kind			= message->getUint32();
+    search.category		= message->getUint32();
+    message->getUint32();		// always 0
+    BString words;
+    words.setType(BSTRType_Unicode16);
+    message->getStringUnicode16(words);
+    message->getUint32();		// always 0
+    search.lowestPrice	= message->getUint32();
+    search.highestPrice	= message->getUint32();
+    message->getUint8();		// entrance fees: only vendors have them
+    search.place		= message->getUint64();
+    message->getUint8();		// 1: the window of the vendor's owner
+    search.first		= message->getUint16();
 
-
-    // build our db Query
-
-    // the region to display
-
-    switch(query.Region)
+    // for sale (0 auction, 1 sale), or waiting for its owner (2)
+    std::string where;
+    switch(search.kind)
     {
-    case TRMVendor:
-    {
-        sprintf(query.RegionQuery," (c.bazaar_id = %" PRIu64 ")",query.vendorID);
-
-    }
-    break;
-
-    case TRMRegion:
-    {
-        //for now Planet
-        sprintf(query.RegionQuery," (c.region_id = %" PRIu32")",TerminalRegionbyID(query.vendorID));
-    }
-    break;
-
-    case TRMPlanet:
-    {
-        sprintf(query.RegionQuery," (c.planet_id = %" PRIu32")",player->getPlanetId());
-
-    }
-    break;
-
-    case TRMGalaxy:
-    {
-        sprintf(query.RegionQuery," (c.planet_id >= 0)");
-
-    }
+    case TRMVendor_AllAuctions:		where = "a.type IN (0, 1)"; break;
+    case TRMVendor_MySales:			where = "a.type IN (0, 1) AND a.owner_id = " + std::to_string(playerId); break;
+    case TRMVendor_MyBids:			where = "a.type IN (0, 1) AND mine.auction_id IS NOT NULL"; break;
+    case TRMVendor_AvailableItems:	where = "a.type = 2 AND a.owner_id = " + std::to_string(playerId); break;
     default:
-        sprintf(query.RegionQuery," ");
+        _sendSearchResult(playerId, search, nullptr);
+        return;
     }
 
-    //need new table for bidding ??
-
-    // the kind of "hopper" to display auction hopper or stockroom or ownauctions or offers
-
-    switch (query.Windowtype)
+    Bazaar* bazaar = getBazaarInfo(search.place);
+    switch(search.region)
     {
-    case TRMVendor_AllAuctions: //open up bazaar and look at it without a category
-    {
-        sprintf(query.WindowQuery," ((c.type = %" PRIu32") or (c.type = %" PRIu32"))", TRMVendor_Auction, TRMVendor_Instant);
-
-    }
-    break;
-
-    case TRMVendor_MySales: //what Im selling at the bazaar
-    {
-        sprintf(query.WindowQuery," ((c.type = %" PRIu32") or (c.type = %" PRIu32"))AND", TRMVendor_Auction, TRMVendor_Instant);
-        int8 tmp[128];
-        sprintf(tmp," (c.owner_id = %" PRIu64 ")",player->getCharId());
-        strcat(query.WindowQuery,tmp);
-
-    }
-    break;
-
-    case TRMVendor_MyBids: //auctions Im bidding on currently at the bazaar
-    {
-        sprintf(query.WindowQuery," ((c.type = %" PRIu32") or (c.type = %" PRIu32")) AND",TRMVendor_Auction,TRMVendor_Instant);
-        int8 tmp[128],end[128],*sqlPointer;
-        sprintf(tmp," (cbh.bidder_name = '");
-        sqlPointer = tmp + strlen(tmp);
-        sqlPointer += mDatabase->escapeString(sqlPointer,player->getName().getAnsi(),player->getName().getLength());
-        *sqlPointer++ = '\'';
-        *sqlPointer++ = '\0';
-        strcat(query.WindowQuery,tmp);
-        sprintf(end," )");
-        strcat(query.WindowQuery,end);
-        sprintf(sql,"SELECT c.auction_id, owner_id, c.bazaar_id, type, start, premium, category, itemtype, price, name, description, c.region_id, c.bidder_name, c.planet_id, firstname, bazaar_string, cbh.proxy_bid, cbh.max_bid FROM %s.commerce_auction c INNER JOIN %s.characters ch on (c.owner_id = ch.id) INNER join %s.commerce_bazaar cb ON (cb.bazaar_id = c.bazaar_id) inner join %s.commerce_bidhistory cbh ON (cbh.auction_id = c.auction_id) AND c.owner_id = ch.id WHERE",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy());
-
-    }
-    break;
-    case TRMVendor_AvailableItems:
-    {
-        sprintf(query.WindowQuery," (c.type = %" PRIu32") AND (c.owner_id = %" PRIu64 ") ",TRMVendor_Ended,player->getCharId());
-
-
-    }
-    break;
-    case TRMVendor_Offers:
-    {
-        // The name was neither quoted nor escaped: a syntax error for every
-        // name. Names are at most 32 characters, so escaped they fit.
-        sprintf(query.WindowQuery," (c.type = %" PRIu32") AND (c.bidder_name = '%s') AND (c.bazaar_id = %" PRIu64 ")",TRMVendor_Offer,mDatabase->escapeString(player->getName().getAnsi()).c_str(),query.vendorID);
-
-
-    }
-    break;
-    case TRMVendor_ForSale:
-    {
-        sprintf(query.WindowQuery," ((c.type = %" PRIu32") or (c.type = %" PRIu32")) AND",TRMVendor_Auction,TRMVendor_Instant);
-        int8 tmp[128],end[128],*sqlPointer;
-        sprintf(tmp," (c.bidder_name = '");
-        sqlPointer = tmp + strlen(tmp);
-        sqlPointer += mDatabase->escapeString(sqlPointer,player->getName().getAnsi(),player->getName().getLength());
-        *sqlPointer++ = '\'';
-        *sqlPointer++ = '\0';
-        strcat(query.WindowQuery,tmp);
-        sprintf(end," ) AND");
-        strcat(query.WindowQuery,end);
-
-        sprintf(tmp," (c.bazaar_id = %" PRIu64 ")",query.vendorID);
-        strcat(query.WindowQuery,tmp);
-    }
-    break;
-    default:
-        sprintf(query.WindowQuery," ");
+    case TRMGalaxy:	break;
+    case TRMPlanet:	where += " AND a.planet_id = " + std::to_string(bazaar ? bazaar->planetid : player->getPlanetId()); break;
+    case TRMRegion:	where += " AND a.region_id = " + std::to_string(bazaar ? bazaar->regionid : 0); break;
+    default:		where += " AND a.bazaar_id = " + std::to_string(search.place); break;
     }
 
-    uint32 category;
-    category = query.Category;
-    //Were looking for a main category
-
-    if (category != 0)
+    // with its last byte 0 it is a whole group
+    if(search.category & 0xFF)
     {
-        if ((category << 24) == 0)
+        where += " AND a.category = " + std::to_string(search.category);
+    }
+    else if(search.category)
+    {
+        where += " AND a.category >> 8 = " + std::to_string(search.category >> 8);
+    }
+
+    if(search.lowestPrice)
+    {
+        where += " AND a.price >= " + std::to_string(search.lowestPrice);
+    }
+    if(search.highestPrice)
+    {
+        where += " AND a.price <= " + std::to_string(search.highestPrice);
+    }
+
+    DatabaseParams params = {player->getName().getUtf8()};
+    if(words.getLength())
+    {
+        // Most names are references into the client's texts: of these only the key is known.
+        where += " AND LOCATE(?, a.name) > 0";
+        params.push_back(words.getUtf8());
+    }
+
+    // In the order they were listed: what is new comes at the end and doesn't move the pages.
+    // One row more than a page tells whether there is another one.
+    const std::string galaxy = mDatabase->galaxy();
+    mDatabase->executePreparedAsync("SELECT a.auction_id, a.owner_id, a.type, a.start, a.premium, a.category, a.price, a.name, a.bidder_name, owner.firstname, "
+        "place.bazaar_string, mine.proxy_bid, mine.max_bid FROM " + galaxy + ".commerce_auction a INNER JOIN " + galaxy + ".characters owner ON (owner.id = a.owner_id) INNER JOIN "
+        + galaxy + ".commerce_bazaar place ON (place.bazaar_id = a.bazaar_id) LEFT JOIN " + galaxy + ".commerce_bidhistory mine ON (mine.auction_id = a.auction_id AND mine.bidder_name = ?)"
+        " WHERE a.place_kind = 0 AND " + where + " AND a.start > " + std::to_string(getGlobalTickCount() / 1000)
+        + " ORDER BY a.listed_at, a.auction_id LIMIT " + std::to_string(search.first) + ", " + std::to_string(AuctionSearch::kPage + 1), params,
+        [this, playerId, search] (DatabaseResult* result)
+    {
+        _sendSearchResult(playerId, search, result);
+    });
+}
+
+//=======================================================================================================================
+// The texts come first, each of them once; the rows name them by their number.
+void TradeManagerChatHandler::_sendSearchResult(uint64 playerId, const AuctionSearch& search, DatabaseResult* result)
+{
+    // he may have logged out
+    Player* player = gChatManager->getPlayerbyId(playerId);
+    if(!player || !player->getClient())
+    {
+        return;
+    }
+
+    struct Row
+    {
+        uint64	id, owner;
+        int64	secondsLeft;
+        uint32	type, premium, category, price, highBid, myProxy, myBid;
+        uint32	name, place, seller, bidder;
+    };
+
+    std::vector<Row>				rows;
+    std::vector<std::string>		texts(1), names;	// text 0, empty: nobody has bid
+    std::map<std::string, uint32>	textNumbers, bidderNumbers, nameNumbers;
+    bool							more	= false;
+    const int64						now		= getGlobalTickCount() / 1000;
+
+    // times: how often a new one is put into the list
+    auto numberOf = [] (std::vector<std::string>& list, std::map<std::string, uint32>& numbers, const std::string& text, int times)
+    {
+        std::map<std::string, uint32>::iterator it = numbers.find(text);
+        if(it == numbers.end())
         {
-            sprintf(query.CategoryQuery," ((c.category >> 8) = %" PRIu32")",(query.Category >> 8));
-
+            list.insert(list.end(), times, text);
+            it = numbers.insert(std::make_pair(text, static_cast<uint32>(list.size() - 1))).first;
         }
-        else
+        return (*it).second;
+    };
+
+    while(result && result->getResultSet() && result->getResultSet()->next())
+    {
+        if(rows.size() == AuctionSearch::kPage)
         {
-            //were looking for a subcategory
-            sprintf(query.CategoryQuery," ((c.category) = %" PRIu32")",query.Category );
+            more = true;
+            break;
         }
-    }
-    else sprintf(query.CategoryQuery," ");
 
-    if (query.ItemTyp != 0) {
-        sprintf(query.ItemTypQuery," (c.itemtype = %" PRIu32")",query.ItemTyp);
-    }
-    else
-        sprintf(query.ItemTypQuery," ");
+        std::unique_ptr<sql::ResultSet>& line = result->getResultSet();
+        const std::string bidder = line->getString(9);
 
-    int8 Limit[64];
-    uint32 StopTime;
-    StopTime = (static_cast<uint32>(getGlobalTickCount()) / 1000);
-    sprintf(Limit," AND (c.start > %" PRIu32") LIMIT %u, %u", StopTime,query.start, query.start+100);
-
-    //region or bazaar id
-
-    strcat(sql,query.RegionQuery); //
-    bool add = false;
-
-    if (strcmp(query.RegionQuery," ") != 0)
-        add = true;
-
-    if (strcmp(query.WindowQuery, " ") != 0) {
-        if (add == true)
-            strcat(sql," AND ");
-        add = true;
-    }
-    strcat(sql,query.WindowQuery);
-
-    if (strcmp(query.CategoryQuery, " ") !=0 ) {
-        if (add == true)
-            strcat(sql," AND ");
-        add = true;
+        Row row;
+        row.id			= line->getUInt64(1);
+        row.owner		= line->getUInt64(2);
+        row.type		= line->getUInt(3);
+        row.secondsLeft	= std::max<int64>(line->getInt64(4) - now, 0);
+        row.premium		= line->getUInt(5);
+        row.category	= line->getUInt(6);
+        row.price		= line->getUInt(7);
+        row.highBid		= bidder.empty() ? 0 : row.price;
+        row.myProxy		= line->getUInt(12);
+        row.myBid		= line->getUInt(13);
+        row.name		= numberOf(names, nameNumbers, line->getString(8), 1);
+        row.place		= numberOf(texts, textNumbers, line->getString(11), 1);
+        row.seller		= numberOf(texts, textNumbers, line->getString(10), 1);
+        // Twice: some clients count this one number from 1, as this server did.
+        row.bidder		= bidder.empty() ? 0 : numberOf(texts, bidderNumbers, bidder, 2);
+        rows.push_back(row);
     }
 
-    strcat(sql,query.CategoryQuery); //
+    gMessageFactory->StartMessage();
+    gMessageFactory->addUint32(opAuctionQueryHeadersResponseMessage);
+    gMessageFactory->addUint32(search.request);
+    gMessageFactory->addUint32(search.kind);
 
-    if (strcmp(query.ItemTypQuery, " ") !=0 ) {
-        if (add == true)
-            strcat(sql," AND ");
-        add = true;
+    gMessageFactory->addUint32(static_cast<uint32>(texts.size()));
+    for(const std::string& text : texts)
+    {
+        gMessageFactory->addString(BString(text.c_str()));
     }
 
-    strcat(sql,query.ItemTypQuery); //
-    strcat(sql,Limit); //
+    gMessageFactory->addUint32(static_cast<uint32>(names.size()));
+    for(const std::string& name : names)
+    {
+        gMessageFactory->addString(BString::fromUtf8(name));
+    }
 
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_AuctionQuery,client);
-    div_t d;
-    d = div(query.start,100);
-    asyncContainer->BazaarPage = d.quot+1 ;
-    asyncContainer->BazaarWindow = query.Windowtype;
-    asyncContainer->Itemsstart = query.start;
-    mDatabase->executeSqlAsync(this,asyncContainer,sql);
-    
+    gMessageFactory->addUint32(static_cast<uint32>(rows.size()));
+    for(const Row& row : rows)
+    {
+        // The client offers to take back what runs, and to fetch what doesn't.
+        const uint32 flags = (row.type == TRMVendor_Ended ? 0 : 0x800) | (row.premium == 1 ? 0x400 : 0);
+
+        gMessageFactory->addUint64(row.id);
+        gMessageFactory->addUint8(static_cast<uint8>(row.name));
+        gMessageFactory->addUint32(row.price);
+        gMessageFactory->addUint32(static_cast<uint32>(row.secondsLeft));
+        gMessageFactory->addUint8(static_cast<uint8>(row.type));
+        gMessageFactory->addUint16(static_cast<uint16>(row.place));
+        gMessageFactory->addUint64(row.owner);
+        gMessageFactory->addUint16(static_cast<uint16>(row.seller));
+        gMessageFactory->addUint32(row.category);
+        gMessageFactory->addUint16(static_cast<uint16>(row.bidder));
+        gMessageFactory->addUint32(row.highBid);
+        gMessageFactory->addUint32(row.myProxy);
+        gMessageFactory->addUint32(row.myBid);
+        gMessageFactory->addUint32(row.category);	// shown as its type
+        gMessageFactory->addUint32(flags);
+        gMessageFactory->addUint32(0);				// entrance fee
+    }
+
+    gMessageFactory->addUint16(search.first);
+    gMessageFactory->addUint8(more ? 1 : 0);
+
+    Message* newMessage = gMessageFactory->EndMessage();
+    player->getClient()->SendChannelA(newMessage, player->getClient()->getAccountId(), CR_Client, 6);
 }
 
 //=======================================================================================================================
@@ -1830,6 +1361,12 @@ void TradeManagerChatHandler::processHandleIsVendorMessage(Message* message,Disp
 
 void TradeManagerChatHandler::handleGlobalTickPreserve()
 {
+    // What hasn't been read yet isn't written either: it would set the galaxy's clock back.
+    if(!mClockRuns)
+    {
+        return;
+    }
+
     TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_SaveGlobalTick, 0);
 
     mDatabase->executeProcedureAsync(this, asyncContainer, "CALL %s.sp_ServerGlobalTickUpdate (%u, '%" PRIu64 "');", mDatabase->galaxy(),  2, getGlobalTickCount());
@@ -1843,10 +1380,19 @@ void TradeManagerChatHandler::handleGlobalTickPreserve()
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 void TradeManagerChatHandler::handleCheckAuctions()
 {
-    TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_ExpiredListing, NULL);
-    uint32 time = static_cast<uint32>(getGlobalTickCount());
-    mDatabase->executeProcedureAsync(this, asyncContainer, "CALL %s.sp_BazaarAuctionFindExpired(%" PRIu32");", mDatabase->galaxy(),  time/1000);
-    
+    // Not before the clock runs, and one at a time: the database may be slow.
+    if(!mClockRuns || mExpiring)
+    {
+        return;
+    }
+    mExpiring = true;
+
+    // An error (somebody traded with the same things) is made up for by the next call.
+    mDatabase->executePreparedAsync(std::string("CALL ") + mDatabase->galaxy() + ".sp_TradeExpire()", {}, [this] (DatabaseResult* result)
+    {
+        mExpiring = false;
+        _writeDueMails();
+    }, true);
 }
 
 //=======================================================================================================================
@@ -1908,6 +1454,24 @@ void TradeManagerChatHandler::Process()
 
 
 //=======================================================================================================================
+// Somebody's bank credits were changed in the database: his zone, if he is online, reads
+// them again.
+void TradeManagerChatHandler::bankChanged(uint64 characterId)
+{
+    Player* player = gChatManager->getPlayerbyId(characterId);
+    if(player && player->getClient())
+    {
+        gChatMessageLib->sendBankChanged(player);
+    }
+}
+
+//=======================================================================================================================
+void TradeManagerChatHandler::ProcessBankChanged(Message* message,DispatchClient* client)
+{
+    bankChanged(message->getUint64());
+}
+
+//=======================================================================================================================
 void TradeManagerChatHandler::ProcessBankTip(Message* message,DispatchClient* client)
 {
     Player* player;
@@ -1931,13 +1495,12 @@ void TradeManagerChatHandler::ProcessBankTip(Message* message,DispatchClient* cl
     //send the respective EMails
     gChatMessageLib->sendBanktipMail(client, player, receiverName,recipientID, amount);
 
-    //update the bankaccount of the recipient if online
-    Player* recipient = gChatManager->getPlayerByName(receiverName);
+    //the credits are in the bank already: show it to the recipient if online
+    bankChanged(recipientID);
+    Player* recipient = gChatManager->getPlayerbyId(recipientID);
 
     if(recipient)
     {
-        //let the zone update the players bank account db is already updated at this point
-        gChatMessageLib->sendBankTipDeductMessage(client,recipient->getCharId(),amount,recipient);
         gChatMessageLib->sendSystemMessageProper(recipient,0,L"","base_player","prose_tip_pass_target","","","",amount,"","","",player->getCharId(),0,0,"","","");
 
     }

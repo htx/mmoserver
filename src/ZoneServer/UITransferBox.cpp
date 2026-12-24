@@ -50,6 +50,8 @@ UITransferBox::UITransferBox(UICallback* callback,uint32 id,const int8* eventStr
     mPrompt		= text;
     mLeftTitle  = leftTitle;
     mRightTitle = rightTitle;
+    mLeftStart	= leftValue;
+    mRightStart	= rightValue;
 
     mLeftValue	= boost::lexical_cast<std::string>(leftValue).c_str();
     mRightValue = boost::lexical_cast<std::string>(rightValue).c_str();

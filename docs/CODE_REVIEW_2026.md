@@ -172,7 +172,7 @@ Anyone running a public server needs these fixed first.
    anything that takes player-supplied text.
 3. **`LIKE` with player input.** `TreasuryManager.cpp:369` (bank transfer by name)
    uses `firstname like '<name>'`. A name of `%` matches an arbitrary character,
-   so credits go to the wrong player. Use `=`.
+   so credits go to the wrong player. Use `=`. Fixed Dec 2026 (KNOWN_ISSUES #87).
 4. **Plaintext passwords.** `sp_ReturnUserAccount` compares the password in SQL.
    Store an Argon2id/bcrypt hash and verify it in the LoginServer. Use a
    migration that re-hashes on next successful login.

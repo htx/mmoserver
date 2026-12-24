@@ -96,7 +96,6 @@ enum TREMQueryType
 {
     TREMQuery_NULL							=	0,
     TREMQuery_BankTipgetId					=	1,
-    TREMQuery_BankTipTransaction			=	2,
     TREMQuery_BankTipUpdateGalaxyAccount	=	3
 
 };
@@ -119,8 +118,7 @@ public:
 
     uint32				amount;
     uint32				surcharge;
-    PlayerObject*		player;
-    PlayerObject*		target;
+    uint64				playerId;
     uint64				targetId;
     BString				targetName;
 };
@@ -147,19 +145,25 @@ public:
 
     void						    bankDepositAll(PlayerObject* playerObject);
     void						    bankWithdrawAll(PlayerObject* playerObject);
-    void						    bankTransfer(int32 inventoryMoneyDelta, int32 bankMoneyDelta, PlayerObject* playerObject);
+    void						    bankTransfer(int64 toBank, PlayerObject* playerObject);
+
+    // Every change of the bank's credits goes through here, or, together with
+    // somebody else's, through a statement that adds and subtracts; whoever is
+    // concerned then calls refreshBankCredits.
+    bool						    changeCredits(PlayerObject* playerObject, int64 cash, int64 bankCredits);
+
+    // Shows somebody that his bank's credits were changed in the database, on
+    // whatever planet he is. here: a player of this zone, to send it for.
+    void						    bankChanged(uint64 playerId, PlayerObject* here);
     std::shared_ptr<RadialMenu>   bankBuildTerminalRadialMenu(CreatureObject* creatureObject);
     void						    bankOpenSafetyDepositContainer(PlayerObject* playerObject);
     void						    bankQuit(PlayerObject* playerObject);
     void						    bankJoin(PlayerObject* playerObject);
 
-    void						    saveAndUpdateBankCredits(PlayerObject* playerObject);
-
     //handles bank tip to offline player
-    void							handleBankTipSurchargeConfirmed(TreasuryManagerAsyncContainer* asyncContainer);
+    void							handleBankTipSurchargeConfirmed(TreasuryManagerAsyncContainer* asyncContainer, PlayerObject* playerObject);
     void						    bankTipOffline(int32 amount, PlayerObject* playerObject, BString targetName);
     void						    inventoryTipOnline(int32 amount, PlayerObject* playerObject, PlayerObject* targetObject );
-    void						    bankTipOnline(int32 amount, PlayerObject* playerObject, PlayerObject* targetObject );
 
 private:
 

@@ -29,6 +29,7 @@ public enum WeaponGroup
     Rifle,
     Launcher,
     Flamethrower,
+    Thrown,
     Other
 }
 

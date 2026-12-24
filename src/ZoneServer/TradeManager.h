@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <vector>
 #include "DatabaseManager/DatabaseCallback.h"
 #include "CharacterBuilderTerminal.h"
+#include "ObjectFactoryCallback.h"
 #include "Trade.h"
 
 #define 	gTradeManager	TradeManager::getSingletonPtr()
@@ -46,24 +47,14 @@ class TangibleObject;
 enum TRMQueryType
 {
     TRMQuery_NULL						=	0,
-    TRMQuery_LoadBazaar					=	1,
     TRMQuery_AuctionQuery				=	2,
-    TRMQuery_CreateAuction				=	3,
     TRMQuery_GetDetails					=	4,
-    TRMQuery_CancelAuction				=	5,
-    TRMQuery_RetrieveAuction			=	6,
-    TRMQuery_DeleteAuction				=	7,
     TRMQuery_BidAuction					= 8,
-    TRMQuery_ACKRetrieval				= 9,
     TRMQuery_MoneyTransaction			= 10,
-    TRMQuery_BazaarMoneyTransaction		= 11,
-    TRMQuery_CreateAuctionTransaction	= 12,
     TRMQuery_ItemTableFrogQuery			= 13,
-    TRMQuery_CheckListingsBazaar		= 14,
 
     TRMQuery_LoadGlobalTick =	15,
     TRMQuery_SaveGlobalTick =	16,
-    TRMQuery_CancelAuction_BidderMail	= 17,
     TRMQuery_ExpiredListing				= 18,
     TRMQuery_GetAttributeDetails		= 19,
     TRMQuery_ProcessBidAuction			= 20,
@@ -180,48 +171,8 @@ public:
     ~TradeManagerAsyncContainer() {}
 
 
-    uint64				BuyerID;
-    uint32				Itemsstart;
-    uint32				Itemsstop;
-    DescriptionItem*	mItemDescription;
-    AuctionItem*		AuctionTemp;
-
     TRMQueryType		mQueryType;
     DispatchClient*		mClient;
-
-    uint64				AuctionID;
-    uint32				BazaarWindow;
-    uint32				BazaarPage;
-    uint64				BazaarID;
-    uint32				MyBid;
-    uint32				MyProxy;
-    TangibleObject*		tangible;
-    uint32				crc;
-    uint32				time;
-    BString				name;
-    BString				mPlanet;
-    BString				mRegion;
-    BString				mOwner;
-
-    //trading
-    int32				amount1,amount2;//inv credits
-    int32				amountbank,amountcash;
-    int32				bank1;//bankcredits
-    int32				bank2;
-    PlayerObject*		player1;
-    PlayerObject*		player2;
-    uint64				sellerID;
-    int32				mX;
-    int32				mY;
-
-    //TRMVendorType		mVendorType;
-    TRMAuctionType		auctionType;
-
-    uint8				premium;
-    uint32				itemType;
-    uint32				price;
-    BString				description;
-    BString				tang;
 
     // a trade between two players, by the id: either can be gone when the
     // database has answered
@@ -247,7 +198,7 @@ class Vendor
 
 //======================================================================================================================
 
-class TradeManager : public DatabaseCallback
+class TradeManager : public DatabaseCallback, public ObjectFactoryCallback
 {
     friend class ObjectFactory;
 public:
@@ -263,6 +214,9 @@ public:
 
     virtual void		handleDatabaseJobComplete(void* ref,DatabaseResult* result);
 
+    // what a player has fetched at the bazaar
+    virtual void		handleObjectReady(Object* object,DispatchClient* client);
+
     void				addTradeInvitation(PlayerObject* invitedPlayer, PlayerObject* invitingPlayer);
 
     // closes the player's trade window, and his partner's
@@ -274,21 +228,22 @@ private:
 
     TradeManager(Database* database,MessageDispatch* dispatch);
 
+    // the bazaar
     void				_HandleAuctionCreateMessage(Message* message,DispatchClient* client, TRMAuctionType auction);
+    void				_processTradeBuy(Message* message,DispatchClient* client);
+    void				_processTradeFetch(Message* message,DispatchClient* client);
+    bool				_isAtTerminal(PlayerObject* player, uint64 terminalId);
+    void				_finishSale(uint64 playerId, uint64 thingId, int32 fromCash, int64 outcome);
+    PlayerObject*		_finishAtBazaar(uint64 playerId, uint64 listing, int32 fromCash, int64 outcome);
+    void				_load(int64 logId);
 
-    void 				_processBankTipDeduct(Message* message,DispatchClient* client);
     void 				_processFindFriendCreateWaypointMessage(Message* message,DispatchClient* client);
     void 				_processFindFriendRequestPositionMessage(Message* message,DispatchClient* client);
 
-    void				_processBanktipUpdate(Message* message,DispatchClient* client);
+    void				_processBankChanged(Message* message,DispatchClient* client);
 
     void				_processHandleAuctionCreateMessage(Message* message,DispatchClient* client);
     void				_processHandleImmediateAuctionCreateMessage(Message* message,DispatchClient* client);
-    void 				_processDeductMoneyMessage(Message* message,DispatchClient* client);
-
-
-    void				_processCancelLiveAuctionMessage(Message* message,DispatchClient* client);
-    void				_processCreateItemMessage(Message* message,DispatchClient* client);
     void				checkPlacedInstrument(Item* addedItem, DispatchClient* client);
 
     //Trade

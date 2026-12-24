@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Bank.h"
 #include "UICallback.h"
 #include "UIManager.h"
+#include "UITransferBox.h"
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
 
@@ -241,100 +242,13 @@ void PlayerStructure::handleUIEvent(BString strCharacterCash, BString strHarvest
 
     case SUI_Window_Pay_Maintenance:
     {
-        strCharacterCash.convert(BSTRType_ANSI);
+        // The window sends what should be in the pool afterwards; it showed what was in it.
+        UITransferBox* transferBox = dynamic_cast<UITransferBox*>(window);
         strHarvesterCash.convert(BSTRType_ANSI);
-
-        Bank* bank = dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-        Inventory* inventory = dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-        int32 bankFunds = bank->credits();
-        int32 inventoryFunds = inventory->getCredits();
-
-        int32 funds = inventoryFunds + bankFunds;
-
-        int32 characterMoneyDelta = atoi(strCharacterCash.getAnsi()) - funds;
-        int32 harvesterMoneyDelta = atoi(strHarvesterCash.getAnsi()) - this->getCurrentMaintenance();
-
-        // the amount transfered must be greater than zero
-        if(harvesterMoneyDelta == 0 || characterMoneyDelta == 0)
+        if(transferBox && strHarvesterCash.getLength())
         {
-            return;
+            gStructureManager->payMaintenance(player, this, static_cast<int64>(atoi(strHarvesterCash.getAnsi())) - transferBox->getRightStart());
         }
-
-        //lets get the money from the bank first
-        if((bankFunds +characterMoneyDelta)< 0)
-        {
-            characterMoneyDelta += bankFunds;
-            bankFunds = 0;
-
-            inventoryFunds += characterMoneyDelta;
-
-        }
-        else
-        {
-            bankFunds += characterMoneyDelta;
-        }
-
-        if(inventoryFunds < 0)
-        {
-            return;
-        }
-
-        int32 maintenance = this->getCurrentMaintenance() + harvesterMoneyDelta;
-
-        if(maintenance < 0)
-        {
-            return;
-        }
-
-        // only the change of the cash is written, see Inventory::updateCredits
-        const int32 cashDelta = inventoryFunds - inventory->getCredits();
-        if(cashDelta && !inventory->updateCredits(cashDelta))
-        {
-            return;
-        }
-        bank->credits(bankFunds);
-
-        gWorldManager->getDatabase()->destroyResult(gWorldManager->getDatabase()->executeSynchSql("UPDATE %s.banks SET credits=%u WHERE id=%" PRIu64 "",gWorldManager->getDatabase()->galaxy(),bank->credits(),bank->getId()));
-
-        //send the appropriate deltas.
-        gMessageLib->sendBankCreditsUpdate(player);
-
-        //get the structures conditiondamage and see whether it needs repair
-        uint32 damage = this->getDamage();
-
-        if(damage)
-        {
-            uint32 cost = this->getRepairCost();
-            uint32 all = cost*damage;
-            if(maintenance <= (int32)all)
-            {
-                all -= (uint32)maintenance;
-                damage = (uint32)(all/cost);
-                maintenance = 0;
-            }
-
-            if(maintenance > (int32)all)
-            {
-                maintenance -= (int32)all;
-                damage = 0;
-            }
-
-            //update the remaining damage in the db
-            gWorldManager->getDatabase()->executeSqlAsync(0,0,"UPDATE %s.structures s SET s.condition= %u WHERE s.ID=%" PRIu64 "",gWorldManager->getDatabase()->galaxy(),damage,this->getId());
-            
-            this->setDamage(damage);
-
-            //Update the structures Condition
-            gMessageLib->sendHarvesterCurrentConditionUpdate(this);
-
-        }
-
-        gWorldManager->getDatabase()->executeSqlAsync(0,0,"UPDATE %s.structure_attributes SET value='%u' WHERE structure_id=%" PRIu64 " AND attribute_id=382",gWorldManager->getDatabase()->galaxy(),maintenance,this->getId());
-        
-
-        this->setCurrentMaintenance(maintenance);
-
-
     }
     break;
 

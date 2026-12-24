@@ -661,7 +661,7 @@ void ObjectFactory::requestUpdatedWaypoint(ObjectFactoryCallback* ofCallback,uin
 
 void ObjectFactory::requestTanoNewParent(ObjectFactoryCallback* ofCallback,uint64 ObjectId,uint64 parentId, TangibleGroup Group)
 {
-    //this is used to create an item after an auction and to load a Manufacturing schematic into the DataPad after it was removed from the factory
+    //this is used to load a Manufacturing schematic into the DataPad after it was removed from the factory
     //After the owner ID was changed the item is requested through the OFQuery_Default request
     stringstream query_stream;
     
@@ -715,54 +715,6 @@ void ObjectFactory::createIteminInventory(ObjectFactoryCallback* ofCallback,uint
     mTangibleFactory->requestObject(ofCallback,ObjectId,Group,0,0);
 }
 
-
-//=============================================================================
-
-void ObjectFactory::GiveNewOwnerInDB(Object* object, uint64 ID)
-{
-    stringstream query_stream;
-
-    switch(object->getType())
-    {
-    case ObjType_Tangible:
-    {
-        TangibleObject* tangibleObject = dynamic_cast<TangibleObject*>(object);
-
-        switch(tangibleObject->getTangibleGroup())
-        {
-        case TanGroup_Item:
-        {
-            query_stream << "UPDATE "<<mDatabase->galaxy()<<".items SET parent_id = " << ID 
-                         << " WHERE id = " << object ->getId();
-        }
-        break;
-
-        case TanGroup_ResourceContainer:
-        {
-            query_stream << "UPDATE "<<mDatabase->galaxy()<<".resource_containers SET parent_id = " << ID 
-                         << " WHERE id = " << object ->getId();
-        }
-        break;
-
-        default:
-            break;
-        }
-    }
-    break;
-
-    case ObjType_Waypoint:
-    {
-        query_stream << "UPDATE "<<mDatabase->galaxy()<<".waypoints SET parent_id = " << ID
-                     << " WHERE id = " << object->getId();
-    }
-    break;
-
-    default:
-        break;
-    }
-    mDatabase->executeAsyncSql(query_stream);
-
-}
 
 //=============================================================================
 
@@ -887,11 +839,17 @@ void ObjectFactory::deleteObjectFromDB(Object* object)
             deleteObjectFromDB(childObject);
 
             ++objIt;
+        }
 
+        // who logged out in here stands where the building was
+        if(Object* building = gWorldManager->getObjectById(cell->getParentId()))
+        {
             query_stream.str(std::string());
-            query_stream << "UPDATE "<<mDatabase->galaxy()<<".characters SET parent_id = 0 WHERE parent_id = " <<  object->getId();
+            query_stream << "UPDATE "<<mDatabase->galaxy()<<".characters SET parent_id = 0, x = " << building->mPosition.x << ", y = " << building->mPosition.y
+                         << ", z = " << building->mPosition.z << " WHERE parent_id = " <<  object->getId();
             mDatabase->executeAsyncSql(query_stream);
         }
+
         query_stream.str(std::string());
         query_stream << "DELETE FROM "<<mDatabase->galaxy()<<".cells WHERE id = " <<  object->getId();
         mDatabase->executeAsyncSql(query_stream);

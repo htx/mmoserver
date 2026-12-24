@@ -661,11 +661,12 @@ public:
 	bool				sendTradeCompleteMessage(PlayerObject* playerObject);
 	bool				sendGiveMoneyMessage(PlayerObject* playerObject,uint32 Money);
 	bool				sendCreateAuctionItemResponseMessage(PlayerObject* targetPlayer,uint64 AuctionId,uint32 error);
+	bool				sendRetrieveAuctionItemResponseMessage(PlayerObject* targetPlayer,uint64 AuctionId,uint32 error);
     void				sendNewbieMail(PlayerObject* playerObject, BString subject,BString bodyDir, BString bodyStr);
-	void				sendSoldInstantMail(uint64 oldOwner, PlayerObject* newOwner, BString ItemName, uint32 Credits, BString planet, BString region);
-	void				sendBoughtInstantMail(PlayerObject* newOwner, BString ItemName, BString SellerName, uint32 Credits, BString planet, BString region, int32 mX, int32 mY);
 	void				sendBanktipMail(PlayerObject* playerObject, PlayerObject* targetObject, uint32 amount);
 	bool				sendBankTipDustOff(PlayerObject* playerObject, uint64 tipRecipient, uint32 amount, BString recipientName);
+	bool				sendBankChanged(PlayerObject* playerObject, uint64 characterId);
+	bool				sendTradeDone(PlayerObject* playerObject, uint64 logId);
 
 	// Buffs
 	void				sendPlayerAddBuff(PlayerObject* target, int32 CRC, float Duration);

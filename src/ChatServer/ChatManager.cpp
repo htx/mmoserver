@@ -356,8 +356,10 @@ void ChatManager::_createMail(ChatAsyncContainer* container, const BString& send
     // (UTF-16 out-of-band data): all bound values, none of them SQL.
     BString senderName = sender;
     const uint32 attachmentBytes = mail->mAttachments.getLength() << 1;
+    const std::string receiver = std::to_string(receiverId);
     mDatabase->executePreparedAsync(this, container,
-        std::string("SELECT ") + mDatabase->galaxy() + ".sf_MailCreate(?, " + std::to_string(receiverId) + ", ?, ?, ?, "
+        std::string("SELECT ") + mDatabase->galaxy() + (mail->getTradeLine() ? ".sf_TradeMail(" + std::to_string(mail->getTradeLine()) + ", " + receiver + ", ?"
+            : ".sf_MailCreate(?, " + receiver) + ", ?, ?, ?, "
             + std::to_string(attachmentBytes) + ", " + std::to_string(mail->mTime) + ")",
         {senderName.getUtf8(), mail->mSubject.getUtf8(), mail->mText.getUtf8(),
          std::string(mail->mAttachments.getRawData(), attachmentBytes)});
@@ -496,6 +498,14 @@ void ChatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
 
         result->getNextRow(binding,&dbMailId);
 
+        // a mail about a trade that he has got already
+        if (!dbMailId)
+        {
+            SAFE_DELETE(asyncContainer->mMail);
+            mDatabase->destroyDataBinding(binding);
+            break;
+        }
+
         // query ignoreslist
         ChatAsyncContainer* asContainer = new ChatAsyncContainer(ChatMailQuery_PlayerIgnores);
 
@@ -519,7 +529,8 @@ void ChatManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_bstring,0,64);
 
-        uint64 count = result->getRowCount();
+        // No result: the lookup failed (logged); the mail is in his mailbox already.
+        uint64 count = result ? result->getRowCount() : 0;
 
         Player*	receiver = getPlayerbyId(asyncContainer->mReceiverId);
 
@@ -2234,7 +2245,13 @@ void ChatManager::sendSystemMailMessage(Mail* mail,uint64 recipient)
     int8 sql[100];
     sprintf(sql, "SELECT firstname FROM %s.characters WHERE id LIKE %" PRIu64 "",mDatabase->galaxy(), recipient);
 
-    mDatabase->executeAsyncSql(sql, [this, mail, recipient] (DatabaseResult* result) {       
+    mDatabase->executeAsyncSql(sql, [this, mail, recipient] (DatabaseResult* result) {
+        // no result: the lookup failed (logged)
+        if (!result || !result->getResultSet()) {
+            delete mail;
+            return;
+        }
+
         std::unique_ptr<sql::ResultSet>& result_set = result->getResultSet();
         
         if (!result_set->next()) {

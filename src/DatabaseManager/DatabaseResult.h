@@ -104,6 +104,13 @@ public:
     */
     uint64_t getRowCount();
 
+    /*! Returns how many rows an UPDATE, INSERT or DELETE changed; 0 for a
+    * query with a result set. A row that already was as it should be doesn't
+    * count.
+    */
+    uint64_t getChangedRows() const;
+    void setChangedRows(uint64_t rows);
+
 private:
     friend class Database;
 
@@ -120,6 +127,7 @@ private:
     DatabaseWorkerThread* worker_;
     bool multi_result_;
     bool prepared_;
+    uint64_t changed_rows_;
 };
 
 #endif //MMOSERVER_DATABASEMANAGER_DATABASERESULT_H

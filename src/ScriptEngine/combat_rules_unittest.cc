@@ -234,6 +234,23 @@ TEST_F(CombatRulesTest, AWeaponsOwnSkillComesBeforeItsGroups) {
     EXPECT_FLOAT_EQ(7, attack(a).delay);
 }
 
+// Grenades: the Commando's thrown_accuracy and thrown_speed, at range.
+TEST_F(CombatRulesTest, ThrownWeaponsHaveTheirOwnSkill) {
+    CombatAttack a;
+    a.weapon.group = "thrown";
+    a.weapon.speed = 10;
+    a.attacker.skillMods = {{"thrown_accuracy", 40}, {"thrown_speed", 20}, {"unarmed_accuracy", 50}, {"unarmed_speed", 50}};
+    EXPECT_FLOAT_EQ(86, chance(a));
+    EXPECT_FLOAT_EQ(8, attack(a).delay);
+    a.defender.skillMods["melee_defense"] = 50;
+    EXPECT_FLOAT_EQ(86, chance(a));
+    a.defender.skillMods["ranged_defense"] = 50;
+    EXPECT_FLOAT_EQ(61, chance(a));
+    // An Empire Divided, p. 392: 32 m.
+    EXPECT_TRUE(rules_.inRange(a.weapon, 34));
+    EXPECT_FALSE(rules_.inRange(a.weapon, 35));
+}
+
 TEST_F(CombatRulesTest, NoAttackIsCertainNorHopeless) {
     CombatAttack a = cdefAttack(66);
     a.defender.skillMods["ranged_defense"] = 125;
@@ -785,7 +802,7 @@ TEST_F(CombatRulesTest, TheWeaponHeldBlocksDodgesOrCounters) {
     const std::vector<std::pair<std::string, std::string>> known = {
         {"pistol", "dodge"}, {"onehandmelee", "dodge"}, {"rifle", "block"}, {"polearm", "block"},
         {"carbine", "counterattack"}, {"twohandmelee", "counterattack"}, {"unarmed", ""}, {"saber", ""},
-        {"launcher", ""}, {"flamethrower", ""}, {"", ""}};
+        {"launcher", ""}, {"flamethrower", ""}, {"thrown", ""}, {"", ""}};
     for (const auto& weapon : known) {
         a.defender.weapon = weapon.first;
         EXPECT_EQ(weapon.second, attack(a, {0, 0, 0.2204}).defense) << weapon.first;

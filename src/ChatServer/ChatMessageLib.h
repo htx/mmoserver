@@ -84,23 +84,18 @@ public:
 
     //Bazaar
     void ItemExpiredMail(DispatchClient* client, uint64 Receiver, int8 ItemName[128]) const;
-    void sendCancelAuctionMail(DispatchClient* client, uint64 Sender, uint64 Receiver, int8 ItemName[128]) const;
-    void sendSoldInstantMail(DispatchClient* client,uint64 Sender, uint64 Receiver, int8 ItemName[128], int8 BuyerName[128], int8 Region[128], uint32 Credits) const;
     void sendSoldAuctionMail(DispatchClient* client,uint64 Sender, uint64 Receiver, int8 ItemName[128], int8 BuyerName[128], int8 Region[128], uint32 Credits) const;
-    void sendBidderCancelAuctionMail(DispatchClient* client, uint64 mSender, uint64 mReceiver, int8 mItemName[128]) const;
-    void sendAuctionOutbidMail(DispatchClient* client, uint64 Sender, uint64 Receiver, int8 ItemName[128]) const;
     void sendAuctionWonMail(DispatchClient* client, uint64 Sender, uint64 Receiver,int8 ItemName[128],int8 Sellerame[32],uint32 Credits) const;
 
     void sendTestMail(DispatchClient* client, uint64 Sender, uint64 Receiver, int8 ItemName[128], BString test) const;
 
     void sendBidAuctionResponse(DispatchClient* client, uint32 error, uint64 AuctionID) const;
     void sendIsVendorOwnerResponseMessage(DispatchClient* client, BString mBazaarString, uint32 mPermission, uint32 error, uint64 mId) const;
-    void processSendCreateItem(DispatchClient* client, uint64 mPlayerID, uint64 mItemID,uint32 mItemGroup, uint32 mPlanetID) const;
-    void SendRetrieveAuctionItemResponseMessage(DispatchClient* client, uint64 mItemId, uint32 error) const;
+    void sendTradeBuy(Player* player, uint64 listing, uint64 place, uint32 price) const;
+    void sendTradeFetch(Player* player, uint64 listing, uint64 place) const;
     void SendGetAuctionDetailsResponse(TradeManagerAsyncContainer* asynContainer, AttributesList* mAttributesList) const;
     void sendCanceLiveAuctionResponseMessage(DispatchClient* client, uint32 error, uint64 mAuctionID) const;
-    void sendBazaarTransactionMessage(DispatchClient* client, AuctionItem mAuctionItem, uint64 mBuyerId,   uint32 mTime, Player*  mPlayer, Bazaar* mBazaarInfo) const;
-    void sendBankTipDeductMessage(DispatchClient* client, uint64 receiverId,   uint32 amount, Player*  mPlayer) const;
+    void sendBankChanged(Player* player) const;
 
     //structures
     void SendHarvesterHopperUpdate(StructureManagerAsyncContainer* asynContainer, HopperResourceList* mHopperList) const;

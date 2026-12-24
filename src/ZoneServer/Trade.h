@@ -87,7 +87,6 @@ public:
     void				cancelTradeSession();
     void				endTradeSession();
     void				updateCash(uint32_t amount);
-    void				updateBank(uint32_t amount);
 
     // the final OK
     bool				getTradeFinishedStatus() {
@@ -123,7 +122,7 @@ public:
     bool				ItemTradeCheck(uint64_t ItemId);
     // is it, or something it is in, or something in it?
     bool				isOffered(Object* object);
-    // is it being handed over at the moment?
+    // is it being handed over at the moment, or sold at the bazaar?
     bool				isHeld(Object* object);
     // false if it can't be traded
     bool				ItemTradeAdd(TangibleObject* addedItem);
@@ -135,12 +134,32 @@ public:
     // backpack he wears? Not what he wears itself.
     bool				hasWithHim(Object* object);
 
+    // Why he can't sell this at the bazaar, as the number the client has a text
+    // for; 0 if he can.
+    uint32_t			checkSale(TangibleObject* thing);
+
+    // He sells, buys or fetches something at the bazaar, and the database is at
+    // work: one thing at a time. What he sells is out of his reach until then.
+    bool				isAtBazaar() {
+        return mAtBazaar.mId != 0;
+    }
+    void				startAtBazaar(uint64_t listing, Object* sold = NULL);
+    // False if it wasn't he: he left the zone meanwhile and is here again.
+    bool				finishAtBazaar(uint64_t listing);
+
+    // one of the two: he may not leave the zone until the database has answered
+    bool				isWaiting() {
+        return isCompleting() || isAtBazaar();
+    }
+
     // is all that was offered still there, unchanged?
     bool				checkOffer();
     // Out of the player's reach while it is being handed over: whatever goes
     // through his inventory doesn't find it any more. Back again after that.
     void				takeOffered();
     void				putBackOffered();
+    // the same with what he sells at the bazaar: he leaves the zone
+    void				putBackEverything();
     // does what the partner offers fit into the inventory?
     bool				checkTradeListtoInventory(Trade* partnerTrade);
     void				processTradeListPreTransaction(Transaction* mTransaction, uint64_t inventoryId);
@@ -170,6 +189,9 @@ private:
     };
 
     Place				_findPlace(Object* object);
+    bool				_concerns(const TradeItem& item, Object* object);
+    void				_takeOut(TradeItem& item);
+    void				_putBack(TradeItem& item);
     bool				_mayBeTraded(Object* object);
     bool				_takeOff(Item* item);
     void				_reset();
@@ -181,6 +203,7 @@ private:
     PlayerObject*		mPlayerObject;
     PlayerObject*		mteacher;
     ItemTradeList		mItemTradeList;
+    TradeItem			mAtBazaar;
     int32_t				mMoney;
 };
 

@@ -43,7 +43,8 @@ enum WeaponGroup
     WeaponGroup_Carbine			= 64,
     WeaponGroup_Flamethrower	= 128,
     WeaponGroup_Saber			= 256,
-    WeaponGroup_Launcher		= 512
+    WeaponGroup_Launcher		= 512,
+    WeaponGroup_Thrown			= 1024
 };
 
 //=============================================================================

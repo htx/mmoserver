@@ -216,33 +216,30 @@ void BuildingObject::updateCellPermissions(PlayerObject* player, bool access)
 }
 
 void BuildingObject::prepareDestruction() {
-    //iterate through all the registered watchers
-    //place players inside into the world and unregister the content
-    //add an option to delete those players we send to ...
+    // What is inside disappears for everybody who sees it. A copy of the list:
+    // who leaves the building is taken off it.
+    const PlayerObjectSet watchers = *getRegisteredWatchers();
+    for (PlayerObject* player : watchers) {
+        gSpatialIndexManager->removeStructureItemsForPlayer(player, this);
+    }
 
-    gContainerManager->sendToRegisteredPlayers(this, [=] (PlayerObject* player) {
+    // The players inside stand in the world then, where they are. They are looked
+    // for in the cells, not on that list: one left in a cell stops the zone.
+    for (CellObject* cell : *getCellList()) {
+        const ObjectIDList inside = *cell->getObjects();
+        for (uint64 id : inside) {
+            PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(id));
+            if (!player) {
+                continue;
+            }
 
-        gSpatialIndexManager->removeStructureItemsForPlayer(player,this);
+            //No need to update the SI here as we only leave the cell
+            player->updatePosition(0, player->getWorldPosition());
+            player->setParentIdIncDB(0);
 
-        //is the player inside ??? or was he merely still watching??
-        CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
-        if (!cell) {
-            return;
+            gMessageLib->broadcastContainmentMessage(player, 0, 0xffffffff);
         }
-
-        BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(cell->getParentId()));
-        if (!building || building->getId() != this->getId()) {
-            return;
-        }
-
-        //No need to update the SI here as we only leave the cell
-        player->updatePosition(0, player->getWorldPosition());
-        player->setParentIdIncDB(0);
-
-        cell->removeObject(player);
-
-        gMessageLib->broadcastContainmentMessage(player, 0, 0xffffffff);
-    });
+    }
 
     //remove items in the building from the world
     CellObjectList* cell_list = getCellList();

@@ -498,10 +498,9 @@ Found by the compiler's format checks:
   where the schema name belongs, so the `CALL` was invalid SQL, and an SQL
   error stops the server. It now names the schema.
 - Retrieving a bazaar item passed the galaxy name twice, so the auction id
-  was never used. Fixed; but that handler (and the bazaar's cancel and
-  item-info handlers) return when the player *is* found, so they never
-  reach the query for a logged-in player. Left as it is until the bazaar
-  is looked at as a whole.
+  was never used. Fixed; that handler (and the bazaar's cancel and
+  item-info handlers) also returned when the player *was* found, which was
+  corrected with #2i.
 
 ### 3e. Passwords were stored as unsalted SHA-1 — fixed
 
@@ -630,6 +629,11 @@ gives the spawned ones new maps. Tested on Tatooine.
 rest below zero, which is about 4 billion units, and gave the asked amount
 on top. Now a split has to leave something and take something. Tested: 50
 of 2 is refused, 1 of 3 leaves 2 and 1.
+
+Pouring one stack into another made resources too, if they stood in a room of a
+house: the emptied stack was not deleted (Dec 2026: 500 and 70 became 570 and
+70). It is now. Open: splitting a stack in a room does nothing (the room isn't
+a container to `_handleResourceContainerSplit`); in the inventory it works.
 
 ### 5h. Crafting sessions — fixed, second part to test
 
@@ -921,7 +925,8 @@ tried in the game yet:
 - One trade at a time, also for the one who asks, and not with oneself. A
   request is kept by the id for 30 seconds, counted from the last one; its timer
   could run after either player had left, into freed memory.
-- What is in the trade window can't be listed on the bazaar.
+- What is in the trade window can't be listed on the bazaar, and what is just
+  being listed can't be put into it (#89).
 - **Deeds:** placing a structure takes only a deed the player has with him, that
   isn't in the trade window and isn't being placed already (two requests in a row
   could make two structures). The deed's object leaves the zone when the
@@ -934,7 +939,8 @@ tried in the game yet:
 - The item inside a factory crate can't be moved out of it by hand; that left a
   crate that stopped the zone when it was looked at. An empty crate no longer
   does.
-- Cash is written to the database as a change, not as the new amount: tips, bank
+- Cash is written to the database as a change, not as the new amount (the bank
+  too since #87): tips, bank
   transfers, maintenance. During a trade they overwrote what the trade had
   written, and somebody lost the credits at the next login. A tip or a withdrawal
   that would go beyond what a player can carry is refused.
@@ -946,11 +952,6 @@ Open:
   changes his offer count for the new one, if both arrive after it. That takes
   a change at the right fraction of a second; the messages don't say which
   offer they mean.
-- Listing on the bazaar takes a few queries. Something that is put into a trade
-  window right after the listing was sent isn't recognised as listed until they
-  are through.
-- The bank's credits are still written as the new amount. A trade never touches
-  them, but a bank tip from another zone at the same moment could.
 - If the database refuses a trade and the giver has moved on the same planet
   (shuttle, cloning) in that instant, his client shows the things again only
   after the next login.
@@ -1166,9 +1167,9 @@ fixed:
 
 | Server | Opcode | Notes |
 |---|---|---|
-| ZoneServer | 0x6B9E5323 (1805538083) | at zone-in and on reconnect; not defined anywhere in the source |
+| ZoneServer | 0x6B9E5323 (1805538083) | at zone-in and on reconnect; not from the client but the ConnectionServer's `ClusterClientConnect`, which the zone handles before it looks for a handler; harmless |
 | ZoneServer | 0x0F5D5325 (257774373) | at zone-in; not defined anywhere in the source |
-| ChatServer | 0x48F493C5 (1223988165) | `CmdSceneReady`, routed to chat as well; harmless |
+| ChatServer | 0x48F493C5 (1223988165) | `CommoditiesItemTypeListRequest`, the bazaar's list of item types (it was taken for `CmdSceneReady`, 0x43FD1C22); its handler is not registered. The original client's type filter is complete without an answer (Dec 2026) |
 
 The logs print opcodes in decimal; printing them in hex would make them
 easier to match against protocol documentation.
@@ -1256,8 +1257,8 @@ The first Windows build warns about code that is wrong on every platform
 - `CloningTerminal.cpp:183` passes the `Database` object where the SQL
   expects the schema name (`%s`), so choosing a cloning facility runs broken
   SQL.
-- `TradeManagerChat.cpp:1383` passes the galaxy name twice, so the auction id
-  in the query is the wrong argument (bazaar auction lookup).
+- Fixed: `TradeManagerChat.cpp` passed the galaxy name twice, so the auction id
+  in the query was the wrong argument (bazaar auction lookup; #3d).
 - `StateManager.cpp:47-49`, `GroupObject.cpp:263` call `empty()` (a test)
   where `clear()` was meant.
 - `AttackableCreature.cpp:999`, `MissionManager.cpp:1189-1446` use
@@ -1268,8 +1269,8 @@ The first Windows build warns about code that is wrong on every platform
 - Fixed: `HashString.cc`, `anh/hash_string.cc` store a 32-bit hash in a
   pointer (harmless, now said explicitly).
 
-To fix with the warning cleanup in phase 3, or sooner for cloning and the
-bazaar when those are tested.
+To fix with the warning cleanup in phase 3, or sooner for cloning when that is
+tested.
 
 ### 13. `build_server.ps1 -Solution` with a side-by-side older MSVC — open
 
@@ -1441,14 +1442,12 @@ Attachments are now a `BLOB` (migration 005, the function, the schema),
 and the ChatServer sends them as `_binary` literals. Player mail with
 attachments (waypoints) went through the same column.
 
-Still empty after that: the body itself was built wrong. `atMacroString`
-writes the out-of-band package count as its internal counter, 0 for the
-first package (bytes `00 00` where the client needs `01 00`), plus 8 stray
-bytes at the end, so the client found no package to show. The newbie mails
-and the bank wire mails now use `common::OutOfBand`, the builder system
-messages use (and they display). Still on `atMacroString`: the bazaar
-mails, which carry a waypoint `common::OutOfBand` can't add yet; they need
-the same count fix or waypoint support in `common::OutOfBand`.
+Still empty after that. The newbie mails and the bank wire mails now use
+`common::OutOfBand`, the builder system messages use. `atMacroString`,
+which they used before, was thought to be wrong too (it writes 0 where the
+other writes the number of packages). It isn't: the original client shows the
+bazaar's mails in full, two texts and a waypoint in one (#90, Dec 2026).
+What had emptied them were probably only the two faults below.
 
 And reading them back: the database layer copied raw fields (`DFT_raw`,
 the mail's attachments) with `strncpy`, which stops at the first zero
@@ -1467,8 +1466,7 @@ empty; new ones open whole.
 
 Confirmed on the VM: a new character's welcome and profession mails show
 their full text, and a player's mail with a waypoint attached arrives with
-it. Still open: the bazaar mails (on `atMacroString`, see above) and the
-`newbie_mail` prompt on arrival.
+it. Still open: the `newbie_mail` prompt on arrival.
 
 Still to add: the client's prompt for it, `system_messages:newbie_mail`
 ("You've received a message.  Press the letter-icon..."), on arrival.
@@ -1935,6 +1933,8 @@ left without maintenance would show as healthier as it decays, and be
 condemned at full condition. Moot since #39: factories are charged by
 `sf_HarvesterUseMaintenance` like every structure, which treats condition
 as health; `sf_FactoryUseMaintenance` was never called and still isn't.
+Correction (Dec 2026): the zone does read `condition` as damage, and a new
+structure starts with 0. See #88, "No structure decays".
 
 ### 35. Character select shows a galaxy as online while its zones load — open
 
@@ -2024,7 +2024,9 @@ went from 18,665 to 18,615 and its power from 19,008 to 18,958 in the
 hour.
 
 To check against the guides: whether the bank paid for maintenance
-pre-CU, and how fast an unpaid structure decayed.
+pre-CU, and how fast an unpaid structure decayed. The fall from 1,000 to 940
+was tried with a condition of 1,000 set by hand; a new structure has 0 and
+loses nothing (#88).
 
 ### 40. Idle servers use a lot of CPU — fixed
 
@@ -2706,11 +2708,35 @@ the pieces the players have; crafted ones get what they were crafted with.
 
 Not done: encumbrance, wear, slicing, shield generators, and what segments and
 layers add to a crafted suit. The left Ithorian Sentinel bicep is crafted without
-encumbrances. Chest plates have the slot of shirts (`item_types.equipSlots`, `chest1`);
-in the client's data it is `chest2`. So the zone puts the shirt into the inventory when
-a player puts on a chest plate, and the chest plate when he puts on a shirt.
+encumbrances.
 
-Unit tests only so far; to test in the game.
+Chest plates had the slot of shirts (`item_types.equipSlots`, `chest1`), so the shirt
+went into the inventory when a player put on a chest plate, and the other way round.
+Migration 151 gives the armour the slots the client's object templates have
+(`arrangementDescriptorFilename`; the TREs up to patch 14): of the 186 pieces 39 were
+different.
+
+| Pieces | Before | Now |
+|---|---|---|
+| 22 chest plates | chest1 | chest2, over a shirt |
+| 3 Kashyyykian chest plates | chest1 | chest1 to chest3, hat, mouth, both biceps |
+| Ubese jacket (2) | chest2 | with both biceps |
+| chitin and R.I.S. bracers (4) | upper and lower bracer | upper bracer |
+| chitin, R.I.S. and Mabari gloves (3) | gloves | with both lower bracers |
+| chitin and bone helmet | without mouth; hat only | hat, eyes, mouth |
+| Ithorian leggings (3) | pants1, pants2 | pants1 |
+
+Vests and jackets had `chest2` already, so they and a chest plate can't both be worn now,
+as in the client's data. 22 bodysuits and 3 bustiers go under the armour there and
+have `chest1` now; they too had `chest2`. What a player wears that no longer
+fits the piece goes into the inventory once, with the migration.
+
+Other clothes still differ from the client's data: most trousers (`pants2` too much),
+jackets and robes (which arms), Jedi robes, some dresses, bikinis, the Wookiee shoulder
+pads, rings (on both hands at once) and cybernetics.
+
+Tested in the game with two scripted players (Dec 2026): shirt and chest plate on, off and
+through a relog, the armour keeping out damage; to test with the original client.
 
 ### 84. Nobody blocked, dodged or countered, and Center of Being worked against being hit — fixed, to test
 
@@ -2727,7 +2753,373 @@ Food for "dodge" makes attacks miss, as the notes of 17 March 2004 have it.
 Default blows with melee weapons and bare hands always showed the same move; they
 vary now.
 
-Unit tests only so far; to test in the game, also with the original client.
+Eight weapons had no weapon group or a wrong one, and so not the defence, the skill or
+the specials of their kind. Without a group a weapon could do everybody's specials.
+Migration 151 sets it by the client's data, for the ones there are too:
+
+| Item type | Weapon | Before | Now |
+|---|---|---|---|
+| 2627 | Black Metal Gaderiffi Baton | none | one-handed |
+| 2752 | poison grenade | none | thrown |
+| 2649 | Blacksun Razor Knuckler | two-handed | unarmed, as the vibroknuckler |
+| 2652, 2667 | Curved Nyax Sword, Nyax Sword | two-handed | one-handed |
+| 2650 | Savage Blackmetal Mace | two-handed | one-handed (only its folder and base say so) |
+| 2766 | Tenloss DXR-6 Disruptor Rifle | carbine | rifle |
+| 2324 | Heavy Particle Beam | rifle | heavy weapon |
+
+Thrown weapons (group 1024) counted as bare hands; they have the Commando's
+`thrown_accuracy` and `thrown_speed` now, are ranged, and don't block, dodge or counter.
+
+Not done: nothing throws a grenade (`throwGrenade` has no handler), and in the client's
+data grenades, mines and the heavy weapons have no slot at all, while they can be held
+here. Mines have no group and count as bare hands. All of the table but the
+particle beam have no damage or speed values. The lightning rifle is a rifle by its
+group, so its own specials (`fireLightningSingle1` and so on, group 512) refuse it.
+
+Tested in the game with two scripted players (Dec 2026), the baton too; to test with
+the original client.
+
+### 85. A changed client could send the servers' own messages — fixed
+
+Found reading the code for player vendors and reproduced with a scripted player
+(Dec 2026). The servers send each other messages through the ConnectionServer
+and believe them. A client's message with an unknown number went on to its
+zone, and a routing header in its packets was believed too, so it could choose
+any server. One message gave 1,000,000 credits, one moved another player's item
+into one's own inventory, one sent a mail in the system's name.
+
+The ConnectionServer takes off a client's routing header, sets the connection's
+account and drops the messages only servers send, with a line in its log
+(`ClientManager::handleSessionMessage`, `src/Common/ServerOnlyMessages.h`). The
+original client has no name for any of them: a message's number is the checksum
+of its name. **A new message between servers has to go into that list**; a unit
+test compares it with the opcode headers.
+
+A bazaar purchase, a bank tip or an answer to `/findfriend` for somebody who had
+just left the zone no longer crashes it. The purchase isn't made then.
+
+Tested with two scripted players: each on the list, in 12 ways of packing it
+(plain, with a made-up header, grouped, in fragments, unreliable), changed
+nothing in the database; login, chat, mail, friends, groups, bank tip, bazaar
+and changing the planet by ticket and by command work as before. To test with
+the original client. `config_message_routes` still has a row for the server's
+register message (0xB88F5166), which now does nothing.
+
+A connection could also change its account: a second `ClientIdMsg` naming another
+player's threw him out and spoke for him, and when that connection closed, the
+ConnectionServer crashed. It keeps the account it came with now. Tried on the
+same two players.
+
+The account of a new connection wasn't checked either: #91.
+
+**Open: lengths in packets are not checked** in `NetworkManager/Session.cpp`. A
+first fragment shorter than its own header (15 bytes) makes the copied length
+wrap around, so up to 64 KB behind the packet are read.
+
+### 86. Bazaar trades were several separate writes — functions in the database, used since #89
+
+A sale took the fee, moved the thing and completed the listing in three jobs, a
+purchase never asked whether the thing was still for sale, still at that price or still
+at the terminal, and fetching deleted the listing before the thing had moved. Two buyers
+at once both paid; whatever stopped the zone in between lost the thing.
+
+Migration 152 puts it into the database. Each function is one transaction that checks
+everything again: credits, thing, listing and a line in the log change together or not
+at all. The answer is the id of the line in `trade_log`, or a negative number that says
+why not (listed in each function).
+
+| Function | What |
+|---|---|
+| `sf_TradeList` | fee, thing to the terminal, listing with category, city and end |
+| `sf_TradeBuy` | credits to the seller's bank; the thing waits for the buyer |
+| `sf_TradeWithdraw` | the thing waits for its owner; once only |
+| `sf_TradeFetch` | the thing into the inventory, the listing is gone |
+| `sp_TradeExpire` | what ran out of time; returns it once, for the mails |
+
+- **What was bought waits like everything else** (type 2, 30 days). It had a type of its
+  own (5) that none of the player's lists showed, and after 30 days it was lost. The
+  migration gives such things 30 days anew.
+- If the thing isn't at its place (a late write put it back), nobody pays, and the listing
+  is taken off.
+- What nobody fetches is deleted 30 days after its time is over (reconstructed). It
+  stayed in the database for good, out of everybody's reach.
+- A listing no longer needs a row in `commerce_bazaar`: a deleted terminal took all
+  listings with it and left their things behind.
+- New: a full bag is refused at the bazaar, a sale lasts 1 hour to 30 days and an auction up
+  to 7 (reconstructed). The numbers are in `trade_settings`; highest price and
+  listings per player stay in `config_server`.
+
+For the servers that call them (`callTrade` does the first two points):
+
+- Each call is a statement of its own. If it fails with an error, all of it happened or
+  nothing: call it once more. After a lost connection the answer can be "not for sale" or
+  "no such listing" though the first call went through; `trade_log` tells.
+- The functions lock in one order and seldom block each other for good, but it happens: a
+  bank tip or the trade window locks credits in any order, and a thing listed again right
+  after its last listing was deleted can collide with another one. The database then
+  stops one of them, with nothing done: once more, then refuse.
+- Whom a mail has to be written to is noted in `trade_mails` in the same step (#90).
+
+Tested on a database of its own with `mmoserverdb/tests/trade_test.py` (50 connections;
+Dec 2026): contests for one thing, connections killed between two changes, 10,000 random
+actions; all credits and things accounted for each time. With the servers: #89.
+
+A routine made by a migration compares texts by other rules than the tables on MariaDB
+11.5 and later: a text column with a text variable fails with "Illegal mix of collations",
+columns with columns works.
+
+Open: bidding is as it was (#90). Deleting a character deletes his listings and
+leaves the things at the terminal.
+
+### 87. The bank lost credits that came from elsewhere — fixed, to test with the original client
+
+Every zone wrote the bank as a total from its own memory. A tip or a sale for somebody
+on another planet, or the hourly maintenance, was gone with his next deposit; until then
+he didn't see it either. Reproduced with two scripted players on two planets (Dec 2026):
+a tip of 1,000 was undone by a deposit of 1 credit.
+
+- **Only changes are written.** `TreasuryManager::changeCredits` changes cash and bank
+  in one statement, or neither, and refuses what goes below 0 or above 2,147,483,647.
+  Everything that takes from or adds to one player's bank goes through it. A tip is one
+  statement for both accounts.
+- **Everybody sees it at once.** Whoever changes the bank of somebody elsewhere sends
+  `opIsmBankChanged` (new, 0x1E33D16F) through the ChatServer to the zone he is in,
+  which reads the bank again. It carries no amount and writes nothing.
+- **Windows** (bank, maintenance) count from what they showed when they were opened.
+  Credits that arrived meanwhile turned a deposit of 10 into a withdrawal of 490.
+- **Maintenance:** what a changed client sent was believed. Paying 1 credit could put a
+  million into the pool, and a negative amount took it out as cash. Refused now; the
+  pool gets the change too, so an open window no longer undoes the hourly charge.
+- **Insurance** with less cash than the fee paid the player his cash once more, instead
+  of taking it.
+- **Tips:** the 5% were taken in the database but not on the screen, and came back with
+  the next bank business. To oneself, or to a name like `Tav%`, is refused. The 5% are
+  booked on the galaxy's account 21; that never worked.
+- **Two structures of one owner** that were paid from the bank in the same moment: the
+  database (MariaDB 11.8) refused one of them, an hour for free. The bank is locked first.
+
+Migration 153 is for the last two. ZoneServer, ChatServer and ConnectionServer belong
+together (the ConnectionServer has to keep clients from sending the new message). With an
+old ChatServer the credits are right, only not shown at once.
+
+Tested on a server of its own with two scripted players: deposits, withdrawals, tips,
+bazaar sales and fees, maintenance, insurance, cloning, image design and the hourly
+charge, with the totals in the database and on the screen after each; 2,000 credits
+written from elsewhere while he moved others.
+
+Open: a notice that arrives while somebody is changing planets can be lost. The credits
+are there; he sees them with his next bank business or login.
+
+### 88. Destroying a house destroyed everything in it — fixed, to test with the original client
+
+Only a factory was asked whether it is empty, and only for what the zone had loaded.
+Tried with two scripted players (Dec 2026):
+
+- **A house** went with all that was in it, also what others on the admin list had put
+  there. What the zone hadn't loaded stayed in the database with a cell that no longer
+  existed. The next house got the highest id + 1, so after the newest house was
+  destroyed the next one had its ids, and such things lay in a stranger's house.
+- **A harvester** went with what was in its hopper.
+- **A factory** went with what was in its hoppers, unless somebody had opened them since
+  the zone's start.
+- **With a player inside who had logged in there, the zone crashed**, after the deed had
+  been given back: the house was there again after the restart, and the deed too.
+
+Now (`StructureManager::whatIsLeftIn`):
+
+- The owner is told to empty it first, with the client's own texts: the interior, a
+  factory's hoppers and schematic, a harvester's hopper; a harvester has to be switched
+  off first. The database is asked as well as the zone.
+- It is asked again when the structure goes. That is one step for the zone, so what is
+  dropped at the last moment either keeps the house or stays with its owner.
+- Less than one unit of a resource is no obstacle: nobody can take it out.
+- **Ids of houses and cells never come back** (migration 154, `sf_DefaultHouseCreate`):
+  the tables give them, as for harvesters and factories. Two houses built in the same
+  moment no longer want the same ones either.
+- Who logged out inside stands where the house was. He kept his position in the room
+  as one on the planet, or stayed in a cell that was gone.
+- **Buildings forget who logs out near them.** Somebody who had been inside and logged
+  out outside was still told about everything moved in there, and the zone crashed. This
+  concerned every building with things in it, not only when it was destroyed.
+
+Migration 154 and the ZoneServer belong together, but each works without the other.
+
+Things from earlier destroyed houses can still be in the database. This finds them; whose
+they were isn't known, so an administrator has to decide:
+
+    SELECT i.id, i.item_type, i.parent_id FROM items i
+      LEFT JOIN structure_cells c ON (c.id = i.parent_id)
+      WHERE i.parent_id BETWEEN 2210000000000 AND 2299999999999 AND c.id IS NULL;
+
+Tested: things of both players, a resource crate, something only the database knows,
+something dropped while the windows were open and up to 0.9 s after the code; with both
+inside, with one logged out inside; with and without the deed; 800 houses made over 8
+connections.
+
+**Open: no structure decays.** An unpaid harvester or factory stops, and the owner gets a
+mail a day; a house just stands. The hourly charge takes `structures.condition` as health that falls to 0; the zone
+reads it as damage, and a new structure starts with 0. So nothing can be lost that way
+today. The check that removes ruined harvesters every 30 seconds waits for a damage of
+1,000, which nothing sets; it doesn't ask what is in the hopper, and it doesn't touch
+houses. Whoever makes decay work has to decide what happens to the things inside.
+
+### 89. The bazaar believed what the client said — fixed
+
+The zone looked for the thing to sell by its id alone. Tried with two scripted players
+(Dec 2026): somebody else's melon, out of his inventory, was for sale in the thief's name.
+Shirts one wears and things standing in a house went the same way. Buying and fetching were
+written by the ChatServer and the zone in several steps, with a player who could have left
+in between.
+
+Now the functions of #86 do it, and a player's zone asks them:
+
+- **Selling:** only what the player has with him: not what he wears, what is in the trade
+  window or in a factory crate, a tool at work or a deed being placed, nor a bag with
+  something in it. Before the database is asked, the thing is out of his reach and the
+  fee is off his cash; if it refuses, he gets both back.
+- **Buying:** at the terminal he has opened and for the price he was shown, or not at all.
+- **Fetching:** in the town the thing lies in, and with room in the inventory. If there is
+  none, it goes on waiting. The listing used to be deleted before the thing had moved.
+- **All three within 16 m of the terminal** (reconstructed) and one after the other. Nobody
+  leaves for another planet in between.
+- **Taking a listing back** works once. Each further time gave 30 days more.
+- Every refusal has the number the client has a text for. A manufacturing schematic can't be
+  sold yet; that got no answer at all.
+- If a call fails or its answer is lost, it is made once more, and then `trade_log` tells
+  what became of it (`callTrade`, `src/DatabaseManager/TradeCall.h`). A database connection
+  that failed is looked at before it is used again.
+- **Umlauts and the like** in the words made a sale impossible; they are kept as UTF-8 now, in
+  the details, the list and the mails. Names are cut to 127 bytes, words to 1023.
+
+The ChatServer passes on ids only: `opIsmTradeBuy`, `opIsmTradeFetch`; the zone answers with
+`opIsmTradeDone` and the line in `trade_log`, from which the ChatServer writes the mails. The
+old messages 0x10000000, 0x4E5468E8 and 0xAC2FD41D are gone. **ZoneServer, ChatServer,
+ConnectionServer and migration 152 belong together:** with an older ChatServer or zone nothing
+can be bought or fetched, without the migration nothing sold either, and an older
+ConnectionServer lets a client send the new messages itself.
+
+Tested on a server of its own with three scripted players; after each step all credits,
+things and listings were added up in the database and compared with the players' screens:
+42 refusals; selling, buying, fetching, taking back, with cash, bank, a resource, a crate, out
+of a bag, 80 things in the inventory, 25 listings; two buyers at once, buying against taking
+back, the same request twice; eating, moving, destroying and trading what is being sold;
+leaving in the middle of it; the database busy, a connection killed, the answer lost; the zone
+killed in the middle and started again.
+
+Open:
+
+- The original client sells, buys, fetches and takes back (#90). Its texts for the refusals
+  were seen with a made-up server only.
+- Several things fetched in a moment can end up as one or two more than the inventory holds.
+- Auctions: as in #90.
+
+### 90. The bazaar's lists, clock and mails — fixed
+
+Tried on the state before, with 350 listings and three scripted players (Dec 2026):
+
+- **Pages:** the first row of a page was also its length, so the second page had 200 rows and
+  the third 300, and "more" could be missing. Pages have 100 rows now, in the order the
+  things were listed, and row 101 tells whether there is another page.
+- **The answer named a page number instead of the client's request.**
+- **"Galaxy" together with an unknown search, or a search for a vendor's goods,** gave a
+  statement the database refused: no answer. With a town it was a list of everything, also
+  what others had waiting there. Searches only vendors have are an empty list now, and there
+  is always an answer. "This planet" is the one of the terminal.
+- **Words and prices** a client asks for were ignored. Most names are references into the
+  client's texts, so words find custom names and the reference's key only. The original
+  client's window has neither filter.
+- **The highest bidder's limit** was sent to everybody who saw the auction. Everybody gets
+  his own bid and limit now.
+- **After 49.7 days of running time** the ChatServer's clock began again at 0 for the
+  search and the mails: what had ended was still in the lists. All of it counts in 64 bits. The
+  clock isn't saved before it has been read either.
+- **Nobody ever got a mail about something that wasn't sold or not fetched in time:** the
+  query asked for listings whose owner was their own bidder. `sp_TradeExpire` ends listings
+  now, every 10 seconds.
+
+**Mails, each once:** `sf_TradeLog` notes in `trade_mails` (migration 152) who has to be told of a
+line of the log, in the same transaction. The ChatServer writes the mails when a zone tells it
+of a sale, and every 10 seconds whatever is due. `sf_TradeMail` takes a note out and puts the
+mail into the mailbox in one step. So nothing depends on an answer that may get lost, nor on
+somebody being left in the zone.
+
+| What | Mail |
+|---|---|
+| bought | to both, as before |
+| taken back | "not purchased" to the owner, "canceled" to the highest bidder, now with the owner's name |
+| time over | "not purchased" to the owner; the thing waits 30 days |
+| not fetched in 30 days | "expired" to the owner; deleted 30 days later, without a mail |
+| auction over with a bid | the owner as above; the bidder "canceled" by the "auctioner" (reconstructed, until auctions are awarded) |
+
+**The ChatServer crashed** when the database refused one step of any mail (the receiver's name,
+his ignore list). Seen with connections that were cut; it goes on now, and a mail about a
+trade is written 10 seconds later.
+
+**A prepared UPDATE, INSERT or DELETE counted as failed** since #87, though it was carried out: the
+database's connector can't tell the number of changed rows afterwards. Among others, raising
+one's limit at an auction was never answered. Corrected in `DatabaseImplementationMySql`.
+
+ChatServer, ZoneServer and migration 152 belong together.
+
+Tested on a server of its own, the clock at 60 days: 48 checks of the searches; ending, expiring and
+deleting with every mail; a sale after which nobody was left in the zone; 250 listings ending
+at once while connections were cut, the ChatServer was killed (`kill -9`) or the database's
+answer was lost: 250 mails each time. #89's tests once more. `trade_test.py` counts the mails.
+
+**With the original client:** both pages of 126 listings, the filters by type, the five tabs,
+details, buying (it fetches by itself), bidding, selling, withdrawing, retrieving; the mails for the
+first four rows of the table with their full text, the buyer's with its waypoint. It shows the
+highest bidder nowhere.
+
+Open:
+
+- **Bidding is unchanged.** Bids cost nothing, no auction is awarded, a bid after the end is
+  taken (`sf_BidAuction` doesn't look at the time). And whoever bids less than the highest
+  bidder's limit becomes the highest bidder himself, with the other's limit as his own
+  (`processAuctionBid` passes on the wrong name).
+
+### 91. One could act for other players — fixed
+
+Found going through #85 to #90 as somebody with a changed client would, and reproduced with
+three scripted players (Dec 2026):
+
+- **Without a password:** the ConnectionServer let in whoever named an account that had logged
+  in. One made-up number was enough to be Mira and take 50,000 credits out of her bank. The
+  LoginServer now makes a random key at every login and stores it (`account.account_login_key`,
+  migration 155); it is the last part of what the client shows the ConnectionServer anyway, and
+  without it nobody gets in. Before that nothing he sends is passed on.
+- **Somebody else's character:** `SelectCharacter` with its id put it into the world under the
+  wrong account. Its owner didn't get in, and the zone crashed when it left. Only characters of
+  the account can be picked now.
+- **Somebody else's windows:** an answer to a window (bank, tip, structure) counted whoever it came
+  from, and was carried out with the credits of who had it open. Tavo moved 5,000 credits of
+  Mira's cash into her bank and agreed to her tip. Only who has the window open answers it
+  (`UIManager::_processEventNotification`).
+- **Somebody else's resources:** pouring containers together, splitting them and taking something
+  out of a factory crate asked for no owner. By its id alone Tavo poured Mira's 500 units into his
+  own container. It takes what moving the thing would take now.
+- **Credits twice:** with the database held up for longer than it takes to be logged out, a buyer
+  was back in the zone with his cash from before the purchase. He gave all of it to a friend with
+  `/tip`: the friend got it, taking it off his own failed, 9,950 credits too many. Whoever has
+  left stays in the zone now until the database has decided, and a tip in cash is one statement
+  for both sides.
+- **The details of a listing that doesn't exist** were answered with whatever lay in the
+  ChatServer's memory. They are empty now.
+
+**LoginServer, ConnectionServer and migration 155 belong together:** without the migration nobody
+can log in; an older LoginServer with this ConnectionServer lets nobody in either.
+
+Tested: each of the above before and after; the original client logs in and enters the world; the
+tests of #89 and #90 once more. `trade_test.py` on a database that got its functions from the
+migrations, and migration 152 on one with listings of every type.
+
+Open:
+
+- A character picked twice in the same session leaves an entry in the ChatServer that is never
+  removed. Seen without harm so far.
+- By reading only: the name a client gives to a crafted thing isn't looked at. One that begins with
+  `@` is a reference into the client's texts, so in the bazaar's list it can look like another thing.
+- Lengths in packets (#85), bidding (#90).
 
 ### 53. A krayt dragon gives up the chase quickly — fixed, to test
 

@@ -426,7 +426,7 @@ void LoginManager::_sendLoginFailed(LoginClient* client)
 //======================================================================================================================
 void LoginManager::_sendAuthSucceeded(LoginClient* client)
 {
-    const uint8 data[56] =
+    uint8 data[56] =
     {
         0x20, 0x00, 0x00, 0x00, 0x15, 0x00, 0x00, 0x00,
         0x0E, 0xD6, 0x93, 0xDE, 0xD2, 0xEF, 0xBF, 0x8E,
@@ -436,6 +436,26 @@ void LoginManager::_sendAuthSucceeded(LoginClient* client)
         0x86, 0x9B, 0x3A, 0x4A, 0x1A, 0x72, 0xA1, 0xFA,
         0x8F, 0x96, 0xFF, 0x9F, 0xA5, 0x62, 0x5A, 0x29
     };
+
+    // The last 16 bytes are the key of this login: the client shows it to the
+    // ConnectionServer, which lets nobody in who only names the account. Stored
+    // before the client can come with it.
+    const std::string key = password::randomHex(16);
+    for (size_t i = 0; i < 16; ++i)
+    {
+        data[40 + i] = static_cast<uint8>(std::stoul(key.substr(i * 2, 2), nullptr, 16));
+    }
+    if (DatabaseResult* stored = mDatabase->executeSynchSql("UPDATE %s.account SET account_authenticated = 1, account_login_key = '%s' WHERE account_id = %u;",
+        mDatabase->galaxy(), key.c_str(), client->getAccountId()))
+    {
+        mDatabase->destroyResult(stored);
+    }
+    else
+    {
+        LOG(ERR) << "No key for the login of account " << client->getAccountId() << ": is migration 155 missing?";
+        _sendLoginFailed(client);
+        return;
+    }
 
     gMessageFactory->StartMessage();                    // opcode group?
     gMessageFactory->addUint32(opLoginClientToken);
@@ -447,9 +467,6 @@ void LoginManager::_sendAuthSucceeded(LoginClient* client)
 
     Message* message = gMessageFactory->EndMessage();
     client->SendChannelA(message, 4,false);
-
-    // Update the account record so we know they authenticated properly.
-    mDatabase->executeSqlAsync(0, 0, "UPDATE %s.account SET account_authenticated = 1 WHERE account_id = %u;",mDatabase->galaxy(), client->getAccountId());
 
     // Execute our query for sending the server list.
     client->setState(LCSTATE_QueryServerList);

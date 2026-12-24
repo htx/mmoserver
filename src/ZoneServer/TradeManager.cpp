@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 
 #include "Bank.h"
+#include "BazaarTerminal.h"
 #include "CharacterBuilderTerminal.h"
 #include "Datapad.h"
 #include "Deed.h"
@@ -49,6 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/Transaction.h"
 #include "DatabaseManager/DataBinding.h"
+#include "DatabaseManager/TradeCall.h"
 #include "NetworkManager/DispatchClient.h"
 #include "NetworkManager/Message.h"
 #include "NetworkManager/MessageDispatch.h"
@@ -56,7 +58,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageOpcodes.h"
 #include "Utils/utils.h"
 
+#include <algorithm>
 #include <limits>
+
+#include <cppconn/resultset.h>
 
 namespace
 {
@@ -74,6 +79,70 @@ void closeWindows(PlayerObject* player, Object* object)
     }
 }
 
+// Not more bytes than this, and no half letter (UTF-8) at the end.
+std::string cutText(const std::string& text, size_t bytes)
+{
+    if(text.size() <= bytes)
+        return text;
+
+    while(bytes && (static_cast<unsigned char>(text[bytes]) & 0xC0) == 0x80)
+        --bytes;
+
+    return text.substr(0,bytes);
+}
+
+// from the terminal, when he sells, buys or fetches
+const float kBazaarRange = 16.0f;
+
+// Why it didn't work, in the client's numbers for it: each kind of answer has
+// texts of its own, and some numbers none at all. The refusals are those of the
+// sf_Trade functions.
+
+uint32 saleAnswer(int64 outcome)
+{
+    if(outcome > 0)
+        return 0;
+
+    switch(outcome)
+    {
+        case  -1:	return 2;	// You cannot sell an invalid item.
+        case  -5:	return 4;	// You must specify a valid sale price.
+        case  -6:	return 9;	// You do not have enough credits.
+        case  -9:	return 13;	// You have too many auctions on the commodities market.
+        case -10:	return 22;	// You can only sell empty containers.
+        case -11:	return 5;	// Invalid sale duration.
+        case -12:	return 8;	// You cannot sell an item you do not own.
+        default:	return 3;	// The local market is malfunctioning.
+    }
+}
+
+uint32 purchaseAnswer(int64 outcome)
+{
+    if(outcome > 0)
+        return 0;
+
+    switch(outcome)
+    {
+        case  -3:	return 11;	// Your purchase request was rejected.
+        case  -6:	return 9;	// You don't have enough money to buy that item.
+        default:	return 10;	// The purchase failed.
+    }
+}
+
+uint32 fetchAnswer(int64 outcome)
+{
+    if(outcome > 0)
+        return 0;
+
+    switch(outcome)
+    {
+        case  -1:
+        case  -8:	return 17;	// The item no longer exists.
+        case  -3:	return 8;	// You cannot retrieve an item you do not own.
+        default:	return 3;	// You cannot retrieve the item right now.
+    }
+}
+
 }
 
 bool				TradeManager::mInsFlag    = false;
@@ -88,7 +157,8 @@ TradeManager::TradeManager(Database* database, MessageDispatch* dispatch)
 {
     mMessageDispatch->RegisterMessageCallback(opCreateAuctionMessage,std::bind(&TradeManager::_processHandleAuctionCreateMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opCreateImmediateAuctionMessage,std::bind(&TradeManager::_processHandleImmediateAuctionCreateMessage, this, std::placeholders::_1, std::placeholders::_2));
-    mMessageDispatch->RegisterMessageCallback(opProcessSendCreateItem,std::bind(&TradeManager::_processCreateItemMessage, this, std::placeholders::_1, std::placeholders::_2));
+    mMessageDispatch->RegisterMessageCallback(opIsmTradeBuy,std::bind(&TradeManager::_processTradeBuy, this, std::placeholders::_1, std::placeholders::_2));
+    mMessageDispatch->RegisterMessageCallback(opIsmTradeFetch,std::bind(&TradeManager::_processTradeFetch, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opAbortTradeMessage,std::bind(&TradeManager::_processAbortTradeMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opTradeCompleteMessage,std::bind(&TradeManager::_processVerificationMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opAddItemMessage,std::bind(&TradeManager::_processAddItemMessage, this, std::placeholders::_1, std::placeholders::_2));
@@ -98,20 +168,12 @@ TradeManager::TradeManager(Database* database, MessageDispatch* dispatch)
     mMessageDispatch->RegisterMessageCallback(opVerifyTradeMessage,std::bind(&TradeManager::_processVerificationMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opUnacceptTransactionMessage,std::bind(&TradeManager::_processUnacceptTransactionMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opGiveMoneyMessage,std::bind(&TradeManager::_processGiveMoneyMessage, this, std::placeholders::_1, std::placeholders::_2));
-    mMessageDispatch->RegisterMessageCallback(opDeductMoneyMessage,std::bind(&TradeManager::_processDeductMoneyMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opFindFriendRequestPosition,std::bind(&TradeManager::_processFindFriendRequestPositionMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opFindFriendCreateWaypoint,std::bind(&TradeManager::_processFindFriendCreateWaypointMessage, this, std::placeholders::_1, std::placeholders::_2));
-    mMessageDispatch->RegisterMessageCallback(opBankTipDeduct,std::bind(&TradeManager::_processBanktipUpdate, this, std::placeholders::_1, std::placeholders::_2));
+    mMessageDispatch->RegisterMessageCallback(opIsmBankChanged,std::bind(&TradeManager::_processBankChanged, this, std::placeholders::_1, std::placeholders::_2));
 
     mErrorCount = 1;
     mZoneId = gWorldManager->getZoneId();
-
-    // load our bazaar terminals
-    TradeManagerAsyncContainer* load_bazaar_container = new TradeManagerAsyncContainer(TRMQuery_LoadBazaar, 0);
-    mDatabase->executeSqlAsync(this, load_bazaar_container, "SELECT * FROM %s.commerce_bazaar",mDatabase->galaxy());
-   
-    //AuctionHandler = new AuctionClass;
-
 
     //load the item table for the character builder terminal
     TradeManagerAsyncContainer* frog_query_container = new TradeManagerAsyncContainer(TRMQuery_ItemTableFrogQuery, 0);
@@ -144,7 +206,8 @@ void TradeManager::Shutdown()
 {
     mMessageDispatch->UnregisterMessageCallback(opCreateAuctionMessage);
     mMessageDispatch->UnregisterMessageCallback(opCreateImmediateAuctionMessage);
-    mMessageDispatch->UnregisterMessageCallback(opProcessSendCreateItem);
+    mMessageDispatch->UnregisterMessageCallback(opIsmTradeBuy);
+    mMessageDispatch->UnregisterMessageCallback(opIsmTradeFetch);
     mMessageDispatch->UnregisterMessageCallback(opAbortTradeMessage);
     mMessageDispatch->UnregisterMessageCallback(opTradeCompleteMessage);
     mMessageDispatch->UnregisterMessageCallback(opAddItemMessage);
@@ -154,11 +217,10 @@ void TradeManager::Shutdown()
     mMessageDispatch->UnregisterMessageCallback(opVerifyTradeMessage);
     mMessageDispatch->UnregisterMessageCallback(opUnacceptTransactionMessage);
     mMessageDispatch->UnregisterMessageCallback(opGiveMoneyMessage);
-    mMessageDispatch->UnregisterMessageCallback(opDeductMoneyMessage);
     mMessageDispatch->UnregisterMessageCallback(opFindFriendRequestPosition);
     mMessageDispatch->UnregisterMessageCallback(opFindFriendCreateWaypoint);
 
-    mMessageDispatch->UnregisterMessageCallback(opBankTipDeduct);
+    mMessageDispatch->UnregisterMessageCallback(opIsmBankChanged);
 
 }
 
@@ -193,157 +255,6 @@ void TradeManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
         mDatabase->destroyDataBinding(binding);
 
         _finishTrade(asynContainer, error == 0);
-    }
-    break;
-
-    case TRMQuery_ACKRetrieval:
-    {
-        gMessageFactory->StartMessage();
-        gMessageFactory->addUint32(opBidAuctionResponseMessage);//opRetrieveAuctionItemResponseMessage);
-        gMessageFactory->addUint64(asynContainer->AuctionID);
-        gMessageFactory->addUint32(0);
-        Message* newMessage = gMessageFactory->EndMessage();
-        asynContainer->mClient->SendChannelA(newMessage, asynContainer->mClient->getAccountId(),  CR_Client, 6);
-    }
-    break;
-
-    case TRMQuery_BazaarMoneyTransaction:
-    {
-        uint32 error;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-        result->getNextRow(binding,&error);
-        if (error == 0)
-        {
-            // no errors : lets move the money
-            if(asynContainer->player1 != NULL && asynContainer->player1->getConnectionState() == PlayerConnState_Connected)
-            {
-                asynContainer->player1->giveInventoryCredits(-asynContainer->amountcash);
-                asynContainer->player1->giveBankCredits(-asynContainer->amountbank);
-            }
-
-            //CAVE player2 does NOT exist if the seller is NOT online
-            if(asynContainer->player2 != NULL && asynContainer->player2->getConnectionState() == PlayerConnState_Connected)
-            {
-                asynContainer->player2->giveBankCredits(asynContainer->amount1);
-            }
-
-            gMessageLib->sendBidAuctionResponseMessage(asynContainer->player1, asynContainer->AuctionID,0);
-
-            //now send the relevant Emails
-            //player1 is new owner; player2 is old owner
-            //tell the old owner that the instant has been sold
-            //we cannot really give this back to chat because we cant guarantee that the auctiondb entry still exists at this point
-            gMessageLib->sendSoldInstantMail(asynContainer->sellerID, asynContainer->player1, asynContainer->name, asynContainer->amount1, asynContainer->mPlanet, asynContainer->mRegion);
-
-            //now inform the new owner that the auction has been won
-            gMessageLib->sendBoughtInstantMail(asynContainer->player1, asynContainer->name, asynContainer->mOwner, asynContainer->amount1, asynContainer->mPlanet, asynContainer->mRegion,asynContainer->mX,asynContainer->mY);
-
-
-
-        }
-        else
-        {
-            //hmmm reroll so dont change the money item is still with the old owner in  the db
-            gMessageLib->sendBidAuctionResponseMessage(asynContainer->player1, asynContainer->AuctionID,1);
-        }
-    }
-    break;
-
-    case TRMQuery_CheckListingsBazaar:
-    {
-
-        uint64 count = result->getRowCount();
-
-        PlayerObject* playerObject = asynContainer->player1;
-
-        //to many listings ??  default is 25
-        //max price on public bazaar
-
-        if(count >= static_cast<uint64>(gWorldConfig->getConfiguration<uint32>("Server_Bazaar_MaxListing",(uint32)25)))	{
-            gMessageLib->sendCreateAuctionItemResponseMessage(playerObject,asynContainer->tangible->getId(),13);
-            return;
-        }
-
-        TradeManagerAsyncContainer*	asyncContainer = new TradeManagerAsyncContainer(TRMQuery_CreateAuctionTransaction,asynContainer->player1->getClient());
-
-        asyncContainer->tangible	= asynContainer->tangible;
-        asyncContainer->player1		= asynContainer->player1;
-        asyncContainer->BazaarID	= asynContainer->BazaarID;
-        asyncContainer->crc			= asynContainer->crc;
-        asyncContainer->time		= asynContainer->time;
-        asyncContainer->mClient		= asynContainer->mClient;
-        asyncContainer->amountcash	= asynContainer->amountcash;
-        asyncContainer->amountbank	= asynContainer->amountbank;
-
-        Transaction* mTransaction = mDatabase->startTransaction(this,asyncContainer);
-        int8 sql[200];
-
-        sprintf(sql,"UPDATE %s.inventories SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),asyncContainer->amountcash, playerObject->getId()+INVENTORY_OFFSET);
-        mTransaction->addQuery(sql);
-        sprintf(sql,"UPDATE %s.banks SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),asyncContainer->amountbank, playerObject->getId()+BANK_OFFSET);
-        mTransaction->addQuery(sql);
-        // name and description were escaped when the listing was made (no
-        // fixed-size buffers); the query is an argument, not the format.
-        std::string query = std::string("INSERT INTO ") + mDatabase->galaxy() + ".commerce_auction SET auction_id = " + std::to_string(asynContainer->tangible->getId())
-            + ", owner_id = " + std::to_string(playerObject->getId()) + ", bazaar_id = " + std::to_string(asynContainer->BazaarID)
-            + ", type = " + std::to_string(asynContainer->auctionType) + ", start = " + std::to_string(asynContainer->time)
-            + ", premium = " + std::to_string(asynContainer->premium) + ", category = 0, itemtype = " + std::to_string(asynContainer->itemType)
-            + ", price = " + std::to_string(asynContainer->price) + ", name = '" + asynContainer->name.getAnsi()
-            + "', description = '" + asynContainer->description.getAnsi() + "', region_id = 0, planet_id = 0, bidder_name = '', object_string = '"
-            + mDatabase->escapeString(asynContainer->tang.getAnsi()) + "'";
-        mTransaction->addQuery("%s", query.c_str());
-        mTransaction->execute();
-       
-
-    }
-    break;
-
-    case TRMQuery_CreateAuctionTransaction:
-    {
-        //creates the Auction in the bazaar
-        //takes the bazaar fees
-
-        uint32 error;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_uint32,0,4);
-        result->getNextRow(binding,&error);
-        uint64 itemId = asynContainer->tangible->getId();
-
-        if (error)	{
-            gMessageLib->sendCreateAuctionItemResponseMessage(asynContainer->player1,itemId,2);
-            return;
-        }
-
-        //sort the money
-        asynContainer->player1->giveInventoryCredits(-asynContainer->amountcash);
-        asynContainer->player1->giveBankCredits(-asynContainer->amountbank);
-        gMessageLib->sendCreateAuctionItemResponseMessage(asynContainer->player1,itemId,0);
-
-        //assign the Bazaar as the new owner to the item
-        gObjectFactory->GiveNewOwnerInDB(asynContainer->tangible,asynContainer->BazaarID);
-
-        TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(asynContainer->tangible->getParentId()));
-        
-		// Now remove it from the zone, but not from the database: it belongs
-		// to the bazaar until it is bought or retrieved. deleteObject also
-		// deleted its row, so a listed item was gone for good.
-		if(container)        {
-            gContainerManager->removeObject(asynContainer->tangible,container);
-            gWorldManager->destroyObject(asynContainer->tangible);
-        }
-
-        gMessageFactory->StartMessage();
-        gMessageFactory->addUint32(opProcessCreateAuction);
-        gMessageFactory->addUint64(asynContainer->player1->getId());
-        gMessageFactory->addUint64(asynContainer->BazaarID);
-        gMessageFactory->addUint64(itemId);
-        gMessageFactory->addUint32(asynContainer->crc);
-        gMessageFactory->addUint32(asynContainer->time);
-
-        Message* newMessage = gMessageFactory->EndMessage();
-        asynContainer->mClient->SendChannelA(newMessage, asynContainer->mClient->getAccountId(), CR_Chat, 6);
-
     }
     break;
 
@@ -398,36 +309,16 @@ void TradeManager::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
 }
 
 //=======================================================================================================================
-//Deduct amount from the bank only
+// A player's bank credits were changed in the database: by a tip, a sale, or the
+// hourly maintenance of a structure. Only what he sees follows.
 //=======================================================================================================================
 
-void TradeManager::_processBankTipDeduct(Message* message,DispatchClient* client)
+void TradeManager::_processBankChanged(Message* message,DispatchClient* client)
 {
-    uint64			playerId		= message->getUint64();//is on this zone
-    uint32			amount			= message->getUint32();
-    PlayerObject*	playerObject	= dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
-    Bank*			bank			= dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-
-    bank->credits(bank->credits() + amount);
-    gMessageLib->sendBankCreditsUpdate(playerObject);
-}
-
-//=======================================================================================================================
-//update the bankcredits and finish the banktip
-//=======================================================================================================================
-
-void TradeManager::_processBanktipUpdate(Message* message,DispatchClient* client)
-{
-    uint64	playerId	= message->getUint64();//is on this zone
-    uint32	amount		= message->getUint32();
-
-    if(PlayerObject* playerObject = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId)))
+    // They may have left the zone while the message was on its way.
+    if(PlayerObject* playerObject = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(message->getUint64())))
     {
-        Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-
-        bank->credits(bank->credits() + amount);
-
-        gTreasuryManager->saveAndUpdateBankCredits(playerObject);
+        playerObject->refreshBankCredits();
     }
 }
 
@@ -447,8 +338,13 @@ void TradeManager::_processFindFriendCreateWaypointMessage(Message* message,Disp
     float z = message->getFloat();
 
     PlayerObject* playerObject = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+    Datapad* datapad = playerObject ? playerObject->getDataPad() : NULL;
 
-    Datapad* datapad			= playerObject->getDataPad();
+    // They may have left the zone while the answer was on its way.
+    if(!datapad)
+    {
+        return;
+    }
 
     glm::vec3 position;
     position.x = x;
@@ -491,90 +387,19 @@ void TradeManager::_processFindFriendRequestPositionMessage(Message* message,Dis
 }
 
 //=======================================================================================================================
-//handles a purchase for the chatserver.
-//=======================================================================================================================
-void TradeManager::_processDeductMoneyMessage(Message* message,DispatchClient* client)
-{
-    uint64	buyerID		= message->getUint64();//new owner
-    uint64	sellerID	= message->getUint64();//old owner - receives the money
-    uint64	itemID		= message->getUint64();
-    int32	amount		= message->getUint32();
-    uint32	time		= message->getUint32();
-    BString	name;
-    message->getStringAnsi(name);
-    BString	planet;
-    message->getStringAnsi(planet);
-    BString	region;
-    message->getStringAnsi(region);
-    BString	owner;
-    message->getStringAnsi(owner);
-    BString	x;
-    message->getStringAnsi(x);
-    BString	y;
-    message->getStringAnsi(y);
-
-    TradeManagerAsyncContainer* asyncContainer;
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_BazaarMoneyTransaction,client);
-    asyncContainer->player1 = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(buyerID));
-    asyncContainer->player2 = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(sellerID));
-    asyncContainer->sellerID = sellerID;
-    asyncContainer->amount1 = amount;
-    asyncContainer->AuctionID = itemID;
-    asyncContainer->amountbank = 0;
-    asyncContainer->amountcash = amount;
-    asyncContainer->name = name;
-    asyncContainer->mRegion = region;
-    asyncContainer->mPlanet = planet;
-    asyncContainer->mOwner = owner;
-    asyncContainer->mX = atoi(x.getAnsi());
-    asyncContainer->mY = atoi(y.getAnsi());
-
-    Inventory* inventory = dynamic_cast<Inventory*>(asyncContainer->player1->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-    if(inventory->getCredits() < amount)
-    {
-        //cash alone isnt sufficient
-        asyncContainer->amountcash = inventory->getCredits();
-        asyncContainer->amountbank = (amount - asyncContainer->amountcash);
-    }
-
-    //ok use transactions and see to the object in memory in the postransaction
-    Transaction* mTransaction = mDatabase->startTransaction(this,asyncContainer);
-    int8 sql[200];
-    sprintf(sql,"UPDATE %s.inventories SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),asyncContainer->amountcash, buyerID+INVENTORY_OFFSET);
-    mTransaction->addQuery(sql);
-    sprintf(sql,"UPDATE %s.banks SET credits=credits-%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),asyncContainer->amountbank, buyerID+BANK_OFFSET);
-    mTransaction->addQuery(sql);
-    sprintf(sql,"UPDATE %s.banks SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),amount, sellerID+BANK_OFFSET);
-    mTransaction->addQuery(sql);
-    //set owner id to new owner. the item will be taken out of the bazaar in the next step IF the buyer is near
-    sprintf(sql,"UPDATE %s.commerce_auction SET owner_id = %" PRIu64 ", type = %u,start = %u WHERE auction_id = %" PRIu64 "",mDatabase->galaxy(),buyerID,TRMVendor_Cancelled,time,itemID);
-    mTransaction->addQuery(sql);
-   
-
-    mTransaction->execute();
-}
-
-//=======================================================================================================================
-// send by the chatserver to have us create the item we just received from the vendor
-// ?????
 //
-void TradeManager::_processCreateItemMessage(Message* message,DispatchClient* client)
-{
-    uint64			PlayerID		= message->getUint64();
-    uint64			ItemID			= message->getUint64();
-    uint32			Group			= message->getUint32();
-    PlayerObject*	playerObject	= dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(PlayerID));
+// The bazaar. The client only says what it wants; who asks is known from his
+// connection. The database decides and moves credits, thing and listing together
+// (sf_TradeList, sf_TradeBuy, sf_TradeFetch; KNOWN_ISSUES #86). Until it has
+// answered, what he pays is off his cash and what he sells out of his reach. He
+// can be gone by then, so all is kept by its id.
+//
 
-    // The buyer may have left: look for the inventory only once they are here.
-    if(playerObject && playerObject->isConnected())
-    {
-        Inventory* inventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-        if (inventory)
-        {
-            gObjectFactory->requestTanoNewParent(inventory,ItemID,inventory->getId(),(TangibleGroup)Group);
-        }
-    }
+bool TradeManager::_isAtTerminal(PlayerObject* player, uint64 terminalId)
+{
+    BazaarTerminal* terminal = dynamic_cast<BazaarTerminal*>(gWorldManager->getObjectById(terminalId));
+
+    return terminal && glm::distance(terminal->getWorldPosition(),player->getWorldPosition()) <= kBazaarRange;
 }
 
 //=======================================================================================================================
@@ -591,165 +416,287 @@ void TradeManager::_processHandleImmediateAuctionCreateMessage(Message* message,
 
 void TradeManager::_HandleAuctionCreateMessage(Message* message,DispatchClient* client, TRMAuctionType auction)
 {
-    TradeManagerAsyncContainer* asyncContainer;
+    PlayerObject* player = gWorldManager->getPlayerByAccId(client->getAccountId());
 
-    PlayerObject*	playerObject	= gWorldManager->getPlayerByAccId(client->getAccountId());
-    //Inventory*		inventory		= dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-    //the items description we provide
-    BString			Description;
-
-    //squeeze our Packet for all usefull information
-    uint64	ItemID		= message->getUint64();
-    uint64	VendorID	= message->getUint64();
-    uint32	price		= message->getUint32();
-    uint32	Time		= message->getUint32();
-
-    message->getStringUnicode16(Description);
-
-    //premium Flag
-    uint8	premium	= message->getUint8();
-
-    if(!(playerObject && playerObject->isConnected()))
+    if(!player || !player->isConnected())
     {
-        //some error
-        gMessageLib->sendCreateAuctionItemResponseMessage(playerObject,ItemID,1);
         return;
     }
 
-    //auction description
-    Description.convert(BSTRType_ANSI);
+    const uint64	thingId		= message->getUint64();
+    const uint64	terminalId	= message->getUint64();
+    const uint32	price		= message->getUint32();
+    const uint32	seconds		= message->getUint32();
+    BString			description;
+    message->getStringUnicode16(description);
+    const uint8		premium		= message->getUint8();
 
-    if(Description.getLength() >= 1024)
-        Description.setLength(1024);
+    const uint64	playerId	= player->getId();
+    TangibleObject*	thing		= dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(thingId));
+    const uint32	highest		= gWorldConfig->getConfiguration<uint32>("Server_Bazaar_MaxPrice",20000);
+    uint32			refusal		= 0;
 
-    std::string theDescription = mDatabase->escapeString(Description.getAnsi());
-
-
-    TangibleObject*		requestedObject		= dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(ItemID));
-    
-	if(!requestedObject)    {
-        //cave we might sell datapad schematics, too
-        return;
-    }
-
-    // it has been promised to someone else, or its structure is on the way
-    Deed* deed = dynamic_cast<Deed*>(requestedObject);
-    if(playerObject->getTrade()->isOffered(requestedObject) || (deed && deed->isBeingPlaced()))    {
-        gMessageLib->sendCreateAuctionItemResponseMessage(playerObject,ItemID,2);
-        return;
-    }
-	
-	Item*				item				= dynamic_cast<Item*>(requestedObject);
-
-    //it might be a resourcecontaine - so its a tangibleObject
-    //however only items can be equipped
-    if (item)    {
-        //unequips the item in case it is equipped
-        playerObject->getEquipManager()->unEquipItem(item);
-
-        //will destroy any temporary placed instruments
-        checkPlacedInstrument(item,client);
-    }
-
-    if(price > (uint32)gWorldConfig->getConfiguration<uint32>("Server_Bazaar_MaxPrice",20000))
+    if(!_isAtTerminal(player,terminalId) || player->getTrade()->isAtBazaar())
     {
-        //to expensive!!!
-        gMessageLib->sendCreateAuctionItemResponseMessage(playerObject,ItemID,4);
+        refusal = 3;	// The local market is malfunctioning.
+    }
+    else if(price > highest)
+    {
+        // The client's text for this number names 20000 credits itself.
+        refusal = (highest == 20000) ? 14 : 4;
+    }
+    else
+    {
+        refusal = player->getTrade()->checkSale(thing);
+    }
+
+    if(refusal)
+    {
+        LOG(INFO) << "Bazaar: " << playerId << " can't sell " << thingId << " at " << terminalId << " (" << refusal << ")";
+        gMessageLib->sendCreateAuctionItemResponseMessage(player,thingId,refusal);
         return;
     }
 
-    //just initialize some things in case we get something which is not a tano
-    uint32 category = requestedObject->getCategoryBazaar();
+    // the fee depends on his skill
+    int32 fee = premium ? 100 : 20;
 
-    BString name, customName, tang;
-
-    uint32 itemType = 0;
-
-    //get the proper name
-    name		= requestedObject->getBazaarName();
-    customName	= requestedObject->getCustomName();
-    if(customName.getLength()>0)
+    if(player->checkSkill(SMSkill_Merchant_Sales_1))
     {
-        customName.convert(BSTRType_ANSI);
-        name = customName ;
-    }
-
-    std::string theName = mDatabase->escapeString(name.getAnsi());
-
-    itemType	= requestedObject->getTangibleGroup();
-    tang		= requestedObject->getBazaarTang();
-
-    // check for funds
-    // and calculate for fees dependend on skill
-
-    int32 fee = 20;
-
-    if(premium)    {
-        fee = 100;
-    }
-
-    if(playerObject->checkSkill(SMSkill_Merchant_Sales_1))    {
         //efficiency 1
-        fee = 16;
-        if(premium)	{
-            fee = 80;
-        }
+        fee = premium ? 80 : 16;
     }
-    else if(playerObject->checkSkill(SMSkill_Merchant_Sales_3))    {
+    else if(player->checkSkill(SMSkill_Merchant_Sales_3))
+    {
         //efficiency 3
-        fee = 12;
-        if(premium)	{
-            fee = 80;
-        }
+        fee = premium ? 80 : 12;
     }
 
+    // from the bank first, the rest in cash
+    Bank*		bank		= dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+    Inventory*	inventory	= dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+    const int32	fromBank	= bank ? std::min(bank->credits(),fee) : 0;
+    const int32	fromCash	= fee - fromBank;
 
-    if(!playerObject->checkDeductCredits(fee))	{
-        //we cannot afford the listing
-        gMessageLib->sendCreateAuctionItemResponseMessage(playerObject,ItemID,9);
+    if(!inventory || inventory->getCredits() < fromCash)
+    {
+        gMessageLib->sendCreateAuctionItemResponseMessage(player,thingId,9);	// You do not have enough credits.
         return;
-
     }
 
-    //=============================================================================
-    //prepare our transaction
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_CheckListingsBazaar,client);
+    // a custom name that was loaded from the database is UTF-8 already
+    const BString		customName	= thing->getCustomName();
+    const std::string	name		= !customName.getLength() ? thing->getBazaarName().getAnsi()
+                                    : customName.getType() == BSTRType_ANSI ? customName.getAnsi() : customName.getUtf8();
 
-    Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+    // will destroy any temporary placed instruments
+    checkPlacedInstrument(dynamic_cast<Item*>(thing),client);
 
-    //we give the amounts of money to be taken from bank and inventory directly to the
-    //transaction in the next async call
+    // The ChatServer reads name and words into 128 and 1024 bytes.
+    const DatabaseParams params = { std::to_string(thingId), std::to_string(thing->getTangibleGroup()), std::to_string(playerId),
+        std::to_string(terminalId), std::to_string(auction), std::to_string(price), std::to_string(seconds), premium ? "1" : "0",
+        std::to_string(thing->getCategoryBazaar()), cutText(name,127), cutText(description.getUtf8(),1023), thing->getBazaarTang().getAnsi(),
+        std::to_string(fromCash), std::to_string(fromBank) };
 
-    if(bank->credits() < fee)	{
-        asyncContainer->amountbank = bank->credits();
-        asyncContainer->amountcash = fee - bank->credits();
+    inventory->setCredits(inventory->getCredits() - fromCash);
+    player->getTrade()->startAtBazaar(thingId,thing);
+
+    callTrade(mDatabase,"sf_TradeList","list",thingId,playerId,params,[=] (int64_t outcome)
+    {
+        _finishSale(playerId,thingId,fromCash,outcome);
+    });
+}
+
+//=======================================================================================================================
+
+void TradeManager::_finishSale(uint64 playerId, uint64 thingId, int32 fromCash, int64 outcome)
+{
+    PlayerObject* player = _finishAtBazaar(playerId,thingId,fromCash,outcome);
+
+    gMessageLib->sendCreateAuctionItemResponseMessage(player,thingId,saleAnswer(outcome));
+
+    if(isTradeRefused(outcome))
+    {
+        return;
     }
-    else    {
-        asyncContainer->amountbank = fee;
-        asyncContainer->amountcash = 0;
+
+    // It belongs to the terminal now. Out of the zone, but not out of the database.
+    if(Object* thing = gWorldManager->getObjectById(thingId))
+    {
+        if(player)
+        {
+            closeWindows(player,thing);
+        }
+        if(Object* container = gWorldManager->getObjectById(thing->getParentId()))
+        {
+            gContainerManager->removeObject(thing,container);
+        }
+        gContainerManager->unRegisterWatchersFromObject(thing);
+        gWorldManager->destroyObject(thing);
+    }
+}
+
+//=======================================================================================================================
+//
+// He bids the price of what is for sale. The ChatServer adds the terminal he has
+// opened.
+//
+
+void TradeManager::_processTradeBuy(Message* message,DispatchClient* client)
+{
+    const uint64	listing		= message->getUint64();
+    const uint64	terminalId	= message->getUint64();
+    const uint32	price		= message->getUint32();
+    PlayerObject*	player		= gWorldManager->getPlayerByAccId(client->getAccountId());
+    Inventory*		inventory	= player ? dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
+
+    // He may have left the zone since: nothing is paid, it stays for sale.
+    if(!inventory)
+    {
+        return;
     }
 
-    asyncContainer->tangible	= requestedObject;
-    asyncContainer->player1		= playerObject;
-    asyncContainer->BazaarID	= VendorID;
-    asyncContainer->crc			= category;
-    asyncContainer->time		= Time;
-    asyncContainer->mClient		= client;
-    asyncContainer->auctionType = auction;
-    asyncContainer->premium		= premium;
-    asyncContainer->itemType	= itemType;
-    asyncContainer->price		= price;
-    asyncContainer->name		= theName.c_str();
-    asyncContainer->description	= theDescription.c_str();
-    asyncContainer->tang		= tang;
+    if(!_isAtTerminal(player,terminalId) || player->getTrade()->isAtBazaar() || price > static_cast<uint32>(std::numeric_limits<int32>::max()))
+    {
+        LOG(INFO) << "Bazaar: " << player->getId() << " can't buy " << listing << " at " << terminalId;
+        gMessageLib->sendBidAuctionResponseMessage(player,listing,10);	// The purchase failed.
+        return;
+    }
 
+    // cash first, the rest from the bank
+    const uint64	playerId	= player->getId();
+    const int32		fromCash	= std::min(inventory->getCredits(),static_cast<int32>(price));
 
-    int8 sql[200];
-    sprintf(sql,"Select * FROM commerce_auction WHERE owner_id = '%" PRIu64 "'", playerObject->getId());
-    mDatabase->executeSqlAsync(this,asyncContainer,sql);
+    inventory->setCredits(inventory->getCredits() - fromCash);
+    player->getTrade()->startAtBazaar(listing);
 
+    callTrade(mDatabase,"sf_TradeBuy","buy",listing,playerId,{ std::to_string(listing), std::to_string(playerId), std::to_string(terminalId),
+        std::to_string(price), std::to_string(fromCash), std::to_string(price - fromCash) },[=] (int64_t outcome)
+    {
+        PlayerObject* player = _finishAtBazaar(playerId,listing,fromCash,outcome);
 
+        gMessageLib->sendBidAuctionResponseMessage(player,listing,purchaseAnswer(outcome));
+
+        // The ChatServer writes to both and shows the seller his credits, wherever he is. If
+        // the buyer has left it finds out by itself, a few seconds later.
+        if(outcome > 0)
+        {
+            gMessageLib->sendTradeDone(player,outcome);
+        }
+    });
+}
+
+//=======================================================================================================================
+//
+// Something he has bought or taken back, or that wasn't sold in time.
+//
+
+void TradeManager::_processTradeFetch(Message* message,DispatchClient* client)
+{
+    const uint64	listing		= message->getUint64();
+    const uint64	terminalId	= message->getUint64();
+    PlayerObject*	player		= gWorldManager->getPlayerByAccId(client->getAccountId());
+    Inventory*		inventory	= player ? dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
+
+    if(!inventory)
+    {
+        return;
+    }
+
+    if(!_isAtTerminal(player,terminalId) || player->getTrade()->isAtBazaar())
+    {
+        LOG(INFO) << "Bazaar: " << player->getId() << " can't fetch " << listing << " at " << terminalId;
+        gMessageLib->sendRetrieveAuctionItemResponseMessage(player,listing,3);	// You cannot retrieve the item right now.
+        return;
+    }
+
+    if(!inventory->checkCapacity(1,player,false))
+    {
+        gMessageLib->sendRetrieveAuctionItemResponseMessage(player,listing,12);	// You have no room in your inventory to retrieve this item.
+        return;
+    }
+
+    const uint64 playerId = player->getId();
+    player->getTrade()->startAtBazaar(listing);
+
+    callTrade(mDatabase,"sf_TradeFetch","fetch",listing,playerId,{ std::to_string(listing), std::to_string(playerId), std::to_string(terminalId) },[=] (int64_t outcome)
+    {
+        PlayerObject* player = _finishAtBazaar(playerId,listing,0,outcome);
+        if(!player)
+        {
+            return;
+        }
+
+        gMessageLib->sendRetrieveAuctionItemResponseMessage(player,listing,fetchAnswer(outcome));
+
+        if(outcome > 0)
+        {
+            _load(outcome);
+        }
+    });
+}
+
+//=======================================================================================================================
+//
+// The database has answered. Returns the player if he is still here, with what he
+// didn't pay or sell after all given back. Whoever has left the zone meanwhile, or
+// left and come back, has everything there already as it was decided.
+//
+
+PlayerObject* TradeManager::_finishAtBazaar(uint64 playerId, uint64 listing, int32 fromCash, int64 outcome)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+
+    if(!player || !player->getTrade()->finishAtBazaar(listing))
+    {
+        return NULL;
+    }
+
+    if(outcome < 0)
+    {
+        LOG(INFO) << "Bazaar: " << listing << " for " << playerId << " refused by the database (" << outcome << ")";
+    }
+
+    player->getTrade()->updateCash(isTradeRefused(outcome) ? fromCash : 0);
+    player->refreshBankCredits();
+    return player;
+}
+
+//=======================================================================================================================
+//
+// The fetched thing is in his inventory in the database; this brings it into the
+// zone. The line in trade_log says what it is.
+//
+
+void TradeManager::_load(int64 logId)
+{
+    mDatabase->executePreparedAsync(std::string("SELECT listing_id, item_group FROM ") + mDatabase->galaxy() + ".trade_log WHERE id = ?",
+        { std::to_string(logId) },[=] (DatabaseResult* result)
+    {
+        if(result && result->getResultSet() && result->getResultSet()->next())
+        {
+            gObjectFactory->createIteminInventory(this,result->getResultSet()->getUInt64(1),static_cast<TangibleGroup>(result->getResultSet()->getUInt(2)));
+        }
+        else
+        {
+            LOG(WARNING) << "Bazaar: what was fetched with trade_log " << logId << " can't be loaded, its owner has it at his next login";
+        }
+    });
+}
+
+//=======================================================================================================================
+
+void TradeManager::handleObjectReady(Object* object,DispatchClient* client)
+{
+    // He may have left in the meantime, or be back already and have it.
+    Inventory* inventory = dynamic_cast<Inventory*>(gWorldManager->getObjectById(object->getParentId()));
+
+    if(!inventory || gWorldManager->existObject(object))
+    {
+        delete object;
+        return;
+    }
+
+    inventory->handleObjectReady(object,client);
 }
 
 //=======================================================================================================================

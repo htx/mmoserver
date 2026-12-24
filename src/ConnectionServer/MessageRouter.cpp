@@ -80,6 +80,7 @@ void MessageRouter::RouteMessage(Message* message, ConnectionClient* client)
     uint8 routed      = message->getRouted();    // source
     
     // If the message is from a client (routed == 0) lookup the opcode and route to the default server.
+    // The ClientManager has taken off any routing header a client made up, and dropped what only servers send.
     if(routed == 0)
     {
         // Get our opcode so we can lookup the default route
