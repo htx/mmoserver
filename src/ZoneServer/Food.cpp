@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ContainerManager.h"
 #include "CraftingSession.h"
 #include "Inventory.h"
+#include "LastingManager.h"
 #include "MedicManager.h"
 #include "NPCObject.h"
 #include "ObjectFactory.h"
@@ -280,7 +281,7 @@ bool Food::_effect(PlayerObject* player, const Meal& meal)
         tell(player, "combat_effects:feel_hungry");
         return true;
     case MealEffect::SlowDots:
-        if(!gCombatManager->shortenLasting(player, amount))
+        if(!gLastingManager->shorten(player, amount))
         {
             tell(player, kNoUse);
             return false;

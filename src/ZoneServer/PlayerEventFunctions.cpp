@@ -104,63 +104,28 @@ void PlayerObject::onItemDeleteEvent(const ItemDeleteEvent* event)
 }
 
 //=============================================================================
-// this event manages injury treatment cooldowns.
 //
+// a healer may heal damage, do another Quick Heal, heal wounds again
+//
+
 void PlayerObject::onInjuryTreatment(const InjuryTreatmentEvent* event)
 {
-    uint64 now = gWorldManager->GetCurrentGlobalTick();
-    uint64 t = event->getInjuryTreatmentTime();
-
-    if(now > t)
-    {
-        this->togglePlayerCustomFlagOff(PlayerCustomFlag_InjuryTreatment);
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_58"), this);
-    }
-
-    //have to call once more so we can get back here...
-    else
-    {
-        mObjectController.addEvent(new InjuryTreatmentEvent(t), t-now);
-    }
+    togglePlayerCustomFlagOff(PlayerCustomFlag_InjuryTreatment);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_58"), this);
 }
+
 //=============================================================================
-// this event manages quickheal injury treatment cooldowns.
-//
+
 void PlayerObject::onQuickHealInjuryTreatment(const QuickHealInjuryTreatmentEvent* event)
 {
-    uint64 now = gWorldManager->GetCurrentGlobalTick();
-    uint64 t = event->getQuickHealInjuryTreatmentTime();
-
-    if(now > t)
-    {
-        this->togglePlayerCustomFlagOff(PlayerCustomFlag_QuickHealInjuryTreatment);
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_58"), this);
-    }
-
-    //have to call once more so we can get back here...
-    else
-    {
-        mObjectController.addEvent(new QuickHealInjuryTreatmentEvent(t), t-now);
-    }
+    togglePlayerCustomFlagOff(PlayerCustomFlag_QuickHealInjuryTreatment);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_58"), this);
 }
 
 //=============================================================================
-// this event manages wound treatment cooldowns.
-//
+
 void PlayerObject::onWoundTreatment(const WoundTreatmentEvent* event)
 {
-    uint64 now = gWorldManager->GetCurrentGlobalTick();
-    uint64 t = event->getWoundTreatmentTime();
-
-    if(now >  t)
-    {
-        this->togglePlayerCustomFlagOff(PlayerCustomFlag_WoundTreatment);
-
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_59"), this);
-    }
-    //have to call once more so we can get back here...
-    else
-    {
-        mObjectController.addEvent(new WoundTreatmentEvent(t), t-now);
-    }
+    togglePlayerCustomFlagOff(PlayerCustomFlag_WoundTreatment);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_59"), this);
 }

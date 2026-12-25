@@ -75,3 +75,64 @@ double MedicineRules::sickAgain(double whether, double when) const
     const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
     return rules ? rules->sickAgain(whether, when) : 0;
 }
+
+bool MedicineRules::healingCost(Treatment treatment, double fatigue, HealingCost& cost) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    int32_t data[4] = {};
+    if (!rules || rules->healingCost(static_cast<int32_t>(treatment), fatigue, data) < 0)
+    {
+        return false;
+    }
+    cost = { data[0], data[1], data[2], data[3] };
+    return true;
+}
+
+double MedicineRules::heals(Treatment treatment, const Healing& healing) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    return rules ? rules->heals(static_cast<int32_t>(treatment), &healing) : -1;
+}
+
+double MedicineRules::healingWait(Treatment treatment, double speed, double less) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    return rules ? rules->healingWait(static_cast<int32_t>(treatment), speed, less) : -1;
+}
+
+double MedicineRules::healingRange(double range, double skill) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    return rules ? rules->healingRange(range, skill) : -1;
+}
+
+double MedicineRules::healingExperience(Treatment treatment, double healed) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    return rules ? rules->healingExperience(static_cast<int32_t>(treatment), healed) : -1;
+}
+
+double MedicineRules::placeRating(HealingSite site, const std::string& what) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    return rules ? rules->placeRating(static_cast<int32_t>(site), what.c_str()) : -1;
+}
+
+bool MedicineRules::lasting(common::LastingKind kind, double strength, double seconds, double interval, LastingTicks& ticks) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    double data[5] = {};
+    const int32_t count = rules ? rules->lasting(static_cast<int32_t>(kind), strength, seconds, interval, data) : -1;
+    if (count <= 0)
+    {
+        return false;
+    }
+    ticks = { count, data[0], data[1], data[2], data[3], data[4] };
+    return true;
+}
+
+double MedicineRules::lastingChance(double potency, const Resistance& against) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    return rules ? rules->lastingChance(potency, against.skill, against.medicine, against.food) : -1;
+}

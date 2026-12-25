@@ -48,6 +48,7 @@ class NPCObject;
 class SpawnData;
 class Weapon;
 struct CombatAttack;
+struct CreatureSpecial;
 
 //======================================================================================================================
 //
@@ -131,7 +132,10 @@ private:
     // Whether this attack is one of the creature's special attacks: 0 or 1 for
     // the first or the second, and then its effect is added to the attack; -1 for
     // a plain one.
-    int		_chooseSpecial(AttackableCreature* attacker, CreatureObject* defender, CombatAttack& attack);
+    // poison: its strength is 0 if the attack leaves neither poison nor disease; its pool is empty for the
+    // one the attack hits.
+    int		_chooseSpecial(AttackableCreature* attacker, CreatureObject* defender, CombatAttack& attack, CreatureSpecial& poison);
+    void	_poison(AttackableCreature* attacker, CreatureObject* defender, const CreatureSpecial& poison, const std::string& hit, const std::string& name);
     void	setTargetDirection(AttackableCreature* npc);
     // void			_setupDatabindings();
     // void			_destroyDatabindings();

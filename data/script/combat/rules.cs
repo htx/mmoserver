@@ -335,9 +335,8 @@ public sealed class Rules : CombatRules
     private const double SpecialChance = 50;
     private const double SpecialDuration = 30;
 
-    // The names in the creature data and what they do. The poisons and diseases
-    // there are missing on purpose, until there are any (docs/COMBAT.md, "Creatures'
-    // special attacks"): a creature doesn't use an attack that isn't in here.
+    // The names in the creature data and what they do. A creature doesn't use an attack
+    // that isn't in here, nor in CreaturePoisons.
     private static readonly Dictionary<string, CombatEffect> CreatureSpecials = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Stun Attack"] = Stun,
@@ -346,6 +345,36 @@ public sealed class Rules : CombatRules
         ["Intimidation Attack"] = Intimidate,
         ["Knockdown Attack"] = Knockdown,
         ["Posture Down Attack"] = PostureDown
+    };
+
+    // Creatures' poisons and diseases: "60 damage per 20 second tick over a 2 minute period", 90
+    // and 110 (wiki, Mild, Medium and Strong Poison), "1 damage per 40 second tick", 2 and 3 (Mild, Medium
+    // and Strong Disease). Poison goes at the health, "All creature Poison with the exception of poison
+    // spray target the health ham pool only" (wiki, Poison; the pages of the attacks say any of the
+    // three), a disease where the attack hits ("the same HAM pool targeting frequency mechanics that
+    // combat uses": Diseases). Whether it takes hold is only a matter of the potency (medicine rules, LastingChance).
+    // The potencies and the one, two and three hours are the wiki's own proposals.
+    // Several creatures' poisons add up, one from each (wiki, Poison; Common/LastingRules.h). It says so of the
+    // diseases, too; but one from every creature killed in an hour would leave a beginner no health:
+    // our own choice.
+    private static readonly LastingAttack MildPoison = new(LastingKind.Poison, Pool.Health, 60, 120, 20, 50, AddsUp: true);
+    private static readonly LastingAttack MediumPoison = new(LastingKind.Poison, Pool.Health, 90, 120, 20, 100, AddsUp: true);
+    private static readonly LastingAttack StrongPoison = new(LastingKind.Poison, Pool.Health, 110, 120, 20, 150, AddsUp: true);
+    private static readonly LastingAttack MildDisease = new(LastingKind.Disease, null, 1, 3600, 40, 50, AddsUp: false);
+    private static readonly LastingAttack MediumDisease = new(LastingKind.Disease, null, 2, 7200, 40, 100, AddsUp: false);
+    private static readonly LastingAttack StrongDisease = new(LastingKind.Disease, null, 3, 10800, 40, 150, AddsUp: false);
+
+    private static readonly Dictionary<string, LastingAttack> CreaturePoisons = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Mild Poison Attack"] = MildPoison,
+        ["Mild Poison"] = MildPoison,
+        ["Medium Poison"] = MediumPoison,
+        ["Strong Poison"] = StrongPoison,
+        ["Mild Disease Attack"] = MildDisease,
+        ["Mild Disease"] = MildDisease,
+        // no creature here has these two
+        ["Medium Disease"] = MediumDisease,
+        ["Strong Disease"] = StrongDisease
     };
 
     // Self buffs: Berserk and Center of Being -------------------------------------
@@ -428,9 +457,10 @@ public sealed class Rules : CombatRules
     // What a special makes of its hit is in the command table: how much of it each tick
     // does and for how long (migration 157, with the sources). Bleeding ticks every 20
     // seconds, fire every 10 (wiki, Bleeds and Fire Dots; "Mindshots 101" by
-    // WayneInAustin, for Bounty Hunters' fire "Bounty Hunter 9 (Source)").
-    private const double BleedInterval = 20;
-    private const double FireInterval = 10;
+    // WayneInAustin, for Bounty Hunters' fire "Bounty Hunter 9 (Source)"). The medicine rules
+    // have the same for what bleeds and burns by itself.
+    internal const double BleedInterval = 20;
+    internal const double FireInterval = 10;
 
     // "Players have at least a 5% chance to resist any dot no matter what" (wiki, Dot
     // Application Chance). The resistances of clothes and food aren't done: no item here
@@ -450,15 +480,15 @@ public sealed class Rules : CombatRules
     // and Wounds; the client: "can wreak havoc with a target's Health pool drain and
     // regeneration rates"). How much is the wiki's own proposal: all of them together a
     // fifth of one tick, and at least 1 each time.
-    private const double BleedWounds = 0.2;
+    internal const double BleedWounds = 0.2;
 
     // Fire wounds its pool: each tick 2% of the hit, and 1% more of that for each point of
     // battle fatigue the target has ("All you want to know about Commando specials",
     // Zhorx, August 2004; the second part is "my guess" there). The battle fatigue it leaves,
     // 7.5% of the tick, the wiki took over from the diseases (Fire Dots).
-    private const double FireWounds = 0.02;
-    private const double FireWoundsGrow = 1;
-    private const double FireFatigue = 0.075;
+    internal const double FireWounds = 0.02;
+    internal const double FireWoundsGrow = 1;
+    internal const double FireFatigue = 0.075;
 
     // Incapacitation ---------------------------------------------------------------
 
@@ -994,7 +1024,8 @@ public sealed class Rules : CombatRules
 
     // Now and then one of the special attacks that can do something to this target;
     // of two, either.
-    public override CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile)
+    public override CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile,
+        IReadOnlyCollection<LastingKind> immune)
     {
         if (Roll() * 100 >= SpecialShare)
         {
@@ -1007,6 +1038,10 @@ public sealed class Rules : CombatRules
             {
                 double duration = effect is Knockdown or PostureDown ? PostureEffectDuration : SpecialDuration;
                 useful.Add(new CreatureSpecial(i, effect, new EffectChance(SpecialChance, duration)));
+            }
+            else if (CreaturePoisons.TryGetValue(names[i], out LastingAttack? lasting) && !immune.Contains(lasting.Kind))
+            {
+                useful.Add(new CreatureSpecial(i, default, default, lasting));
             }
         }
         return useful.Count == 0 ? null : useful[(int)(Roll() * useful.Count)];

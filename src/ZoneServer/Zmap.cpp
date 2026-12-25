@@ -171,6 +171,21 @@ std::shared_ptr<RegionObject> zmap::findRegion(uint64_t region_id) {
     return (it != subCells.end()) ? (*it).second : nullptr;
 }
 
+std::shared_ptr<RegionObject> zmap::findRegionAt(float x, float z, uint32 region_type) {
+    const auto cell = ZMapCells.find(_getCellId(x, z));
+    if (cell == ZMapCells.end()) {
+        return nullptr;
+    }
+    for (const std::shared_ptr<Object>& object : cell->second->SubCells) {
+        const auto region = std::static_pointer_cast<RegionObject>(object);
+        if (static_cast<uint32>(region->getRegionType()) == region_type
+                && IsPointInRegion(glm::vec2(x, z), glm::vec2(region->mPosition.x, region->mPosition.z), region->getWidth(), region->getHeight())) {
+            return region;
+        }
+    }
+    return nullptr;
+}
+
 bool zmap::isObjectInRegion(Object* object, uint64 region_id) {
     auto it = find_if(subCells.begin(), subCells.end(), [this, object, region_id] (const SubCellMap::value_type& map_entry) {
         return isObjectInRegionBoundary_(object, map_entry.second);

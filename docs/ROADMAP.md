@@ -113,7 +113,7 @@ and friends (#21).
    guarded the town, and they joined a fight they saw on the side of a
    player in favour with their faction.
 5. **Finish the combat professions**: the remaining states, poison and disease, the
-   medic review (stimpacks, `KNOWN_ISSUES.md` #25), the elites and cones;
+   medics (`KNOWN_ISSUES.md` #109), the elites and cones;
    then the professions with commands but no effects (squad leader,
    commando, bounty hunter with bounty missions, ranger, the smuggler's Dirty Fighting
    and Underworld; his slicing is done, `SLICING.md`).

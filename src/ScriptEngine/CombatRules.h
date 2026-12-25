@@ -32,6 +32,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string>
 #include <vector>
 
+#include "Common/LastingRules.h"
+
 // The combat rules (data/script/combat/rules.cs): what an attack does. The
 // zone fills a CombatAttack from its objects, the rules work out the outcome.
 // They are called directly, not started like other scripts. When there are
@@ -115,6 +117,22 @@ struct CombatEffect
 
     float chance;
     float duration;
+};
+
+// A creature's special attack.
+struct CreatureSpecial
+{
+    int                 which = 0;      // of its own, from 0
+    std::string         name;           // the effect it tries ("stun"); empty: it leaves a poison or a disease
+    CombatEffect        effect;
+
+    common::LastingKind kind = common::LastingKind::Poison;
+    std::string         pool;           // empty: the one it hits
+    int32_t             strength = 0;   // of a tick
+    float               seconds = 0;
+    float               interval = 0;
+    int32_t             potency = 0;
+    bool                addsUp = false; // with the same of other creatures
 };
 
 struct CombatAttack
@@ -259,10 +277,10 @@ public:
     bool            selfBuff(const std::string& name, const CombatAttack& attack, std::string& buff,
                              float& strength, float& duration, std::string& reason, float* delay = nullptr);
     // A creature attacks: whether with one of its special attacks (their names in
-    // the creature data, "Stun Attack"); then which, from 0, and the effect it
-    // tries ("stun"). futile: the effects the target has or can't take now.
+    // the creature data, "Stun Attack"). futile: the effects the target has or can't
+    // take now, "poison" and "disease" if they never hurt it.
     bool            creatureSpecial(const std::vector<std::string>& names, const std::vector<std::string>& futile,
-                                    int& which, std::string& name, CombatEffect& effect);
+                                    CreatureSpecial& special);
     // A scout's harvest of a creature table quantity with the given
     // creature_harvesting skill mod: units and scout XP.
     bool            harvest(int quantity, int skill, int& amount, int& xp);

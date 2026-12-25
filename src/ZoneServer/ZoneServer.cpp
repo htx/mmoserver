@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "EntertainerManager.h"
 #include "ForageManager.h"
 #include "GroupManager.h"
+#include "LastingManager.h"
 #include "MedicManager.h"
 #include "NpcManager.h"
 #include "ScoutManager.h"
@@ -316,6 +317,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     gStateManager.loadStateMaps();
     UIManager::Init(mDatabase,mMessageDispatch);
     CombatManager::Init(mDatabase);
+    LastingManager::Init(mDatabase);
     TravelMapHandler::Init(mDatabase,mMessageDispatch,zoneId);
     CharSheetManager::Init(mDatabase,mMessageDispatch);
     TradeManager::Init(mDatabase,mMessageDispatch);

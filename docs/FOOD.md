@@ -24,23 +24,23 @@ Corellian Brandy after Thakitillo is refused (`combat_effects:already_affected`)
 | Crispic, Citros Snow Cake | `attack_accuracy_eff`, `duration` | adds to `ranged_accuracy` and `melee_accuracy` |
 | Air Cake, Pikatta Pie, Deneelian Fizz Pudding | `dodge_attack_eff`, `duration` | attacks miss (docs/COMBAT.md) |
 | Blood Chowder | `bleed_resist_eff`, `duration` | so many percent of the bleedings don't take hold |
+| Cho-Nor-Hoola | `poison_disease_resist_eff`, `duration` | so many percent of the poisons and diseases don't take hold (docs/MEDICINE.md) |
 | Trimpian | `fire_resist_eff`, `duration` | so many percent less from heat and from hits that burn, and so from the fire they leave. It doesn't help who burns already |
 | T'ssolok | `accelerate_entertainer_buff_eff`, `duration` | for the entertainer: his audience's buffs need so many percent less time |
 | Synthsteak, Exo-Protein Wafers, Flameout | `mitigate_damage_eff`, `mitigate_damage_dur` | so many percent less damage, before the armour, from so many attacks that hit |
-| Havla, Ruby Bliel | `heal_recovery_eff`, `heal_recovery_dur` | so many percent less to wait after so many heals, at least a second |
+| Havla, Ruby Bliel | `heal_recovery_eff`, `heal_recovery_dur` | so many percent less to wait after so many heals: at least a second for wounds, 4 for damage (docs/MEDICINE.md) |
 | Ormachek | `xp_increase_eff`, `xp_increase_dur` | more experience, so many times; not for crafting |
 | Pyollian Cake; Bespin Port | `craft_bonus_eff`; `experiment_bonus_eff` | added to the skill for the next assembly; the next experiment |
 | Cavaellin Creams, Starshine Surprise | `incap_recovery_eff` | the next incapacitation is so many percent shorter |
 | Gorrnar | `reduce_clone_wounds_eff` | the next clone has so many percent less wounds. The only one that outlives death |
 | Blue Milk, Aitha | `mind_heal` | heals mind at once |
 | T'illa T'iil | `food_reduce_v1` | so many points of food leave the stomach |
-| Dustcrepe | `slow_dot_v1` | bleeding and fire last so many percent less of the time they have left; once in 15 minutes |
+| Dustcrepe | `slow_dot_v1` | bleeding, fire, poison and disease last so many percent less of the time they have left; once in 15 minutes |
 | K-18 Rations, Parwan Nutricake | `burst_run_v1`, `burst_run_v2` | Burst Run at once, for so many percent less, and so many percent less rest |
 | Jaar | `wookiee_roar_v1` | Wookiees roar at once: everyone within 15 m they may fight is intimidated for 30 s, with a chance of 25 and so many percent |
 | Karkan Ribenes | `enhanced_regen_v1` | Trandoshans regenerate at once: 175 constitution and so many percent of it more, for 5 minutes |
 | Blap Biscuit, Felbar, Pastebread, Sweesonberry Rolls | `race_restriction` | for pets: refused |
 | Smuggler's Delight | `reduce_spice_downtime_eff` | the downer of the next spice is so many percent shorter (docs/SPICE.md) |
-| Cho-Nor-Hoola | `poison_disease_resist_eff` | refused (`no_additional_effect`) while there is no poison and no disease. `NotYet` in the script |
 | bread, melons, puffcake... | none | only for the taste. A bite fills 10, our own choice (migration 161) |
 | soypro, protato, sweet cake mix, bantha butter, alcohol | none | components: can be eaten, and fill nothing ("Soypro is a component, so it has 0 filling": Chef FAQ 3) |
 | the seventeen spices | `attr_*`, `duration` | docs/SPICE.md. They fill nothing |
@@ -113,11 +113,11 @@ Effects, Chef Special Effect Foods, Food Crafting, Regeneration and Incapacitati
 What was a bug then isn't copied: doses lost to a refusal, Havla and Ruby Bliel without effect, T'ssolok without effect,
 45 minutes to an empty stomach.
 
-Our own choices: whole numbers; at least a second between heals; food that would do nothing is refused (mind already full, nothing
+Our own choices: whole numbers; food that would do nothing is refused (mind already full, nothing
 to digest, no bleeding); at most 90% of anything taken away; the roar all around instead of in front; time that goes on offline;
 `Quantity` no longer shown on Bofa Treat.
 
 ## Not done
 
-Feeding pets, poison and disease, `/eat`, the innate commands themselves (`/regeneration`, `/wookieeRoar`...), eating
+Feeding pets, `/eat`, the innate commands themselves (`/regeneration`, `/wookieeRoar`...), eating
 animations.

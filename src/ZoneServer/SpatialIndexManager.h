@@ -103,6 +103,8 @@ class SpatialIndexManager : public DatabaseCallback, public TimerCallback
 		void					RemoveRegion(std::shared_ptr<RegionObject> remove_region);
 		void					addRegion(std::shared_ptr<RegionObject> region);
 		std::shared_ptr<RegionObject> findRegion(uint64_t id);
+    // The region of this kind around a place outdoors, if there is one.
+    std::shared_ptr<RegionObject> findRegionAt(const glm::vec3& position, uint32 region_type);
 
 
 		//place Objects in the spatialIndex / cells 

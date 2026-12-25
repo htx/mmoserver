@@ -26,8 +26,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ObjectController.h"
+#include "MedicManager.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
+#include "PlayerObject.h"
 #include "MessageLib/MessageLib.h"
 
 #include "DatabaseManager/Database.h"
@@ -54,6 +56,10 @@ void ObjectController::_handleHealState(uint64 targetId,Message* message,ObjectC
 
 void ObjectController::_handleCurePoison(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->cure(medic, common::LastingKind::Poison, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -63,6 +69,10 @@ void ObjectController::_handleCurePoison(uint64 targetId,Message* message,Object
 
 void ObjectController::_handleCureDisease(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->cure(medic, common::LastingKind::Disease, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -72,6 +82,10 @@ void ObjectController::_handleCureDisease(uint64 targetId,Message* message,Objec
 
 void ObjectController::_handleExtinguishFire(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->cure(medic, common::LastingKind::Fire, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -81,6 +95,10 @@ void ObjectController::_handleExtinguishFire(uint64 targetId,Message* message,Ob
 
 void ObjectController::_handleHealEnhance(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->enhance(medic, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================

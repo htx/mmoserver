@@ -487,20 +487,9 @@ int32 Ham::updatePropertyValue(uint8 barIndex,uint8 valueIndex,int32 propertyDel
             mHamBars[barIndex]->updateCurrentHitpoints(-mod);
         }
 
-        if((oV != mHamBars[barIndex]->getCurrentHitPoints())&& sendUpdate)
+        if (sendUpdate)
         {
-            //creo 6 is current ham only apply update when changed
-            gMessageLib->sendCurrentHitpointDeltasCreo6_Single(mParent, barIndex);
-        }
-
-        if(mod && sendUpdate)
-        {
-            gMessageLib->sendWoundUpdateCreo3(mParent, barIndex);
-
-            if((mParent->getType() == ObjType_Player)&&mod>0)
-            {
-                gMessageLib->sendCombatSpam(mParent,mParent,propertyDelta,"cbt_spam","wounded");
-            }
+            _tellWounds(barIndex, oV, mod);
         }
         /*}
 
@@ -540,6 +529,38 @@ int32 Ham::updatePropertyValue(uint8 barIndex,uint8 valueIndex,int32 propertyDel
     updateRegenRates();
     checkForRegen();
     return mod;
+}
+
+//===========================================================================
+
+void Ham::_tellWounds(uint8 barIndex, int32 before, int32 wounds)
+{
+    if (before != mHamBars[barIndex]->getCurrentHitPoints())
+    {
+        gMessageLib->sendCurrentHitpointDeltasCreo6_Single(mParent, barIndex);
+    }
+    if (wounds)
+    {
+        gMessageLib->sendWoundUpdateCreo3(mParent, barIndex);
+    }
+    if (wounds > 0 && mParent->getType() == ObjType_Player)
+    {
+        gMessageLib->sendCombatSpam(mParent, mParent, wounds, "cbt_spam", "wounded");
+    }
+}
+
+int32 Ham::addWounds(uint8 barIndex, int32 wounds)
+{
+    if (wounds <= 0)
+    {
+        return 0;
+    }
+    const int32 before = mHamBars[barIndex]->getCurrentHitPoints();
+    const int32 added = mHamBars[barIndex]->addWounds(wounds);
+    _tellWounds(barIndex, before, added);
+    updateRegenRates();
+    checkForRegen();
+    return added;
 }
 
 //===========================================================================

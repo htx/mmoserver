@@ -145,6 +145,17 @@ inline PoolValues ChangeWounds(PoolValues pool, int32_t wounds)
     return pool;
 }
 
+// Wounds that go in however little is left in the pool: those of damage over time, which has just emptied it,
+// and what a healer pays. A point of the maximum stays. What is in the pool only goes down to what
+// it can have then, and who has nothing left has nothing afterwards.
+inline PoolValues AddWounds(PoolValues pool, int32_t wounds)
+{
+    const int32_t room = std::max(std::max(pool.maximum, pool.own) - 1 - pool.wounds, 0);
+    pool.wounds += std::min(std::max(wounds, 0), room);
+    pool.current = std::min(pool.current, pool.Usable());
+    return pool;
+}
+
 // What armour takes from a secondary stat, which always is as high as it can be: whatever
 // came first, armour, buff or wound, it ends up the same. Health, action and mind never have
 // an encumbrance.

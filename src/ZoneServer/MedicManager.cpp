@@ -24,815 +24,1277 @@ License along with this library; if not, write to the Free Software
 Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
-#include <cstdint>
-
-#define NOMINMAX
-#include <algorithm>
-
-#ifdef _MSC_VER
-#include <regex>  // NOLINT
-#else
-#include <boost/regex.hpp>
-#endif
 
 #include "MedicManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+#include "Buff.h"
+#include "CampRegion.h"
+#include "CellObject.h"
+#include "CombatManager.h"
+#include "CraftingSession.h"
+#include "Faction.h"
 #include "InjuryTreatmentEvent.h"
-#include "WoundTreatmentEvent.h"
-#include "QuickHealInjuryTreatmentEvent.h"
 #include "Inventory.h"
+#include "LastingManager.h"
 #include "Medicine.h"
+#include "ObjectController.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
 #include "PlayerObject.h"
-#include "UIManager.h"
-#include "WorldManager.h"
-#include "ContainerManager.h"
-#include "WorldConfig.h"
-#include "ForageManager.h"
+#include "PlayerStructure.h"
+#include "QuickHealInjuryTreatmentEvent.h"
+#include "RadialMenu.h"
+#include "Sight.h"
+#include "SpatialIndexManager.h"
+#include "StateManager.h"
 #include "StructureManager.h"
-#include "Common/FoodRules.h"
-#include "NetworkManager/Message.h"
+#include "Trade.h"
+#include "UIManager.h"
+#include "WorldConfig.h"
+#include "WorldManager.h"
+#include "WoundTreatmentEvent.h"
+#include "Common/FactionRules.h"
 #include "MessageLib/MessageLib.h"
 #include "Utils/rand.h"
 
-#ifdef WIN32
-using std::regex;
-using std::smatch;
-using std::regex_search;
-using std::sregex_token_iterator;
-#else
-using boost::regex;
-using boost::smatch;
-using boost::regex_search;
-using boost::sregex_token_iterator;
-#endif
+using ::common::HealingOrder;
+using ::common::LastingKind;
+using ::common::OutOfBand;
 
 bool			MedicManager::mInsFlag = false;
 MedicManager*	MedicManager::mSingleton = NULL;
 
-//consts
-const char* const woundpack = "woundpack";
-const char* const stim = "stim";
-const char* const rangedstim = "ranged";
-const char* const self = "self";
-const char* const action = "action";
-const char* const constitution = "constitution";
-const char* const health = "health";
-const char* const quickness = "quickness";
-const char* const stamina = "stamina";
-const char* const strength = "strength";
+namespace
+{
 
+// The six stats whose wounds medicine heals, and the client's texts for them (healing_response):
+// to the healer about himself, about somebody else, and to the patient.
+const struct WoundTexts { uint8 bar; const char* name; const char* self; const char* other; const char* patient; } kWounds[] = {
+    { HamBar_Health,        "health",       "healing_response_49", "healing_response_52", "healing_response_55" },
+    { HamBar_Strength,      "strength",     "healing_response_19", "healing_response_31", "healing_response_40" },
+    { HamBar_Constitution,  "constitution", "healing_response_20", "healing_response_32", "healing_response_41" },
+    { HamBar_Action,        "action",       "healing_response_50", "healing_response_53", "healing_response_56" },
+    { HamBar_Quickness,     "quickness",    "healing_response_21", "healing_response_33", "healing_response_42" },
+    { HamBar_Stamina,       "stamina",      "healing_response_22", "healing_response_34", "healing_response_43" },
+};
 
+void tell(PlayerObject* player, const char* table, const char* text, uint64 about = 0, int32 number = 0)
+{
+    gMessageLib->SendSystemMessage(OutOfBand(table, text, 0, about, 0, number), player);
+}
+
+// "%NO heals you for %DI ..."
+void tellPatient(PlayerObject* patient, const char* text, PlayerObject* medic, int32 number)
+{
+    gMessageLib->SendSystemMessage(OutOfBand("healing_response", text, 0, 0, medic->getId(), number), patient);
+}
+
+// Some of the client's texts are only parts of a sentence, "You apply first aid to " and " applies
+// first aid to you.": the server has to put the name to them.
+void tellWithName(PlayerObject* player, const wchar_t* before, PlayerObject* named, const wchar_t* after)
+{
+    const std::string name = named->getFirstName().getAnsi();
+    gMessageLib->SendSystemMessage(before + std::wstring(name.begin(), name.end()) + after, player);
+}
+
+int32 woundsOf(PlayerObject* player, uint8 bar)
+{
+    return player->getHam()->getPropertyValue(bar, HamProperty_Wounds);
+}
+
+const ObjectControllerCmdProperties* commandOf(uint32 opcode)
+{
+    const auto found = gObjControllerCmdPropertyMap.find(opcode);
+    return found == gObjControllerCmdPropertyMap.end() ? nullptr : found->second;
+}
+
+// The building he is in, NULL outdoors.
+Object* buildingOf(PlayerObject* player)
+{
+    const CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
+    return cell ? gWorldManager->getObjectById(cell->getParentId()) : nullptr;
+}
+
+void showHealing(PlayerObject* medic, PlayerObject* patient, const char* effect)
+{
+    gMessageLib->sendCreatureAnimation(medic, BString(medic == patient ? "heal_self" : "heal_other"));
+    gMessageLib->sendPlayClientEffectObjectMessage(effect, "", patient);
+}
+
+double distanceOf(PlayerObject* one, PlayerObject* other)
+{
+    return glm::distance(one->getWorldPosition(), other->getWorldPosition());
+}
+
+// What is missing of health, action or mind. In a spice's downer the wounds can be larger than the
+// maximum: that isn't less than nothing.
+int32 missingOf(HamProperty& pool)
+{
+    return std::max(pool.getModifiedHitPoints() - pool.getCurrentHitPoints(), 0);
+}
+
+bool isHurt(PlayerObject* player)
+{
+    return missingOf(player->getHam()->mHealth) || missingOf(player->getHam()->mAction);
+}
+
+// Commands and texts (healing_response) of what helps against the kinds of damage over time but
+// bleeding: nobody to treat; he hasn't got it, about himself and about others; done to himself, to others
+// ("before NAME."), by others ("NAME after"); the effect.
+const struct CureTexts { LastingKind kind; uint32 opcode; const char* notFound; const char* notSelf; const char* notOther; const char* self;
+    const wchar_t* before; const wchar_t* beforeEnd; const wchar_t* after; const char* effect; } kCures[] = {
+    // blanket, you_suppress_flames, covers_you
+    { LastingKind::Fire, opOCextinguishfire, "healing_response_87", "healing_response_86", "healing_response_88", "blanket",
+      L"You attempt to suppress the flames on ", L".", L" covers you in a suppressive blanket.", "" },
+    // apply_poison_antidote, applies_poison_antidote and the same for diseases
+    { LastingKind::Poison, opOCcurepoison, "healing_response_83", "healing_response_82", "healing_response_84", "poison_antidote_self",
+      L"You apply poison antidote to ", L".", L" applies poison antidote to you.", "clienteffect/healing_healstate.cef" },
+    { LastingKind::Disease, opOCcuredisease, "healing_response_91", "healing_response_90", "healing_response_92", "disease_antidote_self",
+      L"You apply disease antidote to ", L".", L" applies disease antidote to you.", "clienteffect/healing_healstate.cef" },
+};
+
+// What packs make resistant to, in the order /healEnhance gives it; the client's name for it is stat_n:resistance_poison.
+const struct ResistKind { LastingKind kind; const char* name; const wchar_t* title; uint32 icon; } kResists[] = {
+    { LastingKind::Poison,  "poison",   L"Poison Resistance",   medical_enhance_poison },
+    { LastingKind::Disease, "disease",  L"Disease Resistance",  medical_enhance_disease },
+};
+
+// What a menu offers against damage over time, and the command it stands for.
+const struct TreatmentRadial { RadialIdentifier entry; uint32 opcode; LastingKind kind; } kRadials[] = {
+    { radId_serverHealFirstAid,     opOCfirstaid,       LastingKind::Bleeding },
+    { radId_serverHealCurePoison,   opOCcurepoison,     LastingKind::Poison },
+    { radId_serverHealCureDisease,  opOCcuredisease,    LastingKind::Disease },
+};
+
+bool isThrown(const Medicine* pack)
+{
+    return pack->isRangedStimpack() || pack->isAreaStimpack();
+}
+
+} // namespace
+
+//=============================================================================
 
 MedicManager::MedicManager(MessageDispatch* dispatch)
 {
     Dispatch = dispatch;
 }
 
-
 MedicManager::~MedicManager()
 {
 }
 
+//=============================================================================
+//
+// who, and where
+//
 
-bool MedicManager::Diagnose(PlayerObject* Medic, PlayerObject* Target)
+PlayerObject* MedicManager::_named(PlayerObject* medic, const HealingOrder& order)
 {
-    //TODO: Allow Pet Diagnosis
+    PlayerObjectSet near;
+    gSpatialIndexManager->getPlayersInRange(medic, &near, true);
+    const auto found = std::find_if(near.begin(), near.end(),
+        [&order] (PlayerObject* other) { return ::common::SmallLetters(other->getFirstName().getAnsi()) == order.patient; });
+    return found == near.end() ? nullptr : *found;
+}
 
-    if(!Medic->verifyAbility(opOCdiagnose))
+//=============================================================================
+
+// Whoever was targeted when the command was given: until it runs, the healer may have targeted somebody else.
+PlayerObject* MedicManager::_targeted(PlayerObject* medic, const HealingOrder& order)
+{
+    return dynamic_cast<PlayerObject*>(order.target ? gWorldManager->getObjectById(order.target) : medic->getTarget());
+}
+
+//=============================================================================
+
+PlayerObject* MedicManager::_patient(PlayerObject* medic, const HealingOrder& order, const char* notFound)
+{
+    if (order.patient == "self" || order.patient == ::common::SmallLetters(medic->getFirstName().getAnsi()))
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "cannot_heal"), Medic);
+        return medic;
+    }
+    const bool named = !order.patient.empty();
+    PlayerObject* patient = named ? _named(medic, order) : _targeted(medic, order);
+    if (patient && patient->isDead())
+    {
+        patient = nullptr;
+    }
+    if (order.notSelf && patient == medic)
+    {
+        patient = nullptr;
+    }
+    if (patient && (patient == medic || _mayHelp(medic, patient, named || order.notSelf)))
+    {
+        return patient;
+    }
+    if (named || order.notSelf)
+    {
+        if (!patient)
+        {
+            tell(medic, "healing_response", notFound);
+        }
+        return nullptr;
+    }
+    // "If the player attempts to heal an illegal target with /healDamage, the command will
+    // default to the player" (notes, 29 June 2004).
+    return medic;
+}
+
+//=============================================================================
+
+const char* MedicManager::_mayNotHelp(PlayerObject* medic, PlayerObject* patient)
+{
+    if (areDueling(medic, patient))
+    {
+        return "pvp_no_help";
+    }
+    // "Medics and Doctors of one faction cannot heal members of the
+    // opposing faction" (An Empire Divided, p. 380); one on leave is
+    // not known as a member (the 2004 guide, p. 167).
+    const std::string side = medic->getFaction().getAnsi();
+    const std::string otherSide = patient->getFaction().getAnsi();
+    const bool enemies = ::common::IsFactionMember(side) && ::common::IsFactionMember(otherSide) && side != otherSide
+        && medic->getFactionStatus() != ::common::kFactionOnLeave && patient->getFactionStatus() != ::common::kFactionOnLeave;
+    return enemies || medic->getPvPStatus() != patient->getPvPStatus() ? "pvp_no_help" : nullptr;
+}
+
+//=============================================================================
+
+bool MedicManager::_mayHelp(PlayerObject* medic, PlayerObject* patient, bool named)
+{
+    const char* why = _mayNotHelp(medic, patient);
+    // his target in a duel is his opponent: he means himself
+    if (why && (named || !areDueling(medic, patient)))
+    {
+        tell(medic, "healing", why);
+    }
+    return !why;
+}
+
+//=============================================================================
+
+double MedicManager::_reach() const
+{
+    return gWorldConfig->getConfiguration<float>("Player_heal_distance", 6.0f);
+}
+
+double MedicManager::_throws(PlayerObject* medic, const Medicine* pack)
+{
+    return mRules.healingRange(pack->getRange(), medic->getSkillModValue(SMod_healing_range));
+}
+
+//=============================================================================
+
+bool MedicManager::_reaches(PlayerObject* medic, PlayerObject* patient, double range)
+{
+    if (medic == patient)
+    {
+        return true;
+    }
+    if (distanceOf(medic, patient) > range)
+    {
+        tell(medic, "error_message", "target_out_of_range");
         return false;
     }
-
-
-    float distance = gWorldConfig->getConfiguration("Player_heal_distance",(float)6.0);
-
-    if(glm::distance(Medic->mPosition, Target->mPosition) > distance)
+    // "it is no longer possible to perform healing actions on targets outside of a building if
+    // you are inside it (or vice versa)" (notes, 16 December 2003), through no door either
+    if (buildingOf(medic) != buildingOf(patient) || !Sight::canSee(medic, patient))
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_b7"), Medic);
+        tell(medic, "healing", "no_line_of_sight");
         return false;
     }
-
-    gUIManager->createNewDiagnoseListBox(Medic, Medic, Target);
     return true;
 }
 
-bool MedicManager::CheckMedicine(PlayerObject* Medic, PlayerObject* Target, ObjectControllerCmdProperties* cmdProperties, std::string medpackType)
+//=============================================================================
+//
+// "An area of effect component to the items will apply the stimpack effect to all friendly targets
+// within an area surrounding the target" (swganh wiki, Area Stimpack Usage). Friendly is whoever
+// the healer could heal by himself; not through walls, seen from the patient.
+//
+
+std::vector<PlayerObject*> MedicManager::_around(PlayerObject* medic, PlayerObject* patient, double area)
 {
-    //This determines what type of medicine the player is using
-    bool wound = false;
-    uint32 opcode = 0;
-    if (medpackType == action || medpackType == constitution || medpackType == health || medpackType == quickness ||
-            medpackType == stamina || medpackType == strength || medpackType == woundpack)
-        opcode = opOChealwound;
-    else if (medpackType == rangedstim)
+    PlayerObjectSet near;
+    gSpatialIndexManager->getPlayersInRange(patient, &near, true);
+    std::vector<PlayerObject*> around;
+    for (PlayerObject* other : near)
     {
-        // CM
-        //uint32 opcode == opOChealdamagerange;
-    }
-    else
-        opcode = opOChealdamage;
-
-
-    Medicine* medicine = NULL;
-
-    uint64 MedicinePackObjectID = 0;
-
-    //If we don't have an OC Controller Cmd Property (ie we have been called by using an item) - go get one
-    if(cmdProperties == 0)
-    {
-        CmdPropertyMap::iterator it = gObjControllerCmdPropertyMap.find(opcode);
-
-        if(it == gObjControllerCmdPropertyMap.end())
+        if (!other->isDead() && other->isConnected() && distanceOf(patient, other) <= area && (other == medic || !_mayNotHelp(medic, other))
+                && buildingOf(patient) == buildingOf(other) && Sight::canSee(patient, other))
         {
-            //Cannot find properties
-            return false;
-        } else {
-            cmdProperties = ((*it).second);
+            around.push_back(other);
         }
     }
-
-    //If we weren't triggered by a stim ie. from a command
-    if(MedicinePackObjectID == 0)
-    {
-
-        //TODO have an automated function that looks for the first item of a certain typein ALL containers
-
-        //Look through inventory to find the correct MedicinePack
-        Inventory* inventory = dynamic_cast<Inventory*>(Medic->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-        ObjectIDList::iterator It = inventory->getObjects()->begin();
-        while(It != inventory->getObjects()->end())
-        {
-            Item* item = dynamic_cast<Item*>(gWorldManager->getObjectById((*It)));
-            if(!item)
-            {
-                //hell resource containers are no items!!!
-                //they would cast as tangibles though
-                //assert(false);
-                It++;
-                continue;
-            }
-            //ItemType
-            uint32 mItemType = item->getItemType();
-            //check the opCode to see which medicine we need ??
-            if (medpackType == stim)
-            {
-                switch(mItemType)
-                {
-                case ItemType_Stimpack_A:
-                case ItemType_Stimpack_B:
-                case ItemType_Stimpack_C:
-                case ItemType_Stimpack_D:
-                case ItemType_Stimpack_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                default:
-                    break;
-                }
-            }
-            else if (medpackType == rangedstim)
-            {
-                switch(mItemType)
-                {
-                case ItemType_Ranged_Stimpack_A:
-                case ItemType_Ranged_Stimpack_B:
-                case ItemType_Ranged_Stimpack_C:
-                case ItemType_Ranged_Stimpack_D:
-                case ItemType_Ranged_Stimpack_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                default:
-                    break;
-                }
-            }
-            else if (medpackType == action )
-            {
-                switch(mItemType)
-                {
-                    //action
-                case ItemType_Wound_Action_A:
-                case ItemType_Wound_Action_B:
-                case ItemType_Wound_Action_C:
-                case ItemType_Wound_Action_D:
-                case ItemType_Wound_Action_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                    wound = true;
-                default:
-                    break;
-                }
-            }
-            else if	(medpackType == constitution)
-            {
-                switch(mItemType)
-                {
-                    //constitution
-                case ItemType_Wound_Constitution_A:
-                case ItemType_Wound_Constitution_B:
-                case ItemType_Wound_Constitution_C:
-                case ItemType_Wound_Constitution_D:
-                case ItemType_Wound_Constitution_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                    wound = true;
-                default:
-                    break;
-                }
-            }
-            else if (medpackType == health)
-            {
-                switch(mItemType)
-                {
-                    // health
-                case ItemType_Wound_Health_A:
-                case ItemType_Wound_Health_B:
-                case ItemType_Wound_Health_C:
-                case ItemType_Wound_Health_D:
-                case ItemType_Wound_Health_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                    wound = true;
-                default:
-                    break;
-                }
-            }
-            else if (medpackType == quickness)
-            {
-                switch(mItemType)
-                {
-                    // quickness
-                case ItemType_Wound_Quickness_A:
-                case ItemType_Wound_Quickness_B:
-                case ItemType_Wound_Quickness_C:
-                case ItemType_Wound_Quickness_D:
-                case ItemType_Wound_Quickness_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                    wound = true;
-                default:
-                    break;
-                }
-            }
-            else if (medpackType == stamina)
-            {
-                switch(mItemType)
-                {
-                    // stamina
-                case ItemType_Wound_Stamina_A:
-                case ItemType_Wound_Stamina_B:
-                case ItemType_Wound_Stamina_C:
-                case ItemType_Wound_Stamina_D:
-                case ItemType_Wound_Stamina_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                    wound = true;
-                default:
-                    break;
-                }
-            }
-            else if (medpackType == strength)
-            {
-                switch(mItemType)
-                {
-                    // strength
-                case ItemType_Wound_Strength_A:
-                case ItemType_Wound_Strength_B:
-                case ItemType_Wound_Strength_C:
-                case ItemType_Wound_Strength_D:
-                case ItemType_Wound_Strength_E:
-                    MedicinePackObjectID = item->getId();
-                    medicine = dynamic_cast<Medicine*>(item);
-                    wound = true;
-                default:
-                    break;
-                }
-            }
-            else
-            {
-                DLOG(INFO) << "Invalid Medicine Type" ;
-            }
-
-            if(medicine)
-            {
-                break;
-            }
-            else
-            {
-                It++;
-            }
-        }
-        //Check if a Stim was found
-        if(medicine == 0)
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_60"), Medic);
-            return false;
-        }
-    } else
-    {
-        medicine = dynamic_cast<Medicine*>(gWorldManager->getObjectById(MedicinePackObjectID));
-    }
-
-    //Is the medicine suitable for skill level
-    uint64 medicSkill;
-    uint64 req = medicine->getSkillRequired("healing_ability");
-    if (wound)
-    {
-        medicSkill = Medic->getSkillModValue(SMod_healing_wound_treatment);
-    }
-    else
-    {
-        medicSkill = Medic->getSkillModValue(SMod_healing_ability);
-    };
-
-    if(medicSkill < req)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "insufficient_skill_heal", L"", L"", L"healingskill", static_cast<int32_t>(req)), Medic);
-        return false;
-    }
-
-    if (medpackType == rangedstim)
-        return HealDamageRanged(Medic, Target, MedicinePackObjectID, cmdProperties);
-
-
-    if (medpackType == stim)
-        return HealDamage(Medic, Target, MedicinePackObjectID, cmdProperties, stim);
-
-
-    if (wound)
-        return HealWound(Medic, Target, MedicinePackObjectID, cmdProperties, medpackType);
-
-    return false;
+    return around;
 }
 
-bool MedicManager::HealDamage(PlayerObject* Medic, PlayerObject* Target, uint64 StimPackObjectID, ObjectControllerCmdProperties* cmdProperties, std::string healType)
+//=============================================================================
+
+double MedicManager::_placeRating(PlayerObject* medic)
 {
-    Medicine* Stim = dynamic_cast<Medicine*>(gWorldManager->getObjectById(StimPackObjectID));
-    bool isSelf = (Medic->getId() == Target->getId());
-    bool tendDamage = (healType.find("tendDamage") != std::string::npos);
-    bool quickHeal = (healType.find("quickHeal") != std::string::npos);
-
-    //Get Medic Skill Mods
-    uint32 healingskill = Medic->getSkillModValue(SMod_healing_injury_treatment);
-
-    //If Currently in Delay Period
-    if(!quickHeal && Medic->checkPlayerCustomFlag(PlayerCustomFlag_InjuryTreatment))
+    if (medic->getParentId())
     {
-        //Say you can't heal yet.
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_must_wait"), Medic);
-        return false;
+        Object* building = buildingOf(medic);
+        PlayerStructure* structure = dynamic_cast<PlayerStructure*>(building);
+        return building ? mRules.placeRating(structure && structure->getOwner() ? HealingSite::PlayerBuilding : HealingSite::Building,
+                                             building->getModelString().getAnsi()) : 0;
     }
-    //quickHeal is on a seperate cooldown
-    else if (quickHeal && Medic->checkPlayerCustomFlag(PlayerCustomFlag_QuickHealInjuryTreatment))
+    if (const auto region = gSpatialIndexManager->findRegionAt(medic->getWorldPosition(), Region_Camp))
     {
-        //Say you can't heal yet.
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_must_wait"), Medic);
-        return false;
+        Object* camp = gWorldManager->getObjectById(std::static_pointer_cast<CampRegion>(region)->getCamp());
+        return camp ? mRules.placeRating(HealingSite::Camp, camp->getModelString().getAnsi()) : 0;
     }
+    return mRules.placeRating(HealingSite::Outdoors, "");
+}
 
-    if (!MedicManager::CheckMedicRange(Medic, Target, (float)6.0))
+//=============================================================================
+//
+// with what
+//
+
+Medicine* MedicManager::_findPack(PlayerObject* medic, const std::function<bool(const Medicine*)>& willDo, Medicine*& tooDifficult)
+{
+    Medicine* best = nullptr;
+    Inventory* inventory = dynamic_cast<Inventory*>(medic->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+    if (!inventory)
     {
-        return false;
+        return nullptr;
     }
-
-    //If we don't have an OC Controller Cmd Property (ie we have been called by using an item) - go get one
-    if(cmdProperties == 0)
+    for (uint64 id : *inventory->getObjects())
     {
-        CmdPropertyMap::iterator it = gObjControllerCmdPropertyMap.find(opOChealdamage);
-
-        if(it == gObjControllerCmdPropertyMap.end())
+        Medicine* pack = dynamic_cast<Medicine*>(gWorldManager->getObjectById(id));
+        if (!pack || !willDo(pack) || pack->getPower() <= 0 || medic->getTrade()->isOffered(pack))
         {
-            //Cannot find properties
-            return false;
-        } else {
-            cmdProperties = ((*it).second);
+            continue;
         }
-    }
-
-    if (!CheckMedicRange(Medic, Target, (float)6.0))
-        return false;
-
-    //Does Medic have ability
-    if(!Medic->verifyAbility(cmdProperties->mAbilityCrc))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "cannot_heal"), Medic);
-        return false;
-    }
-
-    //Does Target Need Healing take into account wounds
-    int TargetHealth = Target->getHam()->mHealth.getCurrentHitPoints();
-    int TargetAction = Target->getHam()->mAction.getCurrentHitPoints();
-    // (in a spice's downer the wounds can be larger than the maximum: this is never below 1)
-    int TargetMaxHealth = Target->getHam()->mHealth.getModifiedHitPoints();
-    int TargetMaxAction = Target->getHam()->mAction.getModifiedHitPoints();
-
-    if(!(TargetHealth < TargetMaxHealth))
-    {
-        if(!(TargetAction < TargetMaxAction))
+        if (pack->getSkillRequired() > medic->getSkillModValue(pack->getSkillAsked()))
         {
-            if (isSelf) {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "no_damage_to_heal_self"), Medic);
-                return false;
-            }
-            if (!isSelf) {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "no_damage_to_heal_target", 0, Target->getId(), 0), Medic);
-                return false;
+            if (!tooDifficult || pack->getSkillRequired() < tooDifficult->getSkillRequired())
+            {
+                tooDifficult = pack;
             }
         }
+        else if (!best || pack->getPower() > best->getPower())
+        {
+            best = pack;
+        }
     }
+    return best;
+}
 
+//=============================================================================
+//
+// "The command will select between ranged and small stimpacks depending on your distance to the
+// patient. If the player is beyond 6 meters ... the default action will be to use a stimpack with
+// range ability" (swganh wiki, Ranged Stimpack Usage). Who has no small one throws, also near
+// by; an area stimpack is the last he takes: our own choice.
+//
 
-    //Get Heal Strength
-    //TODO - BEClothing, and Med Center/city bonuses.
-    int healthpower = 0;
-    int actionpower = 0;
-    if (tendDamage)
+Medicine* MedicManager::_findStimpack(PlayerObject* medic, double distance)
+{
+    // too difficult: of those for near by, of those he throws
+    Medicine* atHand = nullptr;
+    Medicine* thrown = nullptr;
+    Medicine* pack = distance > _reach() ? nullptr : _findPack(medic, [] (const Medicine* each) { return each->isStimpack(); }, atHand);
+    if (!pack)
     {
-        //random range between 75 and 100
-        healthpower =	gRandom->getRand()%(100-75+1)+75;
-        actionpower =	gRandom->getRand()%(100-75+1)+75;
+        pack = _findPack(medic, [&] (const Medicine* each) { return each->isRangedStimpack() && _throws(medic, each) >= distance; }, thrown);
     }
-    else if (quickHeal)
+    if (!pack)
     {
-        healthpower = gRandom->getRand()%(1000-400+1)+400;
-        actionpower = gRandom->getRand()%(1000-400+1)+400;
+        pack = _findPack(medic, [&] (const Medicine* each) { return each->isAreaStimpack() && _throws(medic, each) >= distance; }, thrown);
     }
-    //heal damage
+    if (pack)
+    {
+        return pack;
+    }
+    if (!atHand && !thrown && distance > _reach())
+    {
+        tell(medic, "error_message", "target_out_of_range");
+        return nullptr;
+    }
+    _tellNoPack(medic, atHand ? atHand : thrown);
+    return nullptr;
+}
+
+//=============================================================================
+
+void MedicManager::_tellNoPack(PlayerObject* medic, const Medicine* tooDifficult)
+{
+    if (!tooDifficult)
+    {
+        tell(medic, "healing_response", "healing_response_60");
+        return;
+    }
+    // "You must have a %TO value of at least %DI."
+    gMessageLib->SendSystemMessage(OutOfBand("healing", "insufficient_skill_heal", "", "", "", "", "stat_n",
+        tooDifficult->getSkillAsked() == SMod_combat_healing_ability ? "combat_healing_ability" : "healing_ability",
+        tooDifficult->getSkillRequired()), medic);
+}
+
+//=============================================================================
+
+bool MedicManager::_mayAct(PlayerObject* medic, const ObjectControllerCmdProperties* command) const
+{
+    return (command->mPostureMask & (1ull << medic->states.getPosture())) && !medic->states.checkStatesEither(command->mStates);
+}
+
+//=============================================================================
+
+void MedicManager::usePack(PlayerObject* medic, Medicine* pack, const HealingOrder& order)
+{
+    const auto cure = std::find_if(std::begin(kCures), std::end(kCures), [pack] (const CureTexts& each) { return pack->cures(each.kind); });
+    const bool cures = cure != std::end(kCures);
+    const bool wounds = pack->getWoundBar() >= 0;
+    const bool resists = pack->resists(LastingKind::Poison) || pack->resists(LastingKind::Disease);
+    const ObjectControllerCmdProperties* command = commandOf(cures ? cure->opcode : resists ? static_cast<uint32>(opOChealenhance)
+        : wounds ? opOChealwound : opOChealdamage);
+    if (!command || (!cures && !wounds && !resists && !pack->isStimpack() && !isThrown(pack)))
+    {
+        return;
+    }
+    if (!_mayAct(medic, command) || !CraftingSession::isCarried(medic, pack) || medic->getTrade()->isOffered(pack))
+    {
+        tell(medic, "error_message", "wrong_state");
+        return;
+    }
+    // one without values, from before migration 183
+    if (pack->getPower() <= 0)
+    {
+        _tellNoPack(medic, nullptr);
+        return;
+    }
+    if (pack->getSkillRequired() > medic->getSkillModValue(pack->getSkillAsked()))
+    {
+        _tellNoPack(medic, pack);
+        return;
+    }
+    if (cures)
+    {
+        this->cure(medic, cure->kind, command, order, pack);
+    }
+    else if (wounds)
+    {
+        healWound(medic, Treatment::WoundPack, command, order, pack);
+    }
+    else if (resists)
+    {
+        enhance(medic, command, order, pack);
+    }
     else
     {
-        healthpower = Stim->getHealthHeal();
-        actionpower = Stim->getActionHeal();
+        healDamage(medic, Treatment::Stimpack, command, order, pack);
     }
+}
 
-    //uint BEClothes = NULL;
-    //uint MedCityBonus = NULL;
-    uint maxhealhealth = healthpower * ((100 + healingskill) / 100);
-    uint maxhealaction = actionpower * ((100 + healingskill) / 100);
+//=============================================================================
+//
+// what it costs and what it brings
+//
 
-
-    //Adjust for Target BF
-    maxhealhealth = MedicManager::CalculateBF(Medic, Target, maxhealhealth);
-    maxhealaction = MedicManager::CalculateBF(Medic, Target, maxhealaction);
-
-    int StrengthHealth = std::min((int)maxhealhealth, TargetMaxHealth-TargetHealth);
-    int StrengthAction = std::min((int)maxhealaction, TargetMaxAction-TargetAction);
-
-    //Cost.
-    int cost = 140;
-    if (tendDamage)
-        cost = 500;
-    else if (quickHeal)
-        cost = 1000;
-
-    int MedicMind = Medic->getHam()->mMind.getCurrentHitPoints();
-
-    if (MedicMind < cost) {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "not_enough_mind"), Medic);
+bool MedicManager::_pay(PlayerObject* medic, Treatment treatment)
+{
+    HealingCost cost;
+    Ham* ham = medic->getHam();
+    if (!mRules.healingCost(treatment, ham->getBattleFatigue(), cost))
+    {
+        tell(medic, "error_message", "wrong_state");
         return false;
     }
-    Medic->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -cost);
-
-    Target->getHam()->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, StrengthHealth);
-    Target->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, StrengthAction);
-
-    //Add XP as Total Heal / 4 if not targetting self
-    if(!isSelf && !tendDamage && !quickHeal)
-        gSkillManager->addExperience(XpType_medical, (int)((StrengthHealth + StrengthAction)/4), Medic);
-
-    if(isSelf) //If targetting self
+    if (!ham->checkMainPools(0, 0, cost.mind))
     {
-        if(StrengthHealth > 0)
-        {
-            if(StrengthAction > 0)
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_01", 0, 0, 0, StrengthHealth), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_04", 0, 0, 0, StrengthAction), Medic);
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_10", 0, 0, 0, StrengthHealth), Medic);
-            }
-        } else {
-            if(StrengthAction > 0)
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_11", 0, 0, 0, StrengthAction), Medic);
-            }
-        }
+        tell(medic, "healing_response", "not_enough_mind");
+        return false;
+    }
+    ham->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -cost.mind);
+    // also when he had just enough mind, and hardly any is left
+    ham->addWounds(HamBar_Mind, cost.mindWounds);
+    ham->addWounds(HamBar_Focus, cost.wounds);
+    ham->addWounds(HamBar_Willpower, cost.wounds);
+    if (cost.fatigue)
+    {
+        ham->updateBattleFatigue(cost.fatigue, true);
+    }
+    return true;
+}
 
-        //Anim
-        gMessageLib->sendCreatureAnimation(Medic, BString("heal_self"));
+//=============================================================================
 
-        //CE
-        gMessageLib->sendPlayClientEffectLocMessage("clienteffect/healing_healdamage.cef",Medic->mPosition,Medic);
+int32 MedicManager::_heals(PlayerObject* patient, Treatment treatment, int32 power, int32 skill, double place)
+{
+    Healing healing;
+    healing.power = power;
+    healing.skill = skill;
+    healing.place = place;
+    healing.fatigue = patient->getHam()->getBattleFatigue();
+    healing.roll = gRandom->getRand() % 10000 / 10000.0;
+    return static_cast<int32>(mRules.heals(treatment, healing));
+}
 
+//=============================================================================
+
+void MedicManager::_tellFatigue(PlayerObject* medic, PlayerObject* patient)
+{
+    const int32 fatigue = patient->getHam()->getBattleFatigue();
+    if (fatigue <= 250)
+    {
+        return;
+    }
+    if (medic == patient)
+    {
+        tell(medic, "healing", fatigue > 750 ? "shock_effect_high" : fatigue > 500 ? "shock_effect_medium" : "shock_effect_low");
     }
     else
-    {   //if targetting something else
-        if(StrengthHealth > 0)
+    {
+        // (so it is spelled in the client's table)
+        tell(patient, "healing", fatigue > 750 ? "shock_effec_high_target" : fatigue > 500 ? "shock_effect_medium_target" : "shock_effect_low_target");
+    }
+}
+
+//=============================================================================
+
+void MedicManager::_experience(PlayerObject* medic, Treatment treatment, int32 healed)
+{
+    const int32 xp = static_cast<int32>(mRules.healingExperience(treatment, healed));
+    if (xp > 0)
+    {
+        gSkillManager->addExperience(XpType_medical, xp, medic);
+    }
+}
+
+//=============================================================================
+//
+// Havla and Ruby Bliel: "a percentage reduction in the healing time between each use of a
+// healing item or ability", for a number of heals (swganh wiki, Chef Special Effect Foods). A
+// heal whose wait is as short as it gets doesn't count.
+//
+
+uint64 MedicManager::_startWait(PlayerObject* medic, Treatment treatment)
+{
+    // enhancements are on the timer of the wounds (wiki, Heal Enhance)
+    const bool wounds = treatment == Treatment::WoundPack || treatment == Treatment::TendWound || treatment == Treatment::ResistPack;
+    // "The usage speed of the heal mind ability, disease packs, poison packs, ranged stimpacks and area
+    // stimpacks are determined by the player's ranged injury treatment speed" (wiki)
+    const bool ranged = treatment == Treatment::RangedStimpack || treatment == Treatment::AreaStimpack || treatment == Treatment::HealMind;
+    const int32 speed = medic->getSkillModValue(wounds ? SMod_healing_wound_speed : ranged ? SMod_healing_range_speed : SMod_healing_injury_speed);
+    double seconds = mRules.healingWait(treatment, speed, 0);
+    if (const int32 less = medic->getBuffAmount("heal_recovery_eff"))
+    {
+        const double shorter = mRules.healingWait(treatment, speed, less);
+        if (shorter < seconds)
         {
-            if(StrengthAction > 0)
+            medic->useBuffs("heal_recovery_eff");
+            seconds = shorter;
+        }
+    }
+    const uint64 wait = static_cast<uint64>(std::max(seconds, 1.0) * 1000);
+    if (wounds)
+    {
+        medic->getController()->addEvent(new WoundTreatmentEvent(), wait);
+        medic->togglePlayerCustomFlagOn(PlayerCustomFlag_WoundTreatment);
+    }
+    else if (treatment == Treatment::QuickHeal)
+    {
+        medic->getController()->addEvent(new QuickHealInjuryTreatmentEvent(), wait);
+        medic->togglePlayerCustomFlagOn(PlayerCustomFlag_QuickHealInjuryTreatment);
+    }
+    else
+    {
+        medic->getController()->addEvent(new InjuryTreatmentEvent(), wait);
+        medic->togglePlayerCustomFlagOn(PlayerCustomFlag_InjuryTreatment);
+    }
+    return wait;
+}
+
+//=============================================================================
+//
+// damage: /healDamage, /tendDamage, /quickHeal; also thrown and all around the patient
+//
+
+uint64 MedicManager::healDamage(PlayerObject* medic, Treatment treatment, const ObjectControllerCmdProperties* command, const HealingOrder& order, Medicine* clicked)
+{
+    const bool quick = treatment == Treatment::QuickHeal;
+    if (!medic->verifyAbility(command->mAbilityCrc))
+    {
+        tell(medic, "healing_response", "cannot_heal");
+        return 0;
+    }
+    if (medic->checkPlayerCustomFlag(quick ? PlayerCustomFlag_QuickHealInjuryTreatment : PlayerCustomFlag_InjuryTreatment))
+    {
+        tell(medic, "healing_response", "healing_must_wait");
+        return 0;
+    }
+    PlayerObject* patient = _patient(medic, order,
+        quick ? "healing_response_99" : treatment == Treatment::TendDamage ? "healing_response_a1" : "healing_response_62");
+    if (!patient)
+    {
+        return 0;
+    }
+    const bool isSelf = medic == patient;
+
+    // an area stimpack may be for those around him
+    const bool area = clicked && clicked->isAreaStimpack();
+    if (!area && !isHurt(patient))
+    {
+        tell(medic, "healing", isSelf ? "no_damage_to_heal_self" : "no_damage_to_heal_target", patient->getId());
+        return 0;
+    }
+
+    Medicine* pack = clicked;
+    if (treatment == Treatment::Stimpack && !pack && !(pack = _findStimpack(medic, distanceOf(medic, patient))))
+    {
+        return 0;
+    }
+    const bool thrown = pack && isThrown(pack);
+    if (thrown)
+    {
+        treatment = pack->isAreaStimpack() ? Treatment::AreaStimpack : Treatment::RangedStimpack;
+    }
+    if (!_reaches(medic, patient, thrown ? _throws(medic, pack) : _reach()))
+    {
+        return 0;
+    }
+
+    struct Healed { PlayerObject* who; int32 health; int32 action; };
+    std::vector<Healed> patients;
+    std::vector<PlayerObject*> around;
+    if (treatment == Treatment::AreaStimpack)
+    {
+        around = _around(medic, patient, pack->getArea());
+    }
+    around.insert(around.begin(), patient);
+    const int32 skill = medic->getSkillModValue(thrown ? SMod_combat_medic_effectiveness : SMod_healing_injury_treatment);
+    const double place = _placeRating(medic);
+    for (PlayerObject* who : around)
+    {
+        if (!isHurt(who))
+        {
+            continue;
+        }
+        const int32 health = std::min(_heals(who, treatment, pack ? pack->getHealthHeal() : 0, skill, place), missingOf(who->getHam()->mHealth));
+        const int32 action = std::min(_heals(who, treatment, pack ? pack->getActionHeal() : 0, skill, place), missingOf(who->getHam()->mAction));
+        if (health < 0 || action < 0)
+        {
+            tell(medic, "error_message", "wrong_state");
+            return 0;
+        }
+        patients.push_back({ who, health, action });
+    }
+    if (patients.empty())
+    {
+        tell(medic, "healing", isSelf ? "no_damage_to_heal_self" : "no_damage_to_heal_target", patient->getId());
+        return 0;
+    }
+    // "Force the player to standing before performing a ranged healing action" (notes, 8 October 2003);
+    // who is dizzy may fall instead
+    if (thrown && !medic->states.checkPosture(CreaturePosture_Upright))
+    {
+        if (gCombatManager && gCombatManager->dizzyFalls(medic, command->mDefaultTime))
+        {
+            return 0;
+        }
+        gStateManager.setCurrentPostureState(medic, CreaturePosture_Upright);
+    }
+    if (!_pay(medic, treatment))
+    {
+        return 0;
+    }
+
+    if (thrown && !isSelf)
+    {
+        gMessageLib->sendCreatureAnimation(medic, BString("throw"));
+    }
+    else
+    {
+        gMessageLib->sendCreatureAnimation(medic, BString(isSelf ? "heal_self" : "heal_other"));
+    }
+    if (pack)
+    {
+        LOG(INFO) << "Healing: " << medic->getId() << " uses pack " << pack->getId() << " on " << patients.size();
+    }
+    int32 others = 0;
+    for (const Healed& healed : patients)
+    {
+        const int32 points = _healDamageOf(medic, healed.who, treatment, healed.health, healed.action);
+        others += healed.who == medic ? 0 : points;
+    }
+    _experience(medic, treatment, others);
+    if (pack)
+    {
+        // "they shouldn't use a charge for each target affected" (notes, 13 August 2003)
+        pack->use(medic);
+    }
+    return _startWait(medic, treatment);
+}
+
+//=============================================================================
+
+int32 MedicManager::_healDamageOf(PlayerObject* medic, PlayerObject* patient, Treatment treatment, int32 health, int32 action)
+{
+    const bool isSelf = medic == patient;
+    LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << health << " health and " << action
+              << " action, treatment " << static_cast<int>(treatment);
+    if (treatment != Treatment::QuickHeal)
+    {
+        _tellFatigue(medic, patient);
+    }
+
+    Ham* ham = patient->getHam();
+    ham->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, health);
+    ham->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, action);
+
+    // "health, ... and action damage." are two lines, each pool alone is one
+    if (health && action)
+    {
+        tell(medic, "healing_response", isSelf ? "healing_response_01" : "healing_response_06", patient->getId(), health);
+        tell(medic, "healing_response", "healing_response_04", 0, action);
+        if (!isSelf)
+        {
+            tellPatient(patient, "healing_response_08", medic, health);
+            tellPatient(patient, "healing_response_04", medic, action);
+        }
+    }
+    else if (const int32 healed = health + action)
+    {
+        tell(medic, "healing_response", isSelf ? (health ? "healing_response_10" : "healing_response_11")
+                                               : (health ? "healing_response_13" : "healing_response_14"), patient->getId(), healed);
+        if (!isSelf)
+        {
+            tellPatient(patient, health ? "healing_response_16" : "healing_response_17", medic, healed);
+        }
+    }
+    gMessageLib->sendPlayClientEffectObjectMessage("clienteffect/healing_healdamage.cef", "", patient);
+
+    if (patient->wakeUp())
+    {
+        LOG(INFO) << "Healing: " << patient->getId() << " is up again";
+    }
+    return health + action;
+}
+
+//=============================================================================
+//
+// /healMind (Combat Medic, Ranged Healing Speed IV): others only, "at the cost of mind wounds to
+// himself" (notes, 13 November 2003). It needs no medicine and gives no experience.
+//
+
+uint64 MedicManager::healMind(PlayerObject* medic, const ObjectControllerCmdProperties* command, const HealingOrder& order)
+{
+    if (!medic->verifyAbility(command->mAbilityCrc))
+    {
+        tell(medic, "healing_response", "cannot_heal");
+        return 0;
+    }
+    if (medic->checkPlayerCustomFlag(PlayerCustomFlag_InjuryTreatment))
+    {
+        tell(medic, "healing_response", "healing_must_wait");
+        return 0;
+    }
+    // here nobody else becomes the healer himself
+    const bool named = !order.patient.empty();
+    const bool self = order.patient == "self" || order.patient == ::common::SmallLetters(medic->getFirstName().getAnsi());
+    PlayerObject* patient = self ? medic : named ? _named(medic, order) : _targeted(medic, order);
+    if (!patient || patient == medic || patient->isDead())
+    {
+        tell(medic, "healing", patient == medic ? "no_heal_mind_self" : "heal_mind_invalid_target");
+        return 0;
+    }
+    if (!_mayHelp(medic, patient, true) || !_reaches(medic, patient, _reach()))
+    {
+        return 0;
+    }
+    const int32 missing = missingOf(patient->getHam()->mMind);
+    if (!missing)
+    {
+        tell(medic, "healing", "no_mind_to_heal_target", patient->getId());
+        return 0;
+    }
+    const int32 heals = _heals(patient, Treatment::HealMind, 0, medic->getSkillModValue(SMod_combat_medic_effectiveness), 0);
+    if (heals < 0)
+    {
+        tell(medic, "error_message", "wrong_state");
+        return 0;
+    }
+    if (!_pay(medic, Treatment::HealMind))
+    {
+        return 0;
+    }
+    const int32 healed = std::min(heals, missing);
+    patient->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, healed);
+    LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << healed << " mind";
+    tell(medic, "healing_response", "healing_response_15", patient->getId(), healed);
+    tellPatient(patient, "healing_response_18", medic, healed);
+    showHealing(medic, patient, "clienteffect/healing_healdamage.cef");
+    if (patient->wakeUp())
+    {
+        LOG(INFO) << "Healing: " << patient->getId() << " is up again";
+    }
+    return _startWait(medic, Treatment::HealMind);
+}
+
+//=============================================================================
+//
+// wounds: /healWound, /tendWound
+//
+
+uint64 MedicManager::healWound(PlayerObject* medic, Treatment treatment, const ObjectControllerCmdProperties* command, const HealingOrder& order, Medicine* clicked)
+{
+    const bool withPack = treatment == Treatment::WoundPack;
+    if (!medic->verifyAbility(command->mAbilityCrc))
+    {
+        tell(medic, "healing_response", "cannot_enhance");
+        return 0;
+    }
+    if (medic->checkPlayerCustomFlag(PlayerCustomFlag_WoundTreatment))
+    {
+        tell(medic, "healing_response", "enhancement_must_wait");
+        return 0;
+    }
+
+    // what is named: "health", or the kind of the pack that was clicked
+    const WoundTexts* wound = nullptr;
+    for (const WoundTexts& each : kWounds)
+    {
+        if (clicked ? each.bar == clicked->getWoundBar() : order.stat == each.name)
+        {
+            wound = &each;
+        }
+    }
+    if (!wound && !order.stat.empty())
+    {
+        // mind, focus or willpower: the entertainers'
+        tell(medic, "healing_response", withPack ? "healing_response_65" : "cannot_tend_attribute");
+        return 0;
+    }
+
+    PlayerObject* patient = _patient(medic, order, "target_must_be_healable");
+    if (!patient)
+    {
+        return 0;
+    }
+    const double place = _placeRating(medic);
+    if (place <= 0)
+    {
+        tell(medic, "healing_response", "must_be_in_hospital");
+        return 0;
+    }
+    if (!_reaches(medic, patient, _reach()))
+    {
+        return 0;
+    }
+    const bool isSelf = medic == patient;
+
+    // "SWG will first take the worst wound with each attempt" (wiki, Heal Wound), of those he
+    // has a medicine for.
+    std::vector<const WoundTexts*> wounds;
+    for (const WoundTexts& each : kWounds)
+    {
+        if ((!wound || wound == &each) && woundsOf(patient, each.bar) > 0)
+        {
+            wounds.push_back(&each);
+        }
+    }
+    if (wounds.empty())
+    {
+        tell(medic, "healing_response", wound && isSelf ? "healing_response_67" : "healing_response_64");
+        return 0;
+    }
+    std::stable_sort(wounds.begin(), wounds.end(),
+        [patient] (const WoundTexts* a, const WoundTexts* b) { return woundsOf(patient, a->bar) > woundsOf(patient, b->bar); });
+
+    Medicine* pack = clicked;
+    wound = wounds.front();
+    if (withPack && !pack)
+    {
+        Medicine* tooDifficult = nullptr;
+        for (const WoundTexts* each : wounds)
+        {
+            pack = _findPack(medic, [each] (const Medicine* one) { return one->getWoundBar() == each->bar; }, tooDifficult);
+            if (pack)
             {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_06", 0, Target->getId(), 0, StrengthHealth), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_04", 0, 0, 0, StrengthAction), Medic);
-
-
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_08", 0, 0, Medic->getId(), StrengthHealth), Target);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_04", 0, 0, 0, StrengthAction), Target);
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_13", 0, Target->getId(), 0, StrengthHealth), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_16", 0, 0, Medic->getId(), StrengthHealth), Target);
+                wound = each;
+                break;
             }
+        }
+        if (!pack)
+        {
+            _tellNoPack(medic, tooDifficult);
+            return 0;
+        }
+    }
+
+    const int32 heals = _heals(patient, treatment, pack ? pack->getWoundHeal() : 0, medic->getSkillModValue(SMod_healing_wound_treatment), place);
+    if (heals < 0)
+    {
+        tell(medic, "error_message", "wrong_state");
+        return 0;
+    }
+    if (!_pay(medic, treatment))
+    {
+        return 0;
+    }
+    _tellFatigue(medic, patient);
+
+    const int32 healed = std::min(heals, woundsOf(patient, wound->bar));
+    patient->getHam()->updatePropertyValue(wound->bar, HamProperty_Wounds, -healed);
+    LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << healed << " wounds of " << wound->name
+              << ", place " << place << (pack ? ", pack " : "") << (pack ? std::to_string(pack->getId()) : "");
+
+    tell(medic, "healing_response", isSelf ? wound->self : wound->other, patient->getId(), healed);
+    if (!isSelf)
+    {
+        tellPatient(patient, wound->patient, medic, healed);
+        _experience(medic, treatment, healed);
+    }
+    showHealing(medic, patient, "clienteffect/healing_healwound.cef");
+    if (pack)
+    {
+        pack->use(medic);
+    }
+    return _startWait(medic, treatment);
+}
+
+//=============================================================================
+//
+// /firstAid (Medic, Injury Treatment II): strong bleeding takes several
+//
+
+uint64 MedicManager::firstAid(PlayerObject* medic, const ObjectControllerCmdProperties* command, const HealingOrder& order)
+{
+    if (!medic->verifyAbility(command->mAbilityCrc))
+    {
+        tell(medic, "healing_response", "cannot_heal");
+        return 0;
+    }
+    // "First aid treatment time is based on the injury treatment speed" (wiki, First Aid)
+    if (medic->checkPlayerCustomFlag(PlayerCustomFlag_InjuryTreatment))
+    {
+        tell(medic, "healing_response", "healing_must_wait");
+        return 0;
+    }
+    PlayerObject* patient = _patient(medic, order, "healing_response_79");
+    if (!patient || !_reaches(medic, patient, _reach()))
+    {
+        return 0;
+    }
+    const bool isSelf = medic == patient;
+    if (!::common::Suffers(patient->getLasting(), LastingKind::Bleeding))
+    {
+        tell(medic, "healing_response", isSelf ? "healing_response_78" : "healing_response_80", patient->getId());
+        return 0;
+    }
+    const int32 less = _heals(patient, Treatment::FirstAid, 0, medic->getSkillModValue(SMod_healing_injury_treatment), 0);
+    if (less < 0)
+    {
+        tell(medic, "error_message", "wrong_state");
+        return 0;
+    }
+    if (!_pay(medic, Treatment::FirstAid))
+    {
+        return 0;
+    }
+    gMessageLib->sendCreatureAnimation(medic, BString(isSelf ? "heal_self" : "heal_other"));
+    if (isSelf)
+    {
+        tell(medic, "healing_response", "first_aid_self");
+    }
+    else
+    {
+        // healing_response:first_aid_to and applies_first_aid
+        tellWithName(medic, L"You apply first aid to ", patient, L".");
+        tellWithName(patient, L"", medic, L" applies first aid to you.");
+    }
+    gLastingManager->weaken(patient, LastingKind::Bleeding, less);
+    return _startWait(medic, Treatment::FirstAid);
+}
+
+//=============================================================================
+//
+// /extinguishFire (Doctor, Wound Treatment Speed III) with a fire blanket: "if the effectiveness is high
+// enough it will extinguish the patients fire with the use of only one charge" (wiki). /curePoison and
+// /cureDisease with their packs, single and area.
+//
+
+uint64 MedicManager::cure(PlayerObject* medic, LastingKind kind, const ObjectControllerCmdProperties* command, const HealingOrder& order, Medicine* clicked)
+{
+    const CureTexts& texts = *std::find_if(std::begin(kCures), std::end(kCures), [kind] (const CureTexts& each) { return each.kind == kind; });
+    const auto suffers = [kind] (PlayerObject* who) { return ::common::Suffers(who->getLasting(), kind); };
+    if (!medic->verifyAbility(command->mAbilityCrc))
+    {
+        tell(medic, "healing_response", "cannot_heal");
+        return 0;
+    }
+    if (medic->checkPlayerCustomFlag(PlayerCustomFlag_InjuryTreatment))
+    {
+        tell(medic, "healing_response", "healing_must_wait");
+        return 0;
+    }
+    // "Area of effect cures emanate a radius from the doctor to cure all friendly targets within that radius"
+    // (wiki, Cure Poison): for one that is clicked it doesn't matter who is targeted.
+    PlayerObject* patient = clicked && clicked->isAreaCure() ? medic : _patient(medic, order, texts.notFound);
+    if (!patient || !_reaches(medic, patient, _reach()))
+    {
+        return 0;
+    }
+    Medicine* pack = clicked;
+    if (!pack && suffers(patient))
+    {
+        // the single ones first; an area cure only for who stands in its area: our own choice
+        Medicine* tooDifficult = nullptr;
+        const double distance = distanceOf(medic, patient);
+        pack = _findPack(medic, [kind] (const Medicine* each) { return each->cures(kind) && !each->isAreaCure(); }, tooDifficult);
+        if (!pack)
+        {
+            pack = _findPack(medic, [=] (const Medicine* each) { return each->cures(kind) && each->isAreaCure() && each->getArea() >= distance; }, tooDifficult);
+        }
+        if (!pack)
+        {
+            _tellNoPack(medic, tooDifficult);
+            return 0;
+        }
+    }
+
+    std::vector<PlayerObject*> patients;
+    const bool area = pack && pack->isAreaCure();
+    if (area)
+    {
+        patients = _around(medic, medic, pack->getArea());
+    }
+    patients.insert(patients.begin(), area ? medic : patient);
+    patients.erase(std::remove_if(patients.begin(), patients.end(), [&] (PlayerObject* who) { return !suffers(who); }), patients.end());
+    if (patients.empty())
+    {
+        tell(medic, "healing_response", medic == patient ? texts.notSelf : texts.notOther, patient->getId());
+        return 0;
+    }
+
+    const Treatment treatment = kind == LastingKind::Fire ? Treatment::FireBlanket : area ? Treatment::AreaCure : Treatment::Cure;
+    const int32 less = _heals(patients.front(), treatment, pack->getCure(), medic->getSkillModValue(SMod_healing_wound_treatment), 0);
+    if (less < 0)
+    {
+        tell(medic, "error_message", "wrong_state");
+        return 0;
+    }
+    if (!_pay(medic, treatment))
+    {
+        return 0;
+    }
+    gMessageLib->sendCreatureAnimation(medic, BString(patients.back() == medic ? "heal_self" : "heal_other"));
+    LOG(INFO) << "Healing: " << medic->getId() << " uses pack " << pack->getId() << " on " << patients.size() << ", " << less << " off each tick";
+    int32 others = 0;
+    for (PlayerObject* who : patients)
+    {
+        if (who == medic)
+        {
+            tell(medic, "healing_response", texts.self);
         }
         else
         {
-            if(StrengthAction > 0)
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_14", 0, Target->getId(), 0, StrengthAction), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_17", 0, 0, Medic->getId(), StrengthAction), Target);
-            }
+            tellWithName(medic, texts.before, who, texts.beforeEnd);
+            tellWithName(who, L"", medic, texts.after);
         }
-        //Anim
-        gMessageLib->sendCreatureAnimation(Medic, BString("heal_other"));
-
-        //CE
-        gMessageLib->sendPlayClientEffectLocMessage("clienteffect/healing_healdamage.cef",Target->mPosition,Target);
+        if (*texts.effect)
+        {
+            gMessageLib->sendPlayClientEffectObjectMessage(texts.effect, "", who);
+        }
+        const int32 taken = gLastingManager->weaken(who, kind, less);
+        others += who == medic ? 0 : taken;
     }
-
-    if((!tendDamage && !quickHeal) && Stim->ConsumeUse(Medic))
-    {
-        TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(Stim->getParentId()));
-		gContainerManager->deleteObject(Stim, container);
-    }
-
-    return true;
+    _experience(medic, treatment, others);
+    pack->use(medic);
+    return _startWait(medic, treatment);
 }
 
-bool MedicManager::HealDamageRanged(PlayerObject* Medic, PlayerObject* Target, uint64 StimPackObjectID, ObjectControllerCmdProperties* cmdProperties)
+//=============================================================================
+//
+// /healEnhance (Doctor), so far with the packs that make resistant to poison and disease. "Buffs are
+// applied to a target based on what buff is not currently present on the target ... Buffs only begin to
+// overwrite if the player already has all buffs on them from what is available in the player's inventory",
+// "Buffs of lower value cannot overwrite buffs of higher strength" (wiki, Heal Enhance).
+//
+
+uint64 MedicManager::enhance(PlayerObject* medic, const ObjectControllerCmdProperties* command, const HealingOrder& order, Medicine* clicked)
 {
-    bool isSelf = false;
-    Medicine* Stim = dynamic_cast<Medicine*>(gWorldManager->getObjectById(StimPackObjectID));
-
-    isSelf = (Medic->getId() == Target->getId());
-
-    //Get Medic Skill Mods
-    uint32 healingskill = Medic->getSkillModValue(SMod_healing_range);
-
-    //If Currently in Delay Period
-
-    if(Medic->checkPlayerCustomFlag(PlayerCustomFlag_InjuryTreatment))
+    if (!medic->verifyAbility(command->mAbilityCrc))
     {
-        //Say you can't heal yet.
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_must_wait"), Medic);
-        return false;
+        tell(medic, "healing_response", "cannot_enhance");
+        return 0;
     }
-    //check range
-    if (!CheckMedicRange(Medic, Target, (float)32.0))
-        return false;
-    //Does Medic have ability
-    if(!Medic->verifyAbility(cmdProperties->mAbilityCrc))
+    if (medic->checkPlayerCustomFlag(PlayerCustomFlag_WoundTreatment))
     {
-
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "cannot_heal"), Medic);
-        return false;
+        tell(medic, "healing_response", "enhancement_must_wait");
+        return 0;
+    }
+    if (!order.stat.empty() && std::none_of(std::begin(kResists), std::end(kResists), [&order] (const ResistKind& each) { return order.stat == each.name; }))
+    {
+        tell(medic, "healing_response", "healing_response_75");
+        return 0;
+    }
+    PlayerObject* patient = _patient(medic, order, "healing_response_77");
+    if (!patient)
+    {
+        return 0;
+    }
+    if (_placeRating(medic) <= 0)
+    {
+        tell(medic, "healing_response", "must_be_in_hospital");
+        return 0;
+    }
+    if (!_reaches(medic, patient, _reach()))
+    {
+        return 0;
     }
 
-    //Does Target Need Healing
-    int TargetHealth = Target->getHam()->mHealth.getCurrentHitPoints();
-    int TargetAction = Target->getHam()->mAction.getCurrentHitPoints();
-    int TargetMaxHealth = Target->getHam()->mHealth.getMaxHitPoints();
-    int TargetMaxAction = Target->getHam()->mAction.getMaxHitPoints();
-
-    if(!(TargetHealth < TargetMaxHealth))
+    Medicine* pack = nullptr;
+    Medicine* tooDifficult = nullptr;
+    const ResistKind* against = nullptr;
+    Buff buff;
+    bool replaces = false;
+    bool any = false;
+    for (const ResistKind& each : kResists)
     {
-        if(!(TargetAction < TargetMaxAction))
+        if (clicked ? !clicked->resists(each.kind) : !order.stat.empty() && order.stat != each.name)
         {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_63"), Medic);
-            return false;
+            continue;
         }
-    }
-
-
-    //Get Heal Strength
-    //TODO - BEClothing, and Med Center/city bonuses.
-    int healthpower = Stim->getHealthHeal();
-    int actionpower = Stim->getActionHeal();
-    uint BEClothes = 0;
-    uint MedCityBonus = 0;
-    uint maxhealhealth = healthpower * ((100 + healingskill + BEClothes) / 100) * MedCityBonus;
-    uint maxhealaction = actionpower * ((100 + healingskill + BEClothes) / 100) * MedCityBonus;
-
-
-    //Adjust for Target BF
-    maxhealhealth = MedicManager::CalculateBF(Medic, Target, maxhealhealth);
-    maxhealaction = MedicManager::CalculateBF(Medic, Target, maxhealaction);
-
-    int StrengthHealth = std::min((int)maxhealhealth, TargetMaxHealth-TargetHealth);
-    int StrengthAction = std::min((int)maxhealaction, TargetMaxAction-TargetAction);
-
-    Target->getHam()->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, StrengthHealth);
-    Target->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, StrengthAction);
-    //Cost.
-    int cost = 50;
-
-
-    int MedicMind = Medic->getHam()->mMind.getCurrentHitPoints();
-
-    if (MedicMind < cost) {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "not_enough_mind"), Medic);
-        return false;
-    }
-
-    Medic->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -cost);
-
-
-    if(Stim->ConsumeUse(Medic))
-    {
-		TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(Stim->getParentId()));
-		gContainerManager->deleteObject(Stim, container);
-    }
-
-    //Add XP as Total Heal / 4 if not targetting self
-    if(!isSelf)
-        gSkillManager->addExperience(XpType_medical, (int)((StrengthHealth + StrengthAction)/4), Medic);
-
-    if(isSelf) //If targetting self
-    {
-        if(StrengthHealth > 0)
+        Medicine* own = clicked ? clicked : _findPack(medic, [&each] (const Medicine* one) { return one->resists(each.kind); }, tooDifficult);
+        if (!own)
         {
-            if(StrengthAction > 0)
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_01", 0, 0, 0, StrengthHealth), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_04", 0, 0, 0, StrengthAction), Medic);
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_10", 0, 0, 0, StrengthHealth), Medic);
-            }
-        } else {
-            if(StrengthAction > 0)
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_11", 0, 0, 0, StrengthAction), Medic);
-            }
+            continue;
         }
-        gMessageLib->sendCombatAction(Medic, Target, BString::CRC("throw_grenade_near_healing"), 1, 1, 1);
-
-    } else { //if targetting something else
-        if(StrengthHealth > 0)
+        any = true;
+        Buff fresh;
+        fresh.family = std::string("doctor.") + each.name;
+        fresh.same = ::common::SameBuff::StrongerWins;
+        fresh.strength = _heals(patient, Treatment::ResistPack, own->getPower(), 0, 0);
+        fresh.icon = each.icon;
+        fresh.lasts = static_cast<uint64>(std::max(own->getResistDuration(), 0)) * 1000;
+        fresh.amounts[std::string("medical_resist_") + each.name] = fresh.strength;
+        if (own->getAbsorption() > 0)
         {
-            if(StrengthAction > 0)
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_06", 0, Target->getId(), 0, StrengthAction), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_04", 0, 0, 0, StrengthAction), Medic);
-
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_08", 0, 0, Medic->getId(), StrengthHealth), Target);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_04", 0, 0, 0, StrengthAction), Target);
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_13", 0, Target->getId(), 0, StrengthHealth), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_16", 0, 0, Medic->getId(), StrengthHealth), Target);
-            }
-        } else {
-            if(StrengthAction > 0)
-            {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_14", 0, Target->getId(), 0, StrengthAction), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_17", 0, 0, Medic->getId(), StrengthAction), Target);
-            }
+            fresh.amounts[std::string("medical_absorb_") + each.name] = own->getAbsorption();
         }
-        gMessageLib->sendCombatAction(Medic, Target, BString::CRC("throw_grenade_medium_healing"), 0, 0, 1);
-    }
-
-    return true;
-}
-//HealWounds
-bool MedicManager::HealWound(PlayerObject* Medic, PlayerObject* Target, uint64 WoundPackobjectID, ObjectControllerCmdProperties* cmdProperties, std::string healType)
-{
-    bool isSelf = false;
-    bool tendwound = false;
-    Medicine* WoundPack = dynamic_cast<Medicine*>(gWorldManager->getObjectById(WoundPackobjectID));
-    isSelf = (Medic->getId() == Target->getId());
-
-    if(Medic->checkPlayerCustomFlag(PlayerCustomFlag_WoundTreatment))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "enhancement_must_wait"), Medic);
-        return false;
-    }
-    if (!CheckMedicRange(Medic, Target, (float)6.0))
-        return false;
-    //Does Medic have ability
-    if(!Medic->verifyAbility(cmdProperties->mAbilityCrc))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "cannot_enhance"), Medic);
-        return false;
-    }
-
-    BString bhealType= healType.c_str();
-    int32 WoundHealPower = 0;
-    if (WoundPack)
-    {
-        WoundHealPower = WoundPack->getHealWound(bhealType);
-    }
-    // random between 1-20
-    else
-    {
-        tendwound = true;
-        WoundHealPower = (gRandom->getRand() % 20)+1;
-    }
-
-    //check the wounds type
-    //remove tendwound
-    int found = healType.find("tendwound");
-    if (found > -1)
-        healType = healType.replace(found, 9,"");
-
-    int32 maxwoundheal = MedicManager::CalculateHealWound(Medic, Target, WoundHealPower, healType);
-
-    if(maxwoundheal <= 0)
-    {
-        if (isSelf) {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_67"), Medic);
-            return false;
+        const bool running = patient->getBuffAmount(std::string("medical_resist_") + each.name) > 0;
+        if (fresh.strength <= 0 || !fresh.lasts || !patient->takesBuff(fresh) || (pack && (running || !replaces)))
+        {
+            continue;
         }
-        if (!isSelf) {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_64"), Medic);
-            return false;
-        }
+        pack = own;
+        against = &each;
+        buff = fresh;
+        replaces = running;
     }
-    //Cost.
-    int cost = 140;
-    if (tendwound)
-        cost = 500;
-
-    int MedicMind = Medic->getHam()->mMind.getCurrentHitPoints();
-
-    if (MedicMind < cost) {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "not_enough_mind"), Medic);
-        return false;
-    }
-
-    Medic->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -cost);
-
-    if (!isSelf)
+    if (!pack)
     {
-        //Anim
-        gMessageLib->sendCreatureAnimation(Medic, BString("heal_other"));
+        if (any)
+        {
+            tell(medic, "healing", "no_attrib_to_buff", patient->getId());
+        }
+        else
+        {
+            _tellNoPack(medic, tooDifficult);
+        }
+        return 0;
+    }
+    if (!_pay(medic, Treatment::ResistPack))
+    {
+        return 0;
+    }
 
-        //CE
-        gMessageLib->sendPlayClientEffectLocMessage("clienteffect/healing_healwound.cef",Target->mPosition,Target);
-        //XP
-        gSkillManager->addExperience(XpType_medical, (int)((maxwoundheal)*2.5), Medic);
+    // healing_response: you_enhance_your, you_enhance and posessive, enhances_your
+    const std::wstring what = std::wstring(against->title) + L".";
+    if (medic == patient)
+    {
+        gMessageLib->SendSystemMessage(L"You enhance your " + what, medic);
     }
     else
     {
-        //Anim
-        gMessageLib->sendCreatureAnimation(Medic, BString("heal_self"));
-
-        //CE
-        gMessageLib->sendPlayClientEffectLocMessage("clienteffect/healing_healwound.cef",Target->mPosition,Target);
+        tellWithName(medic, L"You enhance ", patient, (L"'s " + what).c_str());
+        tellWithName(patient, L"", medic, (L" enhances your " + what).c_str());
     }
+    showHealing(medic, patient, "clienteffect/healing_healenhance.cef");
+    LOG(INFO) << "Healing: " << medic->getId() << " uses pack " << pack->getId() << " on " << patient->getId();
+    patient->addBuff(buff);
+    pack->use(medic);
+    return _startWait(medic, Treatment::ResistPack);
+}
 
-    if(!tendwound && WoundPack->ConsumeUse(Medic))
+//=============================================================================
+//
+// In somebody's menu: only what he needs and the medic can give him.
+//
+
+void MedicManager::addRadials(PlayerObject* medic, PlayerObject* patient, RadialMenu* radial, uint8& last)
+{
+    if (patient->isDead() || (medic != patient && _mayNotHelp(medic, patient)))
     {
-		TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(WoundPack->getParentId()));
-		gContainerManager->deleteObject(WoundPack, container);
+        return;
+    }
+    for (const TreatmentRadial& each : kRadials)
+    {
+        const ObjectControllerCmdProperties* command = commandOf(each.opcode);
+        Medicine* tooDifficult = nullptr;
+        if (command && medic->verifyAbility(command->mAbilityCrc) && ::common::Suffers(patient->getLasting(), each.kind)
+                && (each.kind == LastingKind::Bleeding || _findPack(medic, [&each] (const Medicine* one) { return one->cures(each.kind); }, tooDifficult)))
+        {
+            radial->addItem(++last, 0, each.entry, radAction_ObjCallback, "");
+        }
+    }
+}
+
+bool MedicManager::treat(PlayerObject* medic, PlayerObject* patient, uint8 entry)
+{
+    const auto chosen = std::find_if(std::begin(kRadials), std::end(kRadials), [entry] (const TreatmentRadial& each) { return each.entry == entry; });
+    if (chosen == std::end(kRadials))
+    {
+        return false;
+    }
+    const ObjectControllerCmdProperties* command = commandOf(chosen->opcode);
+    if (!command || !_mayAct(medic, command))
+    {
+        tell(medic, "error_message", "wrong_state");
+        return true;
+    }
+    HealingOrder order;
+    order.patient = medic == patient ? "self" : ::common::SmallLetters(patient->getFirstName().getAnsi());
+    if (chosen->kind == LastingKind::Bleeding)
+    {
+        firstAid(medic, command, order);
+    }
+    else
+    {
+        cure(medic, chosen->kind, command, order);
     }
     return true;
 }
 
-// Havla and Ruby Bliel: "a percentage reduction in the healing time between each use of a
-// healing item or ability", for a number of heals (swganh wiki, Chef Special Effect Foods).
-// At least a second: our own choice.
-uint64 MedicManager::_afterFood(PlayerObject* Medic, uint64 cooldown)
+//=============================================================================
+
+bool MedicManager::diagnose(PlayerObject* medic, PlayerObject* patient)
 {
-    const int32 less = Medic->useBuffs("heal_recovery_eff");
-    return less ? std::max<uint64>(static_cast<uint64>(common::PercentLess(static_cast<double>(cooldown), less)), 1000) : cooldown;
+    //TODO: Allow Pet Diagnosis
+
+    if (!medic->verifyAbility(opOCdiagnose))
+    {
+        tell(medic, "healing_response", "cannot_heal");
+        return false;
+    }
+    if (glm::distance(medic->getWorldPosition(), patient->getWorldPosition()) > gWorldConfig->getConfiguration<float>("Player_heal_distance", 6.0f))
+    {
+        tell(medic, "healing_response", "healing_response_b7");
+        return false;
+    }
+    gUIManager->createNewDiagnoseListBox(medic, medic, patient);
+    return true;
 }
 
-void MedicManager::startInjuryTreatmentEvent(PlayerObject* Medic)
-{
-    uint healingspeed = Medic->getSkillModValue(SMod_healing_injury_speed);
-    int delay = (int)((( 100 - (float)healingspeed ) / 100 ) * 10000);
-    uint64 cooldown = _afterFood(Medic, std::max(4000, delay));
-    uint64 now = gWorldManager->GetCurrentGlobalTick();
-
-    Medic->getController()->addEvent(new InjuryTreatmentEvent(now + cooldown), cooldown);
-    Medic->togglePlayerCustomFlagOn(PlayerCustomFlag_InjuryTreatment);
-}
-void MedicManager::startQuickHealInjuryTreatmentEvent(PlayerObject* Medic)
-{
-    uint healingspeed = Medic->getSkillModValue(SMod_healing_injury_speed);
-    int delay = (int)((( 100 - (float)healingspeed ) / 100 ) * 10000);
-    uint64 cooldown = _afterFood(Medic, std::max(4000, delay));
-    uint64 now = gWorldManager->GetCurrentGlobalTick();
-
-    Medic->getController()->addEvent(new QuickHealInjuryTreatmentEvent(now + cooldown), cooldown);
-    Medic->togglePlayerCustomFlagOn(PlayerCustomFlag_QuickHealInjuryTreatment);
-}
-void MedicManager::startWoundTreatmentEvent(PlayerObject* Medic)
-{
-    uint healingspeed = Medic->getSkillModValue(SMod_healing_wound_speed);
-    int delay = (int)((( 100 - (float)healingspeed ) / 100 ) * 10000);
-    uint64 cooldown = _afterFood(Medic, std::max(1000, delay));
-    uint64 now = gWorldManager->GetCurrentGlobalTick();
-
-    Medic->getController()->addEvent(new WoundTreatmentEvent(now + cooldown), cooldown);
-    Medic->togglePlayerCustomFlagOn(PlayerCustomFlag_WoundTreatment);
-}
+//=============================================================================
 //Foraging
 void MedicManager::successForage(PlayerObject* player)
 {
@@ -860,193 +1322,4 @@ void MedicManager::successForage(PlayerObject* player)
     }
 
     player->setForaging(false);
-}
-//HELPERS
-int32 MedicManager::CalculateBF(PlayerObject* Medic, PlayerObject* Target, int32 maxhealamount)
-{
-    int32 BF = Target->getHam()->getBattleFatigue();
-    if(BF > 250)
-    {
-        maxhealamount -= (maxhealamount * (BF-250) / 1000);
-        if (Target && Medic->getId() != Target->getId())
-        {
-            if(BF > 750) {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "shock_effec_high_target"), Target);
-            } else if(BF > 500) {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "shock_effect_medium_target"), Target);
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "shock_effect_low_target"), Target);
-            }
-        }
-        else
-        {
-            if(BF > 750) {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "shoc_effect_high"), Medic);
-            } else if(BF > 500) {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "shock_effect_medium"), Medic);
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "shock_effect_low"), Medic);
-            }
-        }
-    }
-    return maxhealamount;
-}
-std::string MedicManager::handleMessage(Message* message, std::string regexPattern)
-{
-    // Read the message out of the packet.
-    BString tmp;
-    message->getStringUnicode16(tmp);
-
-    // If the string has no length the message is ill-formatted, send the
-    // proper format to the client.
-    if (!tmp.getLength())
-        return "";
-
-    // Convert the string to an ansi string for ease with the regex.
-    tmp.convert(BSTRType_ANSI);
-    std::string input_string(tmp.getAnsi());
-
-    static const regex pattern(regexPattern);
-    smatch result;
-
-    regex_search(input_string, result, pattern);
-
-    // Gather the results of the pattern for validation and use.
-    std::string messageType(result[1]);
-    if (messageType.length() > 0)
-    {
-        return messageType;
-    }
-    return "";
-}
-int32 MedicManager::CalculateHealWound(PlayerObject* Medic, PlayerObject* Target, int32 WoundHealPower, std::string healType)
-{
-    bool isSelf = false;
-    isSelf = (Medic->getId() == Target->getId());
-    int TargetWounds = 0;
-    uint32 healingskill = Medic->getSkillModValue(SMod_healing_wound_treatment);
-    int32 maxwoundheal = 0;
-    Ham* ham = Target->getHam();
-
-    if (healType == action)
-    {
-        TargetWounds = ham->mAction.getWounds();
-        maxwoundheal = MedicManager::CalculateBF(Medic, Target, WoundHealPower);
-        maxwoundheal = static_cast<int32>(maxwoundheal * (100.0f + healingskill) / 100.0f);
-        maxwoundheal = std::min(maxwoundheal, TargetWounds);
-        ham->updatePropertyValue(HamBar_Action, HamProperty_Wounds, -maxwoundheal);
-        if (maxwoundheal > 0)
-        {
-            //success message
-            if (isSelf)
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_50", 0, 0, 0, maxwoundheal), Medic);
-            else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_53", 0, Target->getId(), 0, maxwoundheal), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_56", 0, 0, Medic->getId(), maxwoundheal), Target);
-            }
-        }
-    }
-    else if	(healType == constitution)
-    {
-        TargetWounds = ham->mConstitution.getWounds();
-        maxwoundheal = MedicManager::CalculateBF(Medic, Target, WoundHealPower);
-        maxwoundheal = static_cast<int32>(maxwoundheal * (100.0f + healingskill) / 100.0f);
-        maxwoundheal = std::min(maxwoundheal, TargetWounds);
-        ham->updatePropertyValue(HamBar_Constitution ,HamProperty_Wounds, -maxwoundheal);
-        if (maxwoundheal > 0)
-        {
-            //success message
-            if (isSelf)
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_20", 0, 0, 0, maxwoundheal), Medic);
-            else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_32", 0, Target->getId(), 0, maxwoundheal), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_41", 0, 0, Medic->getId(), maxwoundheal), Target);
-            }
-        }
-    }
-    else if (healType == health)
-    {
-        TargetWounds = ham->mHealth.getWounds();
-        maxwoundheal = MedicManager::CalculateBF(Medic, Target, WoundHealPower);
-        maxwoundheal = static_cast<int32>(maxwoundheal * (100.0f + healingskill) / 100.0f);
-        maxwoundheal = std::min(maxwoundheal, TargetWounds);
-        ham->updatePropertyValue(HamBar_Health ,HamProperty_Wounds, -maxwoundheal);
-        if (maxwoundheal > 0)
-        {
-            //success message
-            if (isSelf)
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_49", 0, 0, 0, maxwoundheal), Medic);
-            else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_52", 0, Target->getId(), 0, maxwoundheal), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_55", 0, 0, Medic->getId(), maxwoundheal), Target);
-            }
-        }
-    }
-    else if (healType == quickness)
-    {
-        TargetWounds = ham->mQuickness.getWounds();
-        maxwoundheal = MedicManager::CalculateBF(Medic, Target, WoundHealPower);
-        maxwoundheal = static_cast<int32>(maxwoundheal * (100.0f + healingskill) / 100.0f);
-        maxwoundheal = std::min(maxwoundheal, TargetWounds);
-        ham->updatePropertyValue(HamBar_Quickness ,HamProperty_Wounds, -maxwoundheal);
-        if (maxwoundheal > 0)
-        {
-            //success message
-            if (isSelf)
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_21", 0, 0, 0, maxwoundheal), Medic);
-            else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_33", 0, Target->getId(), 0, maxwoundheal), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_42", 0, 0, Medic->getId(), maxwoundheal), Target);
-            }
-        }
-    }
-    else if (healType == stamina)
-    {
-        TargetWounds = ham->mStamina.getWounds();
-        maxwoundheal = MedicManager::CalculateBF(Medic, Target, WoundHealPower);
-        maxwoundheal = static_cast<int32>(maxwoundheal * (100.0f + healingskill) / 100.0f);
-        maxwoundheal = std::min(maxwoundheal, TargetWounds);
-        ham->updatePropertyValue(HamBar_Stamina ,HamProperty_Wounds, -maxwoundheal);
-        if (maxwoundheal > 0)
-        {
-            //success message
-            if (isSelf)
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_22", 0, 0, 0, maxwoundheal), Medic);
-            else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_34", 0, Target->getId(), 0, maxwoundheal), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_43", 0, 0, Medic->getId(), maxwoundheal), Target);
-            }
-        }
-    }
-    else if (healType == strength)
-    {
-        TargetWounds = ham->mStrength.getWounds();
-        maxwoundheal = MedicManager::CalculateBF(Medic, Target, WoundHealPower);
-        maxwoundheal = static_cast<int32>(maxwoundheal * (100.0f + healingskill) / 100.0f);
-        maxwoundheal = std::min(maxwoundheal, TargetWounds);
-        ham->updatePropertyValue(HamBar_Strength ,HamProperty_Wounds, -maxwoundheal);
-        if (maxwoundheal > 0)
-        {
-            //success message
-            if (isSelf)
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_19", 0, 0, 0, maxwoundheal), Medic);
-            else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_31", 0, Target->getId(), 0, maxwoundheal), Medic);
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_46", 0, 0, Medic->getId(), maxwoundheal), Target);
-            }
-        }
-    }
-    return maxwoundheal;
-}
-//Check Heal Range
-bool MedicManager::CheckMedicRange(PlayerObject* Medic, PlayerObject* Target, float healRange)
-{
-    float distance = gWorldConfig->getConfiguration<float>("Player_heal_distance", healRange);
-
-    if(glm::distance(Medic->mPosition, Target->mPosition) > distance)
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "no_line_of_sight"), Medic);
-        return false;
-    }
-    return true;
 }

@@ -253,12 +253,21 @@ int32 HamProperty::updateBaseHitpoints(int32 hp)
 //
 int32 HamProperty::updateWounds(int32 wounds)
 {
-    const common::PoolValues before = _values();
-    const common::PoolValues after = common::ChangeWounds(before, wounds);
+    return _setWounds(common::ChangeWounds(_values(), wounds));
+}
+
+int32 HamProperty::addWounds(int32 wounds)
+{
+    return _setWounds(common::AddWounds(_values(), wounds));
+}
+
+int32 HamProperty::_setWounds(const common::PoolValues& after)
+{
+    const int32 more = after.wounds - mWounds;
     mWounds = after.wounds;
     mCurrentHitPoints = after.current;
     calcModifiedHitPoints();
-    return(after.wounds - before.wounds);
+    return more;
 }
 
 //===============================================================

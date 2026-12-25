@@ -69,7 +69,7 @@ public static unsafe class Exports
     {
         if (zone->Size != sizeof(NativeApi) || scripts->Size != sizeof(ManagedApi)
             || scripts->Combat.AttackSize != sizeof(AttackData) || scripts->Combat.OutcomeSize != sizeof(OutcomeData)
-            || scripts->Medicine.MealSize != sizeof(MealData))
+            || scripts->Medicine.MealSize != sizeof(MealData) || scripts->Medicine.HealingSize != sizeof(HealingData))
         {
             return 1;
         }

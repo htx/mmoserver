@@ -12,6 +12,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 */
 
 #include "DotNetScripts.h"
+#include "MedicineRules.h"
 #include "ScriptEvent.h"
 
 #include <algorithm>
@@ -249,6 +250,7 @@ bool DotNetScripts::start(const std::string& directory, DotNetZoneApi zone)
     scripts.combat.attackSize = sizeof(DotNetAttack);
     scripts.combat.outcomeSize = sizeof(DotNetOutcome);
     scripts.medicine.mealSize = sizeof(DotNetMeal);
+    scripts.medicine.healingSize = sizeof(Healing);
     if(startScripts(base.string().c_str(), &zone, &scripts) != 0)
     {
         LOG(ERR) << "No scripts: " << assembly.string() << " is of another version than this server";

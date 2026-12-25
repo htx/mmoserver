@@ -138,6 +138,9 @@ public:
     int32			getPropertyValue(uint8 propertyIndex,uint8 valueIndex);
     void			setPropertyValue(uint8 propertyIndex,uint8 valueIndex,int32 propertyValue);
     int32			updatePropertyValue(uint8 propertyIndex,uint8 valueIndex,int32 propertyDelta,bool damage = false,bool sendUpdate = true, bool debuff = false);
+    // Wounds of damage over time, or paid by a healer: they go in however little is left in the pool.
+    // Returns how many there was room for.
+    int32			addWounds(uint8 barIndex, int32 wounds);
     void			performSpecialAction(float healthCost, float actionCost, float mindCost, uint8 valueIndex);
     void			updatePrimaryWounds(int32 propertyDelta);
 
@@ -231,6 +234,9 @@ private:
 
     // Changes some bars, one after the other; what clients see of each kind goes out as one delta.
     void			_changeBars(const std::vector<uint8>& bars, const std::function<void(uint8, HamProperty*)>& change, bool sendUpdate);
+
+    // Tells the clients of wounds, and of what is in the pool if it isn't `before` any more.
+    void			_tellWounds(uint8 barIndex, int32 before, int32 wounds);
 
     // health, action and mind fill up by themselves
     static bool		_isMainPool(uint8 barIndex) {

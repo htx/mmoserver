@@ -35,20 +35,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //======================================================================================================================
 
+// The healer is ready for the next.
 class InjuryTreatmentEvent : public Anh_Utils::Event
 {
-public:
-
-    InjuryTreatmentEvent(uint64 time) : mInjuryTreatmentTime(time) {}
-
-    uint64 getInjuryTreatmentTime() const {
-        return  mInjuryTreatmentTime;
-    }
-
-
-private:
-
-    uint64				mInjuryTreatmentTime;
 };
 
 

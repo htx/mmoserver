@@ -34,7 +34,7 @@ it would put the project and everyone who hosts it at legal risk.
 | `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
-| `medicine/` | the medicine rules: what food does | asked for every bite |
+| `medicine/` | the medicine rules: what food does, how healers heal | asked for every bite and heal |
 | `dev/` | tests and tools, not for live servers: `event_logger` writes every event to the zone's log (`grep 'event:'`) | `config_zone_scripts` |
 
 Which zone starts what is in the database, by the path
@@ -135,7 +135,10 @@ attack, in about 6 microseconds.
 
 `data/script/medicine/rules.cs`, the same way: a class derived from `MedicineRules` (`src/Scripting/Medicine.cs`), asked what a
 food does from its attributes and the eater's species (`docs/FOOD.md`). The answer is a refusal with a text of the client's, a buff,
-something that happens at once, or nothing. Spice is asked for in the same way, and its downer (`docs/SPICE.md`). If the rules throw, nobody can eat, and nothing is lost.
+something that happens at once, or nothing. Spice is asked for in the same way, and its downer (`docs/SPICE.md`). For healers (`docs/MEDICINE.md`):
+how much a treatment heals, what it costs, how long the next one waits, how far medicine is thrown, the experience, how good a place is for
+wounds, how poison, disease, fire and bleeding go on that no combat move has made, and how likely they take hold. Crafting asks how much an attribute of a food or a medicine can be at most. If the
+rules throw, nobody can eat or heal, and nothing is lost.
 `medicine_rules_unittest.cc` checks them.
 
 ## Changing one while the zones run

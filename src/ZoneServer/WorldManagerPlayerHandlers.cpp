@@ -62,6 +62,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "HarvesterObject.h"
 #include "Heightmap.h"
 #include "Inventory.h"
+#include "LastingManager.h"
 #include "MissionManager.h"
 #include "MissionObject.h"
 #include "MountObject.h"
@@ -217,11 +218,14 @@ void WorldManager::storeCharacterAttributes_(PlayerObject* player_object, bool r
         }
     };
 
-    // First the buffs: health, action and mind are saved with what they give, and the next
-    // zone reads both when it is told of the player, at the end.
+    // First the buffs, and what hurts over time: health, action and mind are saved with what the buffs
+    // give, and the next zone reads all three when it is told of the player, at the end.
     const std::string attributes = query_stream.str();
+    const std::string lasting = gLastingManager->saveStatement(player_object);
     mDatabase->executeAsyncSql(gBuffManager->saveStatement(player_object), [=] (DatabaseResult*) {
-        mDatabase->executeAsyncSql(attributes, saved);
+        mDatabase->executeAsyncSql(lasting, [=] (DatabaseResult*) {
+            mDatabase->executeAsyncSql(attributes, saved);
+        });
     });
 }
 //======================================================================================================================
@@ -265,6 +269,7 @@ void WorldManager::savePlayerSync(uint32 accId,bool remove)
                              playerObject->getId()));
 
     mDatabase->destroyResult(mDatabase->executePrepared(gBuffManager->saveStatement(playerObject), {}));
+    mDatabase->destroyResult(mDatabase->executePrepared(gLastingManager->saveStatement(playerObject), {}));
     if(remove)
         destroyObject(playerObject);
 }

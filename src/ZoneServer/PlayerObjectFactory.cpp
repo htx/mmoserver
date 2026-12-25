@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactoryCallback.h"
 #include "PlayerObject.h"
 #include "CombatManager.h"
+#include "LastingManager.h"
 #include "StateManager.h"
 #include "TangibleFactory.h"
 #include "Tutorial.h"
@@ -164,6 +165,20 @@ void PlayerObjectFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* re
 
         playerObject->mSkillCmdUpdateCounter = playerObject->getSkillCommands()->size();
         playerObject->mSkillModUpdateCounter = playerObject->getSkillMods()->size();
+
+        QueryContainerBase* asContainer = new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(asyncContainer->mOfCallback,POFQuery_Lasting,asyncContainer->mClient);
+        asContainer->mObject = playerObject;
+
+        mDatabase->executeSqlAsync(this,asContainer,"%s",gLastingManager->loadStatement(playerObject->getId()).c_str());
+    }
+    break;
+
+    // bleeding, fire, poison and disease
+    case POFQuery_Lasting:
+    {
+        PlayerObject* playerObject = dynamic_cast<PlayerObject*>(asyncContainer->mObject);
+
+        LastingManager::load(playerObject, result);
 
         QueryContainerBase* asContainer = new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(asyncContainer->mOfCallback,POFQuery_Badges,asyncContainer->mClient);
         asContainer->mObject = playerObject;
@@ -718,9 +733,7 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
             CreatureState_Blinded |
             CreatureState_Dizzy |
             CreatureState_Intimidated |
-            CreatureState_Tumbling |
-            CreatureState_Bleeding |
-            CreatureState_OnFire ));
+            CreatureState_Tumbling ));
     if (gCombatManager)
     {
         gCombatManager->statesCleared(playerObject->getId());

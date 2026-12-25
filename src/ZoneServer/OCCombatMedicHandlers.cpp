@@ -26,8 +26,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ObjectController.h"
+#include "MedicManager.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
+#include "PlayerObject.h"
 //#include "WorldManager.h"
 //#include "CombatManager.h"
 //#include "DatabaseManager/Database.h"
@@ -64,6 +66,10 @@ void ObjectController::_handleApplyDisease(uint64 targetId,Message* message,Obje
 
 void ObjectController::_handleHealMind(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->healMind(medic, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================

@@ -160,6 +160,10 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | Combat | Every wound bled, and Health Shot and Torso Shot did nothing special [96] | Health Shot bleeds every 20 s and Torso Shot burns every 10 s, for a part of the hit, on players and creatures, and neither kills; water puts the fire out; First Aid stops bleeding (`Bleeding ...` and `Fire ...` in the log, Dec 2026) |
 | Death | Cloning cost nothing but the insurance [97] | Killed by a creature, without free deaths: clothes, armour and tools lose 5%, insured ones 1%, a window lists them; in a duel nothing. 100 wounds of each pool also when the ten minutes run out; at the stored facility the wounds stay as they were (`is cloned, killed by` in the log) |
 | Healing | Entertainers never healed; medic skill mods ignored [25] | A dancer in a Bestine cantina healed a watcher's mind wounds and battle fatigue; `/tendwound` healed health and action wounds (Nov 2026) |
+| Healing | Medics' skill counted for nothing, wounds were treated anywhere [108] | A stimpack heals more with each injury treatment box; `/healWound` works in Theed's hospital and in a camp, not in the street, and takes the worst wound first; an incapacitated friend is up at once (`Healing: ...` in the log) |
+| Healing | Crafted medicine was all the same [110] | Two stimpacks B out of poor and good resources, with a liquid suspension: the examine window shows different Heal Health Damage already while crafting, and they heal that much; experimenting on ease of use lowers the skill a C asks for |
+| Healing | Ranged and area stimpacks and `/healMind` did nothing [111] | A combat medic heals a friend 20 m away, a group with one area stimpack, and a friend's mind; never his own mind |
+| Healing | A fire could only be put out in water, and logging out cured bleeding and fire [112] | A doctor with a fire blanket: `/extinguishFire` on a burning friend and on himself; who logs out burning still burns when he comes back; who is knocked out bleeding still bleeds when he gets up (`Fire ...`, `Bleeding ...` in the log) |
 
 ## Not implemented yet
 

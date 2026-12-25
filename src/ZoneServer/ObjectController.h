@@ -47,6 +47,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 // typedef void (ObjectController::*adminFuncPointer)(BString message);
 //=======================================================================
 
+namespace common { struct HealingOrder; }
+
 class Message;
 class BuildingObject;
 class Object;
@@ -510,6 +512,8 @@ private:
 
     // medic
     void	_handleDiagnose(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_healed(uint64 wait, const ObjectControllerCmdProperties* cmdProperties);
+    static common::HealingOrder	_healingOrder(uint64 targetId, Message* message);
     void	_handleHealDamage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleHealWound(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleMedicalForage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);

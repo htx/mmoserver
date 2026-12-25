@@ -1262,51 +1262,66 @@ TEST_F(CombatRulesTest, BrawlerMovesRollTheirChance) {
 
 // One attack in five, and only with what the target can take.
 TEST_F(CombatRulesTest, CreaturesUseTheirSpecialAttacks) {
-    int which = -1;
-    std::string name;
-    CombatEffect effect;
+    CreatureSpecial special;
     const std::vector<std::string> two = {"Knockdown Attack", "Stun Attack"};
     roll({0.19, 0.49});
-    ASSERT_TRUE(rules_.creatureSpecial(two, {}, which, name, effect));
-    EXPECT_EQ(0, which);
-    EXPECT_EQ("knockdown", name);
-    EXPECT_FLOAT_EQ(50, effect.chance);
-    EXPECT_FLOAT_EQ(5, effect.duration);
+    ASSERT_TRUE(rules_.creatureSpecial(two, {}, special));
+    EXPECT_EQ(0, special.which);
+    EXPECT_EQ("knockdown", special.name);
+    EXPECT_FLOAT_EQ(50, special.effect.chance);
+    EXPECT_FLOAT_EQ(5, special.effect.duration);
     roll({0.19, 0.5});
-    ASSERT_TRUE(rules_.creatureSpecial(two, {}, which, name, effect));
-    EXPECT_EQ(1, which);
-    EXPECT_EQ("stun", name);
-    EXPECT_FLOAT_EQ(50, effect.chance);
-    EXPECT_FLOAT_EQ(30, effect.duration);
+    ASSERT_TRUE(rules_.creatureSpecial(two, {}, special));
+    EXPECT_EQ(1, special.which);
+    EXPECT_EQ("stun", special.name);
+    EXPECT_FLOAT_EQ(50, special.effect.chance);
+    EXPECT_FLOAT_EQ(30, special.effect.duration);
+    EXPECT_EQ(0, special.strength);
     roll({0.2, 0});
-    EXPECT_FALSE(rules_.creatureSpecial(two, {}, which, name, effect));
+    EXPECT_FALSE(rules_.creatureSpecial(two, {}, special));
     // Knocked down a moment ago: always the other one. Stunned too: neither.
     roll({0});
-    ASSERT_TRUE(rules_.creatureSpecial(two, {"knockdown", "delay"}, which, name, effect));
-    EXPECT_EQ(1, which);
-    EXPECT_FALSE(rules_.creatureSpecial(two, {"knockdown", "stun"}, which, name, effect));
-    EXPECT_FALSE(rules_.creatureSpecial({}, {}, which, name, effect));
+    ASSERT_TRUE(rules_.creatureSpecial(two, {"knockdown", "delay"}, special));
+    EXPECT_EQ(1, special.which);
+    EXPECT_FALSE(rules_.creatureSpecial(two, {"knockdown", "stun"}, special));
+    EXPECT_FALSE(rules_.creatureSpecial({}, {}, special));
 }
 
 // Every name in the creature data (spec_atk_1, spec_atk_2).
-TEST_F(CombatRulesTest, CreaturesSpecialAttacksAreAllKnownOrLeftOut) {
+TEST_F(CombatRulesTest, CreaturesSpecialAttacksAreAllKnown) {
     const std::vector<std::pair<std::string, std::string> > known = {
         {"Stun Attack", "stun"}, {"Dizzy Attack", "dizzy"}, {"Blind Attack", "blind"},
         {"Intimidation Attack", "intimidate"}, {"Knockdown Attack", "knockdown"}, {"Posture Down Attack", "posture_down"},
     };
-    int which = -1;
-    std::string name;
-    CombatEffect effect;
+    CreatureSpecial special;
     roll({0});
-    for (const auto& special : known) {
-        ASSERT_TRUE(rules_.creatureSpecial({special.first}, {}, which, name, effect)) << special.first;
-        EXPECT_EQ(special.second, name);
+    for (const auto& each : known) {
+        ASSERT_TRUE(rules_.creatureSpecial({each.first}, {}, special)) << each.first;
+        EXPECT_EQ(each.second, special.name);
     }
-    // They wait for poisons and diseases; the creature uses its other one.
-    for (const char* waiting : {"Mild Poison Attack", "Mild Poison", "Medium Poison", "Strong Poison", "Mild Disease Attack", "Mild Disease"}) {
-        EXPECT_FALSE(rules_.creatureSpecial({waiting}, {}, which, name, effect)) << waiting;
-        ASSERT_TRUE(rules_.creatureSpecial({waiting, "Stun Attack"}, {}, which, name, effect)) << waiting;
-        EXPECT_EQ(1, which);
+    // "60 damage per 20 second tick over a 2 minute period" and so on (wiki)
+    using common::LastingKind;
+    const struct { const char* name; LastingKind kind; const char* pool; int strength; float seconds; float interval; int potency; } kPoisons[] = {
+        {"Mild Poison Attack", LastingKind::Poison, "health", 60, 120, 20, 50}, {"Mild Poison", LastingKind::Poison, "health", 60, 120, 20, 50},
+        {"Medium Poison", LastingKind::Poison, "health", 90, 120, 20, 100}, {"Strong Poison", LastingKind::Poison, "health", 110, 120, 20, 150},
+        {"Mild Disease Attack", LastingKind::Disease, "", 1, 3600, 40, 50}, {"Mild Disease", LastingKind::Disease, "", 1, 3600, 40, 50},
+    };
+    for (const auto& poison : kPoisons) {
+        ASSERT_TRUE(rules_.creatureSpecial({poison.name}, {"stun"}, special)) << poison.name;
+        EXPECT_EQ("", special.name) << poison.name;
+        EXPECT_EQ(poison.kind, special.kind) << poison.name;
+        EXPECT_EQ(poison.pool, special.pool) << poison.name;
+        EXPECT_EQ(poison.strength, special.strength) << poison.name;
+        EXPECT_FLOAT_EQ(poison.seconds, special.seconds) << poison.name;
+        EXPECT_FLOAT_EQ(poison.interval, special.interval) << poison.name;
+        EXPECT_EQ(poison.potency, special.potency) << poison.name;
+        EXPECT_EQ(poison.kind == LastingKind::Poison, special.addsUp) << poison.name;
+        // of two either; a droid can't be poisoned: the other one
+        const char* immune = poison.kind == LastingKind::Poison ? "poison" : "disease";
+        ASSERT_TRUE(rules_.creatureSpecial({poison.name, "Stun Attack"}, {immune}, special)) << poison.name;
+        EXPECT_EQ(1, special.which);
+        EXPECT_EQ(0, special.strength);
+        EXPECT_FALSE(rules_.creatureSpecial({poison.name}, {immune}, special)) << poison.name;
     }
 }
 
@@ -1521,10 +1536,8 @@ TEST(CombatRulesWithoutScriptsTest, SaysSo) {
     CloneCost cost;
     EXPECT_FALSE(rules.clone(DeathCause::Ordinary, false, false, cost));
     EXPECT_FLOAT_EQ(7, seconds);
-    int which = 0;
-    std::string name;
-    CombatEffect effect;
-    EXPECT_FALSE(rules.creatureSpecial({"Stun Attack"}, {}, which, name, effect));
+    CreatureSpecial special;
+    EXPECT_FALSE(rules.creatureSpecial({"Stun Attack"}, {}, special));
 }
 
 }

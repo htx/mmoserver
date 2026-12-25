@@ -3290,7 +3290,7 @@ Known and left:
   refused though the way looks clear: their collision isn't what one sees.
 - **Lying and kneeling** don't lower the eyes. The client's movement table has the figures for it
   (`canSeeHeightMod`: 0.5 kneeling, 0.25 prone); used, somebody lying behind a bump would neither see nor be seen.
-- **Healing** has a text of its own for a hidden patient (`healing:no_line_of_sight`), but isn't checked.
+- **Healing** goes by the same check since #108, with its own text (`healing:no_line_of_sight`).
 - Harvesters, factories and lairs hide nobody.
 - When somebody is refused with the target in plain view, the zone's log has the two places and what was in the
   way: `Sight: ... can't see ...`.
@@ -3504,7 +3504,7 @@ an entertainer's buffs and mission, and the tutorial. Not tested: the original c
 
 ### 101. Open: what food can't do yet
 
-Cho-Nor-Hoola is refused until there are poisons and diseases (`NotYet` in `data/script/medicine/rules.cs`). Pet food can't be fed. The client has no icon for Mandalorian Wine. Premade food shows "Crafter: 0".
+Cho-Nor-Hoola works since #113. Pet food can't be fed. The client has no icon for Mandalorian Wine. Premade food shows "Crafter: 0".
 
 ### 120. Spice did nothing — works now, with its downer, to test in play
 
@@ -3725,6 +3725,10 @@ tested, with and without armor. Two more things to know before it is switched on
   camp's terminal stays 0 for the same reason.
 - What it gives a pool is ready for heavy armor: with less than a point of regeneration a second it is as much less and adds up
   (`common::CampPoints`, unit test only). It was 0 before.
+
+A camp is a place for treating wounds since #108 (docs/MEDICINE.md). For entertainers it isn't, though docs and code mean it to be:
+`StructureManager::checkinCamp` looks for the camp's region among the things in the grid, where regions aren't. Left as it is until
+camps are looked at; `SpatialIndexManager::findRegionAt` finds it. `checkCityRadius` and `checkNoBuildRegion(PlayerObject*)` look in the same way.
 
 ### 132. Open: in a house a container goes into another one of its size
 
@@ -4253,8 +4257,7 @@ Found while adding bleeding:
 - Heal amounts used integer division, `base * ((100 + mod) / 100)`, so any
   skill mod under +100 did nothing: the entertainers' wound and shock
   healing mods and the medics' `healing_wound_treatment` (Tend Wound and
-  Heal Wound). The stimpack heals (`HealDamage`, `HealDamageRanged`) have
-  the same bug; left for the review of the medic professions.
+  Heal Wound). The stimpack heals had the same bug, fixed with #108.
 - `MedicManager::CalculateBF` tested battle fatigue over 500 before over
   750, so the "high" message never showed.
 
@@ -4290,3 +4293,147 @@ And every other general item: instruments, camps, traps, camouflage kits. Its ki
 of Publish 9 (29 June 2004) leave what no other tool is for to the weapon, droid and general item tool, and a medic's
 guide of the time (Tale's) says of this one: "can only produce medicines and food". **Migration 165**, for new tools and those in the world. The food
 factory never had it.
+
+### 108. Medics' skill healed nothing more, a corpse could be healed, wounds were treated anywhere — fixed, to test in play
+
+`docs/MEDICINE.md` has the rules now, `data/script/medicine/rules.cs` the numbers.
+
+- **Skill below 100 added nothing** to stimpacks, Tend Damage and Quick Heal (the rest of #25). Every point counts: a stimpack of 150
+  heals 158, 225 and 300 with 5, 50 and 100 injury treatment. Quick Heal isn't lowered by battle fatigue any more.
+- **The pack one clicks** is the one that is used; the command takes the strongest one the healer can use, where it took the first
+  and gave up if that was too difficult. Wound packs ask for Medicine Use, they compared it with wound treatment. A pack without a
+  number of uses never ran out.
+- **`/tendWound` and `/healWound`** take the worst wound if none is named. `self` and first names work with all commands.
+- **A corpse** could be healed, and a stimpack be used by who lay there incapacitated or dead.
+- **Nothing is paid for nothing:** Tend Wound and Heal Wound took the wound away before they looked whether there was mind for it.
+- **Wounds** are treated in hospitals, camps and players' buildings only, with a rating for each.
+- **The wait after a wound** was 1 s for a master doctor instead of 6. First Aid had no wait. The combat queue was held up for 5 or 7 s
+  even when the healer was ready sooner, and after a heal that was refused.
+- **In a fight nobody was ever ready again:** as long as commands were waiting or somebody shot by himself, nothing that his controller had to do
+  later was done (`ObjectController::process`).
+- **Who is incapacitated** gets up at once when medicine has filled all three pools. The timer of that time doesn't end the next one too soon.
+- **Sight:** nobody is healed through walls and hills, or from inside a building to outside.
+- **A heal that waits in the queue** is for whom it was given, not for whoever is targeted when its turn comes.
+- **A challenge without an answer** kept the challenger from healing the one he had challenged. Now it takes a duel both agreed to.
+- Two texts never showed (great battle fatigue, a strength wound healed by somebody else), and the effect of a heal in a building
+  was played somewhere else, for the patient only.
+
+Tested with scripted players on a server of its own: the same stimpack with 5, 50 and 100 injury treatment; two different stimpacks, the second
+one clicked, its last use, one too difficult; `self`, a name, nobody targeted, too far away; a corpse, by target and by name; battle fatigue 800;
+not enough mind; wounds in a hospital, a house, a cantina, in the wild, and in three kinds of camps and just outside of them; the waits, with and without
+Havla; four heals in the queue, and healing in a fight; first aid; an incapacitated player woken and felled again before the first time was over, who
+then lay there for all of the second (34 s); from a house to outside and from room to room; a rebel and an imperial; two heals for one player in the queue
+and then one for another; a challenge, before and after the answer. Not tested: the original client,
+medicine in a trade window, the other three camps.
+
+### 109. Open: what healers can't do yet
+
+Doctors' enhancements of the six stats, `/healState`, `/revivePlayer`, dragging, consent, throwing poison and disease: the commands do
+nothing, but for `/healEnhance` with the packs against poison and disease (#113). Weapons don't poison, infect or burn by themselves, and no clothes
+make resistant; both are prepared (docs/MEDICINE.md). The packs for all that can be made and say what they are worth (#110). Pets can't be healed, medical
+droids don't exist, and player cities add nothing to a healer's place.
+
+### 110. Crafted medicine had the values of its kind — it has its own now, to test in play
+
+Whatever a medic put into a stimpack, everyone was the same: crafting wrote `power`, `charges` and `skillmodmin`, healing read
+`examine_heal_damage_health` and so on, which kept the template's values. `docs/MEDICINE.md`, "Crafting", has what is called what.
+
+- **Quality, experiments and components count**, and the examine window shows it already while one works on it. A component's
+  power, charges, range, area, potency and duration are added once for each slot.
+- **Better work asks for less skill**, not for more.
+- **Thrown medicine** asks for Combat Medicine Use, had none of its values, and says now what it does; so do cures, enhancements, poisons and diseases.
+- **Migration 183**, together with the ZoneServer:
+  - Six schematics without slots or values can be made, and are taught (client's `skills.iff`): Cure Disease A and its area pack, Enhance
+    Health and Action B, Wound Health and Action C. They take the values of their sisters.
+  - Ranged Stimpack D healed nothing. Cure Disease is as strong as Cure Poison. The area poisons A have an area, an area disease its
+    time, Enhance Quickness D no longer lasts two minutes.
+  - Eighteen schematics asked for a grenade's part, a second liquid suspension or a dispersal mechanism where a Chemical Release Duration Mechanism belongs.
+  - Medicine and components that are given have values. Constitution wound pack B asked for 35 Medicine Use, its sisters for 5.
+  - Crafted medicine in the world keeps its values; where a kind had none (thrown, cures, enhancements), what it was crafted with is moved over.
+
+An older ZoneServer runs with the migration, this one without it: crafted medicine is right then, too, only the gaps in the data stay.
+
+Tested with scripted players on a server of its own: stimpacks A, B and C out of poor and better resources with components, nine experiments each,
+the same numbers while working on them, when made and in the database (a B with 60 from its components: 170 before the experiments, 190 after; a C
+asks for 31, then for 28); a B from a factory, out of its crate; twenty more kinds assembled, among them the six new ones. What they ask for agrees with what
+players had noted (Enhance Health B 66 and D 92, Ranged Stimpack D 74, resuscitation kit 52). The migration twice, with crafted, given and old medicine in the
+world, and the ZoneServer without it. Not tested: the original client; the Fire Blanket and the packs against poison C (no ingredients at hand).
+
+### 111. Ranged and area stimpacks did nothing, nor did Heal Mind — new, to test in play
+
+`docs/MEDICINE.md`, "Thrown medicine"; the numbers in `data/script/medicine/rules.cs`.
+
+- **`/healDamage`** takes a ranged stimpack for who is further away than 6 m, up to 64 m with a combat medic's healing range. "Use" throws the one that is
+  clicked. Combat medic effectiveness makes it more, the ranged injury treatment speed the wait shorter.
+- **An area stimpack** heals everybody around the patient whom the healer could heal one by one, for one use.
+- **`/healMind`** heals somebody else's mind: 1200 for a master, for 430 mind, 9 battle fatigue and 40 wounds each of mind, focus and willpower, more with battle
+  fatigue. It also gets up who was brought down by a hit to the head. Never oneself. Who has just the 430 mind pays the wounds, too: at first they
+  found no room in the pool the price had just emptied.
+
+Tested with scripted players: a novice at 20 m (105 of a pack of 100, ready after 9.7 s, up from her knees), 22.5 m refused, the small one near by,
+one too difficult; a master's area stimpack on two, 8 and 13.5 m from the patient, with the healer in it, one use each time, less for whoever has
+500 battle fatigue, nothing for her opponent in a duel nor for an imperial from a rebel; not out of a house, nor by an area one in it; who was shot down 25 m away
+is up again. Heal Mind: nobody targeted, herself by target, `self` and name, 9 m, 1200 for 430 mind, 80 wounds each and 9 fatigue with 100 battle fatigue,
+4 s, nothing to heal, too little mind, not learned; 40 wounds with 445 mind; who was brought down by his mind is up again. Not tested: the original client (the throw is its
+animation `throw`), a dizzy healer on his knees.
+
+### 112. Only bleeding and fire hurt over time, and every logout cured them — one system for all four now, to test in play
+
+`docs/MEDICINE.md`, "Damage over time", has the rules and what each rests on.
+
+- **Bleeding, fire, poison and disease** are one thing with four kinds, on players and creatures, on whichever pool the cause names (a disease on any of
+  the nine stats). `gLastingManager->inflict` is for whoever causes one: a weapon, a pack, a creature's attack (#113).
+- **Bleeding and fire from combat moves** have the numbers they had. New: incapacitation doesn't end them any more, only treatment, time and
+  death do (and water a fire), and the wounds they leave stop one point short of what the pool has without buffs. They go in however little the tick has
+  left: at first the strongest fire or disease, which empties the pool, left none.
+- **Logging out cures nothing:** migration 184 (`character_lasting`), together with the ZoneServer. Time stands still for it meanwhile.
+- **`/extinguishFire`**, and "Use" on a fire blanket: 200 mind, a use, the blanket's power and the doctor's wound treatment off the fire; on oneself, a target,
+  or by name. It did nothing.
+- **First Aid** on somebody else says what the client's half sentences were made for, "You apply first aid to Mira."; the patient reads who treats him.
+- **The client's effects** for all four play when it starts and with every tick.
+
+An older ZoneServer runs with the migration, this one without it: then a logout cures, as before.
+
+Tested with scripted players on a server of its own; what causes poison, disease and a weapon's fire was a command made for the test, which isn't in the code:
+
+- Poison of 50 from two sources: 100 every 10 s, three times, then over; a weaker one of the same source does nothing. Diseases on strength, willpower
+  and health at once: 90, 60 and 120 wounds in three ticks, a little more as their 20 battle fatigue grew. A second, stronger fire of the same attacker takes the
+  place of the first. A tick of 5000 leaves a point, and he stands. States, texts and effects for him and for others.
+- A disease of 900 a tick on 1100 health: 900 wounds at the first, 1099 after the second. A fire of 1474 on 600 mind: 29, 58, 88 wounds, and he stands.
+- Fire blankets: 900 a tick, 300 left, then out; oneself, too difficult, too far, nobody burning, the wait. A lake.
+- Out for a minute with poison, disease and fire: they go on at the same tick. A lost connection for 12 s. Dustcrepe on two at once.
+- Knocked out: it ticks on, First Aid helps, up again still ill; dead: all gone, also after the next login.
+- Two players' Health Shots bleed the same target side by side; after the duel it goes on, and only then his opponent may treat him.
+- Torso Shot by a combat move: numbers as before.
+- Creatures: poison, disease and fire on their three pools, one point left. A poison that did three quarters of a captain's health brought 3908 of 4006
+  experience and the loot to who had poisoned him, not to who shot him.
+- The migration twice; the ZoneServer without it.
+
+Not tested: the original client, travelling to another planet with it, a real hour of disease, droids.
+
+### 113. No creature poisoned or infected anybody, and nothing helped against it — new, to test in play
+
+`docs/MEDICINE.md`, "Against poison and disease", and `docs/COMBAT.md`, "Creatures' special attacks".
+
+- **31 kinds of creature** poison (20) or infect (11), which was in their data and never happened. 60 to 110 of health every 20 s for two minutes, or a
+  point of damage and a wound every 40 s for an hour. Poisons of several creatures add up, one from each. No migration is needed.
+- **Resisting:** a doctor's pack, Cho-Nor-Hoola and the client's skill mods for it (which nothing gives yet), each by itself. Who resists and who is resisted read it.
+  Pack C also absorbs a part of each tick. Cho-Nor-Hoola was refused until now.
+- **`/curePoison`, `/cureDisease`** and "Use" on the packs: 140 mind, a use; the single ones with the doctor's wound treatment, the area ones for everybody around him.
+- **`/healEnhance`** with the packs against poison and disease, in a hospital, a house or a camp: first what is missing, then what is better. The six stats
+  are still to come (#109).
+- **Menus:** "Use on Self" and "Use on Other" on medicine; First Aid, Cure Poison and Cure Disease on whoever needs them. The entries that the server adds to a player's
+  menu (Teach, Watch...) had the number of the client's last one.
+
+Tested with scripted players on a server of its own:
+
+- Six creatures of level 18 around a player: six poisons of 110 at once, renewed when they poison again; mixed with others 110 and 60 side by side. Six with a
+  disease: one on each pool, a wound and a point every 40 s.
+- What takes hold, 200 to 300 tries each: 97% without anything, 52% with a pack as strong as the potency (50 expected), 94% of a disease with a pack against poison, 82% with
+  Cho-Nor-Hoola of 20.
+- A quarter of 400 absorbed: 300. A cure of 460 ends a poison of 613 then. A weapon's fire of 100 with Trimpian of 30: 70.
+- Cures by command, by the patient's menu, "on self", "on other", nobody targeted; the wait, 140 mind, experience; not poisoned, too difficult, too far; an area cure with somebody
+  too far, an opponent in a duel, nobody ill.
+- Packs: not in the street; poison, disease, then renewed; after the next login; a weaker one refused, a stronger one in its place; oneself.
+
+Not tested: the original client, camps and houses for the packs (the place is asked as for wounds), pets, a real hour.

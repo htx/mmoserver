@@ -62,6 +62,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "HarvesterObject.h"
 #include "Heightmap.h"
 #include "Inventory.h"
+#include "LastingManager.h"
 #include "MissionManager.h"
 #include "MissionObject.h"
 #include "MountObject.h"
@@ -175,6 +176,7 @@ bool WorldManager::addObject(Object* object,bool manual)
 			player->getHam()->checkForRegen();
 			player->getStomach()->startDigesting();
 			player->scheduleBuffs();
+			gLastingManager->resume(player);
 
 			gScriptEngine->raiseEvent(ScriptEvent("player_entered_zone", player->getId())
 				.set("player_name", std::string(player->getFirstName().getAnsi()))

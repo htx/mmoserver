@@ -371,7 +371,7 @@ bool CombatRules::harvest(int quantity, int skill, int& amount, int& xp)
 }
 
 bool CombatRules::creatureSpecial(const std::vector<std::string>& names, const std::vector<std::string>& futile,
-                                  int& which, std::string& name, CombatEffect& effect)
+                                  CreatureSpecial& special)
 {
     if (const DotNetCombatApi* combat = api(mScripts))
     {
@@ -384,14 +384,26 @@ bool CombatRules::creatureSpecial(const std::vector<std::string>& names, const s
         {
             useless.push_back({one.c_str(), 1, 0});
         }
-        int32_t special[2] = {};
-        double chance[2] = {};
+        int32_t chosen[5] = {};
+        double numbers[4] = {};
         if (combat->creatureSpecial(own.data(), static_cast<int32_t>(own.size()), useless.data(), static_cast<int32_t>(useless.size()),
-                                    special, chance) > 0)
+                                    chosen, numbers) > 0)
         {
-            which = special[0];
-            name = named(kEffects, special[1]);
-            effect = CombatEffect(static_cast<float>(chance[0]), static_cast<float>(chance[1]));
+            special = CreatureSpecial();
+            special.which = chosen[0];
+            if (chosen[1] >= 0)
+            {
+                special.name = named(kEffects, chosen[1]);
+                special.effect = CombatEffect(static_cast<float>(numbers[0]), static_cast<float>(numbers[1]));
+                return true;
+            }
+            special.kind = static_cast<common::LastingKind>(chosen[2]);
+            special.pool = chosen[3] >= 0 ? named(kPools, chosen[3]) : "";
+            special.addsUp = chosen[4] != 0;
+            special.strength = static_cast<int32_t>(numbers[0]);
+            special.seconds = static_cast<float>(numbers[1]);
+            special.interval = static_cast<float>(numbers[2]);
+            special.potency = static_cast<int32_t>(numbers[3]);
             return true;
         }
     }

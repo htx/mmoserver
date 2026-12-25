@@ -2973,6 +2973,8 @@ const AttackableCreature::SpecialAttackName* AttackableCreature::specialAttackNa
         { "Strong Poison", "Strong Poison", "strongpoison" },
         { "Mild Disease Attack", "Mild Disease", "milddisease" },
         { "Mild Disease", "Mild Disease", "milddisease" },
+        { "Medium Disease", "Medium Disease", "mediumdisease" },
+        { "Strong Disease", "Strong Disease", "strongdisease" },
     };
     for (const SpecialAttackName& name : kNames)
     {

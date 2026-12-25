@@ -27,8 +27,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CombatManager.h"
 #include "Faction.h"
-#include "Heightmap.h"
 #include "LairObject.h"
+#include "LastingManager.h"
 
 #include "AttackableCreature.h"
 #include "CMWeaponGroup.h"
@@ -46,7 +46,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 #include "WorldConfig.h"
 
-#include "Common/FoodRules.h"
 #include "Common/WornArmor.h"
 #include "Common/MovementSkills.h"
 #include "MessageLib/MessageLib.h"
@@ -60,7 +59,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <algorithm>
 #include <cstdlib>
-#include <set>
 #include <vector>
 //=========================================================================================
 
@@ -1375,11 +1373,14 @@ void CombatManager::timeState(uint64 creatureId, uint64 state, uint64 durationMs
     mTimedStates.Set(creatureId, state, Anh_Utils::Clock::getSingleton()->getLocalTime() + durationMs);
 }
 
+void CombatManager::endDelay(uint64 creatureId)
+{
+    mTimedStates.End(creatureId, kDelayed);
+}
+
 void CombatManager::statesCleared(uint64 creatureId)
 {
     mTimedStates.Drop(creatureId);
-    mLasting.erase(std::remove_if(mLasting.begin(), mLasting.end(),
-        [creatureId] (const Lasting& lasting) { return lasting.creatureId == creatureId; }), mLasting.end());
     mBuffs.erase(std::remove_if(mBuffs.begin(), mBuffs.end(),
         [creatureId] (const TimedBuff& buff) { return buff.creatureId == creatureId && stateBuff(buff.name); }), mBuffs.end());
     mCoverSpots.erase(creatureId);
@@ -1759,14 +1760,23 @@ void CombatManager::applyWounds(CreatureObject* attacker, CreatureObject* defend
     for (const auto& wound : outcome.wounds)
     {
         defender->getHam()->updatePropertyValue(barOf(wound.first), HamProperty_Wounds, wound.second, false, true);
-        _addFatigue(defender, outcome.fatigue);
+        addFatigue(defender, outcome.fatigue);
         LOG(INFO) << "Combat wound " << wound.second << " " << wound.first << " on " << defender->getId();
     }
     // One text for a hit, whichever of its wounds has something to tell first.
     const char* text = nullptr;
-    for (const CombatLasting& lasting : outcome.lasting)
+    for (const CombatLasting& each : outcome.lasting)
     {
-        const char* started = _startLasting(attacker, defender, lasting, xpType);
+        common::Lasting lasting;
+        lasting.kind = each.fire ? common::LastingKind::Fire : common::LastingKind::Bleeding;
+        lasting.bar = barOf(each.pool);
+        lasting.damage = each.damage;
+        lasting.interval = static_cast<uint64>(each.interval * 1000.0f);
+        lasting.ticks = each.ticks;
+        lasting.wound = each.wound;
+        lasting.fatigue = each.fatigue;
+        lasting.woundsGrow = each.woundsGrow;
+        const char* started = gLastingManager->start(attacker, defender, lasting, xpType);
         text = text ? text : started;
     }
     if (PlayerObject* player = dynamic_cast<PlayerObject*>(defender); player && text)
@@ -1781,7 +1791,7 @@ void CombatManager::applyWounds(CreatureObject* attacker, CreatureObject* defend
 
 // Battle fatigue only matters to players (it hampers wound healing). The rules
 // give fractions; they add up until whole.
-void CombatManager::_addFatigue(CreatureObject* creature, float fatigue)
+void CombatManager::addFatigue(CreatureObject* creature, float fatigue)
 {
     if (fatigue <= 0 || creature->getType() != ObjType_Player)
     {
@@ -1796,204 +1806,6 @@ void CombatManager::_addFatigue(CreatureObject* creature, float fatigue)
         creature->getHam()->updateBattleFatigue(whole, true);
         gMessageLib->sendCombatSpam(creature, creature, whole, "cbt_spam", "shock_wound");
     }
-}
-
-bool CombatManager::isBleeding(CreatureObject* creature) const
-{
-    return _suffers(creature->getId(), false);
-}
-
-bool CombatManager::_suffers(uint64 creatureId, bool fire) const
-{
-    return std::any_of(mLasting.begin(), mLasting.end(),
-        [&] (const Lasting& lasting) { return lasting.creatureId == creatureId && lasting.fire == fire; });
-}
-
-const char* CombatManager::_startLasting(CreatureObject* attacker, CreatureObject* creature, const CombatLasting& lasting, uint32 xpType)
-{
-    // Droids and vehicles don't bleed (notes, 17 March 2004).
-    if (!lasting.fire && creature->getMachine())
-    {
-        return nullptr;
-    }
-    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-    const uint64 interval = static_cast<uint64>(lasting.interval * 1000.0f);
-    PlayerObject* attackingPlayer = dynamic_cast<PlayerObject*>(attacker);
-    const Lasting fresh = { creature->getId(), attacker->getId(), attackingPlayer ? attackingPlayer->getId() : 0, xpType,
-        lasting.fire, barOf(lasting.pool), lasting.damage, interval, now + interval, lasting.ticks,
-        lasting.wound, lasting.fatigue, lasting.woundsGrow, 0 };
-
-    const char* text = lasting.fire ? "start_fire" : "start_bleeding";
-    if (_suffers(fresh.creatureId, fresh.fire))
-    {
-        text = lasting.fire ? "increase_fire" : "increase_bleeding";
-    }
-    auto own = std::find_if(mLasting.begin(), mLasting.end(), [&] (const Lasting& other)
-        { return other.creatureId == fresh.creatureId && other.attackerId == fresh.attackerId && other.fire == fresh.fire
-              && (other.fire || other.bar == fresh.bar); });
-    if (own == mLasting.end())
-    {
-        mLasting.push_back(fresh);
-    }
-    // A weaker one changes nothing, any other begins anew in its place (wiki,
-    // Bleeds and Fire Dots).
-    else if (fresh.damage < own->damage)
-    {
-        return nullptr;
-    }
-    else
-    {
-        text = fresh.damage > own->damage ? text : nullptr;
-        *own = fresh;
-    }
-    LOG(INFO) << (fresh.fire ? "Fire " : "Bleeding ") << fresh.damage << " every " << lasting.interval << " s, " << fresh.ticks
-              << " times, bar " << static_cast<uint32>(fresh.bar) << " on " << fresh.creatureId << " by " << fresh.attackerId;
-
-    const CreatureState state = fresh.fire ? CreatureState_OnFire : CreatureState_Bleeding;
-    if (!creature->states.checkState(state))
-    {
-        gStateManager.setCurrentActionState(creature, state);
-    }
-    return text;
-}
-
-void CombatManager::_tickLasting(uint64 now)
-{
-    // What ended, by creature and whether it is the fire.
-    std::set<std::pair<uint64, bool> > ended;
-    for (Lasting& lasting : mLasting)
-    {
-        CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(lasting.creatureId));
-        // Incapacitation and death end it, and water puts a fire out ("submerse a
-        // player avatar in a static body of water", notes, 17 March 2004).
-        if (!creature || creature->isIncapacitated() || creature->isDead()
-                || (lasting.fire && !creature->getParentId() && gHeightmap
-                    && gHeightmap->isWater(creature->mPosition.x, creature->mPosition.z)))
-        {
-            lasting.ticks = 0;
-        }
-        else if (lasting.ticks > 0 && lasting.nextTick <= now)
-        {
-            lasting.nextTick += lasting.interval;
-            --lasting.ticks;
-            _tick(lasting, creature);
-        }
-        if (lasting.ticks <= 0)
-        {
-            ended.insert(std::make_pair(lasting.creatureId, lasting.fire));
-        }
-    }
-    mLasting.erase(std::remove_if(mLasting.begin(), mLasting.end(),
-        [] (const Lasting& lasting) { return lasting.ticks <= 0; }), mLasting.end());
-    for (const auto& one : ended)
-    {
-        _lastingEnded(one.first, one.second);
-    }
-}
-
-// "Dots no longer incapacitate the target. If a given dot pulse would reduce the
-// target to less than one, the pool is instead taken down to 1" (notes, 13
-// November 2003).
-void CombatManager::_tick(Lasting& lasting, CreatureObject* creature)
-{
-    Ham* ham = creature->getHam();
-    const int32 damage = std::min(lasting.damage, ham->getPropertyValue(lasting.bar, HamProperty_CurrentHitpoints) - 1);
-    if (damage > 0)
-    {
-        mTimedStates.End(lasting.creatureId, kDelayed);
-        // "XP rewards in combat now correctly reflect amount of damage that was
-        // done by dots" (notes, 11 February 2004).
-        if (NPCObject* npc = dynamic_cast<NPCObject*>(creature))
-        {
-            MainPools drained = {};
-            drained[lasting.bar == HamBar_Action ? 1 : lasting.bar == HamBar_Mind ? 2 : 0] = damage;
-            npc->creditDamage(lasting.playerId, lasting.xpType, drained);
-            npc->updateLootDamage(lasting.playerId, damage);
-        }
-        ham->updatePropertyValue(lasting.bar, HamProperty_CurrentHitpoints, -damage, true);
-    }
-    lasting.woundCarry += lasting.wound * (100 + lasting.woundsGrow * ham->getBattleFatigue()) / 100;
-    const int32 wound = static_cast<int32>(lasting.woundCarry);
-    lasting.woundCarry -= static_cast<float>(wound);
-    if (wound > 0)
-    {
-        // The two other stats of a pool follow it.
-        const uint8 bar = lasting.fire ? lasting.bar : static_cast<uint8>(lasting.bar + 1 + gRandom->getRand() % 2);
-        ham->updatePropertyValue(bar, HamProperty_Wounds, wound, false, true);
-    }
-    _addFatigue(creature, lasting.fatigue);
-    LOG(INFO) << (lasting.fire ? "Fire" : "Bleeding") << " tick " << std::max(damage, 0) << " and wound " << wound << ", bar "
-              << static_cast<uint32>(lasting.bar) << " on " << lasting.creatureId << ", " << lasting.ticks << " to come";
-}
-
-void CombatManager::_lastingEnded(uint64 creatureId, bool fire)
-{
-    CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(creatureId));
-    if (!creature || _suffers(creatureId, fire))
-    {
-        return;
-    }
-    LOG(INFO) << (fire ? "Fire" : "Bleeding") << " on " << creatureId << " ended";
-    const CreatureState state = fire ? CreatureState_OnFire : CreatureState_Bleeding;
-    if (creature->states.checkState(state))
-    {
-        gStateManager.removeActionState(creature, state);
-    }
-    PlayerObject* player = dynamic_cast<PlayerObject*>(creature);
-    if (player && !player->isIncapacitated() && !player->isDead())
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("dot_message", fire ? "stop_fire" : "stop_bleeding"), player);
-    }
-}
-
-bool CombatManager::treatBleeding(CreatureObject* creature, int32 amount)
-{
-    std::vector<Lasting*> bleeding;
-    for (Lasting& lasting : mLasting)
-    {
-        if (lasting.creatureId == creature->getId() && !lasting.fire)
-        {
-            bleeding.push_back(&lasting);
-        }
-    }
-    std::sort(bleeding.begin(), bleeding.end(), [] (const Lasting* a, const Lasting* b) { return a->damage > b->damage; });
-    for (Lasting* lasting : bleeding)
-    {
-        const int32 taken = std::min(amount, lasting->damage);
-        lasting->wound -= lasting->wound * taken / lasting->damage;
-        lasting->damage -= taken;
-        amount -= taken;
-    }
-    const uint64 id = creature->getId();
-    mLasting.erase(std::remove_if(mLasting.begin(), mLasting.end(),
-        [id] (const Lasting& lasting) { return lasting.creatureId == id && lasting.damage <= 0; }), mLasting.end());
-    if (!isBleeding(creature))
-    {
-        _lastingEnded(id, false);
-        return true;
-    }
-    if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("dot_message", "decrease_bleeding"), player);
-    }
-    return false;
-}
-
-bool CombatManager::shortenLasting(CreatureObject* creature, int percent)
-{
-    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-    bool any = false;
-    for (Lasting& lasting : mLasting)
-    {
-        if (lasting.creatureId == creature->getId())
-        {
-            const int64 next = lasting.nextTick > now ? static_cast<int64>(lasting.nextTick - now) : 0;
-            // without a tick left it ends in a moment (_tickLasting)
-            lasting.ticks = common::TicksInLessTime(lasting.ticks, next, static_cast<int64>(lasting.interval), percent);
-            any = true;
-        }
-    }
-    return any;
 }
 
 bool CombatManager::roar(PlayerObject* player, float chance)
@@ -2530,6 +2342,8 @@ std::vector<std::string> CombatManager::futileEffects(CreatureObject* defender)
 	{
 		check(timed.effect, defender->states.checkState(timed.state));
 	}
+	check("poison", !LastingManager::canSuffer(defender, ::common::LastingKind::Poison));
+	check("disease", !LastingManager::canSuffer(defender, ::common::LastingKind::Disease));
 	return futile;
 }
 
@@ -2747,8 +2561,6 @@ bool CombatManager::_expireStates(uint64 callTime, void* ref)
 			}
 		}
 	}
-
-	_tickLasting(now);
 
 	for (size_t i = 0; i < mBuffs.size(); )
 	{

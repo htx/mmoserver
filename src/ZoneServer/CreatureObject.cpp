@@ -63,6 +63,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <set>
 #include "NpcManager.h"
 #include "LairObject.h"
+#include "LastingManager.h"
 #include "LootManager.h"
 
 using ::common::IEventPtr;
@@ -1017,6 +1018,7 @@ void CreatureObject::incap()
             {
                 gCombatManager->statesCleared(getId());
             }
+            LastingManager::markStates(this);
             gMessageLib->sendStateUpdate(this);
             gStateManager.setCurrentPostureState(this, CreaturePosture_Incapacitated);
             // out of the fight: off its attackers' lists, its own emptied (the
@@ -1120,6 +1122,7 @@ void CreatureObject::die(uint64 killerId)
     {
         gCombatManager->statesCleared(getId());
     }
+    gLastingManager->clear(this);
     gMessageLib->sendStateUpdate(this);
     gStateManager.setCurrentPostureState(this, CreaturePosture_Dead);
 

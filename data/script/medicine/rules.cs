@@ -1,16 +1,19 @@
 namespace Scripts.Medicine;
 
 /// <summary>
-/// The medicine rules: for now, what food and drink do. The zone asks these for
-/// every bite. What a food gives, for how long and how much it fills are its own
-/// attributes, from the crafting data; here is what they mean.
+/// The medicine rules: what food and drink do, and how healers heal. The zone asks these
+/// for every bite and every heal. What a food gives, for how long and how much it fills, and
+/// what a medicine heals, are its own attributes; here is what they mean.
 /// </summary>
 /// <remarks>
 /// Sources (docs/FOOD.md): the client's names and texts (obj_attr_n, combat_effects,
 /// error_message, datatables/modifiers); "The New Chef Menu" (12 February 2004) and
 /// the "Chef FAQ 3" by sciguyCO, his "Currently bugged chef items" (2004-2005) and
 /// "Questions for Devs"; the swganh wiki's pages Food and Skill Buff Effects, Chef
-/// Special Effect Foods and Regeneration. Numbers marked "reconstructed" are ours.
+/// Special Effect Foods and Regeneration.
+/// For healing (docs/MEDICINE.md): the wiki's pages Injury Treatment, Wound Treatment, their
+/// Speed, Medical Rating and those of the commands; the doctors' "docfaq" (2004); the notes of
+/// the publishes. Numbers marked "reconstructed" are ours.
 ///
 /// medicine_rules_unittest.cc checks them: a server that changes them on purpose
 /// will see it fail.
@@ -44,6 +47,7 @@ public sealed class Rules : MedicineRules
         "dodge_attack_eff",                 // attacks miss (combat rules)
         "bleed_resist_eff",                 // bleeding doesn't take hold (combat rules)
         "fire_resist_eff",                  // fire and heat do less (combat rules)
+        "poison_disease_resist_eff",        // poison and disease don't take hold (LastingChance)
         "accelerate_entertainer_buff_eff"   // the eater's audience gathers its buffs faster
     ];
 
@@ -70,12 +74,11 @@ public sealed class Rules : MedicineRules
         ["dodge_attack_eff"] = 90, ["bleed_resist_eff"] = 90, ["fire_resist_eff"] = 90, ["accelerate_entertainer_buff_eff"] = 90,
         ["heal_recovery_eff"] = 90, ["incap_recovery_eff"] = 90, ["reduce_clone_wounds_eff"] = 90, ["slow_dot_v1"] = 90,
         ["burst_run_v1"] = 90, ["burst_run_v2"] = 90, ["poison_disease_resist_eff"] = 90, ["reduce_spice_downtime_eff"] = 90,
-        ["mitigate_damage_eff"] = 100
+        ["mitigate_damage_eff"] = 100,
+        // "The maximum experimental range for ranged healing and DoT medicines has been capped at
+        // 48m" (notes, 16 December 2003)
+        ["examine_heal_range"] = 48
     };
-
-    // There is nothing yet that these could work on: no poison and no disease. Nobody shall
-    // waste them.
-    private static readonly string[] NotYet = ["poison_disease_resist_eff"];
 
     // Spice (docs/SPICE.md): what it gives and how long are the item's attributes, from the
     // wiki's Using Spice. "Downers last for one-third of the active time", but for the two
@@ -126,10 +129,6 @@ public sealed class Rules : MedicineRules
             {
                 return Meal.No("error_message:race_restriction");
             }
-        }
-        if (NotYet.Any(food.Has))
-        {
-            return Meal.No("combat_effects:no_additional_effect");
         }
         if (SpiceName(food.Template) is { } spice)
         {
@@ -281,6 +280,186 @@ public sealed class Rules : MedicineRules
         // Bread, melons and whatever else is only for the taste, and the cooks' components.
         return new Meal();
     }
+
+    // What the commands cost: "Mind Cost 140", "500", "1000"; "Causes 5 stat wounds each to your
+    // focus and willpower, plus 2 battle fatigue", Quick Heal "10 wounds each" (wiki, their pages).
+    // The fire blanket: "It costs approximately 200 mind points" (wiki, Extinguish Fire).
+    // Heal Mind: "Mind Cost 430", "a base wound amount of 40 to mind, focus and willpower and a
+    // base battle fatigue amount of 9", "wounds = base wounds * ((100 + BF) / 100)" (wiki, Heal
+    // Mind and Mind Heal Wound Calculation).
+    public override HealingCost HealingCost(Treatment treatment, double fatigue) => treatment switch
+    {
+        Treatment.HealMind => new(430, Whole(MindWounds * (100 + fatigue) / 100), 9, Whole(MindWounds * (100 + fatigue) / 100)),
+        Treatment.TendDamage or Treatment.TendWound => new(500, 5, 2),
+        Treatment.QuickHeal => new(1000, 10, 2),
+        Treatment.FireBlanket => new(200),
+        _ => new(140)
+    };
+
+    private const double MindWounds = 40;
+
+    public override double Heals(Treatment treatment, Healing healing)
+    {
+        // "It now reduces bleeding at a rate of 3 times the medic's injury treatment" (notes, 13
+        // November 2003).
+        if (treatment == Treatment.FirstAid)
+        {
+            return 3 * Math.Max(healing.Skill, 1);
+        }
+        // "Cure Amount = [cure effectiveness] x (1 + (wound treatment mod / 100))" off the ticks (wiki,
+        // Cure Poison Effectiveness; Extinguish Fire Effectiveness has taken it over); place and battle
+        // fatigue aren't in it.
+        if (treatment is Treatment.Cure or Treatment.FireBlanket)
+        {
+            return Whole(healing.Power * (100 + healing.Skill) / 100);
+        }
+        // "Area Cures heal a dot tick at the rate of: ... dot tick damage - Cure effectiveness" (the same
+        // page). What makes resistant is as good as it was made: of the enhancements only the "stat
+        // enhancement buffs are affected by the Wound Treatment modifiers" (wiki, Heal Enhance).
+        if (treatment is Treatment.AreaCure or Treatment.ResistPack)
+        {
+            return Whole(healing.Power);
+        }
+        // "base heal amount x (1 + ((100 + CM_Effectiveness_Mod) / 100))", with a base of 400: the wiki's
+        // estimate from two reports of 1000 and more. Whether part of it was chance isn't known: it
+        // is always all of it, our own choice. "Unaffected by battle fatigue".
+        if (treatment == Treatment.HealMind)
+        {
+            return Whole(400 * (200 + healing.Skill) / 100);
+        }
+        double power = treatment switch
+        {
+            // "said that the amount healed is on par to Stim A's", which are 75 to 100 (wiki)
+            Treatment.TendDamage => Between(75, 100, healing.Roll),
+            Treatment.QuickHeal => Between(400, 1000, healing.Roll),
+            Treatment.TendWound => Between(1, 20, healing.Roll),
+            _ => healing.Power
+        };
+
+        // "Heal Power x Environment x [(100 + Injury Treatment Skill ...) / 100]" and the same for
+        // wounds. Damage can be healed everywhere, and no place makes less of it: our own choice.
+        // Thrown ones know no place: "((stimpack power) * (1 + (CM effectiveness) / 100))".
+        double place = treatment switch
+        {
+            Treatment.WoundPack or Treatment.TendWound => healing.Place,
+            Treatment.RangedStimpack or Treatment.AreaStimpack => 1,
+            _ => Math.Max(healing.Place, 1)
+        };
+        double healed = power * place * (100 + healing.Skill) / 100;
+
+        // "Heal - [Heal x (Battle Fatigue-250) / 1000]"; Quick Heal "bypasses effects from battle
+        // fatigue".
+        if (treatment != Treatment.QuickHeal && healing.Fatigue > 250)
+        {
+            healed -= healed * (Math.Min(healing.Fatigue, 1000) - 250) / 1000;
+        }
+        // never for nothing, if there is any power at all: our own choice
+        return power > 0 ? Math.Max(Whole(healed), 1) : 0;
+    }
+
+    // "( ( 100-foodbuff)/100 ) x ( ( 100 - InjuryTreatmentSpeed ) /100 ) x base healing speed", 10
+    // seconds, and "4 seconds is the absolute minimum for injury healing actions". Wounds: "10
+    // seconds at Novice medic and decreases to about 6 seconds at master doctor" (who has 100),
+    // "1 second is the absolute minimum", and the enhancements with them. Thrown medicine and Heal Mind as injuries, by the ranged
+    // injury treatment speed.
+    public override double HealingWait(Treatment treatment, double speed, double less)
+    {
+        bool wounds = treatment is Treatment.WoundPack or Treatment.TendWound or Treatment.ResistPack;
+        double seconds = 10 * (100 - Math.Min(speed, 100) * (wounds ? 0.4 : 1)) / 100;
+        return Math.Max(seconds * (100 - Math.Min(less, 100)) / 100, wounds ? 1 : 4);
+    }
+
+    // "The maximum distance any item can be used at is 64 meters", "Total Range = range Stat from pack *
+    // (1 + (healingrangemod / 100))" (wiki, Medpack Range).
+    public override double HealingRange(double range, double skill) => Math.Min(range * (100 + skill) / 100, 64);
+
+    // "Total Damage Healed / 4", "2.5 * wound amount healed", and "You do not gain experience for
+    // using this" for what needs no medicine. A cure as much as it takes off the ticks: reconstructed, after
+    // the combat medics' "the xp equivalent to the rated effectiveness of the poison pack". Whether what makes
+    // resistant brings any "is currently unknown" (wiki, Heal Enhance): none.
+    public override double HealingExperience(Treatment treatment, double healed) => treatment switch
+    {
+        Treatment.Stimpack or Treatment.RangedStimpack or Treatment.AreaStimpack => Math.Floor(healed / 4),
+        Treatment.WoundPack => Math.Floor(healed * 2.5),
+        Treatment.FireBlanket or Treatment.Cure or Treatment.AreaCure => healed,
+        _ => 0
+    };
+
+    // "All player structures ... have a 1.0 rating, as do NPC med centers", "a basic camp has a
+    // rating of .65" (wiki, Medical Rating); better camps are "very close" to a hospital
+    // (players' guide). How close each of them is: reconstructed.
+    private static readonly (string Template, double Rating)[] Camps =
+    [
+        ("scout_camp_s0", 0.65),    // basic
+        ("scout_camp_s1", 0.70),    // multiperson
+        ("scout_camp_s2", 0.75),    // improved
+        ("scout_camp_s3", 0.80),    // high quality
+        ("scout_camp_s4", 0.85),    // field base
+        ("scout_camp_s5", 0.90)     // high tech field base
+    ];
+
+    public override double PlaceRating(HealingSite site, string template) => site switch
+    {
+        HealingSite.PlayerBuilding => 1,
+        HealingSite.Building => template.Contains("hospital", StringComparison.Ordinal) ? 1 : 0,
+        HealingSite.Camp => Camps.Where(camp => template.Contains(camp.Template, StringComparison.Ordinal))
+            .Select(camp => camp.Rating).DefaultIfEmpty(Camps[0].Rating).First(),
+        _ => 0
+    };
+
+    // Poison ticks every 10 s, a disease every 40 (wiki, Poison and Diseases).
+    private const double PoisonInterval = 10;
+    private const double DiseaseInterval = 40;
+
+    // "Real tick damage = ((disease effectiveness) * (1 + (CM effectiveness) / 100)) * (1 + (target battle
+    // fatigue / 100))", "Battle fatigue incurred = base tick damage * .075" (the combat medics' FAQ,
+    // February 2005): of what it is without the battle fatigue that is there. As many wounds as
+    // damage (wiki, Diseases).
+    private const double DiseaseGrows = 1;
+    private const double DiseaseFatigue = 0.075;
+
+    // Bleeding and fire as from combat moves (combat/rules.cs, with the sources). A weapon's fire: "Fire
+    // Dot Strength * 0.02 * (100 + BF) / 100" wounds (wiki, Fire Dots).
+    public override LastingTicks Lasting(LastingKind kind, double strength, double seconds, double interval)
+    {
+        double between = interval > 0 ? interval : kind switch
+        {
+            LastingKind.Bleeding => Combat.Rules.BleedInterval,
+            LastingKind.Fire => Combat.Rules.FireInterval,
+            LastingKind.Poison => PoisonInterval,
+            _ => DiseaseInterval
+        };
+        int count = Math.Max(1, (int)Math.Floor(seconds / between + 1e-6));
+        return kind switch
+        {
+            LastingKind.Bleeding => new(between, count, Math.Max(1, strength * Combat.Rules.BleedWounds / count)),
+            LastingKind.Fire => new(between, count, strength * Combat.Rules.FireWounds, strength * Combat.Rules.FireFatigue,
+                WoundsGrow: Combat.Rules.FireWoundsGrow),
+            LastingKind.Poison => new(between, count),
+            _ => new(between, count, strength, strength * DiseaseFatigue, DiseaseGrows, DiseaseGrows)
+        };
+    }
+
+    // "Dot application success and resist rate is always at least 5%" (wiki, Dot Application Chance). Its
+    // formula, 100 x (1 - resistance / potency / 1.75), gives 43% where both are equal, though it is only
+    // known to be 50 there: so 2 instead of 1.75, reconstructed. "Each source of resistance that a
+    // defending target has makes its own separate roll". Cho-Nor-Hoola "will reduce the chance of a poison and
+    // disease effect being applied to the player by the given percentage", and Blood Chowder that of a
+    // bleeding (wiki, Food and Skill Buff Effects).
+    private const double LeastChance = 5;
+    private const double EqualResistance = 2;
+
+    public override double LastingChance(double potency, Resistance against)
+    {
+        double TakesHold(double resistance) => resistance <= 0 ? 1
+            : Math.Clamp(1 - resistance / Math.Max(potency, 1) / EqualResistance, LeastChance / 100, 1 - LeastChance / 100);
+        double chance = TakesHold(against.Skill) * TakesHold(against.Medicine) * (1 - Math.Clamp(against.Food, 0, 100) / 100);
+        return Math.Clamp(100 * chance, LeastChance, 100 - LeastChance);
+    }
+
+    // A whole number, both ends as likely as the rest.
+    private static double Between(int least, int most, double roll) =>
+        least + Math.Min(Math.Floor(roll * (most - least + 1)), most - least);
 
     private double Applied(Food food, string attribute) => Math.Min(food.Number(attribute), Most(attribute));
 

@@ -273,7 +273,11 @@ void ObjectController::clearCombatQueue()
 
 bool ObjectController::process(uint64 callTime,void*)
 {
-    if(!_processCommandQueue() && !_processEventQueue())
+    // Both, each time: who had commands waiting, or was in a fight, was never told that he may
+    // heal again, for one.
+    const bool commands = _processCommandQueue();
+    const bool events = _processEventQueue();
+    if(!commands && !events)
     {
         mTaskId = 0;
         return(false);

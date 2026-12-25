@@ -192,6 +192,7 @@ internal static unsafe class CombatHost
     private static readonly FrozenDictionary<string, CombatantKind> mKinds = NamesOf<CombatantKind>();
     private static readonly FrozenDictionary<string, Pool> mPools = NamesOf<Pool>();
     private static readonly FrozenDictionary<string, CombatEffect> mEffects = NamesOf<CombatEffect>();
+    private static readonly FrozenDictionary<string, LastingKind> mLastingKinds = NamesOf<LastingKind>();
     private static readonly FrozenDictionary<string, BodyPart> mBodyParts = NamesOf<BodyPart>();
 
     private static double[] mRolls = [];
@@ -588,7 +589,10 @@ internal static unsafe class CombatHost
         }
     }
 
-    // 1: a special; its number and effect, its chance and seconds. 0: a plain attack.
+    // 1: a special; its number and effect, its chance and seconds; if it is a poison or disease no effect
+    // (-1), but the kind, its pool (-1: the one it hits) and whether it adds up, its strength, seconds,
+    // interval and potency.
+    // 0: a plain attack.
     [UnmanagedCallersOnly]
     private static int CreatureSpecial(PairData* names, int nameCount, PairData* futile, int futileCount, int* special, double* chance)
     {
@@ -604,18 +608,31 @@ internal static unsafe class CombatHost
                 own[i] = TextOf(names[i].Name);
             }
             List<CombatEffect> useless = new(futileCount);
+            List<LastingKind> immune = [];
             for (int i = 0; i < futileCount; i++)
             {
-                if (mEffects.TryGetValue(TextOf(futile[i].Name), out CombatEffect effect))
+                string name = TextOf(futile[i].Name);
+                if (mEffects.TryGetValue(name, out CombatEffect effect))
                 {
                     useless.Add(effect);
                 }
+                else if (mLastingKinds.TryGetValue(name, out LastingKind kind))
+                {
+                    immune.Add(kind);
+                }
             }
-            if (rules.SpecialOf(own, useless) is not { } chosen)
+            if (rules.SpecialOf(own, useless, immune) is not { } chosen)
             {
                 return 0;
             }
-            (special[0], special[1]) = (chosen.Which, (int)chosen.Effect);
+            special[0] = chosen.Which;
+            if (chosen.Lasting is { } lasting)
+            {
+                (special[1], special[2], special[3], special[4]) = (-1, (int)lasting.Kind, (int?)lasting.Pool ?? -1, lasting.AddsUp ? 1 : 0);
+                (chance[0], chance[1], chance[2], chance[3]) = (lasting.Strength, lasting.Seconds, lasting.Interval, lasting.Potency);
+                return 1;
+            }
+            special[1] = (int)chosen.Effect;
             (chance[0], chance[1]) = (chosen.Chance.Chance, chosen.Chance.Duration);
             return 1;
         }

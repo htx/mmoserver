@@ -48,19 +48,32 @@ void CreatureObject::onIncapRecovery(const IncapRecoveryEvent* event)
 
 	if (this->getType() == ObjType_Player)
 	{
-		mCurrentIncapTime = 0;
 		mHam.recover();
-		gMessageLib->sendIncapTimerUpdate(this);
-        // unblock so we can transition out
-        this->states.unblock();
-		gStateManager.setCurrentPostureState(this, CreaturePosture_Upright);
-
-		// reset ham regeneration
-		if (mHam.getTaskId() == 0)
-		{
-			mHam.setTaskId(gWorldManager->addCreatureHamToProccess(&mHam));
-		}
+		wakeUp();
 	}
+}
+
+//=============================================================================
+
+bool CreatureObject::wakeUp()
+{
+	if (!isIncapacitated() || !mHam.checkMainPools(0, 0, 0))
+	{
+		return false;
+	}
+	mCurrentIncapTime = 0;
+	mIncapEnds = 0;
+	gMessageLib->sendIncapTimerUpdate(this);
+	// unblock so we can transition out
+	this->states.unblock();
+	gStateManager.setCurrentPostureState(this, CreaturePosture_Upright);
+
+	// reset ham regeneration
+	if (mHam.getTaskId() == 0)
+	{
+		mHam.setTaskId(gWorldManager->addCreatureHamToProccess(&mHam));
+	}
+	return true;
 }
 
 //=============================================================================

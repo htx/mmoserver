@@ -123,6 +123,8 @@ public:
         mWounds = wounds;
     }
     int32	updateWounds(int32 wounds);
+    // However little is left in it (common::AddWounds).
+    int32	addWounds(int32 wounds);
     int32	updateBaseHitpoints(int32 hp);
 
     // What a buff gives or takes, when it begins and when it ends (common::ChangeMaximum).
@@ -153,6 +155,7 @@ public:
 private:
 
     common::PoolValues	_values() const;
+    int32	_setWounds(const common::PoolValues& after);
 
     ValueTypes	mValues;
     int32		mBaseHitPoints;    // normally available hitpoints

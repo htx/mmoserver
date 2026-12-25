@@ -241,10 +241,13 @@ public sealed record CombatAttack
 /// </summary>
 public readonly record struct LastingShare(double Percent, double Duration, int Parts = 1);
 
+/// <summary>Damage over time (src/Common/LastingRules.h). Combat moves cause the first two, creatures' attacks the others.</summary>
 public enum LastingKind
 {
     Bleeding,
-    Fire
+    Fire,
+    Poison,
+    Disease
 }
 
 /// <summary>
@@ -330,10 +333,18 @@ public readonly record struct BuffResult(string Name, double Strength, double Du
 }
 
 /// <summary>
-/// A creature's special attack: which of its own, from 0, and the effect it
-/// tries, with its chance and seconds.
+/// The poison or the disease of a creature's attack: the points of each tick, how many seconds it lasts and
+/// lie between two, and its potency, against what the target has to resist it with (the medicine rules'
+/// LastingChance). Pool: null for the one the attack hits. AddsUp: what several creatures leave with the
+/// same attack adds up; else there is only one of it.
 /// </summary>
-public readonly record struct CreatureSpecial(int Which, CombatEffect Effect, EffectChance Chance);
+public sealed record LastingAttack(LastingKind Kind, Pool? Pool, int Strength, double Seconds, double Interval, double Potency, bool AddsUp);
+
+/// <summary>
+/// A creature's special attack: which of its own, from 0, and the effect it
+/// tries, with its chance and seconds; or the poison or disease it leaves.
+/// </summary>
+public readonly record struct CreatureSpecial(int Which, CombatEffect Effect, EffectChance Chance, LastingAttack? Lasting = null);
 
 /// <summary>A field of the WeaponRanges message.</summary>
 public readonly record struct RangeField(char Type, double Value)
@@ -426,7 +437,9 @@ public abstract class CombatRules
     /// <summary>A creature attacks: with which of its special attacks, or null for a plain one.</summary>
     /// <param name="names">Its special attacks as the creature data calls them ("Stun Attack").</param>
     /// <param name="futile">The effects the target is under already, or can't take just now.</param>
-    public abstract CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile);
+    /// <param name="immune">What never hurts it: a droid can't be poisoned.</param>
+    public abstract CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile,
+        IReadOnlyCollection<LastingKind> immune);
 
     /// <summary>What a harvest of a creature's quantity gives a scout: units and experience.</summary>
     public abstract (int Amount, int Experience) Harvest(int quantity, int skill);

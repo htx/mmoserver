@@ -196,6 +196,34 @@ TEST(BuffRulesTest, WoundsAndTheirHealing)
     EXPECT_EQ(1, pool.current);
 }
 
+TEST(BuffRulesTest, WoundsWithNothingLeftToTake)
+{
+    // the 40 wounds of who has just paid 430 of his 431 mind; a hit's would find no room
+    PoolValues pool = {1000, 0, 0, 1};
+    pool.own = 1000;
+    EXPECT_EQ(0, common::ChangeWounds(pool, 40).wounds);
+    pool = common::AddWounds(pool, 40);
+    EXPECT_EQ(40, pool.wounds);
+    EXPECT_EQ(1, pool.current);
+    // a whole one goes down with them, a half full one doesn't
+    EXPECT_EQ(960, common::AddWounds({1000, 0, 0, 1000}, 40).current);
+    EXPECT_EQ(500, common::AddWounds({1000, 0, 0, 500}, 40).current);
+    // a point stays, whatever comes
+    pool = common::AddWounds(common::AddWounds(pool, 5000), 5000);
+    EXPECT_EQ(999, pool.wounds);
+    EXPECT_EQ(1, pool.current);
+    EXPECT_EQ(1, pool.Usable());
+    // who lies there stays so
+    EXPECT_EQ(0, common::AddWounds({1000, 0, 0, 0}, 40).current);
+    EXPECT_EQ(-30, common::AddWounds({1000, 0, 0, -30}, 40).current);
+    // during a debuff as many as his own maximum has room for, and none are taken away
+    pool = Buffed({800, 0, 100, 700, 800}, 0, -1000);
+    pool = common::AddWounds(pool, 50);
+    EXPECT_EQ(150, pool.wounds);
+    EXPECT_EQ(1, pool.current);
+    EXPECT_EQ(900, common::AddWounds({100, 0, 900, 1}, 50).wounds);
+}
+
 TEST(BuffRulesTest, AnotherBuffAboveADebuffThatTookEverything)
 {
     PoolValues pool = Buffed({800, 0, 100, 700, 800}, 0, -1000);

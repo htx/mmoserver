@@ -1033,6 +1033,7 @@ void CraftingSession::assemble(uint32 counter)
 
     addComponentAttribute();
     _addFoodAdditives();
+    _addMedicineComponents();
 
     mOwner->setCraftingStage(mStage);
     gMessageLib->sendUpdateCraftingStage(mOwner);

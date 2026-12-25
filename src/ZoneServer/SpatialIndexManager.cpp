@@ -247,6 +247,10 @@ std::shared_ptr<RegionObject> SpatialIndexManager::findRegion(uint64_t id) {
     return getGrid()->findRegion(id);
 }
 
+std::shared_ptr<RegionObject> SpatialIndexManager::findRegionAt(const glm::vec3& position, uint32 region_type) {
+    return getGrid()->findRegionAt(position.x, position.z, region_type);
+}
+
 //*********************************************************************
 //a simple Object can only be in the grid *or* in the cell
 //it can be equipped however by a creature / player

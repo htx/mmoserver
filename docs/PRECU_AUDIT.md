@@ -63,7 +63,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Players' worn armour in combat | Code | Migration 150; `docs/COMBAT.md`, "Worn armour" |
 | Encumbrance | Code | KNOWN_ISSUES #124; `docs/COMBAT.md`, "Worn armour" |
 | Dizzy, knockdown, stun, blind, intimidate | Partial | Brawler moves tested; the rest of the states not reviewed |
-| Poison and disease (damage over time) | Missing | |
+| Poison and disease (damage over time) | Partial | Creatures poison and infect, doctors cure and protect (#112, #113); combat medics' and weapons' are open (#109) |
 | Duels | Code | |
 | Incapacitation, death, cloning | Tested | #24 |
 | Insurance and item decay | Partial | On death: `docs/COMBAT.md`, "Death and cloning" (#97). Not by use, and no repairs |
@@ -86,7 +86,7 @@ the boxes give is below.
 | Profession | State | Notes |
 |---|---|---|
 | Marksman, brawler, and the weapon elites (pistoleer, rifleman, carbineer, fencer, swordsman, pikeman, TKA) | Partial | Specials and moves tested; elite reviews and cones still to do |
-| Medic, doctor, combat medic | Partial | Healing, wounds, First Aid tested; stimpacks (#25), buffs, poison and disease to review |
+| Medic, doctor, combat medic | Partial | Healing damage, wounds, bleeding, fire and mind, thrown and area stimpacks, crafted values, cures, packs against poison and disease done (#108, #110 to #113); buffs, state packs, reviving, throwing poison and disease open (#109) |
 | Entertainer, dancer, musician | Tested | Including healing mind and battle fatigue |
 | Image designer | Code | `ImageDesignManager.cpp` (937 lines) |
 | Artisan and the crafting professions | Code | Crafting, experimentation and schematics are the largest system |

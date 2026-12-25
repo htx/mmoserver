@@ -25,49 +25,57 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "ObjectController.h"
-#include <boost/regex.hpp>  // NOLINT
+
+#include <algorithm>
+
+#include "ForageManager.h"
 #include "MedicManager.h"
-#include "ObjectController.h"
-#include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
+#include "ObjectControllerOpcodes.h"
 #include "PlayerObject.h"
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
-
-#include "DatabaseManager/Database.h"
-#include "DatabaseManager/DataBinding.h"
-#include "DatabaseManager/DatabaseResult.h"
-#include "NetworkManager/MessageFactory.h"
 #include "NetworkManager/Message.h"
-#include "ForageManager.h"
-#include "CombatManager.h"
 
-//consts
-const char* const woundpack = "woundpack";
-const char* const stim = "stim";
-const char* const rangedstim = "ranged";
-const char* const self = "self";
-const char* const action = "action";
-const char* const constitution = "constitution";
-const char* const health = "health";
-const char* const quickness = "quickness";
-const char* const stamina = "stamina";
-const char* const strength = "strength";
+// Whom the command came for, and what was typed after it.
+common::HealingOrder ObjectController::_healingOrder(uint64 targetId, Message* message)
+{
+    BString typed;
+    message->getStringUnicode16(typed);
+    typed.convert(BSTRType_ANSI);
+    return common::ParseHealingOrder(typed.getLength() ? typed.getAnsi() : "", targetId);
+}
+
+//=============================================================================
+//
+// The next command waits its own time, but never longer than the next heal: "Fixed a problem
+// with several healing commands using the default roundtimes and not the roundtime modified by
+// skill mods" (notes, 13 November 2003). After one that healed nothing it doesn't wait.
+// A moment later than the healer is ready, or the next heal in the queue came too early.
+//
+
+void ObjectController::_healed(uint64 wait, const ObjectControllerCmdProperties* cmdProperties)
+{
+    mHandlerCompleted = wait > 0;
+    mCommandDelay = wait ? std::min(wait + 300, cmdProperties->mDefaultTime) : 1;
+}
+
 //=============================================================================================================================
 //
 // diagnose
 //
 
-void ObjectController::_handleDiagnose(uint64 targetId, Message* message,ObjectControllerCmdProperties* cmdProperties)
+void ObjectController::_handleDiagnose(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
-    PlayerObject* Target = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targetId));
-    if(Target != 0)
+    PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject);
+    PlayerObject* patient = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targetId));
+    if (medic && patient)
     {
-        gMedicManager->Diagnose(Medic, Target);
-    } else {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_b6"), Medic);
-        return;
+        gMedicManager->diagnose(medic, patient);
+    }
+    else if (medic)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_b6"), medic);
     }
 }
 
@@ -76,16 +84,11 @@ void ObjectController::_handleDiagnose(uint64 targetId, Message* message,ObjectC
 // healdamage
 //
 
-void ObjectController::_handleHealDamage(uint64 targetId, Message* message,ObjectControllerCmdProperties* cmdProperties)
+void ObjectController::_handleHealDamage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
-    PlayerObject* Target = dynamic_cast<PlayerObject*>(Medic->getHealingTarget(Medic));
-
-    mHandlerCompleted = gMedicManager->CheckMedicine(Medic, Target, cmdProperties, stim);
-    if (mHandlerCompleted)
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
     {
-        //call the event
-        gMedicManager->startInjuryTreatmentEvent(Medic);
+        _healed(gMedicManager->healDamage(medic, Treatment::Stimpack, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
     }
 }
 
@@ -96,31 +99,9 @@ void ObjectController::_handleHealDamage(uint64 targetId, Message* message,Objec
 
 void ObjectController::_handleHealWound(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
-    PlayerObject* Target = dynamic_cast<PlayerObject*>(Medic->getHealingTarget(Medic));
-
-    std::string messageResponse = gMedicManager->handleMessage(message,"(action|constitution|health|quickness|stamina|strength)");
-    if (messageResponse.length() == 0)
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
     {
-        //you must specify a valid wound type
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_65"), Medic);
-    }
-    else
-    {
-        //check Medic has enough Mind
-        Ham* ham = Medic->getHam();
-        if(ham->checkMainPools(0, 0, 140))
-        {
-            if (gMedicManager->CheckMedicine(Medic, Target, cmdProperties, messageResponse))
-            {
-                //call the event
-                gMedicManager->startWoundTreatmentEvent(Medic);
-                return;
-            }
-        }
-        else
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "not_enough_mind"), Medic);
-
+        _healed(gMedicManager->healWound(medic, Treatment::WoundPack, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
     }
 }
 
@@ -143,26 +124,10 @@ void ObjectController::_handleMedicalForage(uint64 targetId,Message* message,Obj
 
 void ObjectController::_handleTendDamage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
-    PlayerObject* Target = dynamic_cast<PlayerObject*>(Medic->getHealingTarget(Medic));
-
-    //check Medic has enough Mind
-    Ham* ham = Medic->getHam();
-    if(ham->checkMainPools(cmdProperties->mHealthCost, cmdProperties->mActionCost, cmdProperties->mMindCost))
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
     {
-        if (gMedicManager->HealDamage(Medic, Target, 0, cmdProperties, "tendDamage"))
-        {
-            ham->updatePropertyValue(HamBar_Focus ,HamProperty_Wounds, 5);
-            ham->updatePropertyValue(HamBar_Willpower ,HamProperty_Wounds, 5);
-            ham->updateBattleFatigue(2, true);
-            //call the event
-            gMedicManager->startInjuryTreatmentEvent(Medic);
-            return;
-        }
+        _healed(gMedicManager->healDamage(medic, Treatment::TendDamage, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
     }
-    else
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "not_enough_mind"), Medic);
-
 }
 
 //=============================================================================================================================
@@ -172,41 +137,10 @@ void ObjectController::_handleTendDamage(uint64 targetId,Message* message,Object
 
 void ObjectController::_handleTendWound(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
-    PlayerObject* Target = dynamic_cast<PlayerObject*>(Medic->getHealingTarget(Medic));
-    //TODO:: add medic droid
-    /*EMLocationType loc = Medic->getPlayerLocation();
-    if(loc != EMLocation_Cantina || loc != EMLocation_Camp || loc != EMLocation_PlayerStructure)
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
     {
-        return;
-    }*/
-    std::string messageResponse = gMedicManager->handleMessage(message,"(action|constitution|health|quickness|stamina|strength)");
-    if (messageResponse.length() == 0)
-    {
-        //you must specify a valid wound type
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_65"), Medic);
+        _healed(gMedicManager->healWound(medic, Treatment::TendWound, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
     }
-    else
-    {
-        //check Medic has enough Mind
-        Ham* ham = Medic->getHam();
-        if(ham->checkMainPools(0, 0, 500))
-        {
-            if (gMedicManager->HealWound(Medic, Target, 0, cmdProperties, messageResponse + "tendwound"))
-            {
-                ham->updatePropertyValue(HamBar_Focus ,HamProperty_Wounds, 5);
-                ham->updatePropertyValue(HamBar_Willpower ,HamProperty_Wounds, 5);
-                ham->updateBattleFatigue(2, true);
-                //call the event
-                gMedicManager->startWoundTreatmentEvent(Medic);
-                return;
-            }
-        }
-        else
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "not_enough_mind"), Medic);
-
-    }
-
 }
 
 //=============================================================================================================================
@@ -214,52 +148,11 @@ void ObjectController::_handleTendWound(uint64 targetId,Message* message,ObjectC
 // firstaid
 //
 
-// Stops bleeding (Medic, Injury Treatment II): "It now reduces bleeding at a rate of
-// 3 times the medic's injury treatment" (notes, 13 November 2003), so strong bleeding
-// takes several.
 void ObjectController::_handleFirstAid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
-    if (!Medic || !gCombatManager)
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
     {
-        return;
-    }
-    PlayerObject* Target = dynamic_cast<PlayerObject*>(Medic->getHealingTarget(Medic));
-    if (!Target)
-    {
-        Target = Medic;
-    }
-    bool isSelf = (Target == Medic);
-    if (!Medic->verifyAbility(cmdProperties->mAbilityCrc))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "cannot_heal"), Medic);
-        return;
-    }
-    if (!gMedicManager->CheckMedicRange(Medic, Target, 6.0f))
-    {
-        return;
-    }
-    if (!gCombatManager->isBleeding(Target))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", isSelf ? "healing_response_78" : "healing_response_80",
-                                                            0, Target->getId(), 0), Medic);
-        return;
-    }
-    Ham* ham = Medic->getHam();
-    if (!ham->checkMainPools(cmdProperties->mHealthCost, cmdProperties->mActionCost, cmdProperties->mMindCost))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "not_enough_mind"), Medic);
-        return;
-    }
-    if (cmdProperties->mMindCost)
-    {
-        ham->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -cmdProperties->mMindCost);
-    }
-    gMessageLib->sendCreatureAnimation(Medic, BString(isSelf ? "heal_self" : "heal_other"));
-    const bool stopped = gCombatManager->treatBleeding(Target, 3 * std::max(Medic->getSkillModValue(SMod_healing_injury_treatment), 1));
-    if (!isSelf)
-    {
-        gMessageLib->SendSystemMessage(stopped ? L"You stop your target's bleeding." : L"You lessen your target's bleeding.", Medic);
+        _healed(gMedicManager->firstAid(medic, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
     }
 }
 
@@ -270,25 +163,10 @@ void ObjectController::_handleFirstAid(uint64 targetId,Message* message,ObjectCo
 
 void ObjectController::_handleQuickHeal(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
-    PlayerObject* Target = dynamic_cast<PlayerObject*>(Medic->getHealingTarget(Medic));
-
-    //check Medic has enough Mind
-    Ham* ham = Medic->getHam();
-    if(ham->checkMainPools(0, 0, cmdProperties->mMindCost))
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
     {
-        if (gMedicManager->HealDamage(Medic, Target, 0, cmdProperties, "quickHeal"))
-        {
-            ham->updatePropertyValue(HamBar_Focus ,HamProperty_Wounds, 10);
-            ham->updatePropertyValue(HamBar_Willpower ,HamProperty_Wounds, 10);
-            ham->updateBattleFatigue(2, true);
-            //call the event
-            gMedicManager->startQuickHealInjuryTreatmentEvent(Medic);
-            return;
-        }
+        _healed(gMedicManager->healDamage(medic, Treatment::QuickHeal, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
     }
-    else
-        gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "not_enough_mind"), Medic);
 }
 
 //=============================================================================================================================

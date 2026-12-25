@@ -299,7 +299,6 @@ class PlayerObject : public CreatureObject
 
         virtual	void		handleObjectMenuSelect(uint8 messageType,Object* srcObject);
         // Healing
-        Object*				getHealingTarget(PlayerObject* Player) const;
         // Entertainment
         EMLocationType		getPlayerLocation();
         uint64				getPlacedInstrumentId(){return mPlacedInstrument;}

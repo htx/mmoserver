@@ -52,6 +52,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ActionStateEvent.h"
 #include "LocomotionStateEvent.h"
+#include "MedicManager.h"
 #include "PostureEvent.h"
 #include "SampleEvent.h"
 #include "SchematicGroup.h"
@@ -434,7 +435,7 @@ void PlayerObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
 
         while(it != menuItemList->end())
         {
-            radId++;
+            radId = std::max(radId, (*it)->sItem);
 
             radial->addItem((*it)->sItem,(*it)->sSubMenu,(RadialIdentifier)(*it)->sIdentifier,(*it)->sOption,"");
             it++;
@@ -449,13 +450,13 @@ void PlayerObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
         // stop watching
         if(playerObject->getEntertainerWatchToId()== mId)
         {
-            radial->addItem(radId++,0,radId_serverPerformanceWatchStop,radAction_ObjCallback,"Stop Watching");
+            radial->addItem(++radId,0,radId_serverPerformanceWatchStop,radAction_ObjCallback,"Stop Watching");
 
         }
         // start watching
         else if(audienceDistance < 20)
         {
-            radial->addItem(radId++,0,radId_serverPerformanceWatch,radAction_ObjCallback,"Watch");
+            radial->addItem(++radId,0,radId_serverPerformanceWatch,radAction_ObjCallback,"Watch");
         }
     }
     // entertainer - music
@@ -464,12 +465,12 @@ void PlayerObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
         // stop listening
         if(playerObject->getEntertainerListenToId()== mId)
         {
-            radial->addItem(radId++,0,radId_serverPerformanceListenStop,radAction_ObjCallback,"Stop Listening");
+            radial->addItem(++radId,0,radId_serverPerformanceListenStop,radAction_ObjCallback,"Stop Listening");
         }
         // start listening
         else if(audienceDistance < 20)
         {
-            radial->addItem(radId++,0,radId_serverPerformanceListen,radAction_ObjCallback,"Listen");
+            radial->addItem(++radId,0,radId_serverPerformanceListen,radAction_ObjCallback,"Listen");
 
         }
     }
@@ -477,9 +478,11 @@ void PlayerObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
     // teach
     if(playerObject->getGroupId() && (mGroupId == playerObject->getGroupId()))
     {
-        radial->addItem(radId++,0,radId_serverTeach,radAction_ObjCallback,"Teach");
+        radial->addItem(++radId,0,radId_serverTeach,radAction_ObjCallback,"Teach");
 
     }
+
+    gMedicManager->addRadials(playerObject, this, radial, radId);
 
     RadialMenuPtr radialPtr(radial);
     mRadialMenu = radialPtr;
@@ -1217,7 +1220,10 @@ void PlayerObject::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
     default:
     {
-        DLOG(INFO) << "PlayerObject: Unhandled MenuSelect: " << messageType;
+        if (!gMedicManager->treat(callingObject, this, messageType))
+        {
+            DLOG(INFO) << "PlayerObject: Unhandled MenuSelect: " << messageType;
+        }
     }
     break;
     }
@@ -1795,8 +1801,7 @@ void PlayerObject::killedBy(CreatureObject* killer)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(killer);
     mOwesForDeath = true;
-    // Both agreed to it: his own challenge without an answer is no duel.
-    mDeathCause = player && checkDuelList(player) && player->checkDuelList(this) ? DeathCause::Duel
+    mDeathCause = player && areDueling(this, player) ? DeathCause::Duel
         : areFactionEnemies(killer, this) ? DeathCause::Faction : DeathCause::Ordinary;
 }
 
@@ -1990,40 +1995,6 @@ EMLocationType PlayerObject::getPlayerLocation()
     }
 
     return EMLocation_NULL;
-}
-Object* PlayerObject::getHealingTarget(PlayerObject* Player) const
-{
-    PlayerObject* PlayerTarget = dynamic_cast<PlayerObject*>(Player->getTarget());
-
-    if (PlayerTarget && PlayerTarget->getId() != Player->getId())
-    {
-        //check duel
-        if (Player->checkDuelList(PlayerTarget))
-            return Player;
-        // "Medics and Doctors of one faction cannot heal members of the
-        // opposing faction" (An Empire Divided, p. 380); one on leave is
-        // not known as a member (the 2004 guide, p. 167).
-        const std::string side = Player->getFaction().getAnsi();
-        const std::string targetSide = PlayerTarget->getFaction().getAnsi();
-        if (common::IsFactionMember(side) && common::IsFactionMember(targetSide) && side != targetSide
-                && Player->getFactionStatus() != common::kFactionOnLeave
-                && PlayerTarget->getFactionStatus() != common::kFactionOnLeave)
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "pvp_no_help"), Player);
-            return Player;
-        }
-        //check pvp status
-        if(Player->getPvPStatus() != PlayerTarget->getPvPStatus())
-        {
-            //send pvp_no_help
-            DLOG(INFO) << "PVP Flag not right";
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing", "pvp_no_help"), Player);
-            //return Player as the healing target
-            return Player;
-        }
-        return PlayerTarget;
-    }
-    return Player;
 }
 //=============================================================================
 

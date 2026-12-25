@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MovingObject.h"
 #include "SkillManager.h"
 #include "CreatureEnums.h"
+#include "Common/LastingRules.h"
 #include <map>
 #include <list>
 
@@ -287,6 +288,9 @@ class CreatureObject : public MovingObject
 
         // incapacitation
         void				incap();
+        // Up again before the time is over, if none of the pools is empty any more. The
+        // timer that still runs is no concern of the next incapacitation (onIncapRecovery).
+        bool				wakeUp();
         // Who did it damage last: after the third incapacitation that is who killed it.
         void				setLastHitBy(uint64 id){ mLastHitBy = id; }
         // killerId: who dealt the killing blow, when known (0 otherwise).
@@ -346,6 +350,7 @@ class CreatureObject : public MovingObject
     protected:
 
         BuffList			mBuffList;
+        common::LastingList	mLasting;
         FactionList			mFactionList;
         ObjectIDList		mDefenders;
         uint64				mLastHitBy = 0;
@@ -420,6 +425,9 @@ class CreatureObject : public MovingObject
         // While a player was loading nobody would have found him.
         void				scheduleBuffs();
         const BuffList&		getBuffs() const { return mBuffList; }
+        // What it bleeds, burns, is poisoned or diseased by (LastingManager).
+        common::LastingList&	getLasting() { return mLasting; }
+        const common::LastingList&	getLasting() const { return mLasting; }
         // What the buffs running give of something together ("mitigate_damage").
         int32				getBuffAmount(const std::string& name) const;
         // The same, and those that only work a number of times have worked once more.

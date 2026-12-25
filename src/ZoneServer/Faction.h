@@ -52,12 +52,18 @@ inline bool areFactionEnemies(CreatureObject* a, CreatureObject* b)
     return a && b && common::AreFactionEnemies(factionSideOf(a), factionSideOf(b));
 }
 
+// Both agreed to it: a challenge without an answer is no duel.
+inline bool areDueling(PlayerObject* a, PlayerObject* b)
+{
+    return a->checkDuelList(b) && b->checkDuelList(a);
+}
+
 // Whether two players may fight: a duel both agreed to, or the civil war
 // (both Special Forces, on opposing sides; docs/FACTIONS.md).
 inline bool playersMayFight(PlayerObject* a, PlayerObject* b)
 {
     return a && b && a != b
-        && ((a->checkDuelList(b) && b->checkDuelList(a)) || areFactionEnemies(a, b));
+        && (areDueling(a, b) || areFactionEnemies(a, b));
 }
 
 // What a viewer sees of a creature's PvP status: its own flags, and an

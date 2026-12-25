@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Item.h"
 #include "ManufacturingSchematic.h"
 #include "MedicManager.h"
+#include "Medicine.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
@@ -59,6 +60,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
+#include "Common/MedicineCrafting.h"
 #include "Utils/clock.h"
 
 #include <boost/lexical_cast.hpp>
@@ -1553,6 +1555,9 @@ void CraftingSession::emptySlots(uint32 counter)
 // modifies an items attribute value
 //
 
+// biological effect controllers, liquid suspensions, resilience compounds, Janta Blood...
+static const char* const kMedicineComponents = "/component/chemistry/";
+
 // Crafted attributes where a lower value is better. Experimenting raises a
 // value through its range from min to max, so for these the value is
 // mirrored within the range: a better result is a lower number (#41).
@@ -1562,6 +1567,9 @@ static bool lowerIsBetter(const char* key)
         "attackspeed", "attackhealthcost", "attackactioncost", "attackmindcost",
         "armor_health_encumbrance", "armor_action_encumbrance", "armor_mind_encumbrance",
         "stomach_food", "stomach_drink",
+        // "Fixed experimentation on enhancement medicines so that skillModRequired is reduced, not
+        // increased" (notes, 13 November 2003)
+        "skillmodmin",
     };
     for (const char* k : keys)
         if (strcmp(key, k) == 0)
@@ -1579,6 +1587,31 @@ void CraftingSession::modifyAttributeValue(CraftAttribute* att, float attValue)
         const std::string name = att->getAttributeKey().getAnsi();
         const int value = static_cast<int>(std::min<double>(common::CraftedFoodValue(name, attValue, mFoodAdditives), gMedicManager->rules().most(name)));
         mItem->setAttributeIncDB(name.c_str(), std::to_string(value));
+        return;
+    }
+
+    // Medicine is used, and examined, by the client's names. The value is what it will be, also
+    // before it is finished.
+    if(dynamic_cast<Medicine*>(mItem))
+    {
+        const std::string name = att->getAttributeKey().getAnsi();
+        const std::vector<std::string> own = common::MedicineAttributes(mItem->getModelString().getAnsi(), name);
+        if(!own.empty())
+        {
+            const auto added = mMedicineAdds.find(name);
+            const int whole = common::CraftedMedicineValue(name, attValue, added == mMedicineAdds.end() ? 0 : added->second);
+            for(const std::string& attribute : own)
+            {
+                const int value = static_cast<int>(std::min<double>(whole, gMedicManager->rules().most(attribute)));
+                mItem->setAttributeIncDB(attribute.c_str(), std::to_string(value));
+            }
+            return;
+        }
+    }
+    else if(strstr(mItem->getModelString().getAnsi(), kMedicineComponents))
+    {
+        const std::string name = att->getAttributeKey().getAnsi();
+        mItem->setAttributeIncDB(name.c_str(), std::to_string(common::CraftedMedicineValue(name, attValue, 0)));
         return;
     }
 
@@ -1669,6 +1702,43 @@ void CraftingSession::_addFoodAdditives()
     if(mItem->hasAttribute("food_reduce_v1"))
     {
         mFoodAdditives.doses = 1;
+    }
+}
+
+//===============================================================
+// "The displayed value for this is what is directly added": the power of a component to what the
+// medicine heals, its charges to the uses, its range, area, potency and duration to the same (swganh
+// wiki, Medic and Combat Medic Component Crafting). Once for each slot, however many it takes. Nothing
+// but such a component adds anything: a DNA template has a power, too, and what is put into a slot
+// only the client looks at.
+
+void CraftingSession::_addMedicineComponents()
+{
+    static const char* const kAdds[] = { "power", "charges", "range", "area", "potency", "duration" };
+
+    mMedicineAdds.clear();
+    if(!dynamic_cast<Medicine*>(mItem))
+    {
+        return;
+    }
+    for(ManufactureSlot* slot : *mManufacturingSchematic->getManufactureSlots())
+    {
+        if((slot->getFilledType() != DST_IdentComponent && slot->getFilledType() != DST_SimiliarComponent) || slot->mFilledResources.empty())
+        {
+            continue;
+        }
+        Item* component = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
+        if(!component || !strstr(component->getModelString().getAnsi(), kMedicineComponents))
+        {
+            continue;
+        }
+        for(const char* name : kAdds)
+        {
+            if(component->hasAttribute(name))
+            {
+                mMedicineAdds[name] += component->getAttribute<float>(name);
+            }
+        }
     }
 }
 

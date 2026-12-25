@@ -61,7 +61,8 @@ enum POFQuery
     POFQuery_EquippedItems			= 12,
     POFQuery_PreDefCloningFacility	= 13,
     POFQuery_Lots					= 14,
-    POFQuery_Condition				= 15
+    POFQuery_Condition				= 15,
+    POFQuery_Lasting				= 16
 };
 
 //=============================================================================

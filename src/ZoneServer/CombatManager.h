@@ -114,6 +114,8 @@ public:
     // Delayed (Warcry, Panic Shot, a dizzy fall): it can walk, but nothing of its
     // command queue is done. Creatures don't strike.
     bool					isDelayed(uint64 creatureId, uint64 now) const;
+    // It has taken damage, which ends that.
+    void					endDelay(uint64 creatureId);
     // Just knocked down: no attacks and specials yet, but it can stand up.
     bool					isRecovering(uint64 creatureId, uint64 now) const;
     // A dizzy creature changes its posture: it may fall instead (true), and is
@@ -122,7 +124,7 @@ public:
     // Whether a creature is on the ground or on its knees and will get up.
     bool					waitsToStand(CreatureObject* creature);
     // The creature's states were all cleared (incapacitation, death, login):
-    // forgets their timers, its bleeding and the bonuses that go with a state.
+    // forgets their timers and the bonuses that go with a state.
     void					statesCleared(uint64 creatureId);
 
     // The combat rules script, shared with NpcManager.
@@ -177,13 +179,8 @@ public:
     // countered one has only the last two. What they drain counts as the
     // player's damage too, for that kind of experience.
     void					applyWounds(CreatureObject* attacker, CreatureObject* defender, const CombatOutcome& outcome, uint32 xpType = 0);
-    bool					isBleeding(CreatureObject* creature) const;
-    // Takes so much off the ticks of the creature's bleeding, the strongest
-    // first (First Aid). True if that ends all of it.
-    bool					treatBleeding(CreatureObject* creature, int32 amount);
-    // Bleeding and fire last so many percent less long than they still would. False if
-    // the creature has neither.
-    bool					shortenLasting(CreatureObject* creature, int percent);
+    // Battle fatigue; fractions add up until whole.
+    void					addFatigue(CreatureObject* creature, float fatigue);
     // The Wookiees' roar, with this chance to intimidate everyone around he may fight;
     // false if there is nobody.
     bool					roar(PlayerObject* player, float chance);
@@ -258,36 +255,8 @@ private:
     std::vector<TimedBuff>	mBuffs;
     // Where players took cover: the cell and the place in it.
     std::map<uint64, std::pair<uint64, glm::vec3> >	mCoverSpots;
-    // Bleeding and fire: one bleeding for each attacker and pool, and one fire
-    // for each attacker (notes, 17 March 2004).
-    struct Lasting
-    {
-        uint64		creatureId;
-        uint64		attackerId;
-        uint64		playerId;		// whose damage it is, 0 for a creature's
-        uint32		xpType;
-        bool		fire;
-        uint8		bar;			// HamBar_Health, _Action, _Mind
-        int32		damage;			// of a tick
-        uint64		interval;		// ms
-        uint64		nextTick;		// ms, Clock local time
-        int32		ticks;			// still to come
-        float		wound;			// of a tick
-        float		fatigue;
-        float		woundsGrow;		// % for each point of battle fatigue
-        float		woundCarry;		// what isn't a whole wound yet
-    };
-    std::vector<Lasting>	mLasting;
     // Each player's battle fatigue not yet whole (the rules give fractions).
     std::map<uint64, float>	mFatigueCarry;
-    void					_addFatigue(CreatureObject* creature, float fatigue);
-    // What to tell a player about it (dot_message), or null.
-    const char*				_startLasting(CreatureObject* attacker, CreatureObject* creature, const CombatLasting& lasting, uint32 xpType);
-    void					_tickLasting(uint64 now);
-    void					_tick(Lasting& lasting, CreatureObject* creature);
-    bool					_suffers(uint64 creatureId, bool fire) const;
-    // Removes the state and tells a player, once nothing of that kind is left.
-    void					_lastingEnded(uint64 creatureId, bool fire);
     // Charges a command's flat HAM costs; false (nothing charged) if the
     // creature cannot pay them.
     bool					_payFlatCosts(CreatureObject* creature, ObjectControllerCmdProperties* cmdProperties);

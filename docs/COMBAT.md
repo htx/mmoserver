@@ -265,7 +265,7 @@ damage there either.
 
 Since Dec 2026 (KNOWN_ISSUES #96). Which special does it, how much and how long is in `command_table`
 (`bleed_percent`, `bleed_duration`, `bleed_parts`, `fire_percent`, `fire_duration`; migration 157), the
-rest in `rules.cs` (`Lasting`); `CombatManager::_tickLasting` lets it tick.
+rest in `rules.cs` (`Lasting`). From there on it is damage over time like any other (`LastingManager`; docs/MEDICINE.md, "Damage over time").
 
 | | Each tick | How often | Where |
 |---|---|---|---|
@@ -283,11 +283,12 @@ rest in `rules.cs` (`Lasting`); `CombatManager::_tickLasting` lets it tick.
   A weaker one changes nothing, one as strong or stronger takes its place and begins anew. Those of different
   attackers add up.
 - **Each tick wounds, too:** bleeding strength or constitution (quickness or stamina, focus or willpower), 1 point
-  or more; fire its pool, by 2% of the hit, and 1% more of that for each point of battle fatigue. Fire also leaves
+  or more; fire its pool, by 2% of the hit, and 1% more of that for each point of battle fatigue, also when the tick
+  has left only a point in it. Fire also leaves
   battle fatigue, 7.5% of the tick.
-- **It ends** when its time is up, with incapacitation, death or leaving the zone. Water puts a fire out ("submerse
+- **It ends** when its time is up and with death, not with incapacitation or leaving the zone (docs/MEDICINE.md). Water puts a fire out ("submerse
   a player avatar in a static body of water", notes, 17 March 2004); a bridge over water does as well, since
-  the zone only knows where water is, not how high. First Aid takes three times the medic's injury treatment off
+  the zone only knows where water is, not how high. Doctors have fire blankets. First Aid takes three times the medic's injury treatment off
   the ticks, the strongest first (notes, 13 November 2003).
 - **Who doesn't bleed:** droids and vehicles (notes, 17 March 2004); lairs and turrets neither bleed nor burn.
 - **Experience** and the loot go by what the ticks do as well (notes, 11 February 2004).
@@ -313,9 +314,9 @@ What each number rests on (the wiki's pages were read 24 December 2026):
 | 5% resisted | wiki, Dot Application Chance | for the specials reconstructed: nobody has their chance |
 
 **Food** (`docs/FOOD.md`): Blood Chowder keeps so many percent of the bleedings from taking hold, Trimpian makes the hit and
-so its fire smaller, Dustcrepe shortens what is left of both.
+so its fire smaller, Dustcrepe shortens what is left of everything that hurts over time.
 
-Not done: the resistances of clothes (nothing here has them), Fire Blankets (`/extinguishfire`), creatures'
+Not done: the resistances of clothes (nothing here has them), creatures'
 Open Wounds, weapons that bleed by themselves (Enhanced E11 Carbine, Modified Republic Blaster and a few more
 quest weapons).
 
@@ -344,6 +345,7 @@ is 13 s. At least 3 s, at most 50. If several pools are empty the longest counts
   well, and the least: reconstructed.
 - The regeneration is the server's own for who stands (`constitution / 100` a second, `Player_Health_RegenDivider`).
   The wiki has six tenths of it (Stats), so in the original it took longer.
+- Medicine and Heal Mind get him up at once, when all three pools are above 0 (docs/MEDICINE.md).
 - The third time within ten minutes still kills (p. 85), and a deathblow at any time: a player's from at most
   16 m, as in the client's command table.
 
@@ -568,7 +570,7 @@ Not done: clothes that add to these; `/retreat`.
 
 ## Creatures' special attacks
 
-459 kinds of creature stun, blind, knock down... now and then
+467 kinds of creature stun, blind, knock down, poison... now and then
 (`NpcManager::_chooseSpecial`, `rules.SpecialOf`; Dec 2026). Up to two each, from
 the guides' creature tables: `spec_atk_1` and `spec_atk_2`, which the examine
 window shows too.
@@ -581,6 +583,10 @@ window shows too.
 | Posture Down Attack | Crippling Strike | 104 | one posture lower |
 | Blind Attack | Blinding Strike | 80 | blinded, 30 s |
 | Knockdown Attack | Knockdown | 52 | knocked down |
+| Mild Poison Attack, Mild Poison | Mild Poison | 14 | 60 of health every 20 s, for 2 minutes; potency 50 |
+| Medium Poison | Medium Poison | 4 | 90; 100 |
+| Strong Poison | Strong Poison | 2 | 110; 150 |
+| Mild Disease Attack, Mild Disease | Mild Disease | 11 | 1 damage and 1 wound every 40 s where the attack hit, for an hour; potency 50 |
 
 - **How often:** one attack in five, instead of a plain one. It hits and hurts like a plain
   one; if it hits, the effect needs the two rolls of the players' states:
@@ -588,7 +594,7 @@ window shows too.
   reconstructed. The wiki has a page for each attack ("Blinding Strike" and the
   others, read December 2026): one target, no chance and no time.
 - **Riders** come off the mount when they are knocked down or brought to their knees.
-- **None is wasted:** effects the target is under already, had less than 30 s ago
+- **None is wasted:** poison and disease on who never suffers from them, effects the target is under already, had less than 30 s ago
   (knockdown, posture) or never takes (droids, lairs, a CSR in god mode) are not
   tried (`CombatManager::futileEffects`). With two, the creature uses the other one, else
   a plain attack.
@@ -606,13 +612,14 @@ window shows too.
   One that gets a row would use it, with its weapon's usual move. Turrets don't
   fight yet, and there are no pets that do.
 - **The tutorial** has none at all, whatever the data says.
-- **Waiting for poisons and diseases:** Mild Poison Attack (12 kinds), Mild
-  Poison (2), Medium Poison (4), Strong Poison (2), Mild Disease Attack (10) and Mild
-  Disease (1). 31 kinds have one, 8 of them nothing else. The names stay in
-  the data and in the examine window; `rules.CreatureSpecials` is where they belong
-  once there is something for them to do. The client also has names for attacks
-  on everyone around (Force Strike, Area Combo, Open Wounds, Plague Strike, Poison Spray);
-  no creature in the guides has one.
+- **Poisons and diseases** (`rules.CreaturePoisons`; KNOWN_ISSUES #113) don't need the 50%: a hit
+  poisons unless the target resists, which is a matter of the potency (docs/MEDICINE.md, "Against
+  poison and disease"); without any protection 95%. Poisons of different
+  creatures add up, one from each. 31 kinds have one, 8 of them nothing else, all but one (level 55) from level 6 to 18. The numbers
+  are the wiki's, the potencies and the hour its proposals. Medium and Strong Disease (2 and 3, two and three hours) are in
+  the rules, but no creature has them.
+- **On everyone around:** the client also has names for such attacks (Force Strike, Area Combo, Open Wounds,
+  Plague Strike, Poison Spray); no creature in the guides has one.
 - **Not used either:** the ranged attack that the 2003 guide gives 82 kinds
   (`ranged_attack` in `prima_ed/creatures.csv`). It is not in the database.
 
@@ -741,13 +748,10 @@ not used, so in that respect players attack faster than they should).
   things ("Death and cloning").
 - Wounds and battle fatigue, bleeding and fire ("Wounds and battle fatigue", "Bleeding and fire").
   Logged as `Combat wound ...`, `Bleeding ...` and `Fire ...`; the client shows wounds in the
-  character sheet's Wounds column. The Medic's First Aid (Injury Treatment II, the command
-  table's 140 mind) treats bleeding, of the medic or their target within 6 m.
-- Wound healing: a medic's Tend Wound and Heal Wound (`MedicManager`)
-  heal wounds; entertainers heal mind wounds, and in a cantina battle
+  character sheet's Wounds column.
+- Healing damage, wounds and bleeding: docs/MEDICINE.md. Entertainers heal mind wounds, and in a cantina battle
   fatigue, for their audience and themselves (`EntertainerManager::heal`).
-  Battle fatigue over 250 shrinks a medic's wound heal (p. 86: it hampers
-  the curing of wounds). Wounds never regenerate on their own (p. 86).
+  Wounds never regenerate on their own (p. 86).
 - Intimidate, Warcry and Taunt (`rules.MOVES`, `rules.move`;
   `CombatManager::handleBrawlerMove`): each costs its flat HAM from the
   command table, less for the stats (`rules.costs`), and starts the fight as an attack would. Intimidate (15 m,
@@ -1078,11 +1082,10 @@ Jedi's limit of 40.
 - **To-hit:** a group's defence mods. Alertness doesn't help against
   Surprise Shot.
 - **Damage:** shields; armour's wear ("Worn armour").
-  Weapons that bleed on any hit (p. 85), resistances against bleeding and fire,
-  and Fire Blankets.
+  Weapons that bleed on any hit (p. 85), or poison, infect and burn; clothes against bleeding and fire.
 - **States:** NPCs never take cover; no cures
   for states; a higher level doesn't help against them.
-- **Creatures:** no poison, disease and ranged attacks ("Creatures' special
+- **Creatures:** no ranged attacks ("Creatures' special
   attacks"), no stalking (stalkers should follow and attack later, p. 73), no herding,
   no fleeing, no healing of each other; creature regeneration is a made-up rule;
   aggression ignores the player's level. Only the spawned Tatooine
@@ -1259,7 +1262,7 @@ and the point blank modifier of most pistols (0 for -5 to -20).
    reconstructed numbers in play.
 4. Creature to-hit, HAM, killers and pack assist from the creature
    tables: done for the spawned creatures (migration 011). Their special
-   attacks: done but for poison and disease. Next: stalking, then regeneration.
+   attacks: done. Next: stalking, then regeneration.
 5. Specials as data: done for the 134 moves of the special moves table
    (migration 010; damage and time of 2004: migration 144), with costs,
    to-hit, posture changes and timed effects

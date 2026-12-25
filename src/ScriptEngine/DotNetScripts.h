@@ -238,6 +238,7 @@ struct DotNetCombatApi
     int32_t     (*move)(const char* name, const DotNetAttack* attack, double baseChance, int32_t* landed, double* result);
     int32_t     (*selfBuff)(const char* name, const DotNetAttack* attack, char* text, double* result);
     int32_t     (*harvest)(int32_t quantity, int32_t skill, int32_t* result);
+    // special: which, effect, lasting kind, pool, adds up; chance: chance and seconds, or strength, seconds, interval, potency
     int32_t     (*creatureSpecial)(const DotNetPair* names, int32_t nameCount, const DotNetPair* futile, int32_t futileCount,
                                    int32_t* special, double* chance);
     int32_t     (*clone)(int32_t cause, int32_t stored, int32_t free, int32_t* whole, double* wear);
@@ -281,13 +282,26 @@ struct DotNetMeal
     char        downerIcon[kTextSize];
 };
 
-// 1: done; 0: refused; -1: there are no rules, or they failed.
+struct Healing;     // MedicineRules.h
+
+// 1: done; 0: refused; -1: there are no rules, or they failed. Amounts: below 0 if so.
 struct DotNetMedicineApi
 {
     int32_t     mealSize;
     int32_t     (*eat)(const DotNetTextPair* attributes, int32_t count, const char* species, DotNetMeal* meal);
     double      (*most)(const char* attribute);
     double      (*sickAgain)(double whether, double when);
+    int32_t     healingSize;
+    int32_t     (*healingCost)(int32_t treatment, double fatigue, int32_t* cost);
+    double      (*heals)(int32_t treatment, const Healing* healing);
+    double      (*healingWait)(int32_t treatment, double speed, double less);
+    double      (*healingRange)(double range, double skill);
+    double      (*healingExperience)(int32_t treatment, double healed);
+    double      (*placeRating)(int32_t site, const char* place);
+    // interval, wound, fatigue, how much damage and wounds grow; returns the number of ticks
+    int32_t     (*lasting)(int32_t kind, double strength, double seconds, double interval, double* data);
+    // the target's resistance by skill, by medicine and by food
+    double      (*lastingChance)(double potency, double skill, double medicine, double food);
 };
 
 struct DotNetScriptsApi

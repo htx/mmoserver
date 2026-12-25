@@ -16,20 +16,9 @@ Copyright (c) 2006 - 2010 The swgANH Team
 
 //======================================================================================================================
 
+// The healer is ready for the next.
 class WoundTreatmentEvent : public Anh_Utils::Event
 {
-public:
-
-    WoundTreatmentEvent(uint64 time) : mWoundTreatmentTime(time) {}
-
-    uint64 getWoundTreatmentTime() const {
-        return  mWoundTreatmentTime;
-    }
-
-
-private:
-
-    uint64				mWoundTreatmentTime;
 };
 
 

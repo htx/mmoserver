@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AttackableCreature.h"
 #include "CombatManager.h"
 #include "CreatureObject.h"
+#include "LastingManager.h"
 #include "PlayerObject.h"
 #include "Weapon.h"
 #include "WorldConfig.h"
@@ -659,7 +660,7 @@ namespace {
 const uint32 kCreatureMoves[3] = { 0x8BF5B8B6, 0xDEB2E613, 0x0F4B5E20 };
 }
 
-int NpcManager::_chooseSpecial(AttackableCreature* attacker, CreatureObject* defender, CombatAttack& attack)
+int NpcManager::_chooseSpecial(AttackableCreature* attacker, CreatureObject* defender, CombatAttack& attack, CreatureSpecial& poison)
 {
     // New players only learn to fight in the tutorial.
     if (gWorldConfig->isTutorial())
@@ -677,16 +678,22 @@ int NpcManager::_chooseSpecial(AttackableCreature* attacker, CreatureObject* def
             numbers.push_back(i);
         }
     }
-    int which = 0;
-    std::string name;
-    CombatEffect effect;
-    if (names.empty() || !gCombatManager->rules().creatureSpecial(names, gCombatManager->futileEffects(defender), which, name, effect)
-            || which < 0 || which >= static_cast<int>(names.size()))
+    CreatureSpecial special;
+    if (names.empty() || !gCombatManager->rules().creatureSpecial(names, gCombatManager->futileEffects(defender), special)
+            || special.which < 0 || special.which >= static_cast<int>(names.size()))
     {
         return -1;
     }
+    const int which = special.which;
     attack.special = true;
-    attack.effects[name] = effect;
+    if (special.name.empty())
+    {
+        poison = special;
+    }
+    else
+    {
+        attack.effects[special.name] = special.effect;
+    }
 
     // What it tries, over its head. The colour is reconstructed.
     if (const AttackableCreature::SpecialAttackName* text = AttackableCreature::specialAttackName(names[which]))
@@ -695,6 +702,24 @@ int NpcManager::_chooseSpecial(AttackableCreature* attacker, CreatureObject* def
     }
     LOG(INFO) << "Creature " << attacker->getId() << " uses " << names[which] << " on " << defender->getId();
     return numbers[which];
+}
+
+// A creature's poison or disease.
+void NpcManager::_poison(AttackableCreature* attacker, CreatureObject* defender, const CreatureSpecial& poison, const std::string& hit,
+                         const std::string& name)
+{
+    const std::string pool = poison.pool.empty() ? hit : poison.pool;
+    const AttackableCreature::SpecialAttackName* known = AttackableCreature::specialAttackName(name);
+    LastingCause cause;
+    cause.kind = poison.kind;
+    cause.bar = pool == "action" ? HamBar_Action : pool == "mind" ? HamBar_Mind : HamBar_Health;
+    cause.strength = poison.strength;
+    cause.seconds = poison.seconds;
+    cause.interval = poison.interval;
+    cause.potency = poison.potency;
+    cause.source = known ? known->key : "creature";     // "mildpoison"
+    cause.addsUp = poison.addsUp;
+    gLastingManager->inflict(attacker, defender, cause);
 }
 
 // uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* defender,ObjectControllerCmdProperties *cmdProperties,Weapon* weapon)
@@ -723,7 +748,8 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
     attack.weapon.minDamage = static_cast<float>(attackerNpc->getMinDamage());
     attack.weapon.maxDamage = static_cast<float>(attackerNpc->getMaxDamage());
     attack.distance = CombatManager::betweenBodies(attacker, defender);
-    const int special = _chooseSpecial(attackerNpc, defender, attack);
+    CreatureSpecial poison;
+    const int special = _chooseSpecial(attackerNpc, defender, attack, poison);
 
     CombatOutcome outcome = gCombatManager->rules().attack(attack);
     if (!outcome.ok)
@@ -805,10 +831,14 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
         }
         */
     }
-    // Dodged or countered: only bleeding and fire.
+    // Dodged or countered: only bleeding and fire, and poison.
     else if (outcome.hit)
     {
         gCombatManager->applyWounds(attacker, defender, outcome);
+    }
+    if (outcome.hit && poison.strength > 0)
+    {
+        _poison(attackerNpc, defender, poison, outcome.pool, attackerNpc->getAttribute<std::string>(special ? "spec_atk_2" : "spec_atk_1"));
     }
 
     // animations

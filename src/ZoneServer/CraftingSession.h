@@ -237,6 +237,8 @@ public:
     void					applyCraftedStats();
     // What additives and a container do for food (docs/FOOD.md).
     void					_addFoodAdditives();
+    // What the components in a medicine have adds to it (docs/MEDICINE.md, "Crafting").
+    void					_addMedicineComponents();
     void					_applyCraftedArmor();
 
     //the percentage modifying our attribute based on the roll
@@ -308,6 +310,7 @@ private:
 
     common::FoodAdditives			mFoodAdditives;
     int32							mFoodBonus = 0;		// for the assembly, or the experiment
+    std::map<std::string,double>	mMedicineAdds;		// power, charges, range...
     uint32							mCustomization;
     uint32							mExpFlag;
     uint32							mExpSkillModId;

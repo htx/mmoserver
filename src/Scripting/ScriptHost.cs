@@ -458,7 +458,7 @@ internal static class ScriptHost
         MedicineHost.Rules = mVersion?.Medicine;
         if (MedicineHost.Rules == null)
         {
-            Log(LogLevel.Warning, "No medicine rules: nobody can eat");
+            Log(LogLevel.Warning, "No medicine rules: nobody can eat or heal");
         }
     }
 

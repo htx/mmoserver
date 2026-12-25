@@ -60,6 +60,7 @@ public:
     
 	void addRegion(std::shared_ptr<RegionObject> region);
 	std::shared_ptr<RegionObject> findRegion(uint64_t region_id);
+	std::shared_ptr<RegionObject> findRegionAt(float x, float z, uint32 region_type);
 
 	// Add an object to zmap - returns the cell
 	uint32				AddObject(Object* newObject);

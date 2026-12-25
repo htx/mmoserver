@@ -143,7 +143,8 @@ The full rules are in `docs/FACTIONS.md`.
   did too much, 3 to 50 s. The third time in 10 minutes kills.
 - **Bleeding and fire (new):** Health, Action and Mind Shot, Bleeding Shot and a few
   melee and saber moves bleed every 20 s, Torso Shot and the flamethrower's
-  specials burn every 10 s. Neither kills. Swimming puts a fire out, First Aid treats bleeding.
+  specials burn every 10 s. Neither kills. Swimming and a doctor's fire blanket put a fire out, First Aid treats
+  bleeding. Being knocked out or logging out doesn't end them, only death does.
   Tell us if one feels far too strong or too weak.
 - **Area and cone specials** hit everything in their reach.
 - **Combat ends** when your last opponent dies; you shouldn't need

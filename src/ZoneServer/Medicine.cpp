@@ -26,27 +26,34 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Medicine.h"
-#include "Inventory.h"
+
+#include "ContainerManager.h"
+#include "Ham.h"
 #include "MedicManager.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
+#include "WorldConfig.h"
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
 #include "DatabaseManager/Database.h"
-#include "ObjectControllerOpcodes.h"
-#include "Utils/rand.h"
 
-//consts
-const char* const woundpack = "woundpack";
-const char* const stim = "stim";
-const char* const rangedstim = "ranged";
-const char* const self = "self";
-const char* const action = "action";
-const char* const constitution = "constitution";
-const char* const health = "health";
-const char* const quickness = "quickness";
-const char* const stamina = "stamina";
-const char* const strength = "strength";
+using ::common::LastingKind;
+
+namespace
+{
+// The wound packs' item types: five grades of each kind, one kind after the other.
+const int32 kGrades = 5;
+const struct { uint8 bar; const char* attribute; } kWoundPacks[] = {
+    { HamBar_Action,        "examine_heal_wound_action" },
+    { HamBar_Constitution,  "examine_heal_wound_constitution" },
+    { HamBar_Health,        "examine_heal_wound_health" },
+    { HamBar_Quickness,     "examine_heal_wound_quickness" },
+    { HamBar_Stamina,       "examine_heal_wound_stamina" },
+    { HamBar_Strength,      "examine_heal_wound_strength" },
+};
+} // namespace
+
+//=============================================================================
 
 Medicine::Medicine(void)
 {
@@ -56,70 +63,50 @@ Medicine::~Medicine(void)
 {
 }
 
-void Medicine::handleStimpackMenuSelect(uint8 messageType, PlayerObject* player, std::string medpackType)
-{
-    if (medpackType == "")
-        medpackType = stim;
-    switch(messageType)
-    {
-    case radId_itemUse:
-    {
-        //get heal target
-        if (PlayerObject* target = dynamic_cast<PlayerObject*>(player->getHealingTarget(player)))
-        {
-            //check Medic has enough Mind
-            if(player->getHam()->checkMainPools(0, 0, 140))
-            {
-                //Try to Heal Damage
-                if(gMedicManager->CheckMedicine(player, target,0, medpackType))
-                {
-                    //Call the event
-                    gMedicManager->startInjuryTreatmentEvent(player);
-                } else {
+//=============================================================================
 
-                }
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "not_enough_mind"), player);
-            }
-        } else {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_62"), player);
-        }
-    }
+bool Medicine::isStimpack() const
+{
+    return mItemType >= ItemType_Stimpack_A && mItemType <= ItemType_Stimpack_E;
+}
+
+bool Medicine::isRangedStimpack() const
+{
+    return mItemType >= ItemType_Ranged_Stimpack_A && mItemType <= ItemType_Ranged_Stimpack_E;
+}
+
+bool Medicine::isAreaStimpack() const
+{
+    return mItemType >= ItemType_Area_Stimpack_A && mItemType <= ItemType_Area_Stimpack_C;
+}
+
+bool Medicine::cures(LastingKind kind) const
+{
+    switch (kind)
+    {
+    case LastingKind::Fire:     return mItemType == ItemType_Fire_Blanket;
+    case LastingKind::Poison:   return mItemType >= ItemType_Cure_Poison_A && mItemType <= ItemType_Cure_Poison_C;
+    case LastingKind::Disease:  return mItemType >= ItemType_Cure_Disease_A && mItemType <= ItemType_Cure_Disease_C;
+    default:                    return false;
     }
 }
 
-void Medicine::handleWoundPackMenuSelect(uint8 messageType, PlayerObject* player, std::string medpackType)
+bool Medicine::isAreaCure() const
 {
-    if (medpackType == "" )
-        medpackType = woundpack;
+    return (mItemType >= ItemType_Area_Cure_Disease_A && mItemType <= ItemType_Area_Cure_Disease_C)
+        || (mItemType >= ItemType_Area_Cure_Poison_A && mItemType <= ItemType_Area_Cure_Poison_C);
+}
 
-    switch(messageType)
-    {
-    case radId_itemUse:
-    {
-        //get wound heal target
-        if (PlayerObject* target = dynamic_cast<PlayerObject*>(player->getHealingTarget(player)))
-        {
-            //check Medic has enough Mind
-            if(player->getHam()->checkMainPools(0, 0, 140))
-            {
-                //Try to Heal Damage
-                if(gMedicManager->CheckMedicine(player, target, 0, medpackType))
-                {
-                    //Call the event
-                    gMedicManager->startWoundTreatmentEvent(player);
-                } else {
+bool Medicine::resists(LastingKind kind) const
+{
+    return (kind == LastingKind::Poison && mItemType >= ItemType_Resist_Poison_A && mItemType <= ItemType_Resist_Poison_C)
+        || (kind == LastingKind::Disease && mItemType >= ItemType_Resist_Disease_A && mItemType <= ItemType_Resist_Disease_C);
+}
 
-                }
-            } else {
-                gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "not_enough_mind"), player);
-            }
-        } else {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("healing_response", "healing_response_62"), player);
-        }
-    }
-    }
-
+int32 Medicine::getWoundBar() const
+{
+    return mItemType >= ItemType_Wound_Action_A && mItemType <= ItemType_Wound_Strength_E
+        ? kWoundPacks[(mItemType - ItemType_Wound_Action_A) / kGrades].bar : -1;
 }
 
 //=============================================================================
@@ -148,67 +135,13 @@ void Medicine::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         break;
 
         case radId_itemUse:
+        case radId_itemUseSelf:
+        case radId_itemUseOther:
         {
-            switch(mItemType)
-            {
-            case ItemType_Stimpack_A:
-            case ItemType_Stimpack_B:
-            case ItemType_Stimpack_C:
-            case ItemType_Stimpack_D:
-            case ItemType_Stimpack_E:
-                handleStimpackMenuSelect(messageType, player, stim);
-                break;
-            case ItemType_Ranged_Stimpack_A:
-            case ItemType_Ranged_Stimpack_B:
-            case ItemType_Ranged_Stimpack_C:
-            case ItemType_Ranged_Stimpack_D:
-            case ItemType_Ranged_Stimpack_E:
-                handleStimpackMenuSelect(messageType, player, rangedstim);
-                break;
-            case ItemType_Wound_Action_A:
-            case ItemType_Wound_Action_B:
-            case ItemType_Wound_Action_C:
-            case ItemType_Wound_Action_D:
-            case ItemType_Wound_Action_E:
-                handleWoundPackMenuSelect(messageType, player, action);
-                break;
-            case ItemType_Wound_Constitution_A:
-            case ItemType_Wound_Constitution_B:
-            case ItemType_Wound_Constitution_C:
-            case ItemType_Wound_Constitution_D:
-            case ItemType_Wound_Constitution_E:
-                handleWoundPackMenuSelect(messageType, player, constitution);
-                break;
-            case ItemType_Wound_Health_A:
-            case ItemType_Wound_Health_B:
-            case ItemType_Wound_Health_C:
-            case ItemType_Wound_Health_D:
-            case ItemType_Wound_Health_E:
-                handleWoundPackMenuSelect(messageType, player, health);
-                break;
-            case ItemType_Wound_Quickness_A:
-            case ItemType_Wound_Quickness_B:
-            case ItemType_Wound_Quickness_C:
-            case ItemType_Wound_Quickness_D:
-            case ItemType_Wound_Quickness_E:
-                handleWoundPackMenuSelect(messageType, player, quickness);
-                break;
-            case ItemType_Wound_Stamina_A:
-            case ItemType_Wound_Stamina_B:
-            case ItemType_Wound_Stamina_C:
-            case ItemType_Wound_Stamina_D:
-            case ItemType_Wound_Stamina_E:
-                handleWoundPackMenuSelect(messageType, player, stamina);
-                break;
-            case ItemType_Wound_Strength_A:
-            case ItemType_Wound_Strength_B:
-            case ItemType_Wound_Strength_C:
-            case ItemType_Wound_Strength_D:
-            case ItemType_Wound_Strength_E:
-                handleWoundPackMenuSelect(messageType, player, strength);
-                break;
-            }
-
+            ::common::HealingOrder order;
+            order.patient = messageType == radId_itemUseSelf ? "self" : "";
+            order.notSelf = messageType == radId_itemUseOther;
+            gMedicManager->usePack(player, this, order);
         }
         break;
 
@@ -220,109 +153,99 @@ void Medicine::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 }
 
 //=============================================================================
-/*
-volume
-serial_number
-crafter
-counter_uses_remaining
-examine_heal_damage_action
-examine_heal_damage_health
-healing_ability
-*/
 
-/*
-	//healing only in proper places
-	EMLocationType loc = player->getPlayerLocation();
-	if(loc != EMLocation_Cantina || loc != EMLocation_Camp || loc != EMLocation_PlayerStructure)
-	{
-		return;
-	}
-*/
-uint Medicine::getSkillRequired(BString skill)
+int32 Medicine::_number(const char* attribute) const
 {
-    return this->getAttribute<uint32>(skill);
-}
-uint32 Medicine::getHealthHeal()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_damage_health");
-}
-uint32 Medicine::getActionHeal()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_damage_action");
-}
-//Wound Heals
-uint32 Medicine::getHealWoundAction()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_wound_action");
-}
-uint32 Medicine::getHealWoundConstitution()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_wound_constitution");
-}
-uint32 Medicine::getHealWoundHealth()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_wound_health");
-}
-uint32 Medicine::getHealWoundQuickness()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_wound_quickness");
-}
-uint32 Medicine::getHealWoundStamina()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_wound_stamina");
-}
-uint32 Medicine::getHealWoundStrength()
-{
-    return (uint32)this->getAttribute<float>("examine_heal_wound_strength");
-}
-uint32 Medicine::getHealWound(BString attribute)
-{
-    //this should return us the attribute type we are trying to heal
-    //TODO replace with std::string after bstring is removed...
-    BString examine = "examine_heal_wound_";
-    std::string tmp = examine.getAnsi();
-    tmp.append(attribute.getAnsi());
-    BString attr = tmp.c_str();
-    return (uint32)this->getAttribute<float>(attr);
+    return static_cast<int32>(getAttribute<float>(attribute));
 }
 
-uint32 Medicine::getUsesRemaining()
+int32 Medicine::getHealthHeal() const
 {
-    return (uint32)this->getAttribute<float>("counter_uses_remaining");
+    return _number("examine_heal_damage_health");
 }
-bool Medicine::ConsumeUse(PlayerObject* playerObject)
+
+int32 Medicine::getActionHeal() const
 {
+    return _number("examine_heal_damage_action");
+}
 
+int32 Medicine::getWoundHeal() const
+{
+    return getWoundBar() < 0 ? 0 : _number(kWoundPacks[(mItemType - ItemType_Wound_Action_A) / kGrades].attribute);
+}
 
-    float quantity = this->getAttribute<float>("counter_uses_remaining");
-    quantity--;
+int32 Medicine::getCure() const
+{
+    return _number("examine_dot_cure_power");
+}
 
-    if(quantity)
+int32 Medicine::getResistance() const
+{
+    return _number(resists(LastingKind::Poison) ? "examine_enhance_poison" : "examine_enhance_disease");
+}
+
+int32 Medicine::getResistDuration() const
+{
+    return _number(resists(LastingKind::Poison) ? "examine_duration_poison" : "examine_duration_disease");
+}
+
+int32 Medicine::getAbsorption() const
+{
+    return _number("examine_heal_absorption");
+}
+
+int32 Medicine::getPower() const
+{
+    if (cures(LastingKind::Fire) || cures(LastingKind::Poison) || cures(LastingKind::Disease))
     {
-        this->setAttribute("counter_uses_remaining",boost::lexical_cast<std::string>(quantity));
-        gWorldManager->getDatabase()->executeSqlAsync(0, 0, "UPDATE %s.item_attributes SET value='%f' WHERE item_id=%" PRIu64 " AND attribute_id=%u",gWorldManager->getDatabase()->galaxy(),quantity,this->getId(),AttrType_CounterUsesRemaining);
-     
-        //now update the uses display
-        gMessageLib->sendUpdateUses(this,playerObject);
-        return false;
+        return getCure();
     }
-    else //destroy us
+    if (resists(LastingKind::Poison) || resists(LastingKind::Disease))
     {
-        //the db
-        gObjectFactory->deleteObjectFromDB(this);
-
-        //destroy it in the client
-        gMessageLib->sendDestroyObject(this->getId(),playerObject);
-
-        //delete it out of the inventory
-        //uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-        //playerObject->getController()->addEvent(new ItemDeleteEvent(now+100,this->getId());
-
-        //the above commented code is used for other consumeables
-        //with medicine the medicmanager handles the destruction
-        return true;
+        return getResistance();
     }
+    return getWoundBar() < 0 ? getHealthHeal() + getActionHeal() : getWoundHeal();
+}
 
+int32 Medicine::getRange() const
+{
+    return _number("examine_heal_range");
+}
+
+int32 Medicine::getArea() const
+{
+    return _number("examine_heal_area");
+}
+
+int32 Medicine::getSkillRequired() const
+{
+    return _number(getSkillAsked() == SMod_combat_healing_ability ? "combat_healing_ability" : "healing_ability");
+}
+
+uint32 Medicine::getSkillAsked() const
+{
+    return hasAttribute("combat_healing_ability") ? SMod_combat_healing_ability : SMod_healing_ability;
+}
+
+int32 Medicine::getUsesRemaining() const
+{
+    return _number("counter_uses_remaining");
+}
+
+//=============================================================================
+
+void Medicine::use(PlayerObject* player)
+{
+    const int32 left = getUsesRemaining() - 1;
+    if(left > 0)
+    {
+        setAttribute("counter_uses_remaining", std::to_string(left));
+        gWorldManager->getDatabase()->executeSqlAsync(0, 0, "UPDATE %s.item_attributes SET value='%d' WHERE item_id=%" PRIu64 " AND attribute_id=%u",
+            gWorldManager->getDatabase()->galaxy(), left, getId(), AttrType_CounterUsesRemaining);
+        gMessageLib->sendUpdateUses(this, player);
+        return;
+    }
+    gContainerManager->deleteObject(this, gWorldManager->getObjectById(getParentId()));
 }
 
 //=============================================================================
@@ -331,9 +254,17 @@ void Medicine::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 ite
 {
     RadialMenu* radial	= new RadialMenu();
 
-    radial->addItem(1,0,radId_itemUse,radAction_ObjCallback,"");
-    radial->addItem(2,0,radId_examine,radAction_ObjCallback,"");
-    radial->addItem(3,0,radId_itemDestroy,radAction_ObjCallback,"");
+    uint8 next = 1;
+    radial->addItem(next++,0,radId_itemUse,radAction_ObjCallback,"");
+    // "Choose from the Use Item on Self and Use Item on Target options" (swganh wiki, Cure Poison; Heal
+    // Enhance). An area cure is for everybody around the healer. New players in the tutorial find one "Use".
+    if (!isAreaCure() && !gWorldConfig->isTutorial())
+    {
+        radial->addItem(next++,1,radId_itemUseSelf,radAction_ObjCallback,"");
+        radial->addItem(next++,1,radId_itemUseOther,radAction_ObjCallback,"");
+    }
+    radial->addItem(next++,0,radId_examine,radAction_ObjCallback,"");
+    radial->addItem(next++,0,radId_itemDestroy,radAction_ObjCallback,"");
     RadialMenuPtr radialPtr(radial);
     mRadialMenu = radialPtr;
 

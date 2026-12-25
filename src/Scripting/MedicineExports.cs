@@ -43,7 +43,18 @@ internal unsafe struct MealData
     public fixed byte DownerIcon[TextSize];
 }
 
-// 1: done; 0: refused; -1: there are no rules, or they failed.
+// In the order of Healing.
+[StructLayout(LayoutKind.Sequential)]
+internal struct HealingData
+{
+    public double Power;
+    public double Skill;
+    public double Place;
+    public double Fatigue;
+    public double Roll;
+}
+
+// 1: done; 0: refused; -1: there are no rules, or they failed. Amounts: below 0 if so.
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct MedicineApi
 {
@@ -51,6 +62,17 @@ internal unsafe struct MedicineApi
     public delegate* unmanaged<TextPairData*, int, byte*, MealData*, int> Eat;
     public delegate* unmanaged<byte*, double> Most;
     public delegate* unmanaged<double, double, double> SickAgain;
+    public int HealingSize;
+    public delegate* unmanaged<int, double, int*, int> HealingCost;     // mind, wounds, fatigue, wounds of mind
+    public delegate* unmanaged<int, HealingData*, double> Heals;
+    public delegate* unmanaged<int, double, double, double> HealingWait;
+    public delegate* unmanaged<double, double, double> HealingRange;
+    public delegate* unmanaged<int, double, double> HealingExperience;
+    public delegate* unmanaged<int, byte*, double> PlaceRating;
+    // interval, wound, fatigue, how much damage and wounds grow; returns the number of ticks
+    public delegate* unmanaged<int, double, double, double, double*, int> Lasting;
+    // potency; the target's resistance by skill, by medicine and by food
+    public delegate* unmanaged<double, double, double, double, double> LastingChance;
 }
 
 internal static unsafe class MedicineHost
@@ -62,6 +84,14 @@ internal static unsafe class MedicineHost
         api->Eat = &Eat;
         api->Most = &Most;
         api->SickAgain = &SickAgain;
+        api->HealingCost = &HealingCost;
+        api->Heals = &Heals;
+        api->HealingWait = &HealingWait;
+        api->HealingRange = &HealingRange;
+        api->HealingExperience = &HealingExperience;
+        api->PlaceRating = &PlaceRating;
+        api->Lasting = &Lasting;
+        api->LastingChance = &LastingChance;
     }
 
     [UnmanagedCallersOnly]
@@ -146,6 +176,83 @@ internal static unsafe class MedicineHost
         {
             ScriptHost.Log(LogLevel.Error, $"The medicine rules failed: {e}");
             return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static int HealingCost(int treatment, double fatigue, int* cost)
+    {
+        HealingCost? asked = null;
+        Ask(rules =>
+        {
+            asked = rules.HealingCost((Treatment)treatment, fatigue);
+            return 1;
+        });
+        if (asked == null)
+        {
+            return -1;
+        }
+        (cost[0], cost[1], cost[2], cost[3]) = asked;
+        return 1;
+    }
+
+    [UnmanagedCallersOnly]
+    private static double Heals(int treatment, HealingData* data)
+    {
+        Healing healing = new() { Power = data->Power, Skill = data->Skill, Place = data->Place, Fatigue = data->Fatigue, Roll = data->Roll };
+        return Ask(rules => rules.Heals((Treatment)treatment, healing));
+    }
+
+    [UnmanagedCallersOnly]
+    private static double HealingWait(int treatment, double speed, double less) =>
+        Ask(rules => rules.HealingWait((Treatment)treatment, speed, less));
+
+    [UnmanagedCallersOnly]
+    private static double HealingRange(double range, double skill) =>
+        Ask(rules => rules.HealingRange(range, skill));
+
+    [UnmanagedCallersOnly]
+    private static double HealingExperience(int treatment, double healed) =>
+        Ask(rules => rules.HealingExperience((Treatment)treatment, healed));
+
+    [UnmanagedCallersOnly]
+    private static double PlaceRating(int site, byte* template)
+    {
+        string name = TextOf(template);
+        return Ask(rules => rules.PlaceRating((HealingSite)site, name));
+    }
+
+    [UnmanagedCallersOnly]
+    private static int Lasting(int kind, double strength, double seconds, double interval, double* data)
+    {
+        LastingTicks ticks = default;
+        if (Ask(rules =>
+            {
+                ticks = rules.Lasting((LastingKind)kind, strength, seconds, interval);
+                return 1;
+            }) < 0)
+        {
+            return -1;
+        }
+        (data[0], data[1], data[2], data[3], data[4]) = (ticks.Interval, ticks.Wound, ticks.Fatigue, ticks.DamageGrows, ticks.WoundsGrow);
+        return ticks.Count;
+    }
+
+    [UnmanagedCallersOnly]
+    private static double LastingChance(double potency, double skill, double medicine, double food) =>
+        Ask(rules => rules.LastingChance(potency, new Resistance(skill, medicine, food)));
+
+    // Below 0: there are no rules, or they failed.
+    private static double Ask(Func<MedicineRules, double> question)
+    {
+        try
+        {
+            return Rules is { } rules ? question(rules) : -1;
+        }
+        catch (Exception e)
+        {
+            ScriptHost.Log(LogLevel.Error, $"The medicine rules failed: {e}");
+            return -1;
         }
     }
 
