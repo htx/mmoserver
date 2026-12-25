@@ -315,6 +315,44 @@ TEST(LootRulesTest, AGroupsOwnJunk) {
     ExpectRate(things * .45, pools["junk"], 200000, "junk again");
 }
 
+// The stims: everybody has one as often, some groups only certain ones.
+TEST(LootRulesTest, AGroupsOwnListForARule) {
+    LootTables tables = Tables();
+    tables.pools["stims"] = {LootItem{3472, 6, 1}, LootItem{3473, 6, 1}};
+    tables.pools["stims_unarmed"] = {LootItem{3484, 6, 1}};
+    LootRule stim;
+    stim.pool = "stims";
+    stim.match = "humanoid";
+    stim.chanceFirst = .03;
+    stim.most = 1;
+    tables.rules = {stim};
+    const auto count = [&tables] (const LootCreature& creature) {
+        LootDice dice(200);
+        std::map<std::string, int64_t> pools;
+        for (int i = 0; i < 200000; ++i) {
+            for (const LootDrop& drop : tables.roll(creature, dice).items) ++pools[drop.pool];
+        }
+        return pools;
+    };
+    const LootCreature monk = Creature("dim_u_monk", "Dim-U", true, 8), other = Creature("meatlump_fool", "Meatlump", true, 8);
+    const std::map<std::string, int64_t> before = count(other);
+
+    LootGroupPool own;
+    own.match = "humanoid";
+    own.group = "Dim-U";
+    own.instead = "stims";
+    own.pool = "stims_unarmed";
+    own.share = 1;
+    tables.groupPools = {own};
+    std::map<std::string, int64_t> pools = count(monk);
+    EXPECT_EQ(0, pools["stims"]);
+    ExpectRate(.03, pools["stims_unarmed"], 200000, "their own stims");
+    ExpectRate(.03, before.at("stims"), 200000, "any of them");
+    // For the others nothing has changed, not even the dice.
+    EXPECT_EQ(before, count(other));
+    EXPECT_EQ(0u, count(Creature("kliknik", "", false, 8)).count("stims"));
+}
+
 TEST(LootRulesTest, AtMostTen) {
     LootTables tables = Tables();
     for (LootBand& band : tables.bands) band.chance = band.second = 1;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares the loot tables of a database (migrations 195 to 199) with what they should give, by loot_odds (docs/LOOT.md).
+"""Compares the loot tables of a database (migrations 195 to 200) with what they should give, by loot_odds (docs/LOOT.md).
 
 The numbers below are typed in from docs/LOOT.md, not read from anywhere, so a mistyped chance or pool in a migration
 shows. Whoever changes the loot on purpose changes them here too. Three questions:
@@ -45,6 +45,14 @@ SECOND = 1.1            # one more thing in one of ten cases
 LOCKED = 5              # percent of the humanoids
 ATTACHMENTS = {5: .1, 15: .2, 30: .4, 55: 1, 95: 2, 150: 4}     # percent of them
 TWICE = ("blood_crazed_plains_marauder", "force_trained_archaist")        # those who have twice as many
+STIMS = 3               # percent of the humanoids; some only have certain ones
+STIMS_OF = {"meatlump_buffoon": "stims_meatlump", "desert_swooper": "stims_meatlump", "crimelord": "stims_meatlump", "beldonnas_enforcer": "stims_beldonna",
+            "mummer_bully": "stims_pistol", "hidden_daggers_activist": "stims_carbine", "fugitive": "stims_rifle", "flail_boss": "stims_polearm",
+            "binayre_chief": "stims_polearm", "dim_u_abbot": "stims_unarmed"}
+# what is in each of these pools, each as often as the others
+STIM_WEAPONS = {"stims": "pistol carbine rifle onehandmelee twohandmelee polearm unarmed thrown", "stims_meatlump": "pistol carbine twohandmelee",
+                "stims_beldonna": "pistol rifle", "stims_pistol": "pistol", "stims_carbine": "carbine", "stims_rifle": "rifle", "stims_polearm": "polearm",
+                "stims_unarmed": "unarmed"}
 # the usual highest skill mod by level, how many a better, exceptional and legendary thing has, and how likely
 MODS = {5: 2, 10: 3, 20: 5, 30: 7, 40: 8, 50: 10, 75: 11, 85: 12, 107: 15, 131: 18, 180: 25}
 HOW_MANY = {"better": (25, 1, 1), "exceptional": (100, 1, 3), "legendary": (100, 2, 3)}
@@ -88,7 +96,7 @@ def expect(what, ok, more=""):
         print(("ok    " if ok else "FAIL  ") + what + (": " + more if more else ""))
 
 
-def promised(level, junk=None, own=None, twice=False):
+def promised(level, junk=None, own=None, twice=False, stims="stims"):
     """How many of 1000 kills should bring something from each pool."""
     rates = {}
     if level:
@@ -96,6 +104,7 @@ def promised(level, junk=None, own=None, twice=False):
         rates = {pool: anything * 10 * SECOND * share / 100 for pool, share in zip(POOLS, shares)}
         rates["locked_container"] = LOCKED * 10
         rates["attachments"] = ATTACHMENTS[level] * 10 * (2 if twice else 1)
+        rates[stims] = STIMS * 10
     if junk:
         rates[junk[0]] = rates["junk"] * junk[1] / 100
         rates["junk"] -= rates[junk[0]]
@@ -179,6 +188,35 @@ def check_fits(cursor):
         expect(f"{name} takes the right attachment", got == attachment, "" if got == attachment else f"{got} instead of {attachment}")
 
 
+def check_stims(cursor):
+    """Which stims each pool has, and what is written on them."""
+    mod = "SUBSTRING(t.object_string, LENGTH('object/tangible/skill_buff/shared_skill_buff_') + 1)"
+    cursor.execute(f"SELECT p.pool, REPLACE({mod}, '.iff', ''), p.weight, p.item_family FROM loot_pool_items p JOIN item_types t ON t.id = p.item_type_id"
+                   " WHERE p.pool LIKE 'stims%'")
+    got = {}
+    for pool, name, weight, family in cursor.fetchall():
+        got.setdefault(pool, set()).add((name, weight, family))
+    want = {pool: {(f"{weapon}_{what}", 1, 6) for weapon in weapons.split() for what in ("accuracy", "speed")} for pool, weapons in STIM_WEAPONS.items()}
+    want["stims"].add(("mask_scent", 1, 6))
+    for pool in sorted(got.keys() | want.keys()):
+        expect(f"{pool} has the right ones", got.get(pool) == want.get(pool))
+    cursor.execute(f"SELECT REPLACE({mod}, '.iff', ''), a.name, d.attribute_value FROM item_types t JOIN item_family_attribute_defaults d"
+                   " ON d.item_type_id = t.id AND d.family_id = 6 JOIN attributes a ON a.id = d.attribute_id"
+                   " WHERE t.object_string LIKE 'object/tangible/skill\\_buff/%' ORDER BY t.id, d.attribute_order")
+    lines = {}
+    for name, line, value in cursor.fetchall():
+        lines.setdefault(name, []).append((line, value))
+    cursor.execute("SELECT skillmod_name FROM skillmods")
+    known = {name for name, in cursor.fetchall()}
+    odd = [name for name, has in lines.items() if name not in known or has != [
+        ("volume", "1"), ("counter_uses_remaining", "5"), ("skill_modifier_1", ""), ("skill_modifier_name", f"@stat_n:{name}"),
+        ("skill_modifier_amount", "10"), ("skill_modifier_length", "5 minutes.")]]
+    expect("seventeen stims: 5 uses, 10 for 5 minutes, of a skill mod there is", len(lines) == 17 and not odd, " ".join(odd))
+    cursor.execute("SELECT COUNT(*), MIN(j.price), MAX(j.price), MIN(j.buyer), MAX(j.buyer) FROM junk_items j JOIN item_types t ON t.id = j.item_type_id"
+                   " WHERE t.object_string LIKE 'object/tangible/skill\\_buff/%'")
+    expect("the general dealers pay 35 for each", cursor.fetchone() == (17, 35, 35, "misc", "misc"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("loot_odds")
@@ -223,9 +261,13 @@ def main():
             expect(name, False, "no such template")
             continue
         before = failures
-        compare(name, blocks[name], credits, promised(level, junk, own, name in TWICE))
+        compare(name, blocks[name], credits, promised(level, junk, own, name in TWICE, STIMS_OF.get(name, "stims")))
         if failures == before:
             expect(f"{name} has what it should have", True)
+
+    for name, pool in STIMS_OF.items():
+        rates = {found: float(rate) for found, rate in re.findall(r"^  (stims\w*) +[\d.]+ of 1000; by the tables ([\d.]+)", blocks.get(name, ""), re.M)}
+        expect(f"{name} has {pool}", rates.pop(pool, 0) == STIMS * 10 and not any(rates.values()), "" if name in blocks else "no such template")
 
     db = pymysql.connect(host=args.host, port=args.port, user=args.user, password=password, database="swganh")
     with db.cursor() as cursor:
@@ -234,6 +276,7 @@ def main():
         check_caps(cursor)
         check_mods(cursor)
         check_fits(cursor)
+        check_stims(cursor)
     rewards = sorted(clothes.intersection(NOT_LOOTED))
     expect("no rewards among the ordinary clothes", clothes and not rewards, " ".join(rewards) if clothes else "no clothes at all")
 

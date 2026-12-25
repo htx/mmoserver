@@ -137,7 +137,7 @@ struct LootAttachments
     double factor = 1;
 };
 
-// loot_group_pools: a group's own list for one of the pools of the general roll. The last row that fits counts.
+// loot_group_pools: a group's own list for one of the pools of the general roll or of loot_rules. The last row that fits counts.
 struct LootGroupPool
 {
     std::string match;
@@ -239,7 +239,7 @@ public:
         return found;
     }
 
-    // Its own list for things of a general pool; NULL: it has none.
+    // Its own list for things of a pool; NULL: it has none.
     const LootGroupPool* groupPool(const std::string& instead, const LootCreature& creature) const
     {
         const LootGroupPool* found = nullptr;
@@ -403,7 +403,7 @@ public:
             double chance = rule.chanceFirst * itemsFactor;
             for (uint32_t n = 0; n < rule.most && loot.items.size() < kMostItems && dice.roll() < chance; ++n)
             {
-                _add(loot, creature, rule.pool, qualityChances(creature, &rule), rule.mods, dice);
+                _add(loot, creature, _own(rule.pool, creature, dice), qualityChances(creature, &rule), rule.mods, dice);
                 chance = rule.chanceMore;
             }
         }
@@ -433,7 +433,12 @@ private:
     // The pool of a thing from the general roll.
     std::string _general(const LootBand& band, const LootCreature& creature, LootDice& dice) const
     {
-        const std::string pool = _share(band, dice);
+        return _own(_share(band, dice), creature, dice);
+    }
+
+    // The pool, or its own list instead of it.
+    std::string _own(const std::string& pool, const LootCreature& creature, LootDice& dice) const
+    {
         const LootGroupPool* own = groupPool(pool, creature);
         return own && dice.roll() < own->share ? own->pool : pool;
     }

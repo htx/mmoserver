@@ -122,6 +122,9 @@ The full rules are in `docs/FACTIONS.md`.
   armor with a free socket ("Sockets available" when you examine it): its best
   skill mod stays on the piece, the attachment is gone. Tailors and
   armorsmiths with 70 or more in their assembly skill make pieces with sockets.
+- **Stims:** injections that some NPCs carry, for a weapon or for Mask Scent.
+  Use one: 10 more in that skill for 5 minutes, five uses. Each fills half
+  of your drink bar, and only one for the same skill works at a time.
 - **Harvesting:** only a creature with meat, hide or bone offers Harvest,
   and only once.
 - **A looted corpse** goes away soon after it's empty.

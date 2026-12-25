@@ -196,16 +196,19 @@ private:
         {
             all += band->shares[i].second;
         }
-        for (size_t i = 0; all > 0 && i < band->shares.size(); ++i)
-        {
-            const double rate = std::min(band->chance * tables.itemsFactor, 1.0) * (1 + band->second) * band->shares[i].second / all;
-            const common::LootGroupPool* own = tables.groupPool(band->shares[i].first, creature);
+        // its own list stands in for the pool
+        const auto addOwn = [&] (const std::string& pool, double rate, const common::LootRule* rule) {
+            const common::LootGroupPool* own = tables.groupPool(pool, creature);
             const double share = own ? std::min(own->share, 1.0) : 0;
-            add(band->shares[i].first, rate * (1 - share), nullptr);
+            add(pool, rate * (1 - share), rule);
             if (own)
             {
-                add(own->pool, rate * share, nullptr);
+                add(own->pool, rate * share, rule);
             }
+        };
+        for (size_t i = 0; all > 0 && i < band->shares.size(); ++i)
+        {
+            addOwn(band->shares[i].first, std::min(band->chance * tables.itemsFactor, 1.0) * (1 + band->second) * band->shares[i].second / all, nullptr);
         }
         if (const double attachment = tables.attachmentChance(creature))
         {
@@ -218,7 +221,7 @@ private:
                 double chance = std::min(rule.chanceFirst * tables.itemsFactor, 1.0);
                 for (uint32_t n = 0; n < rule.most; ++n)
                 {
-                    add(rule.pool, chance, &rule);
+                    addOwn(rule.pool, chance, &rule);
                     chance *= rule.chanceMore;
                 }
             }

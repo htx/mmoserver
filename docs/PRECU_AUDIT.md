@@ -67,7 +67,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Duels | Code | |
 | Incapacitation, death, cloning | Tested | #24 |
 | Insurance and item decay | Partial | On death: `docs/COMBAT.md`, "Death and cloning" (#97). Not by use, and no repairs |
-| Loot from creatures and NPCs | Partial | Credits and things by strength and by group, better pieces, skill mods and attachments (`LOOT.md`, #160, #163, #164, #166, #167); no schematics, creature components or crystals yet |
+| Loot from creatures and NPCs | Partial | Credits and things by strength and by group, better pieces, skill mods, attachments and stims (`LOOT.md`, #160, #163, #164, #166 to #168); no schematics, creature components or crystals yet (#169) |
 
 ### Factions and PvP
 

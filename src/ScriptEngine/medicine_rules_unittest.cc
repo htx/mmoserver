@@ -77,6 +77,36 @@ TEST_F(MedicineRulesTest, ASkillOnlyOnce) {
     EXPECT_EQ((Amounts{{"ranged_accuracy", 10}, {"melee_accuracy", 10}}), eat({{"duration", "540"}, {"attack_accuracy_eff", "10"}}).amounts);
 }
 
+TEST_F(MedicineRulesTest, AStimIsADrinkForOneSkill) {
+    const auto stim = [] (const std::string& mod, const std::string& bonus = "10", const std::string& length = "5 minutes.") {
+        return Attributes{{"template", "object/tangible/skill_buff/shared_skill_buff_" + mod + ".iff"}, {"counter_uses_remaining", "5"}, {"skill_modifier_1", ""},
+                          {"skill_modifier_name", "@stat_n:" + mod}, {"skill_modifier_amount", bonus}, {"skill_modifier_length", length}};
+    };
+    const Meal meal = eat(stim("pistol_speed"));
+    EXPECT_EQ("", meal.refused);
+    EXPECT_EQ(50, meal.drink);
+    EXPECT_EQ(0, meal.food);
+    EXPECT_EQ(300, meal.lasts);
+    EXPECT_EQ(0u, meal.uses);
+    EXPECT_EQ((Amounts{{"pistol_speed", 10}}), meal.amounts);
+    EXPECT_EQ("skill_buff_pistol_speed", meal.icon);
+    EXPECT_EQ("skill_buff_d:consume", meal.says);
+    EXPECT_TRUE(meal.ownWords);
+    EXPECT_FALSE(meal.outlivesDeath);
+
+    // The same again, and food for the same, are in each other's way.
+    EXPECT_EQ(SameBuff::Refused, meal.same);
+    EXPECT_EQ("skill_buff_n:already_have", meal.inTheWay);
+    EXPECT_NE(meal.family, eat(stim("pistol_accuracy")).family);
+    EXPECT_EQ(eat({{"stomach_drink", "10"}, {"duration", "600"}, {"mask_scent", "15"}}).family, eat(stim("mask_scent")).family);
+
+    // By what a server has written on it, and nothing is used up if that is nonsense.
+    EXPECT_EQ(90, eat(stim("rifle_speed", "10", "1.5 minutes.")).lasts);
+    EXPECT_EQ("combat_effects:no_additional_effect", eat(stim("rifle_speed", "10", "")).refused);
+    EXPECT_EQ("combat_effects:no_additional_effect", eat(stim("rifle_speed", "0")).refused);
+    EXPECT_EQ("combat_effects:no_additional_effect", eat({{"template", "object/tangible/skill_buff/shared_skill_buff_mask_scent.iff"}}).refused);
+}
+
 TEST_F(MedicineRulesTest, ANumberOfTimesWithinAnHour) {
     Meal meal = eat({{"mitigate_damage_eff", "17"}, {"mitigate_damage_dur", "22"}, {"stomach_food", "20"}});
     EXPECT_EQ(22u, meal.uses);

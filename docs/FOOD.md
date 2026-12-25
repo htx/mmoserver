@@ -1,7 +1,7 @@
 # Food, drink and buffs
 
 What eating does, how much fits, and the engine behind everything that works on a player for a while: food, spice
-(docs/SPICE.md), entertainers, and later doctors. Since Dec 2026 (KNOWN_ISSUES #99 to #101).
+(docs/SPICE.md), looted stims, entertainers, and later doctors. Since Dec 2026 (KNOWN_ISSUES #99 to #101, #168).
 
 ## Eating
 
@@ -50,6 +50,28 @@ Corellian Brandy after Thakitillo is refused (`combat_effects:already_affected`)
 `duration` is in seconds; `*_dur` a number of attacks, heals or grants. Values are whole numbers, and they are what is
 used: the 7.5 of the charts is an 8. What works a number of times is gone after an hour if it isn't used up ("Triggered
 effect foods have a built-in timer of 60m": Chef FAQ 3).
+
+## Stims
+
+The seventeen that humanoids drop (docs/LOOT.md, "Stims"; KNOWN_ISSUES #168; migration 200). They are eaten like food, by the
+same rules and with the same engine.
+
+| | | From |
+|---|---|---|
+| What | 10 to one skill mod for 5 minutes, five uses | swganh wiki: Skill Buff Items (Game Mechanics), the page of each, pictures of their examine windows |
+| For | `_accuracy` and `_speed` of `pistol`, `carbine`, `rifle`, `onehandmelee`, `twohandmelee`, `polearm`, `unarmed`, `thrown`; `mask_scent` | the same |
+| Fills | 50 of the drink, so two fit into an empty stomach and a third after 15 minutes | "it acts as drink, and each click fills half your drink bar" (a player at Allakhazam, on the wiki) |
+| Together | not with the same again, nor with food for the same skill mod (Jawa Beer for `mask_scent`): `skill_buff_n:already_have`, and nothing is used. The beer after the stim is refused as any food is | the wiki ("do not stack with other like skill modifier effects"), against that player's "twice the effects"; the client's text |
+| Icon, text, sound | `skill_buff_<skill mod>`; "You feel enhanced!" (`skill_buff_d:consume`); the drinking sound | the client; the sound is our own choice, as for any drink |
+
+- Crispic and Citros Snow Cake add to `ranged_accuracy` and `melee_accuracy`, which are other skill mods: they work beside a stim.
+- It comes on top of what is learned and of the 25 from clothes, also without the skill.
+- `/maskscent` isn't written yet, so the stim for it only shows in the list of skill mods, like Jawa Beer.
+- The rules read the examine window's own lines: `skill_modifier_name` ("@stat_n:pistol_speed"), `skill_modifier_amount` ("10") and
+  `skill_modifier_length` ("5 minutes."). Who changes these for a kind changes what it does. The filling is `StimDrink` in the script.
+- The uses left are in the window too, as on food. The pictures of the time don't have them there.
+- The client has six more. Those for melee and ranged defense were rewards of a quest that isn't here, for melee, ranged and heavy weapons' accuracy and
+  heavy weapons' speed nobody wrote where they came from: nobody has them.
 
 ## Crafting
 

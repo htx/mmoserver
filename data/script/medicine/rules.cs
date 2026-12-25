@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Scripts.Medicine;
 
 /// <summary>
@@ -112,6 +114,11 @@ public sealed class Rules : MedicineRules
     // first Intimidate with 25% (command table). What the food adds to it: reconstructed.
     private const double RoarChance = 25;
 
+    // A looted stim (docs/FOOD.md, "Stims"): "it acts as drink, and each click fills half your drink bar" (a
+    // player at Allakhazam, on the swganh wiki). The client has a name, an icon and texts for each skill mod.
+    private const string StimFolder = "object/tangible/skill_buff/";
+    private const double StimDrink = 50;
+
     // By the client's numbers (obj_attr_n:species0...), as the attribute race_restriction has them.
     private static readonly string[] Species = ["human", "rodian", "trandoshan", "moncal", "wookiee", "bothan", "twilek", "zabrak"];
 
@@ -133,6 +140,10 @@ public sealed class Rules : MedicineRules
         if (SpiceName(food.Template) is { } spice)
         {
             return Spice(food, spice);
+        }
+        if (food.Template.StartsWith(StimFolder, StringComparison.Ordinal))
+        {
+            return Stim(food);
         }
         return Effects(food) with { Food = food.Number("stomach_food"), Drink = food.Number("stomach_drink") };
     }
@@ -181,6 +192,34 @@ public sealed class Rules : MedicineRules
                 }
             },
             Says = $"spice/spice:{name}_consume",
+            OwnWords = true
+        };
+    }
+
+    // Which skill mod, how much and how long is what the item shows: "@stat_n:pistol_speed", "10", "5 minutes.".
+    // Of the family of the food for the same skill mod, so that only one of them works at a time.
+    private static Meal Stim(Food food)
+    {
+        string mod = food.Attributes.GetValueOrDefault("skill_modifier_name", "").Replace("@stat_n:", "", StringComparison.Ordinal);
+        int bonus = Whole(food.Number("skill_modifier_amount"));
+        _ = double.TryParse(food.Attributes.GetValueOrDefault("skill_modifier_length", "").Split(' ')[0], NumberStyles.Float,
+            CultureInfo.InvariantCulture, out double minutes);
+        if (mod == "" || bonus == 0 || minutes <= 0)
+        {
+            return Meal.No("combat_effects:no_additional_effect");
+        }
+        return new Meal
+        {
+            Drink = StimDrink,
+            Buff = new MealBuff
+            {
+                Family = $"food.{mod}",
+                InTheWay = "skill_buff_n:already_have",
+                Lasts = minutes * 60,
+                Amounts = One(mod, bonus),
+                Icon = $"skill_buff_{mod}"
+            },
+            Says = "skill_buff_d:consume",
             OwnWords = true
         };
     }

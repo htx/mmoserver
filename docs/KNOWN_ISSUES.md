@@ -3923,6 +3923,37 @@ factory's crate the same number, and an attachment on the one changes nothing on
 
 Not tested: the original client; armor made by an armorsmith (only the rules, and an attachment on a helmet given sockets by hand); a factory running by itself. What to look at in the client: the skill mods under their heading in the examine window, "Sockets available", dragging onto a piece in the inventory and onto one that is worn.
 
+### 168. No stims — humanoids have some, to test in play
+
+`docs/FOOD.md`, "Stims"; who drops which: `docs/LOOT.md`, "Stims".
+
+- **The seventeen** that were looted from Publish 11.3 on: accuracy and speed for pistol, carbine, rifle, one-hand, two-hand, polearm, unarmed and thrown weapons, and Mask Scent.
+- **10 to that skill mod for 5 minutes,** five uses, each half of the drink bar. Not with the same again nor with food for the same skill mod; then nothing is used.
+- **3% of the humanoids** have one (our own choice), ten groups only certain ones. The general dealers pay 35 (our own choice).
+- They are food to the server: the same rules, icons, saving and stomach. `loot_group_pools` can stand in for the pool of a row in `loot_rules` now, not only for those of the general roll.
+
+**Migration 200.** Without it nobody has any, as before.
+
+Tested: unit tests (the rules of a stim, a group's own list for a row of `loot_rules`); `loot_rates_test.py`: the rate for every template, the ten groups' lists, what is written on each. Without the migration `loot_odds` gives
+exactly what the last version gave with the same dice.
+On a server of its own with scripted players: each of the seventeen once: 10 more, its icon for 300 s, one use less. The same again, another of the kind, and with Jawa Beer in the way or in the way of it: refused, nothing used; so is a third
+with a full bar. With 25 from a jacket 35 more. After a login and on Corellia it goes on; over when its time is up. Twenty clicks in one moment are one use; the last use takes the thing away. Not from the bank, somebody else's inventory
+or a trade window. In a fight a weapon of 6 seconds comes every 4.8 instead of every 5.4. With the chance raised, 33 humanoids of twelve groups had one each, of their group's kind, the same in the corpse and in the inventory. The dealer pays.
+
+Not tested: the original client; dying with one at work (it ends like food); in play whether 3% is right.
+
+Known: `/maskscent` isn't written yet, so the Mask Scent stim only shows in the list of skill mods.
+
+### 169. Open: what loot can't do yet
+
+- **Schematics:** the 83 of the client, for 50 of which it is known who dropped them. They need learning with a limited number of uses. The recyclers and the tumble blender come with them.
+- **Components of creatures** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood): crafting has no optional components yet.
+- **Crystals, pearls, holocrons, lightsabers:** with the Jedi. **Treasure maps.**
+- **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
+- **Black Sun, Death Watch, Geonosians, the Corvette:** none of them are on the server, so nor is what they dropped.
+- **Lairs** have nothing, and the Force sensitives' luck does nothing: no source says how much.
+- **Clothes of the Nightsisters and the Singing Mountain clan, stormtrooper, marauder and Mandalorian armor:** no source of the time says that they dropped (docs/LOOT.md, "Whose own things").
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create

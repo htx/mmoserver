@@ -26,7 +26,7 @@ a combat guild hall):
 
 | Kind | Buys |
 |---|---|
-| general | odds and ends, kit parts, what the kits make; hands out the loot kits |
+| general | odds and ends, kit parts, what the kits make, looted stims; hands out the loot kits |
 | arms | looted weapons |
 | finery | looted clothes, jewellery and armour |
 | the named ones | Nado (Watto's): odds and ends. Sneg (Lucky Despot): weapons, odds and ends. Ollobo (Jabba's palace): weapons, finery. Reggi (Nym's), Lila (Moenia): weapons. Sheani (Lake Retreat): finery. Nathan (Mos Taike): Jawa things. Quich (Dantooine): Jedi artifacts. Malik (Bela Vistal): CorSec things. Dender (Theed, Narmle): Gungan relics |

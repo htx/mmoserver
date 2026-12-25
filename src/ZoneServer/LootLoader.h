@@ -219,9 +219,10 @@ private:
                     problems.push_back(where + " names the pool " + own.pool + ", which is empty");
                     return;
                 }
-                if (std::find(_generalPools().begin(), _generalPools().end(), own.instead) == _generalPools().end())
+                if (std::find(_generalPools().begin(), _generalPools().end(), own.instead) == _generalPools().end()
+                    && std::none_of(tables.rules.begin(), tables.rules.end(), [&own] (const common::LootRule& rule) { return rule.pool == own.instead; }))
                 {
-                    problems.push_back(where + " is for the pool " + own.instead + ", which isn't one of loot_bands");
+                    problems.push_back(where + " is for the pool " + own.instead + ", which is neither one of loot_bands nor of loot_rules");
                     return;
                 }
                 tables.groupPools.push_back(own);

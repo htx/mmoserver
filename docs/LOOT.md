@@ -1,6 +1,6 @@
 # Loot
 
-What the dead carry: credits, and things from pools. Since Dec 2026 by how strong they were and who they were (KNOWN_ISSUES #160 to #167);
+What the dead carry: credits, and things from pools. Since Dec 2026 by how strong they were and who they were (KNOWN_ISSUES #160 to #168);
 before that everybody had 10 to 34 credits, animals too, and the same chances.
 
 No source has the original's tables. What is known are single sightings, so most numbers are *reconstructed* from them, or *our own choice*.
@@ -322,6 +322,29 @@ Force groups have twice as many ("attachments" is what players' lists name first
 Reconstructed: none before Tailoring III, a master two on average and four about once in ten (swganh wiki; a tailors' forum). The skill is that of the schematic: `clothing_assembly`, for armor `armor_assembly` (our own choice), for an artisan's clothes
 his `general_assembly`. Pyollian Cake doesn't count (our own choice). **What a factory makes has as many as the one it was made after** (our own choice, no source says it).
 
+### Stims
+
+KNOWN_ISSUES #168. Small injections: +10 to one skill mod for 5 minutes, five uses (docs/FOOD.md, "Stims"). They came with Publish 11.3, 29 November 2004.
+
+**3% of the humanoids** have one, whatever their level and besides everything else: our own choice. Half of a drink bar for each use keeps anybody from living on them. Some groups have only
+certain ones, accuracy and speed alike ("Pistol Enhancer" in the "Patch 12 Loot Table", early 2005):
+
+| Group | Its stims |
+|---|---|
+| Meatlumps, swoopers, Jabba's | pistol, carbine, two-hand |
+| Beldonna's League | pistol, rifle |
+| Mummers | pistol |
+| Hidden Daggers | carbine |
+| thugs (that the list means our group of that name: reconstructed) | rifle |
+| Flail, Binayre | polearm |
+| Dim-U | unarmed |
+| everybody else (reconstructed) | any of the seventeen |
+
+Single players also saw them on Skaak Tippers, Desert Demons, Valarians, Kobola, Maulers, Canyon Corsairs, Neo-Cobral, Tuskens, Alkhara's bandits, plasma thieves and the Hutt expeditionary force
+(swganh wiki), which have any of them here. Thrown weapons' were looted too, nobody wrote from whom.
+
+The general junk dealers pay 35 for one, however many uses are left: our own choice.
+
 ### Weapons that had no values
 
 The printed guides don't have them, so they had no damage, and a weapon without damage doesn't drop.
@@ -358,6 +381,7 @@ All of it is read at the zone's start.
 |---|---|
 | `loot_settings` | `mods_most` (25), `mods_lucky_share`, `mods_lucky_times`, `piece_mods_most` (6), `attachment_two_share`, `attachment_three_share`; `sockets_most` (4; 0: none at all), `sockets_skill`, `sockets_chance`, `sockets_chance_most`; `credits_factor` and `items_factor` for everything at once, the numbers of the credits' rule, `players_share`, `sharing_range`; `armor_most`, `weapon_condition`, `armor_condition`, `lasting_mind_share`, `lasting_mind_strength` |
 | `loot_bands` | the tables above: what drops, in percent how much of it is better, exceptional and legendary, and how many have an `attachment` besides |
+| `loot_rules`, pool `stims` | how often humanoids have a stim: `chance_first` 0.03; 0: never |
 | `loot_attachments` | who has attachments, and how many times as often: the columns of `loot_credits`. A row with factor 0 takes them away |
 | `loot_mods` | which skill mods there are, and how often each. `weight` 0: none any more; what has it already keeps it. For a new one the client needs a name (`stat_n`), and `attributes` a row `cat_skill_mod_bonus.@stat_n:<name>` |
 | `loot_mod_values` | the usual highest value by level |
@@ -367,7 +391,7 @@ All of it is read at the zone's start.
 | `loot_quality` | each quality: `enabled` 0 switches it off, those things are ordinary then; ordinary itself at 0 has the standard values. Color and words of the name, `lasting`: percent of its weapons with damage over time |
 | `loot_quality_values` | what is rolled, from `low` to `high`: `weapon` `damage` or `power` and `seconds`, `armor` `share` or `protection` and `encumbrance`, `all` `condition`, `mods` and `mod_chance` (percent); of `poison`, `fire` and `disease` the `weight` (how many), `strength` of a tick, `seconds`, `total`, `potency`, `uses`. Without a row it isn't rolled |
 | `loot_weapon_lasting` | which kinds poison, infect or burn by themselves |
-| `loot_group_pools` | whose own list stands in for a general pool: the same two columns, `instead_of`, `pool`, `share` in percent. The last row that fits counts; a row with share 0 takes a list away |
+| `loot_group_pools` | whose own list stands in for a general pool, or for the pool of a row in `loot_rules` (`stims`): the same two columns, `instead_of`, `pool`, `share` in percent. The last row that fits counts; a row with share 0 takes a list away |
 | `loot_pool_items` | what is in a pool, and how often each. A weapon without damage in the data is left out, with a line in the log |
 
 A pool is nothing but a name: to let Nightsisters drop their own dress, add a row to `nightsister_arms`, or a pool and a rule of your own:
@@ -390,7 +414,7 @@ A pool is nothing but a name: to let Nightsisters drop their own dress, add a ro
     ./loot_odds --Kills 50000 --Check=1 '%'  all templates, compared with what the tables say; ends with 1 if one is off
 
 **`mmoserverdb/tests/loot_rates_test.py`** compares a database with the numbers of this page, typed into the test: that no row is left out, the six bands, sixteen well-known enemies, no
-rewards among the clothes, the skill mods and what attachments fit on. It also runs the check of all templates above. GitHub runs it on a database with all migrations (`.github/workflows/build.yml`). Whoever changes a rate in a migration changes
+rewards among the clothes, the skill mods, what attachments fit on, and the stims. It also runs the check of all templates above. GitHub runs it on a database with all migrations (`.github/workflows/build.yml`). Whoever changes a rate in a migration changes
 it there too; `loot_odds` alone can't find a wrong chance, as it compares the dice with the same tables.
 
 **`mmoserverdb/tests/loot_test.py`** makes 10,000 things with sixteen connections at once and kills some of them meanwhile: none is half made. **`attachment_test.py`** puts attachments on the same

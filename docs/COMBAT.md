@@ -604,7 +604,7 @@ The best set there could be, 25 in everything, on masters with their own skills 
 
 So 25 of carbine, two-hand or polearm speed makes a master's specials two to three and a half times as frequent, and he does what riflemen, fencers and Teras Kasi do without any. Players of the time wrote the same:
 "somewhere between +96 to +99 would cap out virtually any weapon". It costs him two attachments of 12 or 13, the best that the strongest humanoids here usually have. Whoever finds it too much sets the `weight` of the
-seven `_speed` mods in `loot_mods` to 0, or `mods_most` lower.
+seven `_speed` mods in `loot_mods` to 0, or `mods_most` lower. A looted stim gives 10 more of one for 5 minutes (docs/FOOD.md, "Stims").
 
 **Open:** two sources of the time say that attachments went *over* the 125 of defences, dodge, block and counterattack, as food does ("SEAs, food, and squad leader bonuses all stack on top of that": guide
 to attachments, 15 January 2005; the swganh wiki's Food and Skill Buff Effects: "this value up to 150"). Here they don't, the careful reading. The difference is 12.5 points of the chance to be hit and 5% dodged, for those
