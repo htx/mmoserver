@@ -89,18 +89,26 @@ void	ObjectController::_ExtractObject(uint64 targetId,Message* message,ObjectCon
         return;
     }
 
-    //create the new item
-    gObjectFactory->requestNewClonedItem(tO,content->getId(),tO->getId());
-
     //decrease crate content
+    const uint64 contentId = content->getId();
     int32 left = crate->decreaseContent(1);
     if(!left)
     {
-		TangibleObject* container = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(crate->getParentId()));
-		gContainerManager->deleteObject(crate, container);
-        
+        // The last one is copied from the crate's pattern as well, so crate and pattern go from the database only
+        // after that: both were gone sooner than the copy was made.
+        const uint64 crateId = crate->getId();
+        gContainerManager->removeObject(crate, tO);
+        gWorldManager->destroyObject(crate);
+        gObjectFactory->requestNewClonedItem(tO, contentId, tO->getId(), [database = mDatabase, crateId, contentId]
+        {
+            // he may have left by then
+            database->executeSqlAsync(0, 0, "DELETE FROM %s.items WHERE id IN (%" PRIu64 ", %" PRIu64 ")", database->galaxy(), crateId, contentId);
+        });
         return;
     }
+
+    //create the new item
+    gObjectFactory->requestNewClonedItem(tO, contentId, tO->getId());
 
     if(left < 0)
     {
