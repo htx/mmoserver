@@ -205,7 +205,7 @@ void UIManager::createNewMessageBox(UICallback* callback,const int8* eventStr,co
 // create a listbox
 //
 
-void UIManager::createNewListBox(UICallback* callback,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,ui_window_types windowType,uint8 lbType, uint64 object, float distance, void* container)
+uint32 UIManager::createNewListBox(UICallback* callback,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,ui_window_types windowType,uint8 lbType, uint64 object, float distance, void* container)
 {
     if((!distance)&&object)
     {
@@ -217,6 +217,7 @@ void UIManager::createNewListBox(UICallback* callback,const int8* eventStr,BStri
     UIListBox* listBox =  new UIListBox(callback,lbId,windowType,eventStr,caption,prompt,dataItems,playerObject,lbType,distance, object, container);
 
     _openWindow(listBox,playerObject);
+    return lbId;
 }
 
 //======================================================================================================================

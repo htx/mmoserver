@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CreatureEnums.h"
 #include "Object.h"
+#include "Common/WornArmor.h"
 #include "Utils/typedefs.h"
 #include <map>
 
@@ -43,6 +44,7 @@ typedef std::multimap<Object*, const CreatureEquipSlot> ObjectSlotMap;
 //=============================================================================
 
 class CreatureObject;
+class PlayerObject;
 class Weapon;
 
 //=============================================================================
@@ -135,7 +137,24 @@ public:
     bool				unEquipItem(Object* object);
     bool				CheckEquipable(Object* object);
 
+    // What the armour a player wears takes from his secondary stats, all pieces together.
+    // Counted anew whenever something is put on or taken off, and when all he wears is loaded.
+    const common::Encumbrance&	getEncumbrance() const {
+        return mEncumbrance;
+    }
+    void				updateEncumbrance(bool sendUpdate = true);
+    // of the list in creature message 4: a baseline has all three of them
+    uint32				restartEncumbranceUpdateCounter() {
+        return mEncumbranceUpdateCounter = 3;
+    }
+    uint32				advanceEncumbranceUpdateCounter(uint32 c) {
+        return mEncumbranceUpdateCounter += c;
+    }
+
 private:
+
+    // none of his stats may fall below 1 by it; tells him
+    bool				_canBear(PlayerObject* owner, Object* object);
 
     // slot / object references
     SlotMap					mSlotMap;
@@ -153,6 +172,9 @@ private:
 
     // default weapon
     Weapon*				mDefaultWeapon;
+
+    common::Encumbrance	mEncumbrance;
+    uint32				mEncumbranceUpdateCounter = 3;
 };
 
 //=============================================================================

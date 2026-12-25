@@ -77,6 +77,18 @@ public:
         return earned;
     }
 
+    // Nobody has done any that is still there.
+    bool empty() const { return shares_.empty(); }
+
+    // How much of the damage players did, 0 to 1; 0 if there was none.
+    double playersPart() const {
+        double theirs = 0;
+        for (const auto& share : shares_) {
+            if (share.first.first != kNobody) theirs += share.second;
+        }
+        return total_ > 0 ? theirs / total_ : 0;
+    }
+
     // A group's experience in percent: 20% more, and 1% more for each member
     // from the tenth, up to 30%.
     static int32_t groupPercent(size_t members) {

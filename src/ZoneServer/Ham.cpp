@@ -92,26 +92,25 @@ Ham::~Ham()
 
 //===========================================================================
 
-void Ham::changeMaxima(const std::map<uint8, common::MaximumChange>& changes, bool sendUpdate)
+void Ham::_changeBars(const std::vector<uint8>& bars, const std::function<void(uint8, HamProperty*)>& change, bool sendUpdate)
 {
-    // each list goes out as one delta
     std::vector<uint8> maxima, currents, wounds;
-    for (const auto& change : changes)
+    for (uint8 index : bars)
     {
-        HamProperty* bar = mHamBars[change.first];
+        HamProperty* bar = mHamBars[index];
         const int32 maximum = bar->getMaxHitPoints(), current = bar->getCurrentHitPoints(), shown = bar->getShownWounds();
-        bar->changeMaximum(change.second, _isMainPool(change.first));
+        change(index, bar);
         if (bar->getMaxHitPoints() != maximum)
         {
-            maxima.push_back(change.first);
+            maxima.push_back(index);
         }
         if (bar->getCurrentHitPoints() != current)
         {
-            currents.push_back(change.first);
+            currents.push_back(index);
         }
         if (bar->getShownWounds() != shown)
         {
-            wounds.push_back(change.first);
+            wounds.push_back(index);
         }
     }
     if (!sendUpdate)
@@ -130,6 +129,28 @@ void Ham::changeMaxima(const std::map<uint8, common::MaximumChange>& changes, bo
     {
         checkForRegen();
     }
+}
+
+//===========================================================================
+
+void Ham::changeMaxima(const std::map<uint8, common::MaximumChange>& changes, bool sendUpdate)
+{
+    std::vector<uint8> bars;
+    for (const auto& change : changes)
+    {
+        bars.push_back(change.first);
+    }
+    _changeBars(bars, [&changes] (uint8 index, HamProperty* bar) { bar->changeMaximum(changes.at(index), _isMainPool(index)); }, sendUpdate);
+}
+
+//===========================================================================
+
+void Ham::changeEncumbrance(const common::Encumbrance& encumbrance, bool sendUpdate)
+{
+    _changeBars({HamBar_Strength, HamBar_Constitution, HamBar_Quickness, HamBar_Stamina, HamBar_Focus, HamBar_Willpower},
+        [&encumbrance] (uint8 index, HamProperty* bar) {
+            bar->changeEncumbrance(index < HamBar_Action ? encumbrance.health : index < HamBar_Mind ? encumbrance.action : encumbrance.mind);
+        }, sendUpdate);
 }
 
 //===========================================================================
@@ -512,12 +533,6 @@ int32 Ham::updatePropertyValue(uint8 barIndex,uint8 valueIndex,int32 propertyDel
     }
     break;
 
-    case HamProperty_Encumbrance:
-    {
-        // TODO
-    }
-    break;
-
     default:
     {} break;
     }
@@ -664,6 +679,13 @@ bool Ham::regenerate(uint64 time,void*)
 }
 
 //===========================================================================
+
+int32 Ham::_regenerated(size_t pool, int32 rate)
+{
+    return rate >= 1 ? rate : common::RegeneratedPoints(mRegenRates[pool], mRegenRests[pool]);
+}
+
+//===========================================================================
 //
 // checks whether the hambar is completely regenerated
 // returns true in case the regeneration is complete
@@ -671,7 +693,7 @@ bool Ham::regenerate(uint64 time,void*)
 
 bool Ham::_regenHealth()
 {
-    mHealth.updateCurrentHitpoints(mHealthRegenRate);
+    mHealth.updateCurrentHitpoints(_regenerated(0, mHealthRegenRate));
 
     if(mHealth.getCurrentHitPoints() >= mHealth.getModifiedHitPoints())
     {
@@ -690,7 +712,7 @@ bool Ham::_regenHealth()
 
 bool Ham::_regenAction()
 {
-    mAction.updateCurrentHitpoints(mActionRegenRate);
+    mAction.updateCurrentHitpoints(_regenerated(1, mActionRegenRate));
 
     if(mAction.getCurrentHitPoints() >= mAction.getModifiedHitPoints())
     {
@@ -709,7 +731,7 @@ bool Ham::_regenAction()
 
 bool Ham::_regenMind()
 {
-    mMind.updateCurrentHitpoints(mMindRegenRate);
+    mMind.updateCurrentHitpoints(_regenerated(2, mMindRegenRate));
 
     if(mMind.getCurrentHitPoints() >= mMind.getModifiedHitPoints())
     {
@@ -766,9 +788,12 @@ void Ham::updateRegenRates()
         break;
     }
 
-    mHealthRegenRate	= (int32)((mConstitution.getCurrentHitPoints() / gWorldConfig->mHealthRegenDivider) * regenModifier);
-    mActionRegenRate	= (int32)((mStamina.getCurrentHitPoints() / gWorldConfig->mActionRegenDivider) * regenModifier);
-    mMindRegenRate		= (int32)((mWillpower.getCurrentHitPoints() / gWorldConfig->mMindRegenDivider) * regenModifier);
+    mRegenRates = {{ (mConstitution.getCurrentHitPoints() / gWorldConfig->mHealthRegenDivider) * regenModifier,
+        (mStamina.getCurrentHitPoints() / gWorldConfig->mActionRegenDivider) * regenModifier,
+        (mWillpower.getCurrentHitPoints() / gWorldConfig->mMindRegenDivider) * regenModifier }};
+    mHealthRegenRate	= (int32)mRegenRates[0];
+    mActionRegenRate	= (int32)mRegenRates[1];
+    mMindRegenRate		= (int32)mRegenRates[2];
     mForceRegenRate		= (int32)(25.0f * regenModifier);
 
     // Test for creatures
@@ -940,17 +965,7 @@ bool Ham::updateMaxForce(int32 forceDelta,bool sendUpdate)
 
 
 
-int32			Ham::getHealthRegenRate()
+int32 Ham::campPoints(size_t pool, float modifier)
 {
-    return mHealthRegenRate;
-}
-
-int32			Ham::getActionRegenRate()
-{
-    return mActionRegenRate;
-}
-
-int32			Ham::getMindRegenRate()
-{
-    return mMindRegenRate;
+    return common::CampPoints(mRegenRates[pool], modifier, mCampRests[pool]);
 }

@@ -53,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ContainerManager.h"
 #include "ZoneServer/Heightmap.h"
 #include "ZoneServer/Inventory.h"
+#include "ZoneServer/LootManager.h"
 #include "ZoneServer/LairObject.h"
 #include "ZoneServer/NpcManager.h"
 #include "ZoneServer/PlayerObject.h"
@@ -98,10 +99,7 @@ AttackableCreature::AttackableCreature(uint64 templateId)
     mNpcFamily	= NpcFamily_AttackableCreatures;
     // mNpcTemplateId = templateId;
     this->setTemplateId(templateId);
-
-    mRadialMenu = RadialMenuPtr(new RadialMenu());
-    mRadialMenu->addItem(1,0,radId_combatAttack,radAction_Default);
-    mRadialMenu->addItem(2,0,radId_examine,radAction_Default);
+    // No menu yet: one made here was what the first to ask got, "Attack" on a corpse too.
 }
 
 //=============================================================================
@@ -116,14 +114,15 @@ AttackableCreature::~AttackableCreature()
 
 void AttackableCreature::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
+    // Alive: no menu of the zone's, so the client's own entries (attack, examine) go back to it.
     mRadialMenu.reset();
-    mRadialMenu = RadialMenuPtr(new RadialMenu());
 
     if (this->isDead())
     {
+        mRadialMenu = RadialMenuPtr(new RadialMenu());
+
         if (!creatureObject->isDead() && !creatureObject->isIncapacitated())
         {
-            // mRadialMenu = RadialMenuPtr(new RadialMenu());
             mRadialMenu->addItem(1,0,radId_lootAll,radAction_ObjCallback, "@ui_radial:loot_all");
             mRadialMenu->addItem(2,1,radId_loot,radAction_ObjCallback, "@ui_radial:loot");
 
@@ -146,11 +145,6 @@ void AttackableCreature::prepareCustomRadialMenu(CreatureObject* creatureObject,
                     mRadialMenu->addItem(7,4,radId_diceThreeFace, radAction_ObjCallback, "@sui:harvest_bone");
             }
         }
-    }
-    else
-    {
-        //if(creatureObject->checkSkill(31) /*&& this->hasAttribute("res_milk")*/ && !creatureObject->states.checkState(CreatureState_Combat))
-        //mRadialMenu->addItem(5,0,radId_serverMenu5, radAction_ObjCallback, "Collect Milk");
     }
 }
 
@@ -177,7 +171,16 @@ void AttackableCreature::handleObjectMenuSelect(uint8 messageType,Object* srcObj
             // First, we have to have a connected player..
             if (playerObject->isConnected() && !playerObject->isDead() && !playerObject->isIncapacitated() && this->isDead())
             {
-                if (this->allowedToLoot(playerObject->getId(), playerObject->getGroupId()))
+                if (!this->allowedToLoot(playerObject->getId(), playerObject->getGroupId()))
+                {
+                    // Player do not have permission to loot this corpse.
+                    gMessageLib->SendSystemMessage(common::OutOfBand("error_message", "no_corpse_permission"), playerObject);
+                }
+                else if (!LootManager::inReach(playerObject, this))
+                {
+                    gMessageLib->SendSystemMessage(common::OutOfBand("error_message", "target_out_of_range"), playerObject);
+                }
+                else
                 {
                     Inventory* inventory = dynamic_cast<Inventory*>(this->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
                     if (inventory)
@@ -208,84 +211,7 @@ void AttackableCreature::handleObjectMenuSelect(uint8 messageType,Object* srcObj
                         gMessageLib->sendOpenedContainer(this->getId()+1, playerObject);
                         // gMessageLib->sendOpenedContainer(this->getId(), playerObject);
 
-                        int32 lootedCredits = inventory->getCredits();
-                        inventory->setCredits(0);
-                        if (lootedCredits > 0)
-                        {
-                            if (playerObject->getGroupId() != 0)
-                            {
-                                // We are grouped. Split the credits with the group members in range.
-                                PlayerList inRangeMembers = playerObject->getInRangeGroupMembers(false);
-
-                                // Number of additional members.
-                                int32 noOfMembers = inRangeMembers.size();
-                                int32 splittedCredits = lootedCredits/(noOfMembers + 1);
-
-                                int8 str[64];
-                                sprintf(str,"%u", lootedCredits);
-                                BString lootCreditsString(str);
-                                lootCreditsString.convert(BSTRType_Unicode16);
-
-                                if (splittedCredits == 0)
-                                {
-                                    // To little to split.
-                                    // "GROUP] You split %TU credits and receive %TT credits as your share."
-                                    gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split_coins_self", lootCreditsString.getUnicode16(), lootCreditsString.getUnicode16(), L""), playerObject);
-                                    // "There are insufficient group funds to split"
-                                    gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "nsf_to_split"), playerObject);
-                                }
-                                else
-                                {
-                                    int32 totalProse = lootedCredits;
-                                    PlayerList::iterator it	= inRangeMembers.begin();
-                                    while (it != inRangeMembers.end())
-                                    {
-                                        // "[GROUP] You receive %DI credits as your share."
-                                        gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split", 0, 0, 0, splittedCredits, 0.0f), *it);
-
-                                        // Now we need to add the credits to player inventory.
-                                        Inventory* playerInventory = dynamic_cast<Inventory*>((*it)->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-                                        if (playerInventory)
-                                        {
-                                            playerInventory->updateCredits(splittedCredits);
-                                        }
-                                        totalProse -= splittedCredits;
-                                        ++it;
-                                    }
-
-                                    int8 str[64];
-                                    sprintf(str,"%u", totalProse);
-                                    BString splitedLootCreditsString(str);
-                                    splitedLootCreditsString.convert(BSTRType_Unicode16);
-
-                                    // "GROUP] You split %TU credits and receive %TT credits as your share."
-                                    gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split_coins_self", splitedLootCreditsString.getUnicode16(), lootCreditsString.getUnicode16(), L""), playerObject);
-
-                                    // Now we need to add the credits to our own inventory.
-                                    Inventory* playerInventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-                                    if (playerInventory)
-                                    {
-                                        playerInventory->updateCredits(totalProse);
-                                    }
-                                }
-                            }
-                            else
-                            {
-                                // We looted some credits, always a start.
-                                // int8 str[128];
-                                // sprintf(str,"%u credits", lootedCredits);
-                                // BString lootCreditsString(str);
-                                // lootCreditsString.convert(BSTRType_Unicode16);
-                                gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_coin_loot", "", "", getSpeciesGroup().getAnsi(), getSpeciesString().getAnsi(), "", "", lootedCredits, 0.0f), playerObject);
-
-                                // Now we need to add the credits to our own inventory.
-                                Inventory* playerInventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-                                if (playerInventory)
-                                {
-                                    playerInventory->updateCredits(lootedCredits);
-                                }
-                            }
-                        }
+                        const int32 lootedCredits = gLootManager->shareCredits(this, playerObject);
 
                         // @error_message:corpse_empty "You find nothing else of value on the selected corpse."
                         if (objList->size() == 0)
@@ -300,11 +226,6 @@ void AttackableCreature::handleObjectMenuSelect(uint8 messageType,Object* srcObj
                             gWorldManager->addCreatureObjectForTimedDeletion(this->getId(), LootedCorpseTimeout);
                         }
                     }
-                }
-                else
-                {
-                    // Player do not have permission to loot this corpse.
-                    gMessageLib->SendSystemMessage(common::OutOfBand("error_message", "no_corpse_permission"), playerObject);
                 }
             }
         }

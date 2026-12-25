@@ -30,10 +30,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "HamProperty.h"
 #include "Common/ImageDesignRules.h"
+#include "Common/WornArmor.h"
 #include "Utils/typedefs.h"
 
 #include <algorithm>
 #include <array>
+#include <functional>
 #include <iterator>
 #include <map>
 
@@ -156,9 +158,8 @@ public:
     float			secondsToRecover();
     void			recover();
 
-    int32			getHealthRegenRate();
-    int32			getActionRegenRate();
-    int32			getMindRegenRate();
+    // a player's main pool, 0 to 2: what a camp with this modifier gives it at a time
+    int32			campPoints(size_t pool, float modifier);
 
     uint64			getTaskId() {
         return mTaskId;
@@ -185,6 +186,8 @@ public:
 
     // Buffs begin, end or move: the maxima of these bars change, and what is in them with them.
     void			changeMaxima(const std::map<uint8, common::MaximumChange>& changes, bool sendUpdate = true);
+    // The armour he wears takes that much from the secondary stats (EquipManager).
+    void			changeEncumbrance(const common::Encumbrance& encumbrance, bool sendUpdate = true);
     // The same for a buff that was running when the player left: health, action and mind
     // were saved with it in them.
     void			restoreMaximum(uint8 barIndex, int32 amount);
@@ -223,6 +226,11 @@ private:
     bool			_regenAction();
     bool			_regenMind();
     bool			_regenForce();
+    // of a main pool, 0 to 2: what this second brings
+    int32			_regenerated(size_t pool, int32 rate);
+
+    // Changes some bars, one after the other; what clients see of each kind goes out as one delta.
+    void			_changeBars(const std::vector<uint8>& bars, const std::function<void(uint8, HamProperty*)>& change, bool sendUpdate);
 
     // health, action and mind fill up by themselves
     static bool		_isMainPool(uint8 barIndex) {
@@ -243,6 +251,10 @@ private:
     int32			mActionRegenRate;
     int32			mMindRegenRate;
     int32			mForceRegenRate;
+    // the exact rates of health, action and mind, and what has added up of those below 1 a second
+    std::array<float, 3>	mRegenRates = {};
+    std::array<float, 3>	mRegenRests = {};
+    std::array<float, 3>	mCampRests = {};
 
     int32			mTargetHealth = 0;
     int32			mTargetStrength = 0;

@@ -2711,7 +2711,7 @@ the pieces the players have; crafted ones get what they were crafted with.
   encumbrance of up to 50000, that of Mabari boots didn't become their condition; clothes and armour showed their condition twice, once
   as "###/###"; experimenting on durability made armour heavier.
 
-Not done: encumbrance, wear, slicing, shield generators, and what segments and
+Not done: wear, shield generators (encumbrance is #124, slicing #125), and what segments and
 layers add to a crafted suit. The left Ithorian Sentinel bicep is crafted without
 encumbrances.
 
@@ -3538,6 +3538,296 @@ saved with it are right again; and a transfer to another planet by position leav
 Tested with scripted players: from a chair up, down on the knees and flat, knocked down, killed and cloned, playing in a band and
 logging out in it, logging in on the chair, to another planet, and up onto a speeder after each.
 
+### 123. Nothing could be sliced — weapons can, to test in play
+
+New (Dec 2026). With Slicing II a smuggler has "Slice" in the menu of a weapon in his inventory or in a bag. A window offers two
+wires, a clamp and a node; the wrong wire spoils the weapon, the right one opens a second window, and the second cut finishes it.
+The windows and messages are the client's own (`string/en/slicing/slicing.stf`).
+
+- **Chance:** one of two wires is right. A Flow Analyzer Node names it in 75 of 100 cases, a Molecular Clamp always. Nothing else
+  counts: no skill, no quality of the tools (Smuggler FAQ of the official forums, v1.47, 2 July 2004).
+- **What it does:** more damage (minimum and maximum) or a shorter time between attacks, one as likely as the other:
+  10-25% with Slicing II and III, 10-30% with IV, 15-35% as a master (the FAQ). The percentage is the lowest one and two rolls, a
+  quarter of the range and the rest: so the diagram "Way'ev-Da Slicing Graphs" on the swganh wiki looks, with rare ends
+  (reconstructed). 250 experience, with what a species gets on top.
+- **What it takes:** a charge of a Precision Laser Knife for each cut, and a Weapon Upgrade Kit with the wrong first cut or the second one.
+  A node or a clamp is used up when it is chosen. Tools count in the inventory and in bags, not in a factory crate.
+- **Once:** a thing is sliced or spoilt once and for all, whoever has it. Both look altered by a smuggler when they are examined.
+- **Closing a window** is no attempt, nor is leaving: "Slice" begins again with a new wire. What was used up is gone.
+- **Not sliced:** lightsabers, weapons without damage or speed in the data (88 of the types have them, eight grenades among them), and
+  what is worn, held, offered in a trade, in a house or packed in a crate (our own choice for worn and held things).
+
+**Tools.** A knife has 10 charges; its icon shows them. Nodes and clamps are assembled with the skill mod `spice_assembly` like the
+knife: until now a smuggler who was no artisan failed critically with about every second one. The Armor Upgrade Kit lies with the other
+four at the bazaar. The character builder has all five under Items, Tools, Slicing Tools. In play only crafters make them, the two
+kits a weaponsmith and an armorsmith; nobody sells them.
+
+**Migration 181 belongs to this ZoneServer.** Without it nobody can slice and everything else goes on. Run it while the zones are down:
+it gives charges to the knives that are in the world. The numbers are in `slicing_settings` and `slicing_results`; `slice_log`
+has a line for every thing that was sliced or spoilt. What changes is done by one function in the database at once (`sf_SliceUse`,
+`sf_SliceEnd`), which give the same answer when they are asked again. `sf_SliceCheck` comes before the first cut of a thing, the right
+one or the wrong one: the first version refused only the wrong one when the database didn't find the kit (in a sixth bag in the
+fifth, or just moved), and so it told which wire is right at no cost.
+
+Tested on a server of its own with scripted players: both windows and every row; both outcomes, each forced with a clamp; 580 slices:
+400 as a master (15-35%, 24.6 on average, 196 for damage and 204 for speed), 60 each with Slicing II, III and IV, every value
+as the rule says, shown and in the database; after a login and after a restart; shots in a duel (31% speed: every 2.24 s instead of
+3.25; 27% damage: 19 instead of 15 a hit); a grenade. Refused, at the menu or at the second window: held, offered in a
+trade, in a crate, somebody else's, without skill, kit or knife. Twenty answers to one window, the connection cut at each window, a
+kit and a knife out of factory crates. 30 of each tool assembled: none failed with the Spices boxes (100), 8 and 10 nodes and
+clamps without them (20), none with an artisan's 60; a tailor's gloves still go by `general_assembly`. A database without the
+migration. `mmoserverdb/tests/slicing_test.py`, on a database of its own: the same thing sliced 100 times at once on 16 connections,
+one kit for two things, lost answers, connections killed in between.
+
+Not tested: the original client.
+
+Armor is #125, mission terminals are #126, locked containers #127, what slicing can't do yet #128. All of it: `docs/SLICING.md`.
+
+### 124. Armor weighed nothing — it does now, to test in play
+
+Crafted armor showed an encumbrance that did nothing. Now the health part of all pieces together is off Strength and Constitution, the
+action part off Quickness and Stamina, the mind part off Focus and Willpower; health, action and mind themselves keep every point ("The
+Complete Guide to Armor and Armorcrafting", JaatoWaals, 6 April 2004). **This changes the balance for everybody with crafted armor:** his
+specials cost more and his pools fill up slower. Ready-made armor has none ("-") and weighs nothing.
+
+- **Too much:** a piece that would bring one of the six below 1 can't be worn. What it takes the place of counts as taken off, buffs
+  and wounds count too. The client has no text for it; the server says which stat it is.
+- **When a buff ends** that made it possible, the armor stays on and the stat stays at 1 ("at best you have to keep the armor on").
+  Taken off, it can't be put on again without the buff.
+- **Wounds** stay what they are. Clients are told only of as many as fit under the armor; the rest shows when it comes off.
+- **Regeneration** was cut to whole points a second, so a pool whose Constitution, Stamina or Willpower was below 100 never filled up again.
+  What is less than a point adds up now: with 50 it is one every two seconds, with 1 one in a hundred.
+- The sums are counted anew from what is worn, whenever that changes and at login. `character_attributes.health_encum`,
+  `action_encum` and `mind_encum` aren't read any more: they were taken off health, action and mind, but were always 0.
+- **Clients** get the three sums with creature message 4, at login and, new, whenever they change (a delta of its list 2).
+
+No migration. Tested on a server of its own with scripted players: pieces on, off, swapped and in any order; refused by one point too many,
+worn with exactly one left; a lost connection, logins; a buff that ends while its armor is on, and then a login; buffs, wounds
+and armor in three orders, one of them all from the database, always with the same nine values, also for somebody who looks on;
+regeneration; death, cloning and a login after it. Unit tests put buffs, debuffs, wounds and armor together 60,000 times at random.
+
+Not tested: the original client, so whether it takes the new delta; a stat migration with armor on; travel to another planet with it (it is
+the same loading as at a login).
+
+### 125. Armor could not be sliced — new, to test in play
+
+With Slicing III a smuggler has "Slice" in the menu of a piece of armor, with the two windows of #123 and an Armor Upgrade Kit.
+
+- **Effectiveness or encumbrance**, one as often as the other: 5-20% or 5-30% with Slicing III, 5-30% or 15-40% with IV, 11-35% or 20-45% as a
+  master. Effectiveness goes up to 90% at most; special protections and vulnerabilities stay.
+- **Ready-made armor** has no encumbrance, and half of its slices change nothing: so it was with shield generators (Smuggler FAQ v1.47).
+  `armor_no_encumbrance` in `slicing_settings` changes that.
+- **Insurance** ends with a slice that worked, at once, not with a failed one (our own choice).
+- **Not:** clothes, and the seven pieces with an armor rating of "None" (belts, bandoliers and the like).
+
+The numbers are in migration 181, which was not in play yet and got one more setting.
+
+Tested on a server of its own with scripted players: crafted gloves, chest plates given numbers in the database and ready-made pieces, both
+effects on both; with the setting at 0 all of 20 ready-made ones got effectiveness; 140 slices (60 as a master:
+11-35% and 20-45%; 40 each with Slicing III and IV), every value as the rule says, shown and in the database. A lighter piece takes less from its
+wearer, also after a login. Refused: no kit or the weapons' kit, too little skill, a piece that is worn or put on while the second window
+is open, belts, shirts, backpacks. Pieces with 80% go to
+90 and not above, one with 95 stays there. Shots at the same chest plate: 58 of 83 points kept out with 40%, 63 after a slice of 28%.
+Insured pieces and a death in the civil war: the sliced one wore like an uninsured one, the spoilt and the
+untouched insured one didn't. `slicing_test.py` has the armor's part of the database.
+
+Not tested: the original client.
+
+### 126. Mission terminals could not be sliced — new, to test in play
+
+With Slicing I a smuggler has "Slice" in the menu of a mission terminal, with the same two windows as for a weapon (#123), but no kit.
+It is he who gets something out of it, nothing changes at the terminal.
+
+- **Success:** the missions of the next list he opens pay 25-50% more (Smuggler FAQ v1.47: "about 25-50%"), at any terminal; one
+  percentage for the whole list. A refreshed list is a normal one again. A faction's missions give as many percent more faction points
+  too; the FAQ only says that they rise. An accepted mission keeps its pay, and a group shares it as ever. 100 experience.
+- **It waits** 60 minutes for that list, over a logout, but not over his death. Several slices don't add up: the highest
+  percentage counts, for one list (both our own choice). A list without missions, as the other side's terminal gives, doesn't use it up.
+- **Two minutes** until he can slice again, whatever came of it and whichever terminal it is ("two minute delay per player", patch notes of
+  July 2003). That goes on over logout, death and travel.
+- **One at a time:** "Someone is already slicing that device" as long as the other one is there, able to act and has begun less than two
+  minutes ago. He has to stay within 16 m. Picking "Slice" again doesn't make it longer: whoever hasn't cut can keep the terminal anew only
+  two minutes after that (our own choice); until then he can slice it, but so can everybody else.
+- **Not:** the bounty hunters' terminals, which have no missions yet.
+
+Until now the server answered with an empty menu at these terminals. Now everybody gets his client's own entries back.
+
+The numbers are in `slicing_settings` (migration 181). The bonus and the wait are two buffs without an icon (`slicing.pay`,
+`slicing.wait`).
+
+Tested on a server of its own with scripted players: twelve slices, twelve lists that paid more (25-48%, every mission by the list's
+percentage) and twelve refreshed ones that didn't; four slices in a row, one list with the highest of them; all six kinds of
+terminals; a failure; the wait at another terminal, after a lost connection, a logout and a death, and on Corellia, where the bonus
+still held; its loss at death. Two smugglers at one terminal: the first one closes the window, walks away, loses the connection,
+does nothing for two minutes, is incapacitated. A recon mission raised by 43% paid both members of a group their share, a rebel
+delivery 46% more credits and 73 faction points instead of 50. A database without migration 181: no "Slice", the lists as ever.
+
+Not tested: the original client, whether its "List Missions" is back and whether another tab there asks for a new list: then that
+one would be a normal one.
+
+### 127. Locked containers — new, to test in play
+
+Humanoid NPCs drop a Locked Container now and then. A Novice Smuggler has "Slice" in its menu, when it is in his inventory or in a bag;
+he needs no kit. So he can earn his first slicing experience (250 for each one that opens; Slicing I costs 5000).
+
+- **Success:** the container is replaced by an Unlocked Container with room for 20 things, in the inventory itself, which can be used
+  like a bag. What is in it is rolled at that moment. It takes three free places in the inventory, four if the locked one is in a bag.
+- **Failure:** it stays locked for good, "Lock Mechanism: Broken (Unslicable)".
+- **"Open"** says that it is locked, or broken.
+- **How often:** 5% of the humanoids (`loot_rules`). Reconstructed: a player wrote in August 2003 that all the containers for Slicing I took
+  about 700 Meatlumps; others wrote of one in ten and of nine in ten.
+- **What is in one:** one to three things, each number as likely, one in a hundred is empty: cheap weapons 150, clothes and jewelry
+  80, broken gadgets 42, another locked container 16, components 8 (`slicing_crate_pools`). That is what a player found in 166 of
+  them in February 2005 (swganh wiki, `Slicing 4 (Source)`). Skill attachments, encoded disks and plans, heavy duty clasps and leather
+  were in them too; the server hasn't got those.
+
+**Migration 182**, after 181, belongs to this ZoneServer. Without it there are no such containers and everything else goes on.
+`sf_SliceCrate` does the opening at once, and gives the same answer when it is asked again; `slice_log` has the new container's id.
+
+Tested on a server of its own with scripted players: Bestine's garrison dropped them (the chance set to 100% for it), they came into
+the inventory and opened; both windows and both outcomes, after a login too; one in a bag, one in an opened container; three free
+places and two; 300 opened: 97 with one thing, 110 with two, 90 with three, 3 empty, and the kinds as the weights say; the
+connection cut while the last answer was on its way, eight times: each container was there once, locked or open. Offered in a trade
+or put up for sale while the second window was open: refused. A spoilt one stays spoilt for the next owner; one bought at the bazaar
+was opened by its buyer. A database without migration 182. `slicing_test.py`: one container opened and spoilt 100 times at once on
+16 connections, 200 at once with each asked for twice.
+
+Not tested: the original client.
+
+### 128. Open: what slicing can't do yet
+
+- Terminals in faction bases, keypads, the Corvette's computer: there are no such places.
+- Shield generators: they are only components here. Powerups, which a slice destroyed: they do nothing.
+- Searches by the Empire for sliced goods and spices, and the smuggler's skills against them.
+- A harder repair of what was sliced: the developers wrote of it, no source has a number.
+- Skill attachments, encoded disks and plans in locked containers: the server has none.
+
+### 129. Open: `/feignDeath` does nothing
+
+The command is accepted and its handler is empty (`OCSmugglerHandlers.cpp`), though all of Dirty Fighting I is about it. `PRECU_AUDIT.md` had it
+as done.
+
+### 130. Open: 670 schematics without an assembly skill mod of their own
+
+The skills that teach them bring no mod for assembling: 236 of the tailor's, 86 of the armorsmith's, 76 of the bio-engineer's, 69 of the
+architect's, 64 of the weaponsmith's, 50 of the chef's, 47 of the droid engineer's, and others. They are assembled with `general_assembly`,
+an artisan's mod (of the others only a master droid engineer has some). For the smuggler's node and clamp the table
+`schematic_assembly_mods` has the right one (#123). Whether the others should have their profession's own is a question for all
+crafters, so nothing was changed.
+
+### 131. Open: camps heal nobody and never end by themselves
+
+Nothing calls `CampRegion::update`, since regions got their visitors from the grid. So a camp heals neither pools nor wounds, brings its scout no
+experience for it, and stays until he disbands it: not after 55 minutes, not when he has left, not when he fights. Found while #124 was
+tested, with and without armor. Two more things to know before it is switched on again:
+
+- `onObjectEnter` never puts anybody on the list that wounds are healed by (`links`): its check is the wrong way round. "Total Visitors" at the
+  camp's terminal stays 0 for the same reason.
+- What it gives a pool is ready for heavy armor: with less than a point of regeneration a second it is as much less and adds up
+  (`common::CampPoints`, unit test only). It was 0 before.
+
+### 132. Open: in a house a container goes into another one of its size
+
+In the inventory only smaller ones go into bigger ones ("This item is too bulky..."). In a house where the player may put things down
+`ObjectController::checkTargetContainer` asks only for room. Slicing counts bags up to nine deep, so it makes no difference there (#123).
+At a login things in more than six containers in each other aren't loaded; they are still in the database.
+
+### 133. The first menu asked of an enemy was always "Attack, Examine" — fixed, to test in play
+
+Every creature was made with such a menu, and whoever asked first got it, on a corpse too: no "Loot" until the menu was
+opened a second time. From the second time on a living one answered with an empty menu, without attack and examine.
+Now a corpse's menu is made when it is asked for, and a living creature leaves the client its own entries. Tested with
+mmoclient on a server of its own: four corpses and three living ones, each twice. Not tested: the original client.
+
+### 160. Everybody carried the same — loot goes by strength now, to test in play
+
+Credits were 10 to 34 for a Meatlump, a stormtrooper and a krayt dragon alike, and so were the chances of things. Now (`docs/LOOT.md`):
+
+- **Credits** grow with the level: 25 on average at level 5, 125 for a stormtrooper, 480 at 60, 810 at 81, each body between 0.4 and 1.7
+  times that. Reconstructed from a dozen sightings. Animals and probots have none.
+- **Things:** one roll for each humanoid, 20% for the weakest to 35% for the strongest we have, where half of it is weapons, clothes and armor.
+  It was five rolls, one after the other, that together gave something to about two in five of them.
+- **The garrisons**, printed as level 1, have a level for the things by their strength, and the original's for the credits.
+- **Rules by group:** the juvenile krayt dragon, seven of the ten bols, three of the seven in the Force groups and three Gungans dropped nothing of their own.
+- CorSec's scout blaster no longer drops: it has no damage in our data and couldn't hurt anybody (until #163).
+- Things are in the corpse at once; the error line for each weapon and piece of clothing is gone.
+
+**Migration 195**, together with this ZoneServer; without it everything drops as before. `loot_odds` shows what a table gives.
+
+Tested on a server of its own with a scripted CSR: twelve kinds beside each other, killed and looted for 20 minutes, about 75 of each (Meatlumps,
+stormtroopers, dark troopers, corsairs, a Nightsister and a Force group, probots, krayt dragons, klikniks) and some 500 wild creatures,
+Jawas and Tuskens: no body's credits outside their range, none from animals and probots, the things about as often as the
+tables say; in a second run of 225 every credit and every thing arrived in the inventory. All 1260 templates 50,000 times with `loot_odds`: nothing off. The tutorial's pirate
+still has his melon and blue milk, and 20 to 85 credits. Locked containers from corpses open. A database without migration 195: 10 to 34 credits for all, the old rules.
+
+Not tested: the original client.
+
+### 161. Shares of looted credits went wrong — fixed, to test in play
+
+- After "Loot All" the looter read "You receive ... credits as your share" once for each other member, and they read nothing. The
+  money itself arrived.
+- Fewer credits than members: nobody got them. The looter keeps them now.
+- "You split ... credits and receive ..." had the two numbers the wrong way round.
+- Members up to a kilometre away and more got a share. Now those within 200 m do, our own choice (`sharing_range`).
+- A group that broke up after the kill left a corpse that nobody could loot. It is its best fighter's now, our own choice.
+- "Loot All" worked at any distance; now 16 m, as the client's command table says. So do opening a corpse and taking one thing.
+- "Loot All" with one free place took everything. It counts what is on its way, and says how many things it left.
+- Then the corpse stays its three to five minutes, for him to make room or for his group. After "Loot All" it was gone in half a minute, also with
+  things still on it; now only an empty one is.
+
+Tested with three scripted players: loot all, and opened by another member than the one who killed; 1 and 2 credits among three; the third 300 m away; the group
+broken up before looting (not the second one's, the best fighter's), and the best fighter leaving a group that goes on (its
+members', not his); /loot, the menu, opening and taking one thing from 60 m; one free place and a krayt dragon with four things, 50 seconds later the rest.
+
+Not tested: the original client, more than three in a group.
+
+Known: `PlayerObject::getInRangeGroupMembers` has everybody in the zone's view, which is over a kilometre on its grid of 410 m. Other users of it have no limit of
+their own.
+
+### 162. Corpses nobody fought for could be looted by anybody — fixed, to test in play
+
+At the battle sites NPCs bring each other down for as long as somebody is near, and every corpse was free for whoever wasn't in a group: credits,
+things, meat and hides without a shot. Now players must have done at least half of the damage (our own choice, `players_share` in `loot_settings`); otherwise
+the corpse is empty and nobody's. Whom a script kills before anybody has hurt him, as the tutorial's pirate with his grenade, belongs to the player he fought.
+
+Nobody dies twice any more: if the player brought the pirate down in the two seconds between his "A GRENADE!" and the bang, the script killed the corpse
+again, and as no damage was known any more it was nobody's: no melon, no milk, no credits.
+
+Tested: Nightsisters and Singing Mountain scouts fought for two and a half minutes beside a player who did nothing: nine died, none could be looted, nothing was rolled. Then he
+finished off the other 13: 11 were mostly his and had loot, two weren't. The pirate's grenade after some hits; the pirate dead before it goes off.
+
+Not tested: a whole hour of it; a kill by bleeding alone (bleeding can't kill, it leaves a point; what it did counts in the same sum); a script's
+kill of somebody unhurt.
+
+### 163. Every group carried the same — each drops its own things now, to test in play
+
+- **Own things** for 17 more groups: Tuskens their rifles, gaderiffis and robes, Nightsisters lances, CorSec's rogues badges, Aa'kuans, Lord Nyax's
+  followers, Imperials, Rebels, Nym's men, the tribes of Dantooine and Endor and others, seldom rancors and krayt dragons a weapon or a piece of armor. Who dropped what is from players' lists and the
+  swganh wiki, how often is our own choice (`docs/LOOT.md` has the tables and the sources).
+- **Junk by group** for 28 groups instead of one list for all, such as firework parts from Kobola and datapad parts and posters from Beldonna's League. Eleven kinds are new: ten posters and a palm frond.
+- **Six weapons have values:** Nightsister Lance, both Nyax swords, Janta knife and staff, CorSec's scout blaster. All but the last from pictures and posts of the time. CorSec's
+  blaster drops again, and those that people have already can hurt somebody.
+- **Twenty kinds of clothes had no name** in the client (bracelets, goggles, bandoliers): their types named string ids that it hasn't got. They have those of its own templates now, also the ones in the world. Four things don't
+  drop any more: a bodysuit without a model, a datapad without a name, the Singing Mountain clan's bicep and Nyax's necklace, which only they themselves had.
+- **21 of the ordinary clothes were none:** the ace pilots' jackets, the pilot trainers' bandoliers and other quest rewards, the goggles of the collectors' edition, the Imperial Command
+  Hat, two things from places that this server doesn't have, and a prefect's, an inquisitor's and an AT-AT pilot's clothes. By the swganh wiki's list of wearables; street thugs
+  and locked containers have had them since migration 127.
+- What the dealers' loot kits make sells for 1,000 (patch notes of Publish 9), it was 500.
+
+**Migration 196**, after 195. Without it, or with an older ZoneServer, everybody has the general junk. A server sets its own in `loot_rules`, `loot_pool_items` and `loot_group_pools`.
+
+Tested: all 1260 templates 100,000 times with `loot_odds`, and its table for each compared with a list of who should have what: nothing off, nobody with somebody else's things. On a
+server of its own 1,175 corpses, 205 Tuskens, 145 Kobola and 108 Aa'kuans among them: about as often as the tables say, and all that was looted arrived. A run with twenty times
+as many things (`items_factor`) brought 16 groups' own things into corpses.
+One of each of the 61 new or group-only kinds in an inventory, with its name. The six weapons shown, held and used, with their certificate and without
+(1% of the damage; the staff needs none). Posters, the palm frond, a gong for 1,000, lances and robes sold to dealers. Every kind that can drop has a name and a model in the client's files (`tools/client/loot_check.py`).
+`mmoserverdb/tests/loot_rates_test.py` compares the bands, fourteen well-known enemies and the clothes with numbers typed in from `docs/LOOT.md`, and all templates' dice with
+the tables; GitHub runs it on a fresh database.
+
+Not tested: the original client; a poster on a wall.
+
+Known: a fight doesn't know the poison and disease that the lance, the Nyax swords and the Janta and Donkuwah knives had.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create
@@ -3763,7 +4053,7 @@ bones and skulls; voritors, thunes and bols their skulls; Gungans their
 lances and signets; Jawas their beads. The sources name what dropped, not
 how often: the pools and chances are RECONSTRUCTED (`loot_pool_items`,
 `loot_rules`). Weapons, clothes, armour and the
-dealers' kit parts since migration 127 (docs/JUNK_DEALERS.md). Credits stay 10-34. To test: kill humanoid NPCs (the
+dealers' kit parts since migration 127 (docs/JUNK_DEALERS.md). Credits stay 10-34 (until #160). To test: kill humanoid NPCs (the
 Bestine troopers, bandits) and look in their corpses; loot an item.
 
 Confirmed on the VM (Dec 2026, Bestine troopers): items in the corpse with
@@ -3993,3 +4283,10 @@ his places.
 - Every terminal was marked as somebody to talk to (options 0x108, now 0x100), so that a client offered "Converse" before "Use".
 
 Tested on a server of its own: sitting down outdoors. Not tested: chairs in buildings, the original client.
+
+### 107. The food and chemical tool made slitherhorns — fixed, to test in play
+
+And every other general item: instruments, camps, traps, camouflage kits. Its kinds had 4096 among them. The notes
+of Publish 9 (29 June 2004) leave what no other tool is for to the weapon, droid and general item tool, and a medic's
+guide of the time (Tale's) says of this one: "can only produce medicines and food". **Migration 165**, for new tools and those in the world. The food
+factory never had it.

@@ -29,20 +29,22 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_LOOTMANAGER_H
 
 #include <string>
-#include <vector>
 
+#include "Common/LootRules.h"
 #include "Utils/typedefs.h"
 
 class AttackableCreature;
 class Database;
+class NPCObject;
+class PlayerObject;
 
 #define gLootManager LootManager::Instance()
 
-// Loot on corpses (migration 110; docs/KNOWN_ISSUES.md #62): when a
-// creature or NPC dies, its rules (loot_rules: humanoid NPCs, or a pattern
-// on its name key) roll items from their pools (loot_pool_items, the
-// client's loot templates) into its corpse, as temporary items; looting one
-// makes the real item. Pools and chances are reconstructed data.
+// Loot on corpses (docs/LOOT.md, KNOWN_ISSUES #62 and #160): when a creature
+// or NPC that players have killed dies, its credits and things are rolled from
+// the loot tables (common::LootTables) into its corpse, the things as
+// temporary items; looting one makes the real item. Pools and chances are
+// reconstructed data.
 class LootManager
 {
 public:
@@ -52,30 +54,26 @@ public:
     // Rolls a dead creature's loot into its corpse.
     void dropLoot(AttackableCreature* creature);
 
+    // One thing of a pool; false if there is none.
+    bool pick(const std::string& pool, uint32& family, uint32& type);
+
+    // The corpse's credits go to the looter and the members of his group around him. How many there were.
+    int32 shareCredits(AttackableCreature* corpse, PlayerObject* looter);
+
+    // Near enough to a corpse to take something from it.
+    static bool inReach(PlayerObject* looter, NPCObject* corpse);
+
+    // Percent of the damage that players must have done, or there is no loot.
+    double playersShare() const { return mPlayersShare; }
+
 private:
     explicit LootManager(Database* database);
 
-    struct PoolItem
-    {
-        std::string pool;
-        uint32      type;
-        uint32      weight;
-    };
-    struct Rule
-    {
-        std::string pool;
-        std::string match;   // "humanoid", or a LIKE pattern on the name key
-        float       chanceFirst;
-        float       chanceMore;
-        uint32      maxItems;
-    };
-
-    bool _matches(const Rule& rule, AttackableCreature* creature) const;
-    uint32 _pick(const std::string& pool) const;
-
     static LootManager* mSingleton;
-    std::vector<PoolItem> mItems;
-    std::vector<Rule>     mRules;
+    common::LootTables	mTables;
+    common::LootDice	mDice;
+    double				mPlayersShare;
+    double				mSharingRange;	// metres
 };
 
 #endif

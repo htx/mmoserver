@@ -41,8 +41,12 @@ public:
     MissionTerminal();
     ~MissionTerminal();
     virtual void prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
+    // not everybody gets the same one
+    virtual void ResetRadialMenu() { mRadialMenu.reset(); }
+    virtual void handleObjectMenuSelect(uint8 messageType, Object* srcObject);
 
-private:
+    // Whether there are missions at this kind: not for bounty hunters yet.
+    bool givesMissions();
 };
 
 //=============================================================================

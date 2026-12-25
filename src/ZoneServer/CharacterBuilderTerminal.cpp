@@ -439,6 +439,7 @@ void CharacterBuilderTerminal::InitTools()
     //	//Tools
     mToolMenu.push_back("Survey Tool");
     mToolMenu.push_back("Crafting Tool");
+    mToolMenu.push_back("Slicing Tools");
 
     mSurveyToolMenu.push_back("Wind");
     mSurveyToolMenu.push_back("Gas");
@@ -455,6 +456,13 @@ void CharacterBuilderTerminal::InitTools()
     mCraftingToolMenu.push_back("Weapon");
     mCraftingToolMenu.push_back("Food");
     mCraftingToolMenu.push_back("Structure");
+
+    // in the order of their item types, from ItemType_ArmorUpgradeKit on
+    mSlicingToolMenu.push_back("Armor Upgrade Kit");
+    mSlicingToolMenu.push_back("Flow Analyzer Node");
+    mSlicingToolMenu.push_back("Precision Laser Knife");
+    mSlicingToolMenu.push_back("Molecular Clamp");
+    mSlicingToolMenu.push_back("Weapon Upgrade Kit");
 }
 void CharacterBuilderTerminal::InitWeapons()
 {
@@ -1579,6 +1587,12 @@ void CharacterBuilderTerminal::_handleToolMenu(PlayerObject* playerObject, uint3
             _openList(playerObject,"handleCraftingToolMenu","Crafting Tool","Select a category.",mCraftingToolMenu,SUI_Window_CharacterBuilder_ListBox_CraftingToolMenu);
         }
         break;
+    case 2://SlicingTools
+        if(playerObject->isConnected())
+        {
+            _openList(playerObject,"handleSlicingToolMenu","Slicing Tools","Select a tool.",mSlicingToolMenu,SUI_Window_CharacterBuilder_ListBox_SlicingToolMenu);
+        }
+        break;
     default:
         break;
     }
@@ -2608,6 +2622,9 @@ void CharacterBuilderTerminal::_dispatchUIEvent(PlayerObject* playerObject, uint
         break;
     case SUI_Window_CharacterBuilder_ListBox_CraftingToolMenu:
         GiveItem(playerObject, 11+element);
+        break;
+    case SUI_Window_CharacterBuilder_ListBox_SlicingToolMenu:
+        GiveItem(playerObject, ItemType_ArmorUpgradeKit+element);
         break;
     case SUI_Window_CharacterBuilder_ListBox_MeleeMenu:
         _handleMeleeMenu(playerObject, action, element, inputStr, window);

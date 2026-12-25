@@ -540,16 +540,6 @@ std::string damageTypeName(const std::string& type)
     return name;
 }
 
-// "None", "Light", "Medium", "Heavy" (or a number) as 0-3.
-int armorLevel(const std::string& rating)
-{
-    std::string level = lowerCase(rating);
-    if (level == "light") return 1;
-    if (level == "medium") return 2;
-    if (level == "heavy") return 3;
-    return atoi(level.c_str());
-}
-
 float numberAttribute(Object* object, const char* key, float fallback)
 {
     if (!object->hasAttribute(key))
@@ -655,7 +645,7 @@ CombatArmor armorOf(Object* object)
     CombatArmor armor;
     if (object->hasAttribute("armor_rating"))
     {
-        armor.rating = armorLevel(object->getAttribute<std::string>("armor_rating"));
+        armor.rating = common::ArmorLevel(object->getAttribute<std::string>("armor_rating"));
     }
     for (const char* type : kDamageTypes)
     {
@@ -682,7 +672,7 @@ std::map<std::string, Item*> wornArmor(PlayerObject* player)
 {
     return common::ArmorByPart<Item>([player](uint64 slot) -> Item* {
         Item* item = dynamic_cast<Item*>(player->getEquipManager()->getEquippedObject(static_cast<CreatureEquipSlot>(slot)));
-        const bool armor = item && item->hasAttribute("armor_rating") && armorLevel(item->getAttribute<std::string>("armor_rating")) > 0;
+        const bool armor = item && item->hasAttribute("armor_rating") && common::ArmorLevel(item->getAttribute<std::string>("armor_rating")) > 0;
         return armor ? item : NULL;
     });
 }
@@ -877,7 +867,7 @@ CombatWeapon CombatManager::buildWeapon(Weapon* weapon)
     w.maxRange = internalNumberAttribute(weapon, "combat_range_max", 0);
     if (weapon->hasAttribute("wpn_armor_pierce_rating"))
     {
-        w.armorPiercing = armorLevel(weapon->getAttribute<std::string>("wpn_armor_pierce_rating"));
+        w.armorPiercing = common::ArmorLevel(weapon->getAttribute<std::string>("wpn_armor_pierce_rating"));
     }
     // What a special costs is a multiple of these (p. 389).
     w.healthCost = numberAttribute(weapon, "cat_wpn_attack_cost.wpn_attack_cost_health", 0);

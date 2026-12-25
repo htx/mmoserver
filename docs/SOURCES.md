@@ -20,6 +20,9 @@ original game used. `tools/client/` reads them:
 | `commands_compare.py <command/command_table.iff> [--sql]` | compares the client's command table (Publish 14) with `command_table`: default times, combat queue use; `--sql` writes the fix (as `009_commands_from_client.sql`) |
 | `faction_ranks_sql.py <datatables/faction/rank.iff>` | writes the faction ranks table, each rank's promotion cost (as `099_faction_ranks.sql`); a server tunes the costs in the table |
 | `loot_templates.py <object/tangible/loot folder>` | lists the client's loot templates with their name and description string ids, for `../reference/loot_sql.py` (as `110_loot.sql`) |
+| `../reference/loot_levels_sql.py <npcs.tsv>` | works out the garrisons' levels for the loot (a part of `195_loot_levels.sql`) from the server's own NPCs and the levels on the swganh wiki |
+| `../reference/loot_groups_sql.py <npcs.tsv> <items.tsv>` | writes what each group drops (`196_loot_groups.sql`) from `loot_groups.csv` |
+| `loot_check.py <client folder> <drops.tsv>` | looks whether everything that can drop has a name and a model in the client |
 | `../reference/garrisons_sql.py` | writes the city garrisons (as `107_garrisons.sql`): the base data's Crackdown NPCs as guard posts, with the 2004 guide's stats (pp. 186-193) and the reconstructed Rebel ones |
 | `tre.py list <client folder> [pattern]`, `tre.py extract <client folder> <pattern> <out folder>` | reads the client's `.tre` archives directly (the archive loaded last wins, by the `.cfg` search order); `--archives <list>` reads only the archives in a list file (in its order) or a client `.cfg` (by its searchTree priorities), e.g. `publish14_archives.txt`, the 50 archives of the Publish 14 client with Jump to Lightspeed; `extract` writes the matching files to a folder outside the repository, for the other tools |
 | `jtl_inventory.py <client folder> [--archives <list>]` | lists the Jump to Lightspeed content in the client as Markdown: space zones, ship and component templates, schematics, datatables with row counts and columns, strings (for `docs/JTL.md`) |
@@ -86,6 +89,10 @@ Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
   Guide to Armor and Armorcrafting" (JaatoWaals, 6 April 2004), "Death Watch for
   Dummies v. 2.2" (Rhoubhe, 2004), "Mandalorian Armor, facts or fiction" (SonGouki,
   18 May 2004) and Allakhazam's "Imperial Perk List" (MichaelF77, 2003).
+- For slicing the Smuggler FAQ of the official forums (v1.47, 2 July 2004), players' tests and logs on
+  the swganh wiki, and others: the list is in `docs/SLICING.md`, "Sources".
+- For loot: sightings of credits and things, on the swganh wiki and in players' posts and lists of 2003 to 2005, most of them
+  kept in the Jedi Archives (`docs/LOOT.md` names them).
 
 ## The swganh wiki
 

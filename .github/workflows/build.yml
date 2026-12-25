@@ -198,6 +198,28 @@ jobs:
           fi
           echo "All $(wc -l < referenced.txt) referenced tables and routines exist."
 
+      # What the loot tables of the migrations give (docs/LOOT.md), against numbers typed into the test. It needs loot_odds,
+      # so this job builds that one program; the tables are the same for both versions of MariaDB.
+      - uses: actions/setup-dotnet@v4
+        if: matrix.mariadb == '10.11'
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build loot_odds
+        if: matrix.mariadb == '10.11'
+        run: |
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build \
+            libboost-all-dev libtbb-dev libmysqlcppconn-dev libsodium-dev \
+            libnoise-dev libglm-dev libgtest-dev \
+            libmysqlclient-dev zlib1g-dev python3-pymysql
+          cmake -G Ninja -S . -B build/loot
+          cmake --build build/loot --target loot_odds
+
+      - name: Check what the loot tables give
+        if: matrix.mariadb == '10.11'
+        run: /usr/bin/python3 mmoserverdb/tests/loot_rates_test.py build/loot/bin/loot_odds --host "$DB_HOST"
+
   linux-vcpkg:
     name: Linux debug (vcpkg)
     runs-on: ubuntu-24.04

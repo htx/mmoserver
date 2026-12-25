@@ -327,8 +327,9 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
         uint32 count = static_cast<uint32>(result->getRowCount());
 
         mOwnerAssSkillMod = 0;
-        // A schematic no skill grants (a crafting mission's): the player's
-        // general assembly.
+        // A schematic no skill grants (a crafting mission's), or whose skills
+        // bring no assembly: the player's general assembly, or the mod the
+        // schematic has of its own where that is higher.
         if(!count)
         {
             int32 general = mOwner->getSkillModValue(SMod_general_assembly);
@@ -336,6 +337,13 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
             {
                 mAssSkillModId = SMod_general_assembly;
                 mOwnerAssSkillMod = general;
+            }
+            const uint32 ownMod = gSchematicManager->getAssemblyMod(mDraftSchematic->getWeightsBatchId());
+            const int32 own = ownMod ? mOwner->getSkillModValue(ownMod) : 0;
+            if(own > static_cast<int32>(mOwnerAssSkillMod))
+            {
+                mAssSkillModId = ownMod;
+                mOwnerAssSkillMod = own;
             }
         }
         if(count)

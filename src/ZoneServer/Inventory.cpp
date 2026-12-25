@@ -69,10 +69,7 @@ bool Inventory::checkSlots(uint8 amount)
     // we should iterate the list and count each items volume!
     // please note too, that Im not certain of the clients involvement of this
     // at this point the inventories max capacity is stored in the db table inventory_types
-    if((mMaxSlots - getObjects()->size()) >= amount)
-        return true;
-
-    return false;
+    return getObjects()->size() + amount <= mMaxSlots;
 }
 
 //=============================================================================
@@ -142,8 +139,8 @@ static void addWithContent(Object* object, std::vector<Item*>& items)
         return;
     }
     items.push_back(item);
-    // Bags; not a factory's crate, what is packed in it stays new.
-    if (item->getItemFamily() == ItemFamily_Wearable)
+    // Bags and opened containers; not a factory's crate, what is packed in it stays new.
+    if (item->getItemFamily() == ItemFamily_Wearable || item->getItemType() == ItemType_UnlockedContainer)
     {
         for (uint64 id : *item->getObjects())
         {

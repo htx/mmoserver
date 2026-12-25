@@ -384,6 +384,9 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
     case ItemFamily_Component:
         item	= new Item();
         break;
+    case ItemFamily_Slicing:
+        item	= new Item();
+        break;
     case ItemFamily_Mission:
         item	= new Item();
         break;

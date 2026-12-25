@@ -27,50 +27,54 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "LootManager.h"
 
-#include <memory>
+#include <random>
+#include <set>
+#include <vector>
 
 #include "AttackableCreature.h"
+#include "CombatManager.h"
 #include "Inventory.h"
+#include "Item.h"
+#include "LootLoader.h"
 #include "NonPersistentItemFactory.h"
+#include "PlayerObject.h"
 #include "WorldManager.h"
 
-#include "DatabaseManager/Database.h"
-#include "DatabaseManager/DatabaseResult.h"
+#include "Common/OutOfBand.h"
+#include "MessageLib/MessageLib.h"
 #include "Utils/logger.h"
-#include "Utils/rand.h"
-
-#include <cppconn/resultset.h>
 
 LootManager* LootManager::mSingleton = NULL;
 
 namespace {
-// A LIKE pattern ('%' any run, '_' one character) against a name.
-bool like(const char* pattern, const char* text)
+// In metres, from body to body: maxRangeToTarget of loot in the client's command table.
+const float kLootRange = 16.0f;
+
+uint64 seed()
 {
-    if (!*pattern)
-    {
-        return !*text;
-    }
-    if (*pattern == '%')
-    {
-        for (const char* t = text;; ++t)
-        {
-            if (like(pattern + 1, t))
-            {
-                return true;
-            }
-            if (!*t)
-            {
-                return false;
-            }
-        }
-    }
-    return *text && (*pattern == '_' || *pattern == *text) && like(pattern + 1, text + 1);
+    std::random_device random;
+    return (static_cast<uint64>(random()) << 32) | random();
 }
 
-float roll()
+Inventory* inventoryOf(CreatureObject* creature)
 {
-    return static_cast<float>(gRandom->getRand() % 10000) / 10000.0f;
+    return creature ? dynamic_cast<Inventory*>(creature->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
+}
+
+std::string attribute(AttackableCreature* creature, const char* name, const char* otherwise)
+{
+    return creature->hasInternalAttribute(name) ? creature->getInternalAttribute<std::string>(name) : otherwise;
+}
+
+common::LootCreature describe(AttackableCreature* creature)
+{
+    common::LootCreature it;
+    it.name = creature->getSpeciesString().getAnsi();
+    it.group = attribute(creature, "creature_social_group", "");
+    it.humanoid = attribute(creature, "creature_humanoid", "0") != "0";
+    common::SetLootLevels(it, creature->getCL(), atoi(attribute(creature, "creature_loot_level", "-1").c_str()),
+        atoi(attribute(creature, "creature_credits_level", "-1").c_str()));
+    return it;
 }
 }
 
@@ -83,105 +87,130 @@ void LootManager::Init(Database* database)
 }
 
 LootManager::LootManager(Database* database)
+    : mDice(seed())
+    , mPlayersShare(50)
+    , mSharingRange(200)
 {
-    // Loaded once at start; a server without migration 110 drops credits only.
-    if (DatabaseResult* result = database->executeSynchSql(
-            "SELECT pool, item_type_id, weight FROM %s.loot_pool_items", database->galaxy()))
+    // Loaded once at start.
+    std::vector<std::string> problems;
+    mTables = LootLoader(database).load(mPlayersShare, mSharingRange, problems);
+    for (const std::string& problem : problems)
     {
-        if (result->getResultSet())
-        {
-            std::unique_ptr<sql::ResultSet>& rows = result->getResultSet();
-            while (rows->next())
-            {
-                mItems.push_back(PoolItem{rows->getString(1), rows->getUInt(2), rows->getUInt(3)});
-            }
-        }
-        database->destroyResult(result);
+        LOG(WARNING) << "LootManager: " << problem << "; left out";
     }
-    if (DatabaseResult* result = database->executeSynchSql(
-            "SELECT pool, npc_match, chance_first, chance_more, max_items FROM %s.loot_rules ORDER BY id", database->galaxy()))
+    std::set<uint32> types;
+    for (const auto& pool : mTables.pools)
     {
-        if (result->getResultSet())
+        for (const common::LootItem& item : pool.second)
         {
-            std::unique_ptr<sql::ResultSet>& rows = result->getResultSet();
-            while (rows->next())
-            {
-                mRules.push_back(Rule{rows->getString(1), rows->getString(2), static_cast<float>(rows->getDouble(3)),
-                                      static_cast<float>(rows->getDouble(4)), rows->getUInt(5)});
-            }
+            types.insert(item.type);
         }
-        database->destroyResult(result);
     }
-    LOG(INFO) << "LootManager: " << mItems.size() << " loot items, " << mRules.size() << " rules";
+    NonPersistentItemFactory::Instance()->loadTypes(types);
+    LOG(INFO) << "LootManager: " << types.size() << " kinds of things in " << mTables.pools.size() << " pools, " << mTables.rules.size()
+              << " rules, " << mTables.bands.size() << " level bands, " << mTables.groupPools.size() << " groups with a list of their own";
+    if (mTables.bands.empty() || !mTables.creditsByLevel)
+    {
+        LOG(WARNING) << "LootManager: no loot_bands or loot_credits (migration 195), loot doesn't go by level";
+    }
 }
 
-bool LootManager::_matches(const Rule& rule, AttackableCreature* creature) const
+bool LootManager::pick(const std::string& pool, uint32& family, uint32& type)
 {
-    if (rule.match == "humanoid")
+    common::LootItem item;
+    if (!mTables.pick(pool, mDice, item))
     {
-        return creature->hasInternalAttribute("creature_humanoid")
-            && creature->getInternalAttribute<std::string>("creature_humanoid") != "0";
+        return false;
     }
-    return like(rule.match.c_str(), creature->getSpeciesString().getAnsi());
-}
-
-uint32 LootManager::_pick(const std::string& pool) const
-{
-    uint32 total = 0;
-    for (const PoolItem& item : mItems)
-    {
-        if (item.pool == pool)
-        {
-            total += item.weight;
-        }
-    }
-    if (!total)
-    {
-        return 0;
-    }
-    uint32 at = gRandom->getRand() % total;
-    for (const PoolItem& item : mItems)
-    {
-        if (item.pool != pool)
-        {
-            continue;
-        }
-        if (at < item.weight)
-        {
-            return item.type;
-        }
-        at -= item.weight;
-    }
-    return 0;
+    family = item.family;
+    type = item.type;
+    return true;
 }
 
 void LootManager::dropLoot(AttackableCreature* creature)
 {
-    Inventory* inventory = creature ? dynamic_cast<Inventory*>(creature->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
+    Inventory* inventory = inventoryOf(creature);
     if (!inventory)
     {
         return;
     }
-    // "Capped the max number of components that can be found off a single
-    // creature in loot at 10" (patch notes, 2003).
-    uint32 dropped = 0;
-    for (const Rule& rule : mRules)
+    const common::LootCreature it = describe(creature);
+    const common::Loot loot = mTables.roll(it, mDice);
+    inventory->setCredits(loot.credits);
+    std::string things;
+    for (const common::LootDrop& drop : loot.items)
     {
-        if (!_matches(rule, creature))
+        if (Item* item = NonPersistentItemFactory::Instance()->createItem(drop.item.type, gWorldManager->getRandomNpId()))
         {
-            continue;
-        }
-        float chance = rule.chanceFirst;
-        for (uint32 n = 0; n < rule.maxItems && dropped < 10 && roll() < chance; ++n)
-        {
-            if (uint32 type = _pick(rule.pool))
-            {
-                NonPersistentItemFactory::Instance()->requestObject(inventory, type, gWorldManager->getRandomNpId());
-                ++dropped;
-                LOG(INFO) << "Loot: " << creature->getSpeciesString().getAnsi() << " " << creature->getId()
-                          << " drops item type " << type << " (" << rule.pool << ")";
-            }
-            chance = rule.chanceMore;
+            inventory->handleObjectReady(item, NULL);
+            things += ", " + drop.pool + " " + std::to_string(drop.item.type);
         }
     }
+    // One line for each corpse, to count (docs/LOOT.md).
+    LOG(INFO) << "Loot: " << it.name << " " << creature->getId() << " (" << it.group << "), level " << it.level << ": "
+              << loot.credits << " credits" << things;
+}
+
+bool LootManager::inReach(PlayerObject* looter, NPCObject* corpse)
+{
+    return CombatManager::betweenBodies(looter, corpse) <= kLootRange;
+}
+
+int32 LootManager::shareCredits(AttackableCreature* corpse, PlayerObject* looter)
+{
+    Inventory* from = inventoryOf(corpse);
+    Inventory* his = inventoryOf(looter);
+    if (!from || !his || from->getCredits() <= 0)
+    {
+        return 0;
+    }
+    const int32 credits = from->getCredits();
+    from->setCredits(0);
+
+    // Those the zone knows around him may be a kilometre away.
+    PlayerList others;
+    for (PlayerObject* member : looter->getInRangeGroupMembers(false))
+    {
+        if (glm::distance(member->getWorldPosition(), looter->getWorldPosition()) <= mSharingRange)
+        {
+            others.push_back(member);
+        }
+    }
+    const common::CreditShares shares = common::ShareCredits(credits, others.size());
+    int32 left = shares.looter;
+    if (shares.each > 0)
+    {
+        for (PlayerObject* member : others)
+        {
+            Inventory* theirs = inventoryOf(member);
+            if (theirs && theirs->updateCredits(shares.each))
+            {
+                // "[GROUP] You receive %DI credits as your share."
+                gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split", 0, 0, 0, shares.each), member);
+            }
+            else
+            {
+                left += shares.each;
+            }
+        }
+    }
+    his->updateCredits(left);
+
+    if (shares.each > 0 && left < credits)
+    {
+        // "[GROUP] You split %TU credits and receive %TT credits as your share."
+        const std::string all = std::to_string(credits), own = std::to_string(left);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split_coins_self", std::wstring(all.begin(), all.end()),
+            std::wstring(own.begin(), own.end()), L""), looter);
+        return credits;
+    }
+    if (!others.empty())
+    {
+        // "There are insufficient group funds to split"
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "nsf_to_split"), looter);
+    }
+    // "You loot %DI credits from %TT."
+    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_coin_loot", "", "", corpse->getSpeciesGroup().getAnsi(),
+        corpse->getSpeciesString().getAnsi(), "", "", left, 0.0f), looter);
+    return credits;
 }

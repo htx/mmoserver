@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AttackableCreature.h"
 #include "Datapad.h"
 #include "Inventory.h"
+#include "LootManager.h"
 //#include "MissionManager.h"
 #include "MissionObject.h"
 #include "ObjectController.h"
@@ -337,7 +338,17 @@ void ObjectController::lootAll(uint64 targetId, PlayerObject* playerObject)
     if (creatureObject && playerObject->isConnected() && !playerObject->isDead() && !playerObject->isIncapacitated() && (creatureObject->getNpcFamily() == NpcFamily_AttackableCreatures) && creatureObject->isDead())
     {
 
-        if (creatureObject->allowedToLoot(playerObject->getId(), playerObject->getGroupId()))
+        if (!creatureObject->allowedToLoot(playerObject->getId(), playerObject->getGroupId()))
+        {
+            // Player do not have permission to loot this corpse.
+            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "no_corpse_permission"), playerObject);
+        }
+        else if (!LootManager::inReach(playerObject, creatureObject))
+        {
+            // The client only sends it from nearby.
+            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), playerObject);
+        }
+        else
         {
             // Creature Inventory.
             Inventory* inventory = dynamic_cast<Inventory*>(creatureObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
@@ -348,9 +359,6 @@ void ObjectController::lootAll(uint64 targetId, PlayerObject* playerObject)
 			if (inventory && playerInventory)
             {
                 // Looks like we have valid input, now handle it!
-
-                int32 lootedCredits = inventory->getCredits();
-                inventory->setCredits(0);
 
                 // Take every item from the creature inventory. Loop over a copy
                 // of the ids: taking an item changes the inventory. (The loop
@@ -370,8 +378,9 @@ void ObjectController::lootAll(uint64 targetId, PlayerObject* playerObject)
 
                     // TODO: handle containers and resource containers etc...
                     // Assume size is 1 slot. When the player's inventory is
-                    // full, the rest stays on the corpse.
-                    if (!playerInventory->checkSlots(1))
+                    // full, the rest stays on the corpse. What he has taken
+                    // already is still on its way from the database.
+                    if (!playerInventory->checkSlots(static_cast<uint8>(lootedItems + 1)))
                     {
                         break;
                     }
@@ -396,103 +405,31 @@ void ObjectController::lootAll(uint64 targetId, PlayerObject* playerObject)
                     lootedItems++;
                 }
 
-                // This is used as "have we lotted anything?"
-                // TODO: More accurate loot messages when there are items left, inventory full etc...
-                if (lootedCredits > 0 || lootedItems > 0)
+                const int32 left = static_cast<int32>(inventory->getObjects()->size());
+                if (left > 0)
                 {
-                    if (lootedItems > 0)
-                    {
-                        // "You have completely looted the corpse of all items."
-                        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "corpse_looted"), playerObject);
-                    }
-
-                    if (lootedCredits > 0)
-                    {
-                        if (playerObject->getGroupId() != 0)
-                        {
-                            // We are grouped. Split the credits with the group members in range.
-                            PlayerList inRangeMembers = playerObject->getInRangeGroupMembers(false);
-
-                            // Number of additional members.
-                            int32 noOfMembers = inRangeMembers.size();
-                            int32 splittedCredits = lootedCredits/(noOfMembers + 1);
-
-                            int8 str[64];
-                            sprintf(str,"%u", lootedCredits);
-                            BString lootCreditsString(str);
-                            lootCreditsString.convert(BSTRType_Unicode16);
-
-                            if (splittedCredits == 0)
-                            {
-                                // To little to split.
-                                // "GROUP] You split %TU credits and receive %TT credits as your share."
-                                gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split_coins_self", lootCreditsString.getUnicode16(), lootCreditsString.getUnicode16(), L""), playerObject);
-                                // "There are insufficient group funds to split"
-                                gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "nsf_to_split", 0, 0, 0, splittedCredits), playerObject);
-                            }
-                            else
-                            {
-                                int32 totalProse = lootedCredits;
-                                PlayerList::iterator it	= inRangeMembers.begin();
-                                while (it != inRangeMembers.end())
-                                {
-                                    // "[GROUP] You receive %DI credits as your share."
-                                    gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split", 0, 0, 0, splittedCredits), playerObject);
-
-                                    // Now we need to add the credits to player inventory.
-                                    Inventory* playerInventory = dynamic_cast<Inventory*>((*it)->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-                                    if (playerInventory)
-                                    {
-                                        playerInventory->updateCredits(splittedCredits);
-                                    }
-                                    totalProse -= splittedCredits;
-                                    ++it;
-                                }
-
-                                int8 str[64];
-                                sprintf(str,"%u", totalProse);
-                                BString splitedLootCreditsString(str);
-                                splitedLootCreditsString.convert(BSTRType_Unicode16);
-
-                                // "GROUP] You split %TU credits and receive %TT credits as your share."
-                                gMessageLib->SendSystemMessage(::common::OutOfBand("group", "prose_split_coins_self", splitedLootCreditsString.getUnicode16(), lootCreditsString.getUnicode16(), L""), playerObject);
-
-                                // Now we need to add the credits to our own inventory.
-                                Inventory* playerInventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-                                if (playerInventory)
-                                {
-                                    playerInventory->updateCredits(totalProse);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_coin_loot_no_target", 0, 0, 0, lootedCredits), playerObject);
-
-                            // Now we need to add the credits to our own inventory.
-                            Inventory* playerInventory = dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-                            if (playerInventory)
-                            {
-                                playerInventory->updateCredits(lootedCredits);
-                            }
-                        }
-                    }
+                    // "You were unable to loot %DI item(s) from %TT."
+                    gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "prose_incomplete_loot", "", "", creatureObject->getSpeciesGroup().getAnsi(),
+                        creatureObject->getSpeciesString().getAnsi(), "", "", left, 0.0f), playerObject);
                 }
-                else
+                else if (lootedItems > 0)
                 {
-                    // TODO: Another message for "loot all"!!!
+                    // "You have completely looted the corpse of all items."
+                    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "corpse_looted"), playerObject);
+                }
 
+                if (gLootManager->shareCredits(creatureObject, playerObject) <= 0 && lootedItems <= 0 && left <= 0)
+                {
                     // @error_message:corpse_empty "You find nothing else of value on the selected corpse."
                     gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "corpse_empty"), playerObject);
                 }
-                // Put this creaure in the pool of delayed destruction and remove the corpse from scene.
-                gWorldManager->addCreatureObjectForTimedDeletion(creatureObject->getId(), LootedCorpseTimeout);
+                // Put this creaure in the pool of delayed destruction and remove the corpse from scene. With something left on it
+                // it stays its time, for him to make room or for his group.
+                if (left == 0)
+                {
+                    gWorldManager->addCreatureObjectForTimedDeletion(creatureObject->getId(), LootedCorpseTimeout);
+                }
             }
-        }
-        else
-        {
-            // Player do not have permission to loot this corpse.
-            gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "no_corpse_permission"), playerObject);
         }
     }
 }

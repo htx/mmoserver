@@ -52,7 +52,7 @@ namespace
 // how long a request to trade can be answered
 const uint64 kInvitationTime = 30000;
 
-// containers can't be put into each other deeper than this
+// containers can't be put into each other deeper than this; sf_SliceCarried looks as far
 const int kMaxDepth = 10;
 
 Inventory* inventoryOf(PlayerObject* player)

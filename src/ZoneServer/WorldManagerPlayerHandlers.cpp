@@ -73,6 +73,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ResourceManager.h"
 #include "SchematicManager.h"
 #include "Shuttle.h"
+#include "SlicingManager.h"
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
 #include "TicketCollector.h"
@@ -327,6 +328,11 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
     gTradeManager->abortTrade(playerObject);
     // nor does an image design
     gEntertainerManager->leaveImageDesign(playerObject);
+    // nor does slicing: the client starts without its window
+    if (gSlicingManager)
+    {
+        gSlicingManager->forget(playerObject);
+    }
 
     gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
     playerObject->setCraftingSession(NULL);

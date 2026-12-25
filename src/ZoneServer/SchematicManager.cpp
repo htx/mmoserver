@@ -41,6 +41,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
+#include <cppconn/resultset.h>
+
 //======================================================================================================================
 
 bool SchematicManager::mInsFlag = false;
@@ -63,7 +65,17 @@ SchematicManager::SchematicManager(Database* database)
     // load experimentation groups
     //gLogger->log(LogManager::DEBUG,"Finished Loading Experimentation Groups.");
     mDatabase->executeSqlAsync(this,new(mDBAsyncPool.ordered_malloc()) ScMAsyncContainer(ScMQuery_ExperimentationGroups),"SELECT * FROM %s.draft_experiment_groups ORDER BY id",mDatabase->galaxy());
-    
+
+    // without migration 181 there are none
+    if (DatabaseResult* result = mDatabase->executeSynchSql("SELECT d.weightsbatch_id, m.skillmod_id FROM %s.schematic_assembly_mods m INNER JOIN %s.draft_schematics d ON (d.group_id = m.schematic_group)",
+        mDatabase->galaxy(), mDatabase->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            mAssemblyMods[result->getResultSet()->getUInt(1)] = result->getResultSet()->getUInt(2);
+        }
+        mDatabase->destroyResult(result);
+    }
 }
 
 //======================================================================================================================
@@ -94,6 +106,14 @@ SchematicManager::~SchematicManager()
 
     mInsFlag = false;
     delete(mSingleton);
+}
+
+//======================================================================================================================
+
+uint32 SchematicManager::getAssemblyMod(uint32 weightsBatchId) const
+{
+    const auto mod = mAssemblyMods.find(weightsBatchId);
+    return mod != mAssemblyMods.end() ? mod->second : 0;
 }
 
 //======================================================================================================================

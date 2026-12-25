@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Item.h"
 #include "PlayerObject.h"
+#include "SlicingManager.h"
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
 #include "DatabaseManager/Database.h"
@@ -96,13 +97,20 @@ void Item::prepareCustomRadialMenuInCell(CreatureObject* creatureObject, uint8 i
 void Item::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
     //thats handled by the specific items as these are very heterogen
+
+    // Without an entry of ours there is no menu: the client's own goes back to it.
+    PlayerObject* player = dynamic_cast<PlayerObject*>(creatureObject);
+    if (player && gSlicingManager)
+    {
+        mRadialMenu = gSlicingManager->menuFor(player, this);
+    }
 }
 
 //=============================================================================
 
 void Item::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 {
-    if(dynamic_cast<PlayerObject*>(srcObject))
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(srcObject))
     {
         switch(messageType)
         {
@@ -123,6 +131,10 @@ void Item::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         break;
 
         default:
+            if (gSlicingManager)
+            {
+                gSlicingManager->menuChosen(player, this, messageType);
+            }
             break;
         }
     }

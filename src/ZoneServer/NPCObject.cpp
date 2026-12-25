@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Heightmap.h"
 #include "CellObject.h"
 #include "GroupManager.h"
+#include "LootManager.h"
 #include "PlayerObject.h"
 #include "SkillManager.h"
 #include "WorldManager.h"
@@ -69,6 +70,7 @@ NPCObject::NPCObject()
     , mBaseAggro(0)
     , mCellIdForSpawn(0)
     , mLootAllowedById(0)
+    , mLootBestFighter(0)
     , mLootGroupId(0)
     , mNpcTemplateId(0)
     , mRespawnDelay(0)
@@ -453,7 +455,7 @@ bool NPCObject::attackerHaveAggro(uint64 attackerId)
 //	loot rights for the player or the group that did the most.
 //
 
-void NPCObject::updateAttackersXp(void)
+void NPCObject::updateAttackersXp(uint64 opponent)
 {
 
     // The civil war: each player who damaged a side's NPC earns faction
@@ -481,7 +483,23 @@ void NPCObject::updateAttackersXp(void)
         }
     }
 
+    // Before the experience takes the shares.
+    const bool byPlayers = mDamageShares.playersPart() * 100 >= (gLootManager ? gLootManager->playersShare() : 50)
+        && !mDamageShares.players().empty();
+    const bool byNobody = mDamageShares.empty();
     _grantExperience();
+
+    // Those whom other NPCs brought down carry nothing: at the battle sites they fall all the time while somebody
+    // is near (KNOWN_ISSUES #162).
+    if (!byPlayers)
+    {
+        // Killed by a script: the tutorial's pirate and his grenade, before anybody has hit him.
+        if (byNobody)
+        {
+            mLootAllowedById = opponent;
+        }
+        return;
+    }
 
     // The loot rights. If a player has made damage before or after he was a group member, that damage will not count
     // into the group damage. It will be added to his damage as an individual player.
@@ -526,6 +544,16 @@ void NPCObject::updateAttackersXp(void)
 
     // An individual player did the most damage, or a group.
     this->mLootAllowedById = topDamageByPlayer >= topDamageByGroup ? topPlayerId : groupTopId;
+
+    int32 best = -1;
+    for (const DamageDealer* dealer : mDamageDealers)
+    {
+        if (dealer->mGroupId && dealer->mGroupId == mLootAllowedById && dealer->mDamage > best)
+        {
+            best = dealer->mDamage;
+            mLootBestFighter = dealer->mPlayerId;
+        }
+    }
 }
 
 //=============================================================================
@@ -667,6 +695,15 @@ void NPCObject::_grantExperience(void)
 
 bool NPCObject::allowedToLoot(uint64 targetId, uint64 groupId)
 {
-    return ((targetId == mLootAllowedById) || (groupId == mLootAllowedById));
+    if (!mLootAllowedById)
+    {
+        return false;
+    }
+    if (targetId == mLootAllowedById || groupId == mLootAllowedById)
+    {
+        return true;
+    }
+    // The group has broken up: the corpse would be nobody's.
+    return targetId == mLootBestFighter && gGroupManager->getZoneMembers(mLootAllowedById).empty();
 }
 

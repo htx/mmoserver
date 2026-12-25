@@ -53,6 +53,7 @@ enum ItemFamily
     ItemFamily_Mission					= 23,
     ItemFamily_Powerup					= 24,
     ItemFamily_Scout					= 25,
+    ItemFamily_Slicing					= 27,
     ItemFamily_Hopper					= 29,
     ItemFamily_FactoryCrate				= 30,
     ItemFamily_Terminal                 = 31,
@@ -279,7 +280,18 @@ enum ItemType
     ItemType_Firework_Show				= 1762,
 
     // cubes
-    ItemType_Generic_ChanceCube			= 1739
+    ItemType_Generic_ChanceCube			= 1739,
+
+    // slicing tools
+    ItemType_ArmorUpgradeKit			= 2265,
+    ItemType_FlowAnalyzerNode			= 2266,
+    ItemType_PrecisionLaserKnife		= 2267,
+    ItemType_MolecularClamp				= 2268,
+    ItemType_WeaponUpgradeKit			= 2269,
+
+    // a locked one that a smuggler opens becomes the other
+    ItemType_LockedContainer			= 3413,
+    ItemType_UnlockedContainer			= 3414
 };
 
 //=============================================================================

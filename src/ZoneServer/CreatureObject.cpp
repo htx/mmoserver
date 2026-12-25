@@ -1075,6 +1075,13 @@ void CreatureObject::incap()
 
 void CreatureObject::die(uint64 killerId)
 {
+    // Only once: a script may kill somebody a player has just brought down (the tutorial's pirate and his grenade).
+    // The damage is settled by then, and whose loot it is would be forgotten.
+    if (isDead())
+    {
+        return;
+    }
+
     gScriptEngine->raiseEvent(ScriptEvent("creature_died", getId(), killerId)
         .set("is_player", (dynamic_cast<PlayerObject*>(this) != NULL) ? 1.0 : 0.0));
 
@@ -1290,13 +1297,13 @@ void CreatureObject::die(uint64 killerId)
         if (NPCObject* npc = dynamic_cast<NPCObject*>(this))
         {
             // Give XP to the one(s) attacking me.
-            npc->updateAttackersXp();
+            npc->updateAttackersXp(opponents.empty() ? 0 : opponents.front());
 
             // A lair in waves hears of the death now, not when the corpse goes.
             if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(npc))
             {
                 // Its loot, into the corpse (LootManager).
-                if (gLootManager)
+                if (gLootManager && creature->hasLooter())
                 {
                     gLootManager->dropLoot(creature);
                 }

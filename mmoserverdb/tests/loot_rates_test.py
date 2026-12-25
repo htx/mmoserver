@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Compares the loot tables of a database (migrations 195 and 196) with what they should give, by loot_odds (docs/LOOT.md).
+
+The numbers below are typed in from docs/LOOT.md, not read from anywhere, so a mistyped chance or pool in a migration
+shows. Whoever changes the loot on purpose changes them here too. Three questions:
+
+- Has the loader left out any row ("left out:")? Such things would stop dropping with nothing but a line in the zone's log.
+- Do the six level bands and some well-known enemies have the rates and credits they should have?
+- Do the dice give what the tables say, for every template (loot_odds --Check)? The seed is fixed: the same tables give the same answer.
+
+It only reads, so any database will do, but a server that has tuned its loot fails, of course.
+
+    loot_rates_test.py build/debug/bin/loot_odds [--host 127.0.0.1] [--port 3306] [--user root] [--kills 20000]
+
+The password comes from MYSQL_PWD.
+
+Needs PyMySQL (as the portal does).
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+import pymysql
+
+# a level in the band: percent of anything, and of that junk, parts for kits, weapons, clothes, armor
+BANDS = {
+    5: (20, 45, 25, 12, 14, 4),
+    15: (22, 42, 25, 14, 14, 5),
+    30: (25, 35, 25, 18, 14, 8),
+    55: (30, 26, 20, 24, 16, 14),
+    95: (35, 18, 18, 28, 18, 18),
+    150: (45, 10, 10, 35, 20, 25),
+}
+POOLS = ("junk", "kit_parts", "arms", "finery", "armor")
+SECOND = 1.1            # one more thing in one of ten cases
+LOCKED = 5              # percent of the humanoids
+
+# name: one of the band's levels (None: no general roll), credits on average, its own junk and percent of it, percent of its own things
+NPCS = {
+    "meatlump_buffoon": (5, 25, ("junk_meatlump", 70), {}),
+    "crackdown_stormtrooper": (55, 125, ("junk_soldier", 30), {"imperial_arms": 5}),
+    "crackdown_dark_trooper": (55, 35 * 5.5, ("junk_soldier", 30), {"imperial_arms": 5}),
+    "canyon_corsair_captain": (55, 350, ("junk_corsair", 70), {}),
+    "nightsister_ranger": (95, 712.5, None, {"finery": 4, "nightsister_arms": 4}),
+    "tusken_raider": (15, 60, ("junk_tusken", 30), {"tusken_arms": 6, "tusken_clothes": 5}),
+    "jawa_warlord": (5, 40, ("junk_jawa", 30), {"jawa": 15}),
+    "corsec_trooper": (5, 35, None, {"rogue_corsec": 20}),
+    "aakuan_champion": (30, 150, ("junk_aakuan", 70), {"aakuan": 4}),
+    "janta_warrior": (95, 800, None, {"janta_arms": 6}),
+    # bones and skulls: 60%, then 40% for each one more, up to four
+    "canyon_krayt_dragon": (None, 0, None, {"krayt": 60 * (1 + .4 + .4 ** 2 + .4 ** 3), "arms": 2.5, "armor": 2.5}),
+    "kliknik_worker": (None, 0, None, {}),
+    "imperial_probot_drone": (None, 0, None, {}),
+    "bandit": (None, 50, None, {}),                 # the tutorial's pirate
+}
+
+# What the swganh wiki's "Wearables List (Game Mechanics)" has as a reward, a perk or from one place that isn't here
+# (tools/reference/loot_groups_sql.py): not in the pool of ordinary clothes.
+NOT_LOOTED = """jacket_ace_imperial jacket_ace_privateer jacket_ace_rebel double_bandolier mercenary_bandolier multipocket_bandolier
+    bodysuit_bwing bodysuit_sarlacc_coverall bodysuit_atat necklace_ice_pendant necklace_nyax goggles_s01 goggles_s02 goggles_s03 goggles_s04
+    goggles_s05 goggles_s06 hat_imp_s01 rebreather shirt_s03_rebel robe_prefect_talmont robe_inquisitor""".split()
+
+failures = 0
+
+
+def expect(what, ok, more=""):
+    global failures
+    failures += not ok
+    if not ok or not more:
+        print(("ok    " if ok else "FAIL  ") + what + (": " + more if more else ""))
+
+
+def promised(level, junk=None, own=None):
+    """How many of 1000 kills should bring something from each pool."""
+    rates = {}
+    if level:
+        anything, *shares = BANDS[level]
+        rates = {pool: anything * 10 * SECOND * share / 100 for pool, share in zip(POOLS, shares)}
+        rates["locked_container"] = LOCKED * 10
+    if junk:
+        rates[junk[0]] = rates["junk"] * junk[1] / 100
+        rates["junk"] -= rates[junk[0]]
+    for pool, percent in (own or {}).items():
+        rates[pool] = rates.get(pool, 0) + percent * 10
+    return rates
+
+
+def compare(what, block, credits, rates):
+    found = re.search(r"by the tables ([\d.]+)", block)
+    expect(f"{what}, credits", found and abs(float(found[1]) - credits) < .06, f"{found and found[1]} instead of {credits:g}")
+    tables = {pool: float(rate) for pool, rate in re.findall(r"^  (\w+) +[\d.]+ of 1000; by the tables ([\d.]+)", block, re.M)}
+    for pool in sorted(rates.keys() | tables.keys()):
+        expect(f"{what}, {pool}", abs(tables.get(pool, 0) - rates.get(pool, 0)) < .011, f"{tables.get(pool, 0):g} instead of {rates.get(pool, 0):g} of 1000")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("loot_odds")
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=3306)
+    parser.add_argument("--user", default="root")
+    parser.add_argument("--kills", type=int, default=20000, help="of each template")
+    args = parser.parse_args()
+    password = os.environ.get("MYSQL_PWD", "")
+
+    def odds(npc, kills, check=0):
+        with tempfile.TemporaryDirectory() as folder:       # it reads config/general.cfg where it is started
+            os.mkdir(os.path.join(folder, "config"))
+            with open(os.path.join(folder, "config", "general.cfg"), "w") as config:
+                config.write(f"DBServer = {args.host}\nDBPort = {args.port}\nDBUser = {args.user}\nDBPass = {password}\n")
+            command = [os.path.abspath(args.loot_odds), f"--Kills={kills}", "--Seed=1", f"--Check={check}"] + ([npc] if npc else [])
+            run = subprocess.run(command, cwd=folder, capture_output=True, text=True)
+        if run.returncode not in (0, 1) or run.stderr:
+            sys.exit(f"loot_odds: {run.returncode} {run.stderr}")
+        return run
+
+    everybody = odds("%", args.kills, 1)
+    left_out = re.findall(r"^left out: .*", everybody.stdout, re.M)
+    expect("no row is left out", not left_out, "\n      ".join(left_out))
+    blocks = {block.split(" (", 1)[0]: block for block in re.split(r"\n(?=\S)", everybody.stdout) if "loot level" in block}
+    expect("there are templates", len(blocks) > 1000, "" if len(blocks) > 1000 else str(len(blocks)))
+    off = [f"{name}: {line.strip()}" for name, block in blocks.items() for line in block.splitlines() if line.endswith("OFF")]
+    expect("the dice give what the tables say", everybody.returncode == 0 and not off, "\n      ".join(off))
+
+    bands = [block for block in re.split(r"\n(?=\S)", odds("", 1).stdout) if block.startswith("level ")]
+    expect("six bands", len(bands) == len(BANDS), "" if len(bands) == len(BANDS) else str(len(bands)))
+    for level, block in zip(BANDS, bands):
+        name = block.split(" (", 1)[0]
+        expect(f"the band of level {level}", name == f"level {level}", "" if name == f"level {level}" else name)
+        compare(name, block, level * min(max(5 + (level - 30) / 10, 5), 10), promised(level))
+    for name, (level, credits, junk, own) in NPCS.items():
+        if name not in blocks:
+            expect(name, False, "no such template")
+            continue
+        before = failures
+        compare(name, blocks[name], credits, promised(level, junk, own))
+        if failures == before:
+            expect(f"{name} has what it should have", True)
+
+    db = pymysql.connect(host=args.host, port=args.port, user=args.user, password=password, database="swganh")
+    with db.cursor() as cursor:
+        cursor.execute("SELECT t.object_string FROM loot_pool_items p JOIN item_types t ON t.id = p.item_type_id WHERE p.pool = 'finery'")
+        clothes = {re.sub(r".*/shared_|\.iff$", "", template) for template, in cursor.fetchall()}
+    rewards = sorted(clothes.intersection(NOT_LOOTED))
+    expect("no rewards among the ordinary clothes", clothes and not rewards, " ".join(rewards) if clothes else "no clothes at all")
+
+    print(f"{failures} failed" if failures else "all right")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

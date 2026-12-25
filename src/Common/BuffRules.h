@@ -111,7 +111,8 @@ inline PoolValues MoveMaximum(PoolValues pool, int32_t amount, bool taken)
 
     // Wounds that only a buff had room for go with it, and leave a point. But nothing that is
     // taken from the creature's own maximum heals it.
-    pool.wounds = std::max(std::min(pool.wounds, std::max(pool.maximum, pool.own) - pool.encumbrance - 1), 0);
+    // Armour doesn't either: it hides them only (ShownWounds).
+    pool.wounds = std::max(std::min(pool.wounds, std::max(pool.maximum, pool.own) - 1), 0);
     // Who is incapacitated stays so.
     pool.current = pool.current > 0 ? std::max(std::min(pool.current + change, pool.Usable()), 1) : pool.current;
     return pool;
@@ -140,11 +141,51 @@ inline PoolValues ChangeWounds(PoolValues pool, int32_t wounds)
         wounds = wounds > 0 ? std::max(pool.current - 1, 0) : pool.current - 1;
     }
     pool.wounds = std::max(pool.wounds + wounds, 0);
-    if (pool.wounds + pool.current >= pool.maximum)
-    {
-        pool.current = std::min(pool.current, pool.Usable());
-    }
+    pool.current = std::min(pool.current, pool.Usable());
     return pool;
+}
+
+// What armour takes from a secondary stat, which always is as high as it can be: whatever
+// came first, armour, buff or wound, it ends up the same. Health, action and mind never have
+// an encumbrance.
+inline PoolValues ChangeEncumbrance(PoolValues pool, int32_t encumbrance)
+{
+    pool.encumbrance = std::max(encumbrance, 0);
+    pool.current = pool.Usable();
+    return pool;
+}
+
+// What a pool gets back in a second. Below a whole point, as under heavy armour, it adds up in
+// `rest` until there is one: else such a pool would never fill up again.
+inline int32_t RegeneratedPoints(float rate, float& rest)
+{
+    if (rate >= 1.0f)
+    {
+        return static_cast<int32_t>(rate);
+    }
+    rest += std::max(rate, 0.0f);
+    if (rest < 1.0f)
+    {
+        return 0;
+    }
+    rest -= 1.0f;
+    return 1;
+}
+
+// What a scouts' camp gives a pool at a time: the regeneration and twice the camp's part of it.
+// Below a whole point a second it is as much less than at one, and adds up too.
+inline int32_t CampPoints(float rate, float modifier, float& rest)
+{
+    const int32_t whole = std::max(static_cast<int32_t>(rate), 1);
+    const int32_t points = whole + static_cast<int32_t>(whole * modifier) * 2;
+    if (rate >= 1.0f)
+    {
+        return points;
+    }
+    rest += points * std::max(rate, 0.0f);
+    const int32_t full = static_cast<int32_t>(rest);
+    rest -= full;
+    return full;
 }
 
 // The last part of a spice: what it gave falls to its opposite and comes back ("After the

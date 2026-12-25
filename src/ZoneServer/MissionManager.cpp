@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Item.h"
 #include "ObjectFactory.h"
 #include "SchematicManager.h"
+#include "SlicingManager.h"
 #include "Buff.h"
 #include "CreatureObject.h"
 #include "Datapad.h"
@@ -517,6 +518,10 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
         return;
     }
 
+    // A smuggler has sliced a terminal: this list pays more, the next one doesn't.
+    const int32 more = player->getBuffAmount(kSlicedPay);
+    bool paysMore = false;
+
     MissionList::iterator it = mission_bag->getMissions()->begin();
     while(it != mission_bag->getMissions()->end())
     {
@@ -568,6 +573,13 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
             mission->clear();
             mission->setRefreshCount(0);
         }
+        else if(more)
+        {
+            // more faction points too (Smuggler FAQ v1.47); the same percentage is our own choice
+            mission->setReward(static_cast<int>(common::RaisedPay(mission->getReward(), more)));
+            mission->setFaction(mission->getFaction(), static_cast<int32>(common::RaisedPay(mission->getFactionPoints(), more)));
+            paysMore = true;
+        }
 
         gMessageLib->sendMISO_Delta(mission, player);
 
@@ -575,6 +587,12 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
         ++it;
     }
 
+    // Kept if nothing came of it: the other side's terminal gives him no missions.
+    if(paysMore)
+    {
+        player->useBuffs(kSlicedPay);
+        LOG(INFO) << "Mission list: " << more << "% more for player " << player->getId() << " at the sliced terminal " << terminal_id;
+    }
 
 }
 

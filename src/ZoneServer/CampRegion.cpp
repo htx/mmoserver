@@ -56,6 +56,7 @@ CampRegion::CampRegion() : RegionObject()
 
     mAbandoned		= false;
     mXp				= 0;
+    mHealingDone	= 0;
 
 
     mSetUpTime = gWorldManager->GetCurrentGlobalTick();
@@ -309,20 +310,11 @@ void	CampRegion::applyHAMHealing(Object* object)
     Ham* hamz = player->getHam();
 
     //Heal the Ham
-    int32 HealthRegenRate = hamz->getHealthRegenRate();
-    int32 ActionRegenRate = hamz->getActionRegenRate();
-    int32 MindRegenRate = hamz->getMindRegenRate();
-
-    //Because we tick every 2 seconds, we need to double this.
-    HealthRegenRate += (int32)(HealthRegenRate * mHealingModifier) * 2;
-    ActionRegenRate += (int32)(ActionRegenRate * mHealingModifier) * 2;
-    MindRegenRate	+= (int32)(MindRegenRate * mHealingModifier) * 2;
-
     if(hamz->mHealth.getModifiedHitPoints() - hamz->mHealth.getCurrentHitPoints() > 0)
     {
         //Regen Health
         int32 oldVal = hamz->mHealth.getCurrentHitPoints();
-        hamz->updatePropertyValue(HamBar_Health,HamProperty_CurrentHitpoints, HealthRegenRate);
+        hamz->updatePropertyValue(HamBar_Health,HamProperty_CurrentHitpoints, hamz->campPoints(0, mHealingModifier));
         mHealingDone += hamz->mHealth.getCurrentHitPoints() - oldVal;
     }
 
@@ -330,7 +322,7 @@ void	CampRegion::applyHAMHealing(Object* object)
     {
         //Regen Action
         int32 oldVal = hamz->mAction.getCurrentHitPoints();
-        hamz->updatePropertyValue(HamBar_Action,HamProperty_CurrentHitpoints, ActionRegenRate);
+        hamz->updatePropertyValue(HamBar_Action,HamProperty_CurrentHitpoints, hamz->campPoints(1, mHealingModifier));
         mHealingDone += hamz->mAction.getCurrentHitPoints() - oldVal;
     }
 
@@ -338,7 +330,7 @@ void	CampRegion::applyHAMHealing(Object* object)
     {
         //Regen Mind
         int32 oldVal = hamz->mMind.getCurrentHitPoints();
-        hamz->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, MindRegenRate);
+        hamz->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, hamz->campPoints(2, mHealingModifier));
         mHealingDone += hamz->mMind.getCurrentHitPoints() - oldVal;
     }
 

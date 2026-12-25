@@ -43,6 +43,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "JunkManager.h"
 #include "Item.h"
+#include "LootManager.h"
 #include "ManufacturingSchematic.h"
 #include "MissionObject.h"
 #include "NPCObject.h"
@@ -175,6 +176,14 @@ void ObjectController::_handleOpenContainer(uint64 targetId,Message* message,Obj
 			return;
 		}
 
+		// Only a smuggler gets it open (SlicingManager), or spoils its lock.
+		Item* locked = dynamic_cast<Item*>(itemObject);
+		if (locked && locked->getItemType() == ItemType_LockedContainer)
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("slicing/slicing", locked->hasInternalAttribute("slice") ? "broken" : "locked"), playerObject);
+			return;
+		}
+
 		bool aContainer = false;
 
 		gScriptEngine->raiseEvent(ScriptEvent("container_opened", targetId, playerObject->getId()));
@@ -287,12 +296,17 @@ bool ObjectController::checkContainingContainer(uint64 containingContainer, uint
 		}
 
 		// A corpse we may loot: a dead creature's inventory, with loot
-		// rights (the same check as the corpse's loot radial).
+		// rights and near it (the same checks as the corpse's loot radial).
 		NPCObject* corpse = dynamic_cast<NPCObject*>(gWorldManager->getObjectById(containingContainer - INVENTORY_OFFSET));
 		PlayerObject* looter = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
 		if (corpse && looter && corpse->isDead()
 			&& corpse->allowedToLoot(playerId, looter->getGroupId()))
 		{
+			if (!LootManager::inReach(looter, corpse))
+			{
+				gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), looter);
+				return false;
+			}
 			Inventory* corpseInventory = dynamic_cast<Inventory*>(corpse->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
 			if (corpseInventory && corpseInventory->getId() == containingContainer)
 			{

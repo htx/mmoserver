@@ -472,10 +472,6 @@ NPCObject* NonPersistentNpcFactory::createNonPersistentNpc(const NpcTemplates::N
         {
             // attackableNpc->equipSecondaryWeapon();
         }
-
-// Should be handle by "loot manager"
-        // Let's put some credits in the inventory.
-        npcInventory->setCredits((gRandom->getRand()%25) + 10);
     }
     else
     {

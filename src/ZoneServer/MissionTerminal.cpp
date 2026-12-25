@@ -26,15 +26,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "MissionTerminal.h"
 #include "PlayerObject.h"
-#include "Tutorial.h"
-#include "WorldConfig.h"
-#include "MessageLib/MessageLib.h"
+#include "SlicingManager.h"
+
+#include <string>
 
 //=============================================================================
 
 MissionTerminal::MissionTerminal() : Terminal()
 {
-    mRadialMenu = RadialMenuPtr(new RadialMenu());
 }
 
 //=============================================================================
@@ -47,6 +46,33 @@ MissionTerminal::~MissionTerminal()
 
 void MissionTerminal::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
+    // Without an entry of ours there is no menu: the client's own goes back to it.
+    PlayerObject* player = dynamic_cast<PlayerObject*>(creatureObject);
+    if (player && gSlicingManager)
+    {
+        mRadialMenu = gSlicingManager->menuFor(player, this);
+    }
+}
+
+//=============================================================================
+
+void MissionTerminal::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(srcObject);
+    if (player && gSlicingManager)
+    {
+        gSlicingManager->menuChosen(player, this, messageType);
+    }
+}
+
+//=============================================================================
+
+bool MissionTerminal::givesMissions()
+{
+    // the kinds that MissionManager::listRequest knows
+    const std::string kind = getName().getAnsi();
+    return kind == "terminal_mission" || kind == "terminal_mission_scout" || kind == "terminal_mission_artisan"
+        || kind == "terminal_mission_entertainer" || kind == "terminal_mission_imperial" || kind == "terminal_mission_rebel";
 }
 
 

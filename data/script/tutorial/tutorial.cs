@@ -793,6 +793,10 @@ internal sealed class TutorialRun(Player player) : ProgressScript(player)
                 {
                     Says(bandit, "pirate_taunt3");      // "...A GRENADE!"
                     await Sleep(2);
+                    if (IsDead(bandit))                 // shot in the meantime
+                    {
+                        break;
+                    }
                     Says(bandit, "pirate_taunt4");      // "...This grenade is defective!  Oh no!"
                     await Sleep(0.25);
                     bandit.Effect("clienteffect/combat_grenade_proton.cef", Player);

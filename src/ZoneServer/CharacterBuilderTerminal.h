@@ -226,6 +226,7 @@ private:
     //Tools
     BStringVector			mSurveyToolMenu;
     BStringVector			mCraftingToolMenu;
+    BStringVector			mSlicingToolMenu;
     //Weapons
     BStringVector			mMeleeMenu;
     BStringVector			mRangedMenu;

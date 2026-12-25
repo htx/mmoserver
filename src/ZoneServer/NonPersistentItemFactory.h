@@ -29,6 +29,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_NON_PERSISTENT_ITEM_FACTORY_H
 
 #include "FactoryBase.h"
+#include "NpcTemplates.h"
+
+#include <set>
+#include <unordered_map>
 
 #define	 gNonPersistentItemFactory	NonPersistentItemFactory::Instance()
 
@@ -65,6 +69,11 @@ public:
     void			requestObject(ObjectFactoryCallback* ofCallback,uint64 id,uint16 subGroup,uint16 subType,DispatchClient* client);
     void			requestObject(ObjectFactoryCallback* ofCallback,uint64 id, uint64 newId);
 
+    // Reads these item types with their standard values, once at the zone's start. Waits for the database.
+    void			loadTypes(const std::set<uint32>& types);
+    // A temporary item of a type that was loaded, at once; NULL if it wasn't.
+    Item*			createItem(uint32 type, uint64 newId) const;
+
 protected:
     NonPersistentItemFactory(Database* database);
     ~NonPersistentItemFactory();
@@ -76,7 +85,18 @@ private:
     void			_setupDatabindings();
     void			_destroyDatabindings();
 
+    struct Type
+    {
+        uint32						family;
+        BString						model, name, nameFile, detailFile;
+        NpcTemplates::Attributes	attributes;
+    };
+
     Item* _createItem(DatabaseResult* result, uint64 newId);
+    static Item* _newItem(uint32 family);
+
+    std::unordered_map<uint32, NpcTemplates::AttributeKey>	mKeys;
+    std::unordered_map<uint32, Type>						mTypes;
 
     static NonPersistentItemFactory*	mSingleton;
     DataBinding*	mItemIdentifierBinding;

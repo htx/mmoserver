@@ -199,7 +199,10 @@ unsigned int
     SUI_Window_Vendor_List,
     SUI_Window_Vendor_RemoveFar,
     SUI_Window_Vendor_Pay,
-    SUI_Window_Vendor_Take
+    SUI_Window_Vendor_Take,
+
+    SUI_Window_Slicing,
+    SUI_Window_CharacterBuilder_ListBox_SlicingToolMenu
 
 };
 

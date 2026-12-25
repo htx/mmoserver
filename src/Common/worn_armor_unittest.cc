@@ -83,3 +83,39 @@ TEST(WornArmorTest, ABracerCountsBeforeLongGloves) {
     EXPECT_EQ(Worn({{"hands", &kLongGloves}, {"left_bracer", &kChitinLeftBracer}, {"right_bracer", &kLongGloves}}),
               wear({&kLongGloves, &kChitinLeftBracer}));
 }
+
+TEST(WornArmorTest, Ratings) {
+    EXPECT_EQ(0, common::ArmorLevel("None"));
+    EXPECT_EQ(0, common::ArmorLevel(""));
+    EXPECT_EQ(1, common::ArmorLevel("Light"));
+    EXPECT_EQ(2, common::ArmorLevel("medium"));
+    EXPECT_EQ(3, common::ArmorLevel("Heavy"));
+    EXPECT_EQ(2, common::ArmorLevel("2"));
+}
+
+TEST(WornArmorTest, WhatAPieceWeighs) {
+    EXPECT_EQ(0, common::EncumbranceOf("-"));
+    EXPECT_EQ(0, common::EncumbranceOf(""));
+    EXPECT_EQ(0, common::EncumbranceOf("NULL"));
+    EXPECT_EQ(0, common::EncumbranceOf("-5"));
+    EXPECT_EQ(0, common::EncumbranceOf("99999999999"));
+    EXPECT_EQ(150, common::EncumbranceOf("150"));
+    EXPECT_EQ(40, common::EncumbranceOf("39.5"));
+}
+
+// The suit of the guide: three layers of composite, 952/899/987 in all.
+TEST(WornArmorTest, ASuitWeighsWhatItsPiecesDo) {
+    const common::Encumbrance pieces[] = {{83, 99, 85}, {265, 114, 84}, {83, 80, 85}, {83, 83, 325}, {82, 83, 85},
+                                          {83, 83, 85}, {125, 213, 85}, {82, 79, 84}, {66, 65, 69}};
+    common::Encumbrance all;
+    for (const common::Encumbrance& piece : pieces) all.Add(piece);
+    EXPECT_TRUE(all == (common::Encumbrance{952, 899, 987}));
+}
+
+TEST(WornArmorTest, NoStatBelowOne) {
+    EXPECT_TRUE(common::CanBear(83, 299, 300));
+    EXPECT_FALSE(common::CanBear(83, 300, 300));
+    EXPECT_FALSE(common::CanBear(1, 1, -50));
+    // what doesn't weigh on a stat can't bring it down, however low it is
+    EXPECT_TRUE(common::CanBear(0, 700, 300));
+}

@@ -246,9 +246,17 @@ guide's p. 388 and pp. 394-395 say the same in short.
 - **The log** shows the damage before the armour, to everybody; the wearer then reads
   "Your ... armor prevented N points of damage." for each piece. The number over the head is
   what gets through.
+- **Encumbrance** (KNOWN_ISSUES #124; the same guide, and its worked suit as a unit test): the
+  sum over all pieces of its health part is off Strength and Constitution, of its action part
+  off Quickness and Stamina, of its mind part off Focus and Willpower. Never off health, action
+  and mind themselves. So specials cost more and the pools fill up slower,
+  but always a little: less than a point a second adds up (`common::RegeneratedPoints`).
+  A piece that would bring one of the six below 1 can't be worn; buffs and wounds count for
+  that. Whoever has it on when his buff ends keeps it on, with one point left, but can't put it
+  on again. Only crafted pieces have numbers here, ready-made ones "-".
+- **Slicing** makes a piece lighter or its effectiveness better: `docs/SLICING.md`.
 
-Not done: encumbrance (shown on crafted pieces, without effect), wear, slicing, shield
-generators. What segments and layers would add to a crafted suit is missing: the
+Not done: wear, shield generators. What segments and layers would add to a crafted suit is missing: the
 crafting data has no links for it. Weapons without a damage type in the data (some quest
 and loot weapons, `cat_wpn_damage.wpn_damage_type`) go through all armour, but they have no
 damage there either.
@@ -1069,7 +1077,7 @@ Jedi's limit of 40.
 
 - **To-hit:** a group's defence mods. Alertness doesn't help against
   Surprise Shot.
-- **Damage:** shields; armour's encumbrance and wear ("Worn armour").
+- **Damage:** shields; armour's wear ("Worn armour").
   Weapons that bleed on any hit (p. 85), resistances against bleeding and fire,
   and Fire Blankets.
 - **States:** NPCs never take cover; no cures

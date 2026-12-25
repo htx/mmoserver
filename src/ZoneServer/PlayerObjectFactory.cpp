@@ -826,9 +826,7 @@ void PlayerObjectFactory::_setupDatabindings()
     mPlayerBinding->addField(DFT_uint32,offsetof(PlayerObject,mHam.mMind.mWounds),4,156);
     mPlayerBinding->addField(DFT_uint32,offsetof(PlayerObject,mHam.mFocus.mWounds),4,157);
     mPlayerBinding->addField(DFT_uint32,offsetof(PlayerObject,mHam.mWillpower.mWounds),4,158);
-    mPlayerBinding->addField(DFT_uint32,offsetof(PlayerObject,mHam.mHealth.mEncumbrance),4,159);
-    mPlayerBinding->addField(DFT_uint32,offsetof(PlayerObject,mHam.mAction.mEncumbrance),4,160);
-    mPlayerBinding->addField(DFT_uint32,offsetof(PlayerObject,mHam.mMind.mEncumbrance),4,161);
+    // 159 to 161, the encumbrance, are not read: it is what the armour he wears says (EquipManager).
     mPlayerBinding->addField(DFT_uint32,offsetof(PlayerObject,mHam.mBattleFatigue),4,162);				 //70
 
     for(uint16 i = 0; i < 0x71; i++)
@@ -936,6 +934,9 @@ void PlayerObjectFactory::handleObjectReady(Object* object,DispatchClient* clien
             return;
 
         }
+
+        // all he wears is there, and so are his buffs
+        playerObject->mEquipManager.updateEncumbrance(false);
 
         // init equip counter
         playerObject->mEquipManager.setEquippedObjectsUpdateCounter(0);

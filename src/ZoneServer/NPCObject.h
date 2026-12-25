@@ -176,7 +176,8 @@ public:
     void				updateLootDamage(uint64 playerId, int32 damage);
     bool	attackerHaveAggro(uint64 attackerId);
     void	updateAggro(uint64 playerId, uint64 groupId, uint8 attackerPosture);
-    void	updateAttackersXp(void);
+    // opponent: a player it was fighting, 0: none
+    void	updateAttackersXp(uint64 opponent);
     // Damage about to be done to the pools, by this player with a weapon of this
     // kind (SMXpType); player 0: by a creature or an NPC.
     void	creditDamage(uint64 playerId, uint32 xpType, const MainPools& damage);
@@ -184,6 +185,10 @@ public:
         mBaseAggro = baseAggro;
     }
     bool	allowedToLoot(uint64 targetId, uint64 groupId);
+    // False: players did too little of the damage, there is nothing for anybody.
+    bool	hasLooter() const {
+        return mLootAllowedById != 0;
+    }
 
 
 private:
@@ -229,7 +234,8 @@ private:
 
     // Spawn info.
     uint64  mCellIdForSpawn;
-    uint64	mLootAllowedById;
+    uint64	mLootAllowedById;	// a player or a group; 0: nobody
+    uint64	mLootBestFighter;	// of that group: his alone if it breaks up
     uint64	mLootGroupId;
     uint64	mNpcTemplateId;
     uint64 mRespawnDelay;		// Delay before the object will respawn. Period time taken from time of destruction from world (not the same as when you "die").

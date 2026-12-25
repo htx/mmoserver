@@ -61,13 +61,13 @@ heal, trade) are in place. The gaps are in three areas:
 | Specials, including area and cone attacks | Tested | Migrations 010, 012, 013; the damage and times of 2004 (144) not in play yet |
 | Wounds, battle fatigue, bleeding | Tested | |
 | Players' worn armour in combat | Code | Migration 150; `docs/COMBAT.md`, "Worn armour" |
-| Encumbrance | Missing | |
+| Encumbrance | Code | KNOWN_ISSUES #124; `docs/COMBAT.md`, "Worn armour" |
 | Dizzy, knockdown, stun, blind, intimidate | Partial | Brawler moves tested; the rest of the states not reviewed |
 | Poison and disease (damage over time) | Missing | |
 | Duels | Code | |
 | Incapacitation, death, cloning | Tested | #24 |
 | Insurance and item decay | Partial | On death: `docs/COMBAT.md`, "Death and cloning" (#97). Not by use, and no repairs |
-| Loot from creatures and NPCs | Partial | Loot windows work (#10, #17); 996 loot templates, never checked against the guides |
+| Loot from creatures and NPCs | Partial | Credits and things by strength and by group (`LOOT.md`, #160, #163); no skill mods, attachments or better pieces yet |
 
 ### Factions and PvP
 
@@ -95,7 +95,7 @@ the boxes give is below.
 | Creature handler | Missing | Taming, pets and their commands; handler file is empty |
 | Bio-engineer | Stub | 53 lines |
 | Bounty hunter | Stub | No bounty missions or player bounties |
-| Smuggler | Partial | Feign death, spice (`SPICE.md`); no slicing |
+| Smuggler | Partial | Spice (`SPICE.md`), slicing (`SLICING.md`). `/feignDeath` does nothing yet (KNOWN_ISSUES #129) |
 | Commando | Stub | |
 | Squad leader | Stub | 108 lines; group buffs not done |
 | Politician | Missing | Needs player cities |

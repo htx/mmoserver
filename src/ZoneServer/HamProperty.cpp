@@ -210,6 +210,16 @@ void HamProperty::changeMaximum(const common::MaximumChange& change, bool fillsU
 
 //===============================================================
 
+void HamProperty::changeEncumbrance(int32 encumbrance)
+{
+    const common::PoolValues after = common::ChangeEncumbrance(_values(), encumbrance);
+    mEncumbrance = after.encumbrance;
+    mCurrentHitPoints = after.current;
+    calcModifiedHitPoints();
+}
+
+//===============================================================
+
 int32 HamProperty::getShownWounds() const
 {
     return _values().ShownWounds();

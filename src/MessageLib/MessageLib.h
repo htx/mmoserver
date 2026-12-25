@@ -76,6 +76,7 @@ class CurrentResource;
 class ConversationOption;
 class CraftingTool;
 class ActiveConversation;
+namespace common { struct Encumbrance; }
 struct ImageDesign;
 
 typedef struct tagResourceLocation ResourceLocation;
@@ -419,6 +420,7 @@ public:
 	bool				sendBankCreditsUpdate(PlayerObject* playerObject);
 	bool				sendInventoryCreditsUpdate(PlayerObject* playerObject);
 	bool				sendUpdateMovementProperties(PlayerObject* playerObject);
+	void				sendEncumbranceUpdateCreo4(PlayerObject* playerObject, const common::Encumbrance& before);
 	void				sendStateUpdate(CreatureObject* creatureObject);
 	void				sendSingleBarUpdate(CreatureObject* creatureObject);
 	void				sendPostureAndStateUpdate(CreatureObject* creatureObject);

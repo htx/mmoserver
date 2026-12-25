@@ -49,12 +49,12 @@ same way with one to five parts. `loot_kit_parts`, `loot_kit_results`.
 ## Reconstructed, to tune
 
 - Every price (`junk_items.price`): the wiki has none and suggests about 175
-  credits for the best weapon.
+  credits for the best weapon. Only what the five dealers' kits make is known: 1,000 (patch notes of
+  Publish 9, June 2004; 500 until migration 196).
 - Which ordinary dealer is of which kind: no longer known (the wiki). They
   take turns in each city.
-- The drops (`loot_rules`, `loot_pool_items`): kit parts, weapons and
-  clothes 5% each from humanoid NPCs, armour 2%, CorSec things from CorSec,
-  Jedi artifacts from Dantooine's Force cultists and Dantari.
+- The drops (`docs/LOOT.md`): kit parts, weapons, clothes and armour by the level of the humanoid, junk by
+  his group, CorSec things from CorSec, Jedi artifacts from Dantooine's Force cultists and Dantari.
 - The order of the lines in the conversations, the Theed Dender's
   exact spot, and the ordinary dealers' looks and facing.
 

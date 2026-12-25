@@ -301,7 +301,6 @@ bool MessageLib::sendBaselinesCREO_4(PlayerObject* player)
     if(!(player->isConnected()))
         return(false);
 
-    Ham*			playerHam		= player->getHam();
     SkillModsList*	playerSkillMods = player->getSkillMods();
 
     //thats the message databody
@@ -313,12 +312,13 @@ bool MessageLib::sendBaselinesCREO_4(PlayerObject* player)
     mMessageFactory->addFloat(1.0f); // acceleration mod
 
     // ham encumbrance
+    const common::Encumbrance& encumbrance = player->getEquipManager()->getEncumbrance();
     mMessageFactory->addUint32(3);
-    mMessageFactory->addUint32(3);
+    mMessageFactory->addUint32(player->getEquipManager()->restartEncumbranceUpdateCounter());
 
-    mMessageFactory->addUint32(playerHam->mHealth.getEncumbrance());
-    mMessageFactory->addUint32(playerHam->mAction.getEncumbrance());
-    mMessageFactory->addUint32(playerHam->mMind.getEncumbrance());
+    mMessageFactory->addInt32(encumbrance.health);
+    mMessageFactory->addInt32(encumbrance.action);
+    mMessageFactory->addInt32(encumbrance.mind);
 
     // skillmods
     mMessageFactory->addUint32(playerSkillMods->size());
@@ -1330,6 +1330,55 @@ bool MessageLib::sendUpdateMovementProperties(PlayerObject* playerObject)
     (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
 
     return(true);
+}
+
+//======================================================================================================================
+//
+// Creature Deltas Type 4
+// update: encumbrance, what has changed of health, action and mind
+//
+
+void MessageLib::sendEncumbranceUpdateCreo4(PlayerObject* playerObject, const common::Encumbrance& before)
+{
+    if(!(playerObject->isConnected()))
+        return;
+
+    EquipManager* equipManager = playerObject->getEquipManager();
+    const common::Encumbrance& now = equipManager->getEncumbrance();
+    const int32 values[][2] = { {before.health, now.health}, {before.action, now.action}, {before.mind, now.mind} };
+
+    uint32 count = 0;
+    for (const auto& value : values)
+    {
+        count += value[0] != value[1];
+    }
+    if(!count)
+        return;
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDeltasMessage);
+    mMessageFactory->addUint64(playerObject->getId());
+    mMessageFactory->addUint32(opCREO);
+    mMessageFactory->addUint8(4);
+
+    mMessageFactory->addUint32(12 + 7 * count);
+    mMessageFactory->addUint16(1);
+    mMessageFactory->addUint16(2);
+
+    mMessageFactory->addUint32(count);
+    mMessageFactory->addUint32(equipManager->advanceEncumbranceUpdateCounter(count));
+
+    for (uint16 i = 0; i < 3; ++i)
+    {
+        if (values[i][0] != values[i][1])
+        {
+            mMessageFactory->addUint8(2);
+            mMessageFactory->addUint16(i);
+            mMessageFactory->addInt32(values[i][1]);
+        }
+    }
+
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
 }
 
 //======================================================================================================================

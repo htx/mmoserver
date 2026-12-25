@@ -110,8 +110,11 @@ public:
     int32	getEncumbrance() {
         return mEncumbrance;
     }
-    void	setEncumbrance(int32 enc) {
-        mEncumbrance = enc;
+    // Of the six secondary stats only.
+    void	changeEncumbrance(int32 encumbrance);
+    // How high it is with its wounds, but without any armour. 0 or below during a debuff.
+    int32	getWithoutArmor() const {
+        return mMaxHitPoints - mLacking - mWounds;
     }
     int32	getWounds() {
         return mWounds;

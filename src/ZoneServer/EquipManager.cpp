@@ -42,6 +42,22 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/WorldManager.h"
 
 
+namespace {
+
+common::Encumbrance encumbranceOf(Object* object)
+{
+    const auto line = [object] (const char* name) {
+        return object->hasAttribute(name) ? common::EncumbranceOf(object->getAttribute<std::string>(name)) : 0;
+    };
+    common::Encumbrance encumbrance;
+    encumbrance.health = line("cat_armor_encumbrance.armor_health_encumbrance");
+    encumbrance.action = line("cat_armor_encumbrance.armor_action_encumbrance");
+    encumbrance.mind = line("cat_armor_encumbrance.armor_mind_encumbrance");
+    return encumbrance;
+}
+
+}
+
 EquipManager::EquipManager() :
     mDefaultWeapon(NULL)
 {
@@ -258,6 +274,7 @@ bool EquipManager::EquipItem(Object* object)
 
     //Update the Equipped List
     gMessageLib->sendEquippedListUpdate_InRange(owner);
+    updateEncumbrance();
 
     // weapon update
     if(item->getItemFamily() == ItemFamily_Weapon)
@@ -321,6 +338,7 @@ bool EquipManager::unEquipItem(Object* object)
 
     // the list without the item (sent before it was taken out, clients kept wearing it)
     gMessageLib->sendEquippedListUpdate_InRange(owner);
+    updateEncumbrance();
 
     // if we unequiped our weapon, set the unarmed default weapon
     if(item->getItemFamily() == ItemFamily_Weapon && (item->getEquipSlotMask() & CreatureEquipSlot_Hold_Left) == CreatureEquipSlot_Hold_Left)
@@ -396,5 +414,76 @@ bool EquipManager::CheckEquipable(Object* object)
         gMessageLib->SendSystemMessage(L"Attention!!! the Equip - BitMask is messedup.", owner);
         return(false);
     }
+    return _canBear(owner, object);
+}
+
+//=============================================================================
+//
+// What lies in the piece's slots comes off for it. Who has too much on already, because a
+// buff is over, keeps it on, but can't put on more of it.
+
+bool EquipManager::_canBear(PlayerObject* owner, Object* object)
+{
+    const common::Encumbrance own = encumbranceOf(object);
+    common::Encumbrance all = own;
+    Object* last = NULL;
+    for (const auto& slot : mObjectMap)
+    {
+        // an object has an entry for each of its slots, one after the other
+        if (slot.first != last && slot.first != object && !(slot.first->getEquipSlotMask() & object->getEquipSlotMask()))
+        {
+            all.Add(encumbranceOf(slot.first));
+        }
+        last = slot.first;
+    }
+
+    const Ham* ham = owner->getHam();
+    const struct { const char* name; const HamProperty& stat; int32 own; int32 all; } stats[] = {
+        {"Strength", ham->mStrength, own.health, all.health}, {"Constitution", ham->mConstitution, own.health, all.health},
+        {"Quickness", ham->mQuickness, own.action, all.action}, {"Stamina", ham->mStamina, own.action, all.action},
+        {"Focus", ham->mFocus, own.mind, all.mind}, {"Willpower", ham->mWillpower, own.mind, all.mind},
+    };
+    for (const auto& each : stats)
+    {
+        if (!common::CanBear(each.own, each.all, each.stat.getWithoutArmor()))
+        {
+            // the client has no words for it
+            const std::string text = std::string("You can't wear this: its encumbrance would bring your ") + each.name + " below 1.";
+            gMessageLib->SendSystemMessage(std::wstring(text.begin(), text.end()), owner);
+            return false;
+        }
+    }
     return true;
+}
+
+//=============================================================================
+
+void EquipManager::updateEncumbrance(bool sendUpdate)
+{
+    PlayerObject* owner = dynamic_cast<PlayerObject*>(mParent);
+    if (!owner)
+    {
+        return;
+    }
+    common::Encumbrance all;
+    Object* last = NULL;
+    for (const auto& slot : mObjectMap)
+    {
+        if (slot.first != last)
+        {
+            all.Add(encumbranceOf(slot.first));
+        }
+        last = slot.first;
+    }
+    if (all == mEncumbrance)
+    {
+        return;
+    }
+    const common::Encumbrance before = mEncumbrance;
+    mEncumbrance = all;
+    if (sendUpdate)
+    {
+        gMessageLib->sendEncumbranceUpdateCreo4(owner, before);
+    }
+    owner->getHam()->changeEncumbrance(all, sendUpdate);
 }

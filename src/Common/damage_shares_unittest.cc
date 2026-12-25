@@ -81,6 +81,20 @@ TEST(DamageSharesTest, NoDamageIsNoShare) {
     EXPECT_TRUE(shares.players().empty());
 }
 
+TEST(DamageSharesTest, HowMuchPlayersDid) {
+    DamageShares shares;
+    EXPECT_EQ(0, shares.playersPart());
+    EXPECT_TRUE(shares.empty());
+    shares.add(DamageShares::kNobody, 0, 300, 0);
+    EXPECT_EQ(0, shares.playersPart());
+    EXPECT_FALSE(shares.empty());
+    shares.add(kAnna, kPistol, 200, 300);
+    shares.add(kBen, kKnife, 100, 500);
+    EXPECT_DOUBLE_EQ(0.5, shares.playersPart());
+    shares.add(kBen, kPistol, 600, 600);
+    EXPECT_DOUBLE_EQ(0.75, shares.playersPart());
+}
+
 TEST(DamageSharesTest, GroupsGetMore) {
     EXPECT_EQ(100, DamageShares::groupPercent(0));
     EXPECT_EQ(100, DamageShares::groupPercent(1));

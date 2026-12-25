@@ -110,8 +110,10 @@ The full rules are in `docs/FACTIONS.md`.
 
 ### Corpses and loot
 
-- **Looting:** killed creatures and NPCs carry credits and sometimes items:
-  humanoids drop odds and ends, krayt dragons rarer things. Open the corpse
+- **Looting:** killed NPCs carry credits, more the stronger they were, and
+  sometimes items, each group its own (Tuskens rifles and robes, Kobola
+  firework parts); animals carry no credits, but krayt dragons rarer things.
+  What other NPCs have killed has nothing. Open the corpse
   and drag an item into your inventory, or use Loot All.
 - **Harvesting:** only a creature with meat, hide or bone offers Harvest,
   and only once.

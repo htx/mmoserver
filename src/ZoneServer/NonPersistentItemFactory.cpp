@@ -37,7 +37,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
+#include "DatabaseManager/EachRow.h"
 #include "Utils/utils.h"
+
+#include <string>
 
 //=============================================================================
 
@@ -151,44 +154,78 @@ void NonPersistentItemFactory::requestObject(ObjectFactoryCallback* ofCallback,u
 
 //=============================================================================
 
+// What it is made of the player gets; until then nothing but food differs from a plain item.
+Item* NonPersistentItemFactory::_newItem(uint32 family)
+{
+    return family == ItemFamily_Foods ? new Food() : new Item();
+}
+
+//=============================================================================
+
+void NonPersistentItemFactory::loadTypes(const std::set<uint32>& types)
+{
+    if (types.empty())
+    {
+        return;
+    }
+    std::string ids;
+    for (uint32 type : types)
+    {
+        ids += (ids.empty() ? "" : ",") + std::to_string(type);
+    }
+    const std::string db = std::string(mDatabase->galaxy()) + ".";
+    eachRow(mDatabase, "SELECT t.id, d.family_id, t.object_string, t.stf_name, t.stf_file, t.stf_detail_file FROM " + db + "item_types t"
+        " INNER JOIN " + db + "item_family_attribute_defaults d ON (d.item_type_id = t.id AND d.attribute_id = 1)"
+        " WHERE t.id IN (" + ids + ")", [this] (sql::ResultSet& row) {
+            mTypes[row.getUInt(1)] = Type{row.getUInt(2), row.getString(3).c_str(), row.getString(4).c_str(), row.getString(5).c_str(),
+                                          row.getString(6).c_str(), NpcTemplates::Attributes()};
+        });
+    eachRow(mDatabase, "SELECT d.item_type_id, a.id, a.name, a.internal, d.attribute_value FROM " + db + "item_family_attribute_defaults d"
+        " INNER JOIN " + db + "attributes a ON (a.id = d.attribute_id)"
+        " WHERE d.item_type_id IN (" + ids + ") ORDER BY d.item_type_id, d.attribute_order", [this] (sql::ResultSet& row) {
+            const auto type = mTypes.find(row.getUInt(1));
+            if (type != mTypes.end())
+            {
+                const auto key = mKeys.emplace(row.getUInt(2), NpcTemplates::AttributeKey{row.getString(3).c_str(), row.getUInt(4) != 0});
+                type->second.attributes.push_back(NpcTemplates::Attribute{&key.first->second, row.getString(5).c_str()});
+            }
+        });
+}
+
+Item* NonPersistentItemFactory::createItem(uint32 type, uint64 newId) const
+{
+    const auto known = mTypes.find(type);
+    if (known == mTypes.end())
+    {
+        LOG(WARNING) << "NonPersistentItemFactory: item type " << type << " wasn't loaded";
+        return NULL;
+    }
+    Item* item = _newItem(known->second.family);
+    item->mModel		= known->second.model;
+    item->mName			= known->second.name;
+    item->mNameFile		= known->second.nameFile;
+    item->mDetailFile	= known->second.detailFile;
+    item->setId(newId);
+    item->setItemFamily(known->second.family);
+    item->setItemType(type);
+    NpcTemplates::addAttributes(item, known->second.attributes);
+    return item;
+}
+
+//=============================================================================
+
 Item* NonPersistentItemFactory::_createItem(DatabaseResult* result, uint64 newId)
 {
     if (!result->getRowCount()) {
     	return nullptr;
     }
 
-    Item*			item;
     ItemIdentifier	itemIdentifier;
 
     result->getNextRow(mItemIdentifierBinding,(void*)&itemIdentifier);
     result->resetRowIndex();
 
-    switch(itemIdentifier.mFamilyId)
-    {
-        // case ItemFamily_TravelTickets:			item	= new TravelTicket();				break;
-        // case ItemFamily_SurveyTools:				item	= new SurveyTool();					break;
-        // case ItemFamily_CraftingTools:			item	= new CraftingTool();				break;
-        // case ItemFamily_CraftingStations:		item	= new CraftingStation();			break;
-    case ItemFamily_Foods:
-        item	= new Food();
-        break;
-        // case ItemFamily_Furniture:				item	= new Furniture();					break;
-        // case ItemFamily_Wearable:				item	= new Wearable();					break;
-        // case ItemFamily_ManufacturingSchematic:	item	= new ManufacturingSchematic();		break;
-        // case ItemFamily_Instrument:
-    case ItemFamily_Generic:
-        item	= new Item();
-        break;
-        // case ItemFamily_Weapon:					item	= new Weapon();						break;
-
-    default:
-    {
-        item = new Item();
-    	LOG(ERR) << "Created item for unknown family [" << itemIdentifier.mFamilyId << "]";
-    }
-    break;
-    }
-
+    Item* item = _newItem(itemIdentifier.mFamilyId);
     result->getNextRow(mItemBinding,item);
 
     item->setId(newId);

@@ -30,32 +30,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Object.h"
 
 #include "DatabaseManager/Database.h"
-#include "DatabaseManager/DatabaseResult.h"
+#include "DatabaseManager/EachRow.h"
 
 #include "Utils/logger.h"
-
-#include <cppconn/resultset.h>
 
 //=============================================================================
 
 namespace {
-// Calls row for every row of the answer.
-template<typename Row>
-void read(Database* database, const std::string& sql, Row row)
-{
-    if (DatabaseResult* result = database->executePrepared(sql, {}))
-    {
-        if (result->getResultSet())
-        {
-            while (result->getResultSet()->next())
-            {
-                row(*result->getResultSet());
-            }
-        }
-        database->destroyResult(result);
-    }
-}
-
 BString text(const sql::ResultSet& row, uint32 column)
 {
     return BString(row.getString(column).c_str());
@@ -74,7 +55,7 @@ NpcTemplates::NpcTemplates(Database* database, uint32 zoneId)
     const std::string db = std::string(database->galaxy()) + ".";
     const std::string zone = std::to_string(zoneId);
 
-    read(database, "SELECT id, name, internal FROM " + db + "attributes", [this] (const sql::ResultSet& row) {
+    eachRow(database, "SELECT id, name, internal FROM " + db + "attributes", [this] (const sql::ResultSet& row) {
         mKeys.emplace(row.getUInt(1), AttributeKey{text(row, 2), row.getUInt(3) != 0});
     });
 
@@ -89,7 +70,7 @@ NpcTemplates::NpcTemplates(Database* database, uint32 zoneId)
         }
     };
 
-    read(database,
+    eachRow(database,
         "SELECT n.id, n.species_id, n.loot_group_id, n.posture, n.state, n.level, n.type, n.stf_variable_id, n.stf_file_id,"
         " f.name, n.moodID, n.scale, n.family,"
         " COALESCE(b.scale_min, 1), COALESCE(b.scale_max, 1), COALESCE(b.radius, 0.5), COALESCE(b.length, 1.5), COALESCE(b.machine, 0)"
@@ -118,7 +99,7 @@ NpcTemplates::NpcTemplates(Database* database, uint32 zoneId)
             mNpcs.emplace(row.getUInt64(1), npc);
         });
 
-    read(database,
+    eachRow(database,
         "SELECT npc_id, attribute_id, value FROM " + db + "non_persistent_npc_attributes ORDER BY npc_id, `order`, attribute_id",
         [&] (const sql::ResultSet& row) {
             const auto npc = mNpcs.find(row.getUInt64(1));
@@ -129,12 +110,12 @@ NpcTemplates::NpcTemplates(Database* database, uint32 zoneId)
         });
 
     std::unordered_map<uint64, std::vector<uint64>> groups;
-    read(database, "SELECT creature_group_id, creature_id FROM " + db + "creature_groups ORDER BY id",
+    eachRow(database, "SELECT creature_group_id, creature_id FROM " + db + "creature_groups ORDER BY id",
         [&groups] (const sql::ResultSet& row) {
             groups[row.getUInt64(1)].push_back(row.getUInt64(2));
         });
 
-    read(database,
+    eachRow(database,
         "SELECT l.id, l.creature_spawn_region, l.creature_group, l.spawn_x, l.spawn_y, l.spawn_z, l.spawn_dir_Y, l.spawn_dir_W,"
         " t.lair_object_string, t.stf_name, t.stf_file, f.name"
         " FROM " + db + "lairs l"
@@ -158,7 +139,7 @@ NpcTemplates::NpcTemplates(Database* database, uint32 zoneId)
             mLairs.emplace(row.getUInt64(1), lair);
         });
 
-    read(database,
+    eachRow(database,
         "SELECT lair_id, attribute_id, value FROM " + db + "lair_attributes ORDER BY lair_id, `order`, id",
         [&] (const sql::ResultSet& row) {
             const auto lair = mLairs.find(row.getUInt64(1));

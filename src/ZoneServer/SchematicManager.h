@@ -124,6 +124,10 @@ public:
         return mvExpGroups[groupId - 1];
     }
 
+    // The skill mod that helps assembling it, where the skills that bring it have none
+    // (schematic_assembly_mods); 0 for most.
+    uint32						getAssemblyMod(uint32 weightsBatchId) const;
+
     void						releaseAllPoolsMemory() {
         mDBAsyncPool.release_memory();
     }
@@ -144,6 +148,7 @@ private:
     SchematicMap				mSchematicSlotMap;
     SchematicMap				mSchematicWeightMap;
     SchematicList				mSchematicList;
+    std::map<uint32, uint32>	mAssemblyMods;		// by weights batch
 
     uint32						mGroupCount;
     uint32						mGroupLoadCount;

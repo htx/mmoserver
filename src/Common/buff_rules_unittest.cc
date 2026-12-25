@@ -30,6 +30,15 @@ PoolValues Buffed(const PoolValues& pool, int32_t before, int32_t after)
     return common::ChangeMaximum(pool, change);
 }
 
+// The same for one of the six stats that don't fill up by themselves: as in the zone,
+// nothing is kept back of them (HamProperty::changeMaximum).
+PoolValues BuffedStat(const PoolValues& pool, int32_t before, int32_t after)
+{
+    PoolValues stat = Buffed(pool, before, after);
+    stat.owed = 0;
+    return stat;
+}
+
 // A spice of 600 s from its first words to its last, step by step as in the zone.
 PoolValues WholeSpice(PoolValues pool, int32_t best)
 {
@@ -415,4 +424,166 @@ TEST(BuffRulesTest, WhatCannotBeReadIsLeftOut)
     EXPECT_TRUE(common::ReadBuffs("food.stats").empty());
     EXPECT_TRUE(common::ReadBuffs("food.stats;x;1;0;1000;0;").empty());
     EXPECT_EQ(1u, common::ReadBuffs("nonsense|food.stats;1;1;0;1000;0;attr_health=5,attr_mind,=").size());
+}
+
+// Armour takes from a secondary stat, and gives it all back.
+TEST(BuffRulesTest, ArmourOnAndOff)
+{
+    PoolValues pool = {300, 0, 0, 300};
+    pool.own = 300;
+    pool = common::ChangeEncumbrance(pool, 120);
+    EXPECT_EQ(300, pool.maximum);
+    EXPECT_EQ(180, pool.Usable());
+    EXPECT_EQ(180, pool.current);
+    EXPECT_EQ(180, common::ChangeEncumbrance(pool, 120).current);
+    pool = common::ChangeEncumbrance(pool, 70);
+    EXPECT_EQ(230, pool.current);
+    pool = common::ChangeEncumbrance(pool, 0);
+    EXPECT_EQ(300, pool.current);
+    EXPECT_EQ(300, pool.Usable());
+}
+
+// The buff that made the armour wearable ends: a point stays, the armour stays on, and
+// all is there again when it comes off.
+TEST(BuffRulesTest, ArmourThatOnlyABuffCouldBear)
+{
+    PoolValues pool = {300, 0, 40, 260};
+    pool.own = 300;
+    pool = BuffedStat(pool, 0, 500);
+    pool = common::ChangeEncumbrance(pool, 600);
+    EXPECT_EQ(160, pool.current);
+    pool = BuffedStat(pool, 500, 0);
+    EXPECT_EQ(300, pool.maximum);
+    EXPECT_EQ(1, pool.current);
+    EXPECT_EQ(1, pool.Usable());
+    EXPECT_EQ(40, pool.wounds);
+    EXPECT_EQ(0, pool.ShownWounds());
+    pool = BuffedStat(pool, 0, 500);
+    EXPECT_EQ(160, pool.current);
+    pool = common::ChangeEncumbrance(BuffedStat(pool, 500, 0), 0);
+    EXPECT_EQ(260, pool.current);
+    EXPECT_EQ(40, pool.ShownWounds());
+}
+
+// Wounds under armour go into what is left, and healing them brings it back.
+TEST(BuffRulesTest, WoundsUnderArmour)
+{
+    PoolValues pool = {300, 0, 0, 300};
+    pool.own = 300;
+    pool = common::ChangeEncumbrance(pool, 200);
+    pool = common::ChangeWounds(pool, 30);
+    EXPECT_EQ(30, pool.wounds);
+    EXPECT_EQ(70, pool.current);
+    pool = common::ChangeWounds(pool, 5000);
+    EXPECT_EQ(99, pool.wounds);
+    EXPECT_EQ(1, pool.current);
+    pool = common::ChangeEncumbrance(pool, 0);
+    EXPECT_EQ(201, pool.current);
+}
+
+// Buffs, debuffs, armour and wounds in any order: what is left depends only on what there is
+// at the end, not on how it came about.
+TEST(BuffRulesTest, ArmourBuffsAndWoundsInAnyOrder)
+{
+    uint32_t random = 12345;
+    const auto roll = [&random] (int32_t below) {
+        random = random * 1103515245u + 12345u;
+        return static_cast<int32_t>((random >> 8) % below);
+    };
+    for (int run = 0; run < 2000; ++run)
+    {
+        const int32_t own = 100 + roll(900);
+        PoolValues pool = {own, 0, 0, own};
+        pool.own = own;
+        int32_t buffs[3] = {0, 0, 0};
+        for (int step = 0; step < 30; ++step)
+        {
+            switch (roll(4))
+            {
+            case 0:
+            case 1:
+            {
+                int32_t& buff = buffs[roll(3)];
+                const int32_t to = roll(2) ? 0 : roll(2500) - 700;
+                pool = BuffedStat(pool, buff, to);
+                buff = to;
+                break;
+            }
+            case 2:
+                pool = common::ChangeEncumbrance(pool, roll(3) ? roll(1500) : 0);
+                break;
+            default:
+                pool = common::ChangeWounds(pool, roll(400) - 200);
+                pool.current = pool.Usable();   // as Ham fills it up when wounds are healed
+                break;
+            }
+            const int32_t sum = own + buffs[0] + buffs[1] + buffs[2];
+            ASSERT_EQ(std::max(sum, 1), pool.maximum);
+            ASSERT_EQ(std::max(pool.maximum - pool.encumbrance - pool.wounds, 1), pool.current);
+            ASSERT_GE(pool.wounds, 0);
+            ASSERT_LT(pool.ShownWounds(), pool.maximum);
+        }
+        for (int32_t& buff : buffs)
+        {
+            pool = BuffedStat(pool, buff, 0);
+        }
+        pool = common::ChangeEncumbrance(pool, 0);
+        ASSERT_EQ(own, pool.maximum);
+        ASSERT_EQ(own - pool.wounds, pool.current);
+    }
+}
+
+// Wounds that were there before the armour are there after it, whatever ends in between.
+TEST(BuffRulesTest, ArmourHealsNothing)
+{
+    PoolValues pool = {300, 0, 100, 200};
+    pool.own = 300;
+    pool = common::ChangeEncumbrance(BuffedStat(pool, 0, 500), 650);
+    pool = BuffedStat(pool, 500, 0);
+    EXPECT_EQ(100, pool.wounds);
+    pool = common::ChangeEncumbrance(pool, 0);
+    EXPECT_EQ(100, pool.wounds);
+    EXPECT_EQ(200, pool.current);
+}
+
+// A stat of 100 gives a point a second; one that armour leaves 1 of still gives one in 100 s.
+TEST(BuffRulesTest, SlowRegeneration)
+{
+    const auto in = [] (int seconds, float rate) {
+        float rest = 0;
+        int points = 0;
+        for (int i = 0; i < seconds; ++i)
+        {
+            points += common::RegeneratedPoints(rate, rest);
+        }
+        return points;
+    };
+    EXPECT_EQ(70, in(10, 7.9f));
+    EXPECT_EQ(10, in(10, 1.0f));
+    EXPECT_EQ(50, in(100, 0.5f));
+    EXPECT_NEAR(10, in(1000, 0.01f), 1);
+    EXPECT_EQ(0, in(1000, 0.0f));
+}
+
+// A camp heals a pool under heavy armour too, and less than one that gets a point a second.
+TEST(BuffRulesTest, CampsHealSlowPools)
+{
+    const auto in = [] (int times, float rate, float modifier) {
+        float rest = 0;
+        int points = 0;
+        for (int i = 0; i < times; ++i)
+        {
+            points += common::CampPoints(rate, modifier, rest);
+        }
+        return points;
+    };
+    // whole points as before
+    EXPECT_EQ(3 + 3 * 2, in(1, 3.9f, 1.0f));
+    EXPECT_EQ(3 + 4 * 2, in(1, 3.9f, 1.5f));
+    EXPECT_EQ(1, in(1, 1.0f, 0.5f));
+    EXPECT_EQ(300, in(100, 1.0f, 1.0f));
+    EXPECT_NEAR(270, in(100, 0.9f, 1.0f), 1);
+    EXPECT_NEAR(90, in(100, 0.9f, 0.5f), 1);
+    EXPECT_NEAR(30, in(1000, 0.01f, 1.0f), 1);
+    EXPECT_EQ(0, in(1000, 0.0f, 2.0f));
 }
