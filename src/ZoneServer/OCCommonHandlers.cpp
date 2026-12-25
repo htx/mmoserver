@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <set>
 #include "OCCommonHandlers.h"
+#include "AttachmentManager.h"
 #include "Bank.h"
 #include "BankTerminal.h"
 #include "CellObject.h"
@@ -874,6 +875,12 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 				return;
 			}
 		}
+	}
+
+	// An attachment put on a piece of clothes or armor, also one that is worn.
+	if (item && gAttachmentManager->putOn(playerObject, item, newContainer))
+	{
+		return;
 	}
 
 	// A part put on a loot kit: the kit takes it, or says why not.

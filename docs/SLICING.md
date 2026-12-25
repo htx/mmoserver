@@ -83,7 +83,7 @@ Nodes and clamps are assembled with the skill mod `spice_assembly`, as the knife
 - Faction bases' terminals, keypads and the Corvette's computer: the places don't exist.
 - Shield generators: here they are only components. Powerups: they do nothing yet.
 - Searches by the Empire for sliced goods, and a harder repair of them (the developers mention it, without a number).
-- Skill attachments, disks and plans in containers.
+- Disks and plans in containers, attachments and things with skill mods.
 
 ## Sources
 

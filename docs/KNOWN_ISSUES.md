@@ -3854,7 +3854,7 @@ hard (150 and 600), half of the seconds twice as often. Sliced: the damage of an
 
 Not tested: the original client. What to look at there: the yellow names in the inventory, in the corpse, on the bazaar and in the title of the examine window.
 
-Known: skill mods on weapons, armor and clothes aren't there yet. A craftsman can give his weapon a yellow name with "(Legendary)" in it; the values tell the difference.
+Known: a craftsman can give his weapon a yellow name with "(Legendary)" in it; the values tell the difference.
 
 ### 165. No weapon poisoned, infected or burned — looted ones can, a number of times, to test in play
 
@@ -3876,6 +3876,52 @@ doctor's own pack; a potency of 27 against a resistance of 320 resisted 6 times 
 Not tested: the original client; a journey to another planet with a poisoned weapon in hand; an attack on several at once; droids.
 
 Known: if the zone dies or is killed (`server.sh stop` does that), the uses of the last ten seconds are back.
+
+### 166. Nothing that is worn or held added to a skill — skill mods count, looted things have some, to test in play
+
+`docs/LOOT.md`, "Skill mods", has the 80 mods and where each counts; `docs/COMBAT.md`, "What clothes add", what the best set does.
+
+- **Everything worn and held together** adds at most 25 to each skill mod, food comes on top. Counted anew with every change and at the login, so nothing stays when a thing is taken off, traded or destroyed.
+- **Every place that asks for a skill mod** counts them: combat, defences, healing, crafting, entertaining, surveying, foraging, terrain negotiation, a group leader's for his group, image design. They are within the combat
+  rules' limits, as what is learned.
+- **Looted things:** one of four better ones has a skill mod, exceptional ones one to three, legendary ones two or three; now also clothes and jewelry. How high: by the level of who had it, 2 to 25.
+- **CorSec's and the Aa'kuans' things** always have theirs, also those that people have already. The clothes of Nightsisters and the Singing Mountain clan have at least one.
+- **Bleeding and fire of combat moves** ask for the resistance that clothes give now; nobody had any before.
+
+**Migration 198.** Without it nothing has skill mods, as before.
+
+Tested: unit tests (sums in any order, the limit, negative ones, food on top, a million values by level); `loot_rates_test.py`.
+On a server of its own with scripted players: a ring on and off, a ring and a belt together 25, a negative one off the sum, food on top; six times on and off without a pause; after a login; dead and cloned; at 0 condition; offered in a
+trade it is off, the other one puts it on and has it; destroyed while it is worn, gone. In a fight an axe of 6 seconds comes every 4.6 with 25 of polearm speed learned (4.5 by the rules), every 3.0 with 25 more from a jacket, and every 4.5 without it
+again. A tailor with 100 and 25 from his clothes assembles with 125.
+With the chances raised for it: what was rolled is the same in the corpse, in the inventory, after a login, traded, sold on the bazaar and bought back. A group leader with 25 of group terrain negotiation: both walk uphill faster while she
+wears it, he no longer when he leaves. A zone without the migrations drops things as before; with the same dice the rules give exactly what the last version gave.
+
+Not tested: the original client; travelling to another planet; a group leader on another planet, whose clothes are asked from the database (only the query itself was tried).
+
+Known: here one ring takes the places of both hands, so two of the Aa'kuans' rings can't be worn at once.
+
+### 167. No attachments and no sockets — both are there, to test in play
+
+`docs/LOOT.md`, "Attachments".
+
+- **Armor and Clothing Attachments** on humanoids, 1 of 1,000 at the bottom to 1 of 50 for the strongest here, twice as many on marauders and the two Force groups. No dealer takes them.
+- **Dragged onto a crafted piece,** also a worn one, an attachment fills a socket and leaves its best skill mod that is better than what is there. If nothing would get better, nothing is lost.
+- **Sockets:** up to four on crafted clothes and armor, by the craftsman's assembly skill; a master has 2.2 on average. A factory copies them. None on skirts, jewelry, backpacks, looted things, and on what was crafted before.
+- **One step in the database** takes the attachment, writes the skill mod and fills the socket, or does nothing.
+
+**Migration 199** and the function `sf_AttachmentInsert`; without either there are none, as before.
+
+Tested: unit tests (the five tapes of the guide of 2004, a seventh mod, sockets at 60 to 125 skill); `mmoserverdb/tests/attachment_test.py` on a database of its own with 16 connections: one attachment onto two pieces, two onto the last socket,
+eight times the same, four onto four; 4,000 tries while everything changes hands; connections killed in between: never two, never half.
+On a server of its own with scripted players: onto a jacket in the inventory, onto the worn one (20 instead of 12, at once), out of a bag; a helmet; refused with nothing changed: nothing better, no socket, a skirt, a ring, a looted jacket, a helmet for clothing's and
+a jacket for armor's, a pistol, what somebody else wears or carries, somebody else's attachment, in a trade window (either of the two), on the bazaar (either), the pattern in a factory crate. 30 attachments each sent onto two pieces, twice onto one of them, in the same
+moment, every third into a bag meanwhile: each went in once. Mods and sockets are the same in the trade window, after the trade, in the bazaar's window, after buying, after a login. 20 jackets of a master: 2.45 sockets on average, 1 to 4; a skirt none; two copies out of a
+factory's crate the same number, and an attachment on the one changes nothing on the other.
+
+**The last thing in a factory crate was lost:** the crate and its pattern were deleted before the copy was made. They go after it now. Known: crafting takes components out of crates the same way, so the last one there may still be missing.
+
+Not tested: the original client; armor made by an armorsmith (only the rules, and an attachment on a helmet given sockets by hand); a factory running by itself. What to look at in the client: the skill mods under their heading in the examine window, "Sockets available", dragging onto a piece in the inventory and onto one that is worn.
 
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
@@ -4462,7 +4508,7 @@ Not tested: the original client, travelling to another planet with it, a real ho
 
 - **31 kinds of creature** poison (20) or infect (11), which was in their data and never happened. 60 to 110 of health every 20 s for two minutes, or a
   point of damage and a wound every 40 s for an hour. Poisons of several creatures add up, one from each. No migration is needed.
-- **Resisting:** a doctor's pack, Cho-Nor-Hoola and the client's skill mods for it (which nothing gives yet), each by itself. Who resists and who is resisted read it.
+- **Resisting:** a doctor's pack, Cho-Nor-Hoola and the client's skill mods for it (which nothing gave until #166), each by itself. Who resists and who is resisted read it.
   Pack C also absorbs a part of each tick. Cho-Nor-Hoola was refused until now.
 - **`/curePoison`, `/cureDisease`** and "Use" on the packs: 140 mind, a use; the single ones with the doctor's wound treatment, the area ones for everybody around him.
 - **`/healEnhance`** with the packs against poison and disease, in a hospital, a house or a camp: first what is missing, then what is better. The six stats

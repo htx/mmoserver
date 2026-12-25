@@ -1,6 +1,6 @@
 # Loot
 
-What the dead carry: credits, and things from pools. Since Dec 2026 by how strong they were and who they were (KNOWN_ISSUES #160 to #165);
+What the dead carry: credits, and things from pools. Since Dec 2026 by how strong they were and who they were (KNOWN_ISSUES #160 to #167);
 before that everybody had 10 to 34 credits, animals too, and the same chances.
 
 No source has the original's tables. What is known are single sightings, so most numbers are *reconstructed* from them, or *our own choice*.
@@ -65,8 +65,8 @@ Every humanoid has one roll by its loot level (`loot_bands`), and one more thing
 20%: a player counted 1 in 5 to 6 kills in March 2005. The rest is ours, after the developers' word that strong ones should have more useful things and less
 junk (chat of 16 November 2004).
 
-Then `loot_rules` rolls, each rule for itself: the group's own things and the locked containers (5% of the humanoids, `docs/SLICING.md`). At
-most ten things from one corpse (patch notes, 2003).
+Then comes the roll for an attachment ("Attachments" below), and `loot_rules`, each rule for itself: the group's own things and the locked containers
+(5% of the humanoids, `docs/SLICING.md`). At most ten things from one corpse (patch notes, 2003).
 
 ### Whose own things
 
@@ -74,7 +74,7 @@ Who dropped what is sourced, unless it says otherwise. **How often is our own ch
 
 | Group | Own things | Chance |
 |---|---|---|
-| Nightsisters | ordinary clothes (theirs had skill mods; ours are plain until those work) | 4% |
+| Nightsisters | ordinary clothes with a skill mod (below) | 4% |
 | | Nightsister lance, vibro lance, long vibro axe | 4% |
 | Singing Mountain clan | the same clothes | 4% |
 | | vibro lance, long vibro axe | 3% |
@@ -157,7 +157,7 @@ how much is *our own choice*, after some twenty pictures of exceptional and lege
 | Legendary | - | - | - | 1 of 5,000 | 1 of 2,500 | 1 of 4,000 | 1 of 500 |
 
 That makes 0.7 to 1 exceptional thing in 1,000 **kills** and a tenth as many legendary ones from level 70 on, and from krayt dragons ("exceptional 1 in 1,000, legendary 1 in 10,000": a player's list of March 2005).
-Everything else is ordinary. Clothes only have their condition; skill mods on worn things, on weapons and armor aren't there yet.
+Everything else is ordinary. Clothes and jewelry have nothing but their condition and skill mods (below): those that would be better and get none are ordinary.
 
 | | Ordinary | Better | Exceptional | Legendary |
 |---|---|---|---|---|
@@ -167,6 +167,7 @@ Everything else is ordinary. Clothes only have their condition; skill mods on wo
 | **Armor:** effectiveness | 70-100% of the standard | 100-160% of it | 30-45% | 45-60% |
 | encumbrance, from the lightest (0) to the heaviest (100) crafted piece of its kind | 50-100 | 0-50 | 0-25 | 0-15 |
 | **Condition,** also of clothes | 30-95% | 30-95% | 30-95% | 80-100% |
+| **Skill mods,** also of clothes and jewelry | none | 1 of 4 has one | 1 to 3 | 2 or 3 |
 | Name | that of its kind | yellow | yellow, "(Exceptional)" | yellow, "(Legendary)" |
 | Damage over time | only what its kind has | the same | 2 of 5 weapons | 2 of 5 weapons |
 
@@ -229,6 +230,98 @@ The seconds are rolled from the pictures' range and then cut to what fits in "in
 **The uses** are counted in the zone. The database learns of them every ten seconds, when the weapon is put away, when its owner logs out or travels, and when the zone shuts down by itself (`q` on its console, a CSR); it takes them off what it has (`sf_WeaponLastingUsed`), so nothing that
 comes in another order gives any back. If the zone dies or is killed, which `server.sh stop` does too, the uses of up to ten seconds are back.
 
+### Skill mods
+
+KNOWN_ISSUES #166. A thing with "Skill Mods" in its examine window adds to its owner's skill while he wears or holds it.
+
+- **Everything worn and held together gives at most 25 of each** ("maximum stat mod you can get from a set of clothing (or armor) is +25": "The Ultimate Guide to Clothing/Armor Attachments",
+  22 August 2004, swganh wiki, below "the guide"). That weapons count into the same 25 is our own choice. First the sum, then the limit. What he eats comes on top (docs/FOOD.md).
+- **At once,** with putting on, taking off, trading away, an attachment put in, and after a login. Dead and cloned he keeps it with the thing.
+- **At 0 condition it still works** (the guide). A weapon he has no certificate for gives its mods as well: our own choice.
+- **Without the skill** it counts where anybody can do something: defences, accuracy, terrain negotiation. Where a command or a schematic is needed it does nothing alone.
+- **Within the limits of the combat rules,** as if it were learned (docs/COMBAT.md, "What clothes add").
+- **The client** is told with the message it gets for food, creature baseline 4: learned and added are two numbers for each mod.
+
+**How high** goes by the loot level of whoever had the thing. The first mod has from half to the whole of the usual highest, the others from 1 up to the first. One thing in 20 has a
+highest that is half as much again, never over 25. Between two levels it rises evenly (reconstructed from some thirty sightings; the shares are our own choice).
+
+| Loot level | up to 5 | 10 | 20 | 30 | 40 | 50 | 75 | 85 | 107 | 131 | from 180 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Usual highest | 2 | 3 | 5 | 7 | 8 | 10 | 11 | 12 | 15 | 18 | 25 |
+| 1 of 20 up to | 3 | 4 | 7 | 10 | 12 | 15 | 16 | 18 | 22 | 25 | 25 |
+
+The strongest humanoid here has level 95: 13, seldom 20. Only krayt dragons have more, on a weapon or a piece of armor.
+
+**Which mods:** each as often as the others, but only those that do something on this server. All are in the guide's list of mods.
+
+| Skill mods (`skills_skillmods` names) | What they do | Where |
+|---|---|---|
+| `weapon_`, `armor_`, `clothing_`, `food_`, `medicine_`, `combat_medicine_`, `droid_`, `structure_`, `general_`, `instrument_assembly` | fewer critical failures, better results; sockets. Counts up to 125 | `CraftingSession` |
+| `weapon_`, `armor_`, `food_`, `medicine_`, `combat_medicine_`, `droid_`, `structure_`, `general_experimentation` | a point for each 10, better results. Up to 125 | `CraftingSession` |
+| `surveying` | how far a tool reaches, how much a sample brings | `SurveyTool`, `ArtisanManager` |
+| `healing_injury_treatment`, `healing_wound_treatment` | percent more health, action, wounds; first aid; cures | `MedicManager`, `data/script/medicine/rules.cs` |
+| `healing_injury_speed`, `healing_wound_speed`, `healing_range_speed` | shorter waits between two treatments | the same |
+| `healing_range`, `combat_medic_effectiveness` | how far medicine is thrown, how much it does | the same |
+| `foraging`, `medical_foraging` | finding something | `ScoutManager`, `MedicManager` |
+| `slope_move`; `group_slope_move` | walking uphill; a leader's for his whole group | `PlayerObject::updateMovementProperties`, `GroupManager` |
+| `healing_dance_`, `healing_music_wound`; `_shock`; `_mind` | what the audience is healed of; how strong a buff gets, up to 125 | `EntertainerManager` |
+| `melee_defense`, `ranged_defense`; `dodge`, `block`, `counterattack` | misses; half or no damage. Up to 125 | `data/script/combat/rules.cs` |
+| `dizzy_`, `blind_`, `stun_`, `knockdown_`, `intimidate_`, `posture_change_up_`, `posture_change_down_defense` | states that don't take hold. Up to 95 | the same |
+| `resistance_poison`, `_disease`; `_fire`, `_bleeding` | the same for these | `LastingManager`; combat rules for bleeding and fire of combat moves |
+| `unarmed_`, `onehandmelee_`, `twohandmelee_`, `polearm_`, `pistol_`, `carbine_`, `rifle_accuracy`; `thrown_accuracy` | hits | combat rules |
+| the same seven with `_speed` | seconds between two attacks, never under one | the same |
+| `pistol_`, `carbine_`, `rifle_hit_while_moving`; `pistol_accuracy_while_standing` | hits, running or standing | the same |
+| `aim`, `pistol_aim`, `carbine_aim`, `rifle_aim` | hits after Aim, up to three times over | the same |
+| `unarmed_damage`; `take_cover`; `berserk`, `warcry`, `intimidate` | what their names say | the same |
+
+**Left out,** though the original had them: `clothing_experimentation` (no schematic for clothes has anything to experiment on), repair, camouflage, rescue, steady aim, volley fire, alertness, creature taming, bounty
+hunters' droids, heavy weapons and one-hand, two-hand and polearm damage (nothing here asks for them, or not under that name); medicine use and combat medicine use, because with 25 of it somebody without
+the skill could use medicine.
+
+**Things that always have one** (swganh wiki, their pages; "Loot List", February 2004): CorSec's carbine and boots carbine speed 3; their pistol, scout blaster and gloves pistol speed 3; the Aa'kuans'
+ring ranged defense 5 (two could be worn; here one ring takes both hands' places), belt disease resistance 10, shirt bleeding resistance 10, robe poison resistance 10. Better ones get others besides, never the same. Those that people had already got them too.
+
+**The clothes of Nightsisters and the Singing Mountain clan** always have at least one.
+
+### Attachments
+
+KNOWN_ISSUES #167. An Armor Attachment or a Clothing Attachment has one to three skill mods and puts one of them on a crafted piece with a free socket.
+
+| Loot level | 1-9 | 10-19 | 20-39 | 40-69 | 70-119 | 120 and up |
+|---|---|---|---|---|---|---|
+| Humanoids that have one, besides everything else | 0.1% | 0.2% | 0.4% | 1% | 2% | 4% |
+
+1 of 1,000 from the weakest is a player's guide of 2004, 1 of 25 from the strongest a player on the swganh wiki; between them reconstructed. Armor's and clothes' are alike in number. Marauders and the two
+Force groups have twice as many ("attachments" is what players' lists name first with them; how many: our own choice). One mod in 70 of 100 cases, two in 22, three in 8 (one to three: the guide; how often: our own choice).
+
+**Putting one on:** drag it onto the piece, also onto one that is worn. Both have to be with him, in the inventory, a bag or worn; not in a trade window, a house, on the bazaar or in a factory crate.
+
+- **One socket is filled and one mod stays:** the highest that the piece hasn't got at that value or more; of equal ones the first in the list. The others are lost.
+- **The same mod on one piece doesn't add up,** the higher one stays. So who wants the lower one of a +23/+20 attachment puts the +23 on first with another.
+- **At most six** different mods on a piece. A seventh is refused, a higher value for one of the six isn't.
+- **Refused, with nothing lost:** what it doesn't fit on, a piece without a free socket, and what would be no better ("The item would not improve the object you're trying to use it on"). There the original
+  took the attachment and the socket all the same.
+- **For good:** nothing gets it out again.
+
+| Attachment | Fits on (the client's templates: `socketDestinations`) |
+|---|---|
+| Armor | every part of armor, with belts and bandoliers of a suit; no shield generators |
+| Clothing | bandoliers, belts, bodysuits, capes, cloaks, robes, dresses, shirts, jackets, vests, pants, boots, shoes, gloves, hats, eyewear, Wookiees' clothes |
+| neither | **skirts, jewelry, backpacks**, weapons |
+
+**Sockets** are only on crafted clothes and armor, up to four ("Maximum number of sockets on an item is 4": the guide). What was looted, bought or crafted before Dec 2026 has none. They are rolled when it is assembled: four tries, each with
+
+    (assembly skill - 60) / 40 x 55%, at most 75%
+
+| Skill for the assembly | 60 | 70 (Tailoring III) | 80 | 90 (Tailoring IV) | 100 (master) | 125 (and 25 from clothes) |
+|---|---|---|---|---|---|---|
+| Sockets on average | 0 | 0.55 | 1.1 | 1.65 | 2.2 | 3 |
+| None at all | all | 55% | 28% | 12% | 4% | 0.4% |
+| All four | - | 0.04% | 0.6% | 3% | 9% | 32% |
+
+Reconstructed: none before Tailoring III, a master two on average and four about once in ten (swganh wiki; a tailors' forum). The skill is that of the schematic: `clothing_assembly`, for armor `armor_assembly` (our own choice), for an artisan's clothes
+his `general_assembly`. Pyollian Cake doesn't count (our own choice). **What a factory makes has as many as the one it was made after** (our own choice, no source says it).
+
 ### Weapons that had no values
 
 The printed guides don't have them, so they had no damage, and a weapon without damage doesn't drop.
@@ -263,12 +356,16 @@ All of it is read at the zone's start.
 
 | Table | What |
 |---|---|
-| `loot_settings` | `credits_factor` and `items_factor` for everything at once, the numbers of the credits' rule, `players_share`, `sharing_range`; `armor_most`, `weapon_condition`, `armor_condition`, `lasting_mind_share`, `lasting_mind_strength` |
-| `loot_bands` | the tables above: what drops, and in percent how much of it is better, exceptional and legendary |
+| `loot_settings` | `mods_most` (25), `mods_lucky_share`, `mods_lucky_times`, `piece_mods_most` (6), `attachment_two_share`, `attachment_three_share`; `sockets_most` (4; 0: none at all), `sockets_skill`, `sockets_chance`, `sockets_chance_most`; `credits_factor` and `items_factor` for everything at once, the numbers of the credits' rule, `players_share`, `sharing_range`; `armor_most`, `weapon_condition`, `armor_condition`, `lasting_mind_share`, `lasting_mind_strength` |
+| `loot_bands` | the tables above: what drops, in percent how much of it is better, exceptional and legendary, and how many have an `attachment` besides |
+| `loot_attachments` | who has attachments, and how many times as often: the columns of `loot_credits`. A row with factor 0 takes them away |
+| `loot_mods` | which skill mods there are, and how often each. `weight` 0: none any more; what has it already keeps it. For a new one the client needs a name (`stat_n`), and `attributes` a row `cat_skill_mod_bonus.@stat_n:<name>` |
+| `loot_mod_values` | the usual highest value by level |
+| `attachment_fits` | what each attachment goes onto; crafted pieces of these types get sockets (`tools/client/attachment_fits.py` writes it) |
 | `loot_credits` | who has credits, and how many times the usual. `npc_match` is `humanoid` or a LIKE pattern on the name key, `social_group` empty or a `creature_social_group`. The last row that fits counts |
-| `loot_rules` | own drops: the same two columns, `level_from` and `level_to` (loot levels), pool, chance, chance of each one more, most; `exceptional` and `legendary` in percent, empty for those of the level |
+| `loot_rules` | own drops: the same two columns, `level_from` and `level_to` (loot levels), pool, chance, chance of each one more, most; `exceptional` and `legendary` in percent, empty for those of the level; `mods`: so many skill mods at least on each weapon and piece of armor or clothes |
 | `loot_quality` | each quality: `enabled` 0 switches it off, those things are ordinary then; ordinary itself at 0 has the standard values. Color and words of the name, `lasting`: percent of its weapons with damage over time |
-| `loot_quality_values` | what is rolled, from `low` to `high`: `weapon` `damage` or `power` and `seconds`, `armor` `share` or `protection` and `encumbrance`, `all` `condition`; of `poison`, `fire` and `disease` the `weight` (how many), `strength` of a tick, `seconds`, `total`, `potency`, `uses`. Without a row it isn't rolled |
+| `loot_quality_values` | what is rolled, from `low` to `high`: `weapon` `damage` or `power` and `seconds`, `armor` `share` or `protection` and `encumbrance`, `all` `condition`, `mods` and `mod_chance` (percent); of `poison`, `fire` and `disease` the `weight` (how many), `strength` of a tick, `seconds`, `total`, `potency`, `uses`. Without a row it isn't rolled |
 | `loot_weapon_lasting` | which kinds poison, infect or burn by themselves |
 | `loot_group_pools` | whose own list stands in for a general pool: the same two columns, `instead_of`, `pool`, `share` in percent. The last row that fits counts; a row with share 0 takes a list away |
 | `loot_pool_items` | what is in a pool, and how often each. A weapon without damage in the data is left out, with a line in the log |
@@ -292,11 +389,12 @@ A pool is nothing but a name: to let Nightsisters drop their own dress, add a ro
     ./loot_odds '%rancor%'                   several
     ./loot_odds --Kills 50000 --Check=1 '%'  all templates, compared with what the tables say; ends with 1 if one is off
 
-**`mmoserverdb/tests/loot_rates_test.py`** compares a database with the numbers of this page, typed into the test: that no row is left out, the six bands, fourteen well-known enemies, no
-rewards among the clothes. It also runs the check of all templates above. GitHub runs it on a database with all migrations (`.github/workflows/build.yml`). Whoever changes a rate in a migration changes
+**`mmoserverdb/tests/loot_rates_test.py`** compares a database with the numbers of this page, typed into the test: that no row is left out, the six bands, sixteen well-known enemies, no
+rewards among the clothes, the skill mods and what attachments fit on. It also runs the check of all templates above. GitHub runs it on a database with all migrations (`.github/workflows/build.yml`). Whoever changes a rate in a migration changes
 it there too; `loot_odds` alone can't find a wrong chance, as it compares the dice with the same tables.
 
-**`mmoserverdb/tests/loot_test.py`** makes 10,000 things with sixteen connections at once and kills some of them meanwhile: none is half made. It wants a database of its own.
+**`mmoserverdb/tests/loot_test.py`** makes 10,000 things with sixteen connections at once and kills some of them meanwhile: none is half made. **`attachment_test.py`** puts attachments on the same
+way: one onto two pieces at once, two onto the last socket, while things change hands. Both want a database of their own.
 
 The zone writes a line for each corpse: `Loot: nightsister_ranger 4222... (Nightsister), level 75: 724 credits, arms 2301 better`.
 
@@ -304,8 +402,8 @@ The zone writes a line for each corpse: `Loot: nightsister_ranger 4222... (Night
 
 - The rules without a database are in `Common/LootRules.h` with their unit test, reading the tables in `ZoneServer/LootLoader.h`. The dice are its own
   (`Common/LootDice.h`): `rand()` has only 32,768 numbers on Windows, too few for something that comes once in 10,000.
+- Skill mods, attachments and sockets: the rules in `Common/WornMods.h`, what a zone does with them in `AttachmentManager`; `EquipManager::updateWorn` counts, `sf_AttachmentInsert` writes.
 - How good a thing is: `Common/LootQuality.h`; the poison of a weapon in its attributes: `Common/WeaponLasting.h`; its uses: `WeaponLastingManager`.
 - `tools/reference/loot_groups.csv` has the groups' rows, `loot_groups_sql.py` writes migration 196 from it and stops if a group has more or fewer templates than expected.
-- The Nightsisters' and the clan's clothes have a rule of their own (`finery`), so that they can get their skill mods there.
 - `NonPersistentItemFactory` has the kinds of all pools in memory; a thing is in the corpse at once.
 - Locked containers fill themselves by `LootManager::pick`, from `finery` and pools of their own (`slicing_crate_pools`): these keep their names, as do the five of `loot_bands`.

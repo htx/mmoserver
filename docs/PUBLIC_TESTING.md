@@ -115,6 +115,13 @@ The full rules are in `docs/FACTIONS.md`.
   firework parts); animals carry no credits, but krayt dragons rarer things.
   What other NPCs have killed has nothing. Open the corpse
   and drag an item into your inventory, or use Loot All.
+- **Skill mods:** some looted weapons, armor, clothes and jewelry raise a
+  skill while you wear or hold them, at most 25 for each skill in all.
+  Examine shows them, your skill window counts them.
+- **Attachments:** rare finds. Drag one onto a crafted piece of clothing or
+  armor with a free socket ("Sockets available" when you examine it): its best
+  skill mod stays on the piece, the attachment is gone. Tailors and
+  armorsmiths with 70 or more in their assembly skill make pieces with sockets.
 - **Harvesting:** only a creature with meat, hide or bone offers Harvest,
   and only once.
 - **A looted corpse** goes away soon after it's empty.

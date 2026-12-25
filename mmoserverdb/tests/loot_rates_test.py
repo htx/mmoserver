@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares the loot tables of a database (migrations 195 to 197) with what they should give, by loot_odds (docs/LOOT.md).
+"""Compares the loot tables of a database (migrations 195 to 199) with what they should give, by loot_odds (docs/LOOT.md).
 
 The numbers below are typed in from docs/LOOT.md, not read from anywhere, so a mistyped chance or pool in a migration
 shows. Whoever changes the loot on purpose changes them here too. Three questions:
@@ -43,6 +43,13 @@ CAPS = {"ordinary": (100, 60, 0), "better": (139, 60, 0), "exceptional": (200, 6
 POOLS = ("junk", "kit_parts", "arms", "finery", "armor")
 SECOND = 1.1            # one more thing in one of ten cases
 LOCKED = 5              # percent of the humanoids
+ATTACHMENTS = {5: .1, 15: .2, 30: .4, 55: 1, 95: 2, 150: 4}     # percent of them
+TWICE = ("blood_crazed_plains_marauder", "force_trained_archaist")        # those who have twice as many
+# the usual highest skill mod by level, how many a better, exceptional and legendary thing has, and how likely
+MODS = {5: 2, 10: 3, 20: 5, 30: 7, 40: 8, 50: 10, 75: 11, 85: 12, 107: 15, 131: 18, 180: 25}
+HOW_MANY = {"better": (25, 1, 1), "exceptional": (100, 1, 3), "legendary": (100, 2, 3)}
+ALWAYS = {2745: ("carbine_speed", 3), 616: ("carbine_speed", 3), 2754: ("pistol_speed", 3), 2761: ("pistol_speed", 3), 937: ("pistol_speed", 3),
+          640: ("ranged_defense", 5), 789: ("resistance_disease", 10), 812: ("resistance_bleeding", 10), 550: ("resistance_poison", 10)}
 
 # name: one of the band's levels (None: no general roll), credits on average, its own junk and percent of it, percent of its own things
 NPCS = {
@@ -56,6 +63,8 @@ NPCS = {
     "corsec_trooper": (5, 35, None, {"rogue_corsec": 20}),
     "aakuan_champion": (30, 150, ("junk_aakuan", 70), {"aakuan": 4}),
     "janta_warrior": (95, 800, None, {"janta_arms": 6}),
+    "blood_crazed_plains_marauder": (55, 55 * 7.5, None, {"marauder_arms": 5}),
+    "force_trained_archaist": (95, 900, None, {"jedi": 15}),
     # bones and skulls: 60%, then 40% for each one more, up to four
     "canyon_krayt_dragon": (None, 0, None, {"krayt": 60 * (1 + .4 + .4 ** 2 + .4 ** 3), "arms": 2.5, "armor": 2.5}),
     "kliknik_worker": (None, 0, None, {}),
@@ -79,13 +88,14 @@ def expect(what, ok, more=""):
         print(("ok    " if ok else "FAIL  ") + what + (": " + more if more else ""))
 
 
-def promised(level, junk=None, own=None):
+def promised(level, junk=None, own=None, twice=False):
     """How many of 1000 kills should bring something from each pool."""
     rates = {}
     if level:
         anything, *shares = BANDS[level]
         rates = {pool: anything * 10 * SECOND * share / 100 for pool, share in zip(POOLS, shares)}
         rates["locked_container"] = LOCKED * 10
+        rates["attachments"] = ATTACHMENTS[level] * 10 * (2 if twice else 1)
     if junk:
         rates[junk[0]] = rates["junk"] * junk[1] / 100
         rates["junk"] -= rates[junk[0]]
@@ -135,6 +145,40 @@ def check_caps(cursor):
             expect(f"{quality}: each kind at least two ticks, at most a pool of 1,000", not odd, " ".join(odd))
 
 
+def check_mods(cursor):
+    """Skill mods: how high, how many, which, and that each does something (it has a number and a line)."""
+    cursor.execute("SELECT level, highest FROM loot_mod_values")
+    expect("the highest skill mod by level", dict(cursor.fetchall()) == MODS)
+    cursor.execute("SELECT quality, value, low, high FROM loot_quality_values WHERE what = 'all' AND value IN ('mods', 'mod_chance')")
+    got = {(quality, value): (low, high) for quality, value, low, high in cursor.fetchall()}
+    want = {(quality, value): numbers for quality, (chance, low, high) in HOW_MANY.items() for value, numbers in (("mod_chance", (chance, chance)), ("mods", (low, high)))}
+    expect("how many skill mods by quality", got == want, "" if got == want else str(got))
+    cursor.execute("SELECT m.skillmod_name FROM loot_mods m LEFT JOIN skillmods s USING (skillmod_name) LEFT JOIN attributes a"
+                   " ON a.name = CONCAT('cat_skill_mod_bonus.@stat_n:', m.skillmod_name) WHERE s.skillmod_id IS NULL OR a.id IS NULL")
+    expect("every skill mod has a number and a line", not cursor.fetchall())
+    cursor.execute("SELECT COUNT(*), MAX(weight) FROM loot_mods")
+    expect("80 skill mods", cursor.fetchone() == (80, 1))
+    cursor.execute("SELECT COUNT(*), MAX(skillmod_id) FROM skillmods")
+    expect("their numbers have no gap", len(set(cursor.fetchone())) == 1)
+    cursor.execute("SELECT d.item_type_id, SUBSTRING_INDEX(a.name, ':', -1), d.attribute_value FROM item_family_attribute_defaults d"
+                   " JOIN attributes a ON a.id = d.attribute_id WHERE a.name LIKE 'cat\\_skill\\_mod\\_bonus.%'")
+    got = {kind: (mod, int(value)) for kind, mod, value in cursor.fetchall()}
+    expect("the kinds that always have one", got == ALWAYS, "" if got == ALWAYS else str(got))
+    cursor.execute("SELECT social_group FROM loot_rules WHERE mods = 1 AND pool = 'finery' ORDER BY social_group")
+    expect("whose clothes always have one", [group for group, in cursor.fetchall()] == ["Nightsister", "Singing Mountain clan"])
+
+
+def check_fits(cursor):
+    """What an attachment goes onto: some well-known things."""
+    cursor.execute("SELECT t.object_string, f.attachment_type FROM item_types t LEFT JOIN attachment_fits f ON f.item_type_id = t.id")
+    fits = {re.sub(r".*/shared_|\.iff$", "", template): attachment for template, attachment in cursor.fetchall()}
+    for name, attachment in {"armor_padded_s01_helmet": 3470, "armor_composite_bicep_l": 3470, "armor_padded_s01_belt": 3470, "jacket_s02": 3471, "belt_s02": 3471,
+                             "bandolier_s04": 3471, "wke_skirt_s03": 3471, "skirt_s03": None, "ring_s01": None, "necklace_s01": None, "backpack_s03": None,
+                             "polearm_vibro_axe": None}.items():
+        got = fits.get(name)
+        expect(f"{name} takes the right attachment", got == attachment, "" if got == attachment else f"{got} instead of {attachment}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("loot_odds")
@@ -179,7 +223,7 @@ def main():
             expect(name, False, "no such template")
             continue
         before = failures
-        compare(name, blocks[name], credits, promised(level, junk, own))
+        compare(name, blocks[name], credits, promised(level, junk, own, name in TWICE))
         if failures == before:
             expect(f"{name} has what it should have", True)
 
@@ -188,6 +232,8 @@ def main():
         cursor.execute("SELECT t.object_string FROM loot_pool_items p JOIN item_types t ON t.id = p.item_type_id WHERE p.pool = 'finery'")
         clothes = {re.sub(r".*/shared_|\.iff$", "", template) for template, in cursor.fetchall()}
         check_caps(cursor)
+        check_mods(cursor)
+        check_fits(cursor)
     rewards = sorted(clothes.intersection(NOT_LOOTED))
     expect("no rewards among the ordinary clothes", clothes and not rewards, " ".join(rewards) if clothes else "no clothes at all")
 

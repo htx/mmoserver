@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CraftingSession.h"
 
+#include "AttachmentManager.h"
 #include "CraftBatch.h"
 #include "CraftingSessionFactory.h"
 #include "CraftingStation.h"
@@ -1034,6 +1035,7 @@ void CraftingSession::assemble(uint32 counter)
     addComponentAttribute();
     _addFoodAdditives();
     _addMedicineComponents();
+    gAttachmentManager->giveSockets(mItem, mOwnerAssSkillMod);
 
     mOwner->setCraftingStage(mStage);
     gMessageLib->sendUpdateCraftingStage(mOwner);

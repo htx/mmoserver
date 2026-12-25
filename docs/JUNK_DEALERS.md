@@ -38,7 +38,7 @@ nothing that is worn; the wiki says so of the original too. The selling
 answer shows only to somebody who has something for that dealer.
 They pay by the kind of a thing, however good it is (docs/LOOT.md, "How good a
 thing is"): "Sell All" keeps whatever is better than ordinary, one by one it
-can be sold.
+can be sold. Nobody takes attachments.
 
 ## The loot kits
 
