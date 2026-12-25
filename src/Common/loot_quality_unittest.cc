@@ -425,6 +425,165 @@ TEST(LootQualityTest, RatesByLevel) {
     }
 }
 
+// Skill mods of looted things (migrations 198 and 199), with the rows that say how many.
+LootTables Modded() {
+    LootTables tables;
+    tables.qualities = Qualities();
+    const struct { int quality; double chance, low, high; } rows[] = {{1, 25, 1, 1}, {2, 100, 1, 3}, {3, 100, 2, 3}};
+    for (const auto& one : rows) {
+        tables.qualities.rows[one.quality].values["all.mod_chance"] = LootRange{one.chance, one.chance};
+        tables.qualities.rows[one.quality].values["all.mods"] = LootRange{one.low, one.high};
+    }
+    for (const char* mod : {"aim", "block", "dodge", "pistol_speed", "surveying", "warcry"}) tables.mods.mods.emplace_back(mod, 1);
+    tables.mods.highest = {{5, 2}, {50, 10}, {180, 25}};
+    tables.pools["arms"] = {LootItem{1, 10, 1}};
+    tables.pools["finery"] = {LootItem{2, 7, 1}};
+    tables.pools["bags"] = {LootItem{3, 7, 1}};
+    tables.pools["attachments"] = {LootItem{4, 9, 1}};
+    tables.standards[1] = Weapon("20", "45", "3");
+    tables.standards[2].name = "Shirt";
+    tables.standards[2].values = {{"condition", "###/###"}, {"cat_skill_mod_bonus.@stat_n:pistol_speed", "3"}};
+    tables.standards[3].bag = true;
+    tables.attachmentTypes = {4};
+    tables.attachments = {LootAttachments{"humanoid", "", 1}, LootAttachments{"humanoid", "marauder", 2}};
+    LootBand band;
+    band.levelFrom = 1;
+    band.quality = LootQualityChances{.4, .1, .1};
+    band.attachment = .1;
+    tables.bands = {band};
+    return tables;
+}
+
+int ModsOf(const RolledLoot& rolled) {
+    return static_cast<int>(std::count_if(rolled.values.begin(), rolled.values.end(), [] (const auto& one) { return !ModOfLine(one.first).empty(); }));
+}
+
+TEST(LootQualityTest, HowManyModsByQuality) {
+    LootTables tables = Modded();
+    LootDice dice(21);
+    for (const char* pool : {"arms", "finery"}) {
+        LootRule rule;
+        rule.pool = pool;
+        rule.match = "humanoid";
+        rule.chanceFirst = rule.most = 1;
+        tables.rules = {rule};
+        LootCreature creature;
+        creature.humanoid = true;
+        SetLootLevels(creature, 50, -1, -1);
+        std::map<LootQuality, std::map<int, int>> seen;
+        for (int i = 0; i < 100000; ++i) {
+            for (const LootDrop& drop : tables.roll(creature, dice).items) {
+                if (drop.pool != pool) continue;
+                const RolledLoot rolled = tables.rollQuality(drop, dice);
+                ASSERT_EQ(drop.mods, ModsOf(rolled));
+                ASSERT_EQ(drop.quality, rolled.quality);
+                ++seen[drop.quality][drop.mods];
+                // its kind's own mod isn't rolled again
+                std::set<std::string> lines;
+                for (const auto& one : rolled.values) ASSERT_TRUE(lines.insert(one.first).second) << one.first;
+                if (pool == std::string("finery")) ASSERT_EQ(0u, lines.count("cat_skill_mod_bonus.@stat_n:pistol_speed"));
+            }
+        }
+        const bool clothes = pool == std::string("finery");
+        // clothes that are better have one, or they aren't better
+        EXPECT_NEAR(clothes ? 0 : 30000, seen[LootQuality::Better][0], 500) << pool;
+        EXPECT_NEAR(10000, seen[LootQuality::Better][1], 300) << pool;
+        EXPECT_EQ(clothes ? 1u : 2u, seen[LootQuality::Better].size() - (clothes ? 1 : 0)) << pool;
+        for (int mods : {1, 2, 3}) EXPECT_NEAR(3333, seen[LootQuality::Exceptional][mods], 200) << pool;
+        for (int mods : {2, 3}) EXPECT_NEAR(5000, seen[LootQuality::Legendary][mods], 250) << pool;
+        EXPECT_EQ(0, seen[LootQuality::Exceptional][0] + seen[LootQuality::Legendary][0] + seen[LootQuality::Legendary][1]) << pool;
+        EXPECT_NEAR(clothes ? 70000 : 40000, seen[LootQuality::Ordinary][0], 600) << pool;
+        EXPECT_EQ(1u, seen[LootQuality::Ordinary].size()) << pool;
+    }
+}
+
+// The Nightsisters' clothes: always one, and then they are better than ordinary. Not a bag.
+TEST(LootQualityTest, ARuleThatAlwaysGivesOne) {
+    LootTables tables = Modded();
+    LootDice dice(22);
+    LootRule rule;
+    rule.match = "humanoid";
+    rule.chanceFirst = rule.most = rule.mods = 1;
+    rule.pool = "finery";
+    tables.rules = {rule};
+    rule.pool = "bags";
+    tables.rules.push_back(rule);
+    LootCreature creature;
+    creature.humanoid = true;
+    SetLootLevels(creature, 50, -1, -1);
+    for (int i = 0; i < 5000; ++i) {
+        for (const LootDrop& drop : tables.roll(creature, dice).items) {
+            if (drop.pool == "finery") {
+                ASSERT_NE(LootQuality::Ordinary, drop.quality);
+                ASSERT_GE(ModsOf(tables.rollQuality(drop, dice)), 1);
+            } else if (drop.pool == "bags") {
+                ASSERT_EQ(LootQuality::Ordinary, drop.quality);
+                ASSERT_EQ(0, ModsOf(tables.rollQuality(drop, dice)));
+            }
+        }
+    }
+}
+
+// The headings of the examine window once each: mods come before damage over time.
+TEST(LootQualityTest, ModsStandTogether) {
+    LootTables tables = Modded();
+    LootDice dice(23);
+    LootDrop drop;
+    drop.item = LootItem{1, 10, 1};
+    drop.quality = LootQuality::Legendary;
+    drop.level = 50;
+    drop.mods = 3;
+    int both = 0;
+    for (int i = 0; i < 1000; ++i) {
+        std::string order;
+        for (const auto& one : tables.rollQuality(drop, dice).values) {
+            const char kind = !ModOfLine(one.first).empty() ? 'm' : one.first.compare(0, 11, "cat_wpn_dot") == 0 ? 'd' : '.';
+            if (order.empty() || order.back() != kind) order += kind;
+        }
+        ASSERT_TRUE(order == ".m" || order == ".md") << order;
+        both += order == ".md";
+    }
+    EXPECT_NEAR(400, both, 60);
+}
+
+TEST(LootQualityTest, Attachments) {
+    LootTables tables = Modded();
+    LootDice dice(24);
+    const auto share = [&] (const char* group, bool humanoid, int level) {
+        LootCreature creature;
+        creature.group = group;
+        creature.humanoid = humanoid;
+        // an own level of 0: carries nothing (the probots)
+        SetLootLevels(creature, 50, level, -1);
+        int found = 0;
+        for (int i = 0; i < 100000; ++i) {
+            for (const LootDrop& drop : tables.roll(creature, dice).items) {
+                EXPECT_EQ("attachments", drop.pool);
+                EXPECT_EQ(LootQuality::Ordinary, drop.quality);
+                const RolledLoot rolled = tables.rollQuality(drop, dice);
+                EXPECT_TRUE(rolled.name.empty() && rolled.condition.empty());
+                EXPECT_EQ(rolled.values.size(), static_cast<size_t>(ModsOf(rolled)));
+                EXPECT_GE(rolled.values.size(), 1u);
+                EXPECT_LE(rolled.values.size(), 3u);
+                ++found;
+            }
+        }
+        return found / 1e5;
+    };
+    EXPECT_NEAR(.1, share("", true, 50), .004);
+    EXPECT_NEAR(.2, share("Marauder", true, 50), .005);
+    EXPECT_EQ(0, share("", false, 50));
+    EXPECT_EQ(0, share("", true, 0));
+    // before migration 198: none, not even from a rule, because it would have nothing on it
+    LootRule rule;
+    rule.pool = "attachments";
+    rule.match = "humanoid";
+    rule.chanceFirst = rule.most = 1;
+    tables.rules = {rule};
+    tables.mods = LootMods();
+    EXPECT_EQ(0, share("", true, 50));
+}
+
 // Before migration 197.
 TEST(LootQualityTest, WithoutTables) {
     LootTables tables;

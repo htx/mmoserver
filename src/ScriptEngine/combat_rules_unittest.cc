@@ -1013,6 +1013,44 @@ TEST_F(CombatRulesTest, FoodAgainstBleeding) {
     EXPECT_EQ(1u, attack(a, {0, 0, 0, 0.9, 0.2}).lasting.size());
 }
 
+// The skill mods that clothes give against it: 25 stop one in eight.
+TEST_F(CombatRulesTest, SkillModsAgainstBleedingAndFire) {
+    CombatAttack a = cdefAttack();
+    a.special = true;
+    a.bleedPercent = 20;
+    a.bleedDuration = 120;
+    a.defender.skillMods["resistance_bleeding"] = 25;
+    const CombatOutcome outcome = attack(a, {0, 0, 0, 0.9, 0.12});
+    EXPECT_TRUE(outcome.lasting.empty());
+    EXPECT_TRUE(outcome.lastingResisted);
+    EXPECT_EQ(1u, attack(a, {0, 0, 0, 0.9, 0.13}).lasting.size());
+    // nothing against fire
+    a.bleedPercent = 0;
+    a.firePercent = 10;
+    a.fireDuration = 30;
+    EXPECT_EQ(1u, attack(a, {0, 0, 0, 0.9, 0, 0, 0}).lasting.size());
+    a.defender.skillMods = {{"resistance_fire", 25}};
+    int burning = 0;
+    for (int i = 0; i < 100; ++i) {
+        const float roll = i / 100.0f;
+        burning += attack(a, {0, 0, 0, 0.9, roll, roll, roll}).lasting.size() == 1;
+    }
+    EXPECT_NEAR(87, burning, 6);
+}
+
+// What is worn counts within the limits: 25 from clothes beside a master's 125 change nothing, food still does.
+TEST_F(CombatRulesTest, WornModsStayWithinTheLimits) {
+    CombatAttack bite;
+    bite.attacker.toHit = 90;
+    bite.defender.skillMods["melee_defense"] = 125;
+    EXPECT_FLOAT_EQ(27.5f, chance(bite));
+    bite.defender.skillMods["melee_defense"] = 150;
+    EXPECT_FLOAT_EQ(27.5f, chance(bite));
+    bite.defender.skillMods["melee_defense"] = 160;    // 10 of it are Vegeparsine's
+    bite.defender.buffs["melee_defense"] = 10;
+    EXPECT_FLOAT_EQ(22.5f, chance(bite));
+}
+
 // "This raw to-hit bonus only applies to normal ranged attacks" (the client,
 // stat_d:creature_hit_bonus): Gralinyn Juice, and scouts.
 TEST_F(CombatRulesTest, CreatureToHitBonus) {

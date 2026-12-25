@@ -25,6 +25,7 @@ Reads the database's address from config/general.cfg, as the servers do, so it i
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <iostream>
 #include <map>
@@ -149,34 +150,41 @@ private:
 
     typedef std::array<double, common::kLootQualities> Qualities;
 
-    // How many things of each pool the tables promise for a kill, and how many weapons and pieces of armor of each quality.
-    static std::map<std::string, double> _promised(const common::LootTables& tables, const common::LootCreature& creature, Qualities& qualities)
+    // How many things of each pool the tables promise for a kill, how many weapons and pieces of armor of each quality, and how
+    // many things with skill mods, attachments left out.
+    static std::map<std::string, double> _promised(const common::LootTables& tables, const common::LootCreature& creature, Qualities& qualities, double& modded)
     {
         std::map<std::string, double> promised;
         const auto add = [&] (const std::string& pool, double rate, const common::LootRule* rule) {
             promised[pool] += rate;
             const auto items = tables.pools.find(pool);
-            double all = 0, good = 0;
+            double all = 0, good = 0, mods = 0;
             for (size_t i = 0; items != tables.pools.end() && i < items->second.size(); ++i)
             {
                 const common::LootItem& item = items->second[i];
                 all += item.weight;
                 good += tables.hasQuality(item.type) ? item.weight : 0;
+                mods += tables.canHaveMods(item.type) ? item.weight : 0;
             }
-            if (good <= 0)
+            if (good + mods <= 0)
             {
                 return;
             }
             const common::LootQualityChances chances = tables.qualityChances(creature, rule);
             const double each[] = {0, chances.better, chances.exceptional, chances.legendary};
-            double left = 1;
+            const bool always = rule && rule->mods && mods > 0;
+            double left = 1, with = 0;
             for (size_t i = 1; i < qualities.size(); ++i)
             {
-                const double chance = tables.qualities.rows[i].enabled ? each[i] : 0;
+                const common::LootQualityRow& row = tables.qualities.rows[i];
+                const double chance = row.enabled ? each[i] : 0;
                 qualities[i] += rate * good / all * chance;
                 left -= chance;
+                with += row.enabled && row.range("all.mods") && row.range("all.mod_chance") ? chance * row.range("all.mod_chance")->high / 100 : 0;
             }
-            qualities[0] += rate * good / all * left;
+            // each of its things has a skill mod, and none is ordinary then
+            qualities[always && tables.qualities.rows[1].enabled ? 1 : 0] += rate * good / all * left;
+            modded += rate * mods / all * (always ? 1 : with);
         };
         if (!creature.level)
         {
@@ -198,6 +206,10 @@ private:
             {
                 add(own->pool, rate * share, nullptr);
             }
+        }
+        if (const double attachment = tables.attachmentChance(creature))
+        {
+            add(common::LootTables::kAttachments, attachment, nullptr);
         }
         for (const common::LootRule& rule : tables.rules)
         {
@@ -222,6 +234,9 @@ private:
         uint32_t some = 0;
         std::map<std::string, uint32_t> pools;
         std::array<uint32_t, common::kLootQualities> qualities{}, lasting{};
+        uint32_t modded = 0;
+        int32_t highest = 0;
+        std::map<int32_t, uint32_t> attachments;		// by their highest value
         for (uint32_t i = 0; i < kills; ++i)
         {
             const common::Loot loot = tables.roll(creature, dice);
@@ -232,11 +247,25 @@ private:
             for (const common::LootDrop& drop : loot.items)
             {
                 ++pools[drop.pool];
+                const common::AttributeList values = tables.rollQuality(drop, dice).values;
+                int32_t best = 0;
+                for (const auto& one : values)
+                {
+                    best = std::max(best, common::ModOfLine(one.first).empty() ? 0 : std::atoi(one.second.c_str()));
+                }
+                highest = std::max(highest, best);
+                if (tables.attachmentTypes.count(drop.item.type))
+                {
+                    ++attachments[best];
+                }
+                else
+                {
+                    modded += best > 0;
+                }
                 if (tables.hasQuality(drop.item.type))
                 {
                     const size_t quality = static_cast<size_t>(drop.quality);
                     ++qualities[quality];
-                    const common::AttributeList values = tables.rollQuality(drop, dice).values;
                     lasting[quality] += std::any_of(values.begin(), values.end(), [] (const auto& one) { return one.first == common::WeaponLastingKey(0, "uses"); });
                 }
                 const auto price = prices.find(drop.item.type);
@@ -244,7 +273,8 @@ private:
             }
         }
         Qualities rates{};
-        const std::map<std::string, double> promised = _promised(tables, creature, rates);
+        double promisedMods = 0;
+        const std::map<std::string, double> promised = _promised(tables, creature, rates, promisedMods);
         for (const auto& pool : promised)
         {
             pools.emplace(pool.first, 0);
@@ -271,6 +301,31 @@ private:
                     1000.0 * qualities[i] / kills, 1000 * rates[i], _off(rates[i], qualities[i], kills, rates[i] * 1.5) ? "  OFF" : "",
                     1000.0 * lasting[i] / kills);
             }
+        }
+        if (modded || promisedMods > 0)
+        {
+            std::printf("  %-20s %8.2f of 1000; by the tables %.4f%s\n", "with skill mods", 1000.0 * modded / kills, 1000 * promisedMods,
+                _off(promisedMods, modded, kills, promisedMods * 1.5) ? "  OFF" : "");
+        }
+        if (!attachments.empty())
+        {
+            std::string values;
+            uint32_t all = 0;
+            for (const auto& one : attachments)
+            {
+                all += one.second;
+            }
+            for (const auto& one : attachments)
+            {
+                char text[32];
+                std::snprintf(text, sizeof(text), " +%d %.0f%%", one.first, 100.0 * one.second / all);
+                values += text;
+            }
+            std::printf("  the attachments' highest skill mod:%s\n", values.c_str());
+        }
+        if (highest)
+        {
+            std::printf("  highest skill mod +%d; usually at most +%.1f at this level\n", highest, tables.mods.usual(creature.level));
         }
     }
 

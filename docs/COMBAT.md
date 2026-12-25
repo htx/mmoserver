@@ -570,6 +570,46 @@ shorten the rest (`docs/FOOD.md`).
 
 Not done: clothes that add to these; `/retreat`.
 
+## What clothes add
+
+Since Dec 2026 clothes, armor and weapons can have skill mods (`docs/LOOT.md`, "Skill mods"): at most 25 of each, from everything worn and held together. To these
+rules they are like learned ones, so the limits hold for both together, and only food goes beyond (`Capped` in rules.cs). Nothing in the rules was changed for it but that bleeding and
+fire of combat moves now ask for `resistance_bleeding` and `resistance_fire` (reconstructed: 25 stop one in eight), which nobody had before.
+
+The best set there could be, 25 in everything, on masters with their own skills only and with the best food for it:
+
+| | Without | With 25 | And food (12; Thakitillo 50) | Limit |
+|---|---|---|---|---|
+| Melee, ranged defense, Fencer and Teras Kasi (141, 119) | 125, 119 | 125, 125 | 137, 137 | 125 without food |
+| the same, Rifleman (42, 87): attacks hit less often by | - | 12.5 points | 18.5 points | the same |
+| Dodge, block, counterattack, Fencer, Pikeman, Swordsman (105-115) | 22-24% | 26% | block 29% | 125 without food |
+| the same with nothing learned, holding the right weapon | 0 | 5% | block 8% | |
+| Knockdown, Pistoleer (50) | 50% | 75% | 95% | 95% |
+| Accuracy | | 12.5 points more hits | - | 95% in all |
+| Aim, three times | | up to 75 points for `aim` and the weapon's own together | - | 95% in all |
+| Bare hands, Teras Kasi (260-270) | | 285-295, 9% more | 297-307 | none |
+| Intimidate 2, Warcry 2, Master Brawler | 60% | 85% | - | 95% |
+| Berserk 2, Master Brawler | 40% more damage in 60% of the time | 65% in 35% of the time; he himself is hit 25 points more often | - | 1 second |
+| Healing, wounds, Master Doctor | x 2.0 | x 2.25 | x 2.37 | none |
+
+**Speed is where it does most.** The seconds are the weapon's x (1 - skill / 100) x the special's own, never under one:
+
+| | Skill | Plain attack | Special with 2 x the delay |
+|---|---|---|---|
+| Rifleman, Fencer, Teras Kasi, any weapon to 5 s | 95-120 | 1.0 s with and without | 1.0 s with and without |
+| Pistoleer, 3.5 s | 79 | 1.0 with and without | 1.5 -> 1.0 s |
+| Swordsman, 6.5 s; Pikeman, 5 s | 80 | 1.3 -> 1.0 s; 1.0 s | 2.6 -> 1.0 s; 2.0 -> 1.0 s |
+| Carbineer, 4.6 s | 65 | 1.6 -> 1.0 s | 3.2 -> 1.0 s |
+| Marksman with four rifle boxes, 5.25 s | 30 | 3.7 -> 2.4 s | 7.4 -> 4.7 s |
+
+So 25 of carbine, two-hand or polearm speed makes a master's specials two to three and a half times as frequent, and he does what riflemen, fencers and Teras Kasi do without any. Players of the time wrote the same:
+"somewhere between +96 to +99 would cap out virtually any weapon". It costs him two attachments of 12 or 13, the best that the strongest humanoids here usually have. Whoever finds it too much sets the `weight` of the
+seven `_speed` mods in `loot_mods` to 0, or `mods_most` lower.
+
+**Open:** two sources of the time say that attachments went *over* the 125 of defences, dodge, block and counterattack, as food does ("SEAs, food, and squad leader bonuses all stack on top of that": guide
+to attachments, 15 January 2005; the swganh wiki's Food and Skill Buff Effects: "this value up to 150"). Here they don't, the careful reading. The difference is 12.5 points of the chance to be hit and 5% dodged, for those
+who have 125 learned.
+
 ## Creatures' special attacks
 
 467 kinds of creature stun, blind, knock down, poison... now and then

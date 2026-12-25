@@ -330,9 +330,8 @@ bool MessageLib::sendBaselinesCREO_4(PlayerObject* player)
     while(it != playerSkillMods->end())
     {
         mMessageFactory->addUint8(0);
-        // the learned part, and what food and other buffs add to it
-        const auto bonus = player->getSkillBonuses().find((*it).first);
-        const int32 added = bonus != player->getSkillBonuses().end() ? bonus->second : 0;
+        // the learned part, and what buffs, clothes, armor and the weapon add to it
+        const int32 added = player->getAddedSkillMod((*it).first);
         mMessageFactory->addString(gSkillManager->getSkillModById((*it).first));
         mMessageFactory->addInt32((*it).second - added);
         mMessageFactory->addInt32(added);
@@ -2050,9 +2049,8 @@ bool MessageLib::sendSkillModUpdateCreo4(PlayerObject* playerObject)
     while(it != playerSkillMods->end())
     {
         mMessageFactory->addUint8(0);
-        // the learned part, and what food and other buffs add to it
-        const auto bonus = playerObject->getSkillBonuses().find((*it).first);
-        const int32 added = bonus != playerObject->getSkillBonuses().end() ? bonus->second : 0;
+        // the learned part, and what buffs, clothes, armor and the weapon add to it
+        const int32 added = playerObject->getAddedSkillMod((*it).first);
         mMessageFactory->addString(gSkillManager->getSkillModById((*it).first));
         mMessageFactory->addInt32((*it).second - added);
         mMessageFactory->addInt32(added);

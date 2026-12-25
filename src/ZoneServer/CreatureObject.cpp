@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "BuffManager.h"
 #include "BuildingObject.h"
 #include "EntertainerManager.h"
+#include "GroupManager.h"
 #include "IncapRecoveryEvent.h"
 #include "CombatManager.h"
 #include "PlayerObject.h"
@@ -177,13 +178,54 @@ void CreatureObject::prepareSkillMods()
         ++skillIt;
     }
 
-    for (const auto& bonus : mSkillBonuses)
+    for (const auto* added : {&mSkillBonuses, &mWornMods})
     {
-        SkillModsList::iterator known = findSkillMod(bonus.first);
-        if (known != mSkillMods.end())
-            known->second += bonus.second;
-        else
-            mSkillMods.push_back(bonus);
+        for (const auto& bonus : *added)
+        {
+            SkillModsList::iterator known = findSkillMod(bonus.first);
+            if (known != mSkillMods.end())
+                known->second += bonus.second;
+            else
+                mSkillMods.push_back(bonus);
+        }
+    }
+}
+
+//=============================================================================
+
+int32 CreatureObject::getAddedSkillMod(uint32 modId) const
+{
+    int32 all = 0;
+    for (const auto* added : {&mSkillBonuses, &mWornMods})
+    {
+        const auto bonus = added->find(modId);
+        all += bonus != added->end() ? bonus->second : 0;
+    }
+    return all;
+}
+
+void CreatureObject::setWornMods(const std::map<uint32, int32>& mods, bool sendUpdate)
+{
+    if (mods != mWornMods)
+    {
+        mWornMods = mods;
+        _skillModsChanged(sendUpdate);
+    }
+}
+
+// What a skill mod counts for is asked when it is needed; only how fast he moves is kept, and what a group has of its leader.
+void CreatureObject::_skillModsChanged(bool sendUpdate)
+{
+    prepareSkillMods();
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(this))
+    {
+        if (!sendUpdate)
+        {
+            player->updateMovementProperties();
+            return;
+        }
+        gMessageLib->sendBaselinesCREO_4(player);
+        gGroupManager->skillsChanged(player);
     }
 }
 
@@ -750,12 +792,7 @@ void CreatureObject::_changeAmounts(const AmountChanges& changes)
     {
         return;
     }
-    prepareSkillMods();
-    if (PlayerObject* player = dynamic_cast<PlayerObject*>(this))
-    {
-        gMessageLib->sendBaselinesCREO_4(player);
-        player->refreshMovement();
-    }
+    _skillModsChanged(true);
 }
 
 void CreatureObject::_countSkillBonuses()

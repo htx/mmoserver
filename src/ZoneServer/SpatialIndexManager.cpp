@@ -269,7 +269,7 @@ void SpatialIndexManager::RemoveObjectFromWorld(Object *removeObject)
 
                 // send out the new equiplist
                 gMessageLib->sendEquippedListUpdate_InRange(owner);
-                owner->getEquipManager()->updateEncumbrance();
+                owner->getEquipManager()->updateWorn();
             }
 
             //update the world on our changes
@@ -970,7 +970,7 @@ void SpatialIndexManager::createInWorld(Object* object)
 
         //sendCreateObject(object,player,false);
         gContainerManager->updateEquipListToRegisteredPlayers(player);
-        player->getEquipManager()->updateEncumbrance();
+        player->getEquipManager()->updateWorn();
         return;
     }
 

@@ -53,8 +53,8 @@ const struct Kind { const char* name; CreatureState state; const char* start; co
     { "Disease",  CreatureState_Diseased, "start_diseased", "increase_diseased", "decrease_diseased", "stop_diseased", "clienteffect/dot_diseased.cef", "disease",  "poison_disease_resist_eff" },
 };
 
-// The client's skill mods "resistance_poison" and "absorption_poison" (stat_n). Nobody has them until
-// there are clothes with them.
+// The client's skill mods "resistance_poison" and "absorption_poison" (stat_n). No skill gives them;
+// the first four are on clothes, armor, weapons and attachments (loot_mods), the others nowhere yet.
 int32 skillAgainst(CreatureObject* creature, const char* what, LastingKind kind)
 {
     const uint32 mod = gSkillManager->getSkillModId(std::string(what) + kKinds[static_cast<int>(kind)].against);

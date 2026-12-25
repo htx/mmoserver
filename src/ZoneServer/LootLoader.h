@@ -15,6 +15,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #define ANH_ZONESERVER_LOOT_LOADER_H
 
 #include <algorithm>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -26,7 +27,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 //
 // Reads the loot tables (docs/LOOT.md), for ZoneServer at its start and for loot_odds. Rows with a mistake are left out,
 // with a line about each in `problems`. Without migration 195: the rules of migrations 110 and 127, and no bands. Without 197:
-// everything as its kind.
+// everything as its kind. Without 198: no skill mods; without 199: no attachments.
 //
 
 class LootLoader
@@ -45,6 +46,10 @@ public:
         {
             _bands(tables, problems);
         }
+        if (_there("loot_mods", "weight") && _there("loot_mod_values", "highest"))
+        {
+            _mods(tables, problems);
+        }
         if (_there("loot_quality", "enabled") && _there("loot_quality_values", "low"))
         {
             _qualities(tables, problems);
@@ -53,6 +58,10 @@ public:
         if (_there("loot_group_pools", "share"))
         {
             _groupPools(tables, problems);
+        }
+        if (_there("loot_attachments", "factor") && _there("attachment_fits", "attachment_type"))
+        {
+            _attachments(tables);
         }
         if (_there("loot_settings", "value"))
         {
@@ -67,11 +76,15 @@ public:
                     name == "players_share" ? &share : name == "sharing_range" ? &range :
                     name == "armor_most" ? &tables.qualities.armorMost : name == "weapon_condition" ? &tables.qualities.weaponWhole :
                     name == "armor_condition" ? &tables.qualities.otherWhole : name == "lasting_mind_share" ? &tables.qualities.mindShare :
-                    name == "lasting_mind_strength" ? &tables.qualities.mindStrength : nullptr)
+                    name == "lasting_mind_strength" ? &tables.qualities.mindStrength : name == "mods_most" ? &tables.mods.most :
+                    name == "mods_lucky_share" ? &tables.mods.lucky : name == "mods_lucky_times" ? &tables.mods.luckyTimes :
+                    name == "attachment_two_share" ? &tables.mods.two : name == "attachment_three_share" ? &tables.mods.three : nullptr)
                 {
                     if (value >= 0)
                     {
-                        *setting = name.compare(0, 13, "lasting_mind_") == 0 ? value / 100 : value;
+                        static const std::set<std::string> percents{"lasting_mind_share", "lasting_mind_strength", "mods_lucky_share", "attachment_two_share",
+                            "attachment_three_share"};
+                        *setting = percents.count(name) ? value / 100 : value;
                         return;
                     }
                     problems.push_back("loot_settings: " + name + " can't be below 0");
@@ -129,7 +142,8 @@ private:
         const bool quality = _there("loot_rules", "exceptional");
         eachRow(mDatabase, "SELECT id, pool, npc_match, chance_first, chance_more, max_items"
             + std::string(groups ? ", social_group, level_from, level_to" : ", '', 0, 65535")
-            + (quality ? ", IFNULL(exceptional, -1), IFNULL(legendary, -1)" : ", -1, -1") + " FROM " + mDb + "loot_rules ORDER BY id",
+            + (quality ? ", IFNULL(exceptional, -1), IFNULL(legendary, -1)" : ", -1, -1") + (_there("loot_rules", "mods") ? ", mods" : ", 0")
+            + " FROM " + mDb + "loot_rules ORDER BY id",
             [&] (sql::ResultSet& row) {
                 common::LootRule rule;
                 rule.pool = row.getString(2).c_str();
@@ -142,6 +156,7 @@ private:
                 rule.levelTo = row.getInt(9);
                 rule.exceptional = row.getDouble(10) / 100;
                 rule.legendary = row.getDouble(11) / 100;
+                rule.mods = row.getInt(12);
                 if (!tables.pools.count(rule.pool))
                 {
                     problems.push_back("loot_rules: rule " + std::to_string(row.getInt(1)) + " drops from the pool " + rule.pool + ", which is empty");
@@ -162,7 +177,8 @@ private:
     {
         const bool quality = _there("loot_bands", "exceptional");
         eachRow(mDatabase, "SELECT level_from, chance, second_item, junk, kit_parts, arms, finery, armor"
-            + std::string(quality ? ", IFNULL(better, 0), IFNULL(exceptional, 0), IFNULL(legendary, 0)" : ", 0, 0, 0") + " FROM " + mDb + "loot_bands ORDER BY level_from",
+            + std::string(quality ? ", IFNULL(better, 0), IFNULL(exceptional, 0), IFNULL(legendary, 0)" : ", 0, 0, 0")
+            + (_there("loot_bands", "attachment") ? ", IFNULL(attachment, 0)" : ", 0") + " FROM " + mDb + "loot_bands ORDER BY level_from",
             [&] (sql::ResultSet& row) {
                 common::LootBand band;
                 band.levelFrom = row.getInt(1);
@@ -171,6 +187,7 @@ private:
                 band.quality.better = row.getDouble(9) / 100;
                 band.quality.exceptional = row.getDouble(10) / 100;
                 band.quality.legendary = row.getDouble(11) / 100;
+                band.attachment = row.getDouble(12) / 100;
                 for (uint32_t i = 0; i < 5; ++i)
                 {
                     if (tables.pools.count(_generalPools()[i]))
@@ -262,7 +279,8 @@ private:
     static const std::vector<std::string>& _values()
     {
         static const std::vector<std::string> values = [] {
-            std::vector<std::string> all{"weapon.damage", "weapon.power", "weapon.seconds", "armor.share", "armor.protection", "armor.encumbrance", "all.condition"};
+            std::vector<std::string> all{"weapon.damage", "weapon.power", "weapon.seconds", "armor.share", "armor.protection", "armor.encumbrance", "all.condition",
+                "all.mods", "all.mod_chance"};
             for (const char* kind : {"poison", "disease", "fire"})
             {
                 for (const char* value : {"weight", "strength", "seconds", "total", "potency", "uses"})
@@ -273,6 +291,37 @@ private:
             return all;
         }();
         return values;
+    }
+
+    void _mods(common::LootTables& tables, std::vector<std::string>& problems) const
+    {
+        // Its line in the examine window is an attribute, and what it does goes by the skill mod's number.
+        eachRow(mDatabase, "SELECT m.skillmod_name, m.weight, a.id IS NOT NULL AND s.skillmod_id IS NOT NULL FROM " + mDb + "loot_mods m"
+            " LEFT JOIN " + mDb + "attributes a ON (a.name = CONCAT('" + common::kModLine + "', m.skillmod_name) AND a.internal = 0)"
+            " LEFT JOIN " + mDb + "skillmods s ON (s.skillmod_name = m.skillmod_name) ORDER BY m.skillmod_name", [&] (sql::ResultSet& row) {
+                const std::string mod = row.getString(1).c_str();
+                if (row.getInt(3))
+                {
+                    tables.mods.mods.emplace_back(mod, row.getUInt(2));
+                }
+                else
+                {
+                    problems.push_back("loot_mods: there is no skill mod " + mod + ", or no attribute " + common::kModLine + mod);
+                }
+            });
+        eachRow(mDatabase, "SELECT level, highest FROM " + mDb + "loot_mod_values", [&] (sql::ResultSet& row) {
+            tables.mods.highest[row.getInt(1)] = static_cast<double>(row.getDouble(2));
+        });
+    }
+
+    void _attachments(common::LootTables& tables) const
+    {
+        eachRow(mDatabase, "SELECT npc_match, social_group, factor FROM " + mDb + "loot_attachments ORDER BY id", [&] (sql::ResultSet& row) {
+            tables.attachments.push_back(common::LootAttachments{row.getString(1).c_str(), row.getString(2).c_str(), static_cast<double>(row.getDouble(3))});
+        });
+        eachRow(mDatabase, "SELECT DISTINCT attachment_type FROM " + mDb + "attachment_fits", [&] (sql::ResultSet& row) {
+            tables.attachmentTypes.insert(row.getUInt(1));
+        });
     }
 
     // What the weapons, the armor and the clothes of the pools are before anything is rolled on them.
@@ -300,6 +349,9 @@ private:
             " WHERE d.item_type_id IN (" + types + ") ORDER BY d.item_type_id, d.attribute_order", [&] (sql::ResultSet& row) {
                 tables.standards[row.getUInt(1)].values.emplace_back(row.getString(2).c_str(), row.getString(3).c_str());
             });
+        eachRow(mDatabase, "SELECT id FROM " + mDb + "item_types WHERE container > 0 AND id IN (" + types + ")", [&] (sql::ResultSet& row) {
+            tables.standards[row.getUInt(1)].bag = true;
+        });
         // The client's names in plain English, which only the dealers' list has.
         if (_there("junk_items", "name"))
         {
@@ -309,7 +361,7 @@ private:
         }
         for (const auto& standard : tables.standards)
         {
-            if (standard.second.name.empty() && common::LootQualities::hasQuality(standard.second))
+            if (standard.second.name.empty() && (common::LootQualities::hasQuality(standard.second) || tables.canHaveMods(standard.first)))
             {
                 problems.push_back("junk_items: no name for item type " + std::to_string(standard.first) + ", which an exceptional one needs");
             }

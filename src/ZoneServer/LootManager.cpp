@@ -136,6 +136,8 @@ LootManager::LootManager(Database* database)
         LOG(WARNING) << "LootManager: no " << (functions < 2 ? "sf_LootedItemCreate or sf_WeaponLastingUsed" : "loot_quality (migration 197)")
                      << ", things have the standard values of their kind";
         mTables.qualities = common::LootQualities();
+        // neither skill mods: a real thing couldn't get them
+        mTables.mods = common::LootMods();
     }
     std::set<uint32> types;
     for (const auto& pool : mTables.pools)
@@ -188,6 +190,11 @@ void LootManager::dropLoot(AttackableCreature* creature)
             if (drop.quality != common::LootQuality::Ordinary)
             {
                 things += " " + common::LootQualityNames()[static_cast<size_t>(drop.quality)];
+            }
+            for (const auto& one : rolled->values)
+            {
+                const std::string mod = common::ModOfLine(one.first);
+                things += mod.empty() ? "" : " " + mod + " +" + one.second;
             }
         }
     }

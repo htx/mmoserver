@@ -146,7 +146,7 @@ separate roll"). At best 95 of 100 take hold, at worst 5.
 |---|---|
 | a doctor's pack against poison or disease | 100 x (1 - its resistance / the potency / 2) percent take hold: half of them where both are equal |
 | Cho-Nor-Hoola, against both | so many percent less, whatever the potency (docs/FOOD.md); Blood Chowder the same against bleeding |
-| the skill mods `resistance_poison`, `resistance_disease`, `resistance_bleeding`, `resistance_fire` (client's names) | as the pack. Nobody has them: for clothes. Bleeding and fire of combat moves don't ask yet |
+| the skill mods `resistance_poison`, `resistance_disease`, `resistance_bleeding`, `resistance_fire` (client's names) | as the pack. Clothes, armor, weapons and attachments give them (docs/LOOT.md, "Skill mods"). Against bleeding and fire of combat moves as well, there with a potency of 100 (reconstructed): 25 stop one in eight |
 
 Both read it: "Tavo resists the effects!", "You resist the effects!". Against a mild poison, potency 50, a pack A of 72 lets 28% through, one of 100 and more only the 5.
 

@@ -164,6 +164,11 @@ class CreatureObject : public MovingObject
 
         // what buffs add to the skill mods, by id; the values above have it in them
         const std::map<uint32, int32>&	getSkillBonuses() const { return mSkillBonuses; }
+        // The same for what he wears and holds (EquipManager::updateWorn). Beside what buffs add: only that goes over the combat
+        // rules' limits.
+        void				setWornMods(const std::map<uint32, int32>& mods, bool sendUpdate);
+        // All that isn't learned: buffs and what is worn.
+        int32				getAddedSkillMod(uint32 modId) const;
 
         // equipped objects
         EquipManager*		getEquipManager(){ return &mEquipManager; }
@@ -346,6 +351,7 @@ class CreatureObject : public MovingObject
         void				_beSick();
         void				_showBuff(uint32 icon);
         void				_countSkillBonuses();
+        void				_skillModsChanged(bool sendUpdate);
 
     protected:
 
@@ -359,6 +365,7 @@ class CreatureObject : public MovingObject
         SkillList			mSkills;
         SkillModsList		mSkillMods;
         std::map<uint32, int32>	mSkillBonuses;
+        std::map<uint32, int32>	mWornMods;
         EquipManager		mEquipManager;
         Ham					mHam;
         BString				mCurrentAnimation;

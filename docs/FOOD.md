@@ -14,6 +14,8 @@ sound. The dose goes last. Only what one carries can be eaten, and nothing that 
 (the client's `datatables/player/stomach.iff`), 30 minutes from full to empty, by the clock and also while the player is away. Exactly
 100 is allowed. It stays as it is when one dies ("for game balance reasons": a developer, 26 April 2004).
 
+**Clothes with skill mods** are another list (docs/LOOT.md, "Skill mods"): 25 of a mod from what is worn and food for the same add up.
+
 **What works together:** food for the nine stats adds up as long as it fits. Of everything else only one of a kind:
 Corellian Brandy after Thakitillo is refused (`combat_effects:already_affected`).
 

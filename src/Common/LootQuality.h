@@ -67,6 +67,7 @@ struct LootWeaponLasting
 struct LootStandard
 {
     bool weapon = false;
+    bool bag = false;                               // a backpack: skill mods "don't work" on those
     std::string name;                               // in plain English; empty: unknown, then the thing keeps the client's name
     AttributeList values;
     std::map<std::string, LootRange> encumbrance;   // of a crafted piece, by the attribute's name
@@ -121,6 +122,20 @@ public:
     bool there() const
     {
         return rows[0].there;
+    }
+
+    // How many skill mods a thing of this quality has. Without rows for it: none (migration 198).
+    int modCount(LootQuality quality, LootDice& dice) const
+    {
+        const LootQualityRow& row = rows[static_cast<size_t>(quality)];
+        const LootRange* chance = row.range("all.mod_chance");
+        const LootRange* mods = row.range("all.mods");
+        if (!row.enabled || !chance || !mods || dice.roll() >= chance->high / 100)
+        {
+            return 0;
+        }
+        const int low = static_cast<int>(mods->low);
+        return low + static_cast<int>(dice.below(static_cast<uint32_t>(static_cast<int>(mods->high) - low + 1)));
     }
 
     // Whether there is anything to roll on it: a weapon with damage, or something that protects.

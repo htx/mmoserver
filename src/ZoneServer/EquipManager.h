@@ -126,6 +126,10 @@ public:
     void				toggleEquipSlot(CreatureEquipSlot slot) {
         mEquipSlots = mEquipSlots ^ slot;
     }
+    // whether it lies in one of the slots
+    bool				isEquipped(Object* object) const {
+        return mObjectMap.count(object) > 0;
+    }
     bool				checkEquipSlot(CreatureEquipSlot slot) {
         return((mEquipSlots & slot) == static_cast<uint32>(slot));
     }
@@ -138,11 +142,12 @@ public:
     bool				CheckEquipable(Object* object);
 
     // What the armour a player wears takes from his secondary stats, all pieces together.
-    // Counted anew whenever something is put on or taken off, and when all he wears is loaded.
     const common::Encumbrance&	getEncumbrance() const {
         return mEncumbrance;
     }
-    void				updateEncumbrance(bool sendUpdate = true);
+    // Counts the encumbrance and the skill mods of all he wears and holds anew: whenever something is put on or taken off, when a
+    // piece has changed, and when everything is loaded. He is told if something is different.
+    void				updateWorn(bool sendUpdate = true);
     // of the list in creature message 4: a baseline has all three of them
     uint32				restartEncumbranceUpdateCounter() {
         return mEncumbranceUpdateCounter = 3;
@@ -153,6 +158,7 @@ public:
 
 private:
 
+    void				_updateEncumbrance(PlayerObject* owner, bool sendUpdate);
     // none of his stats may fall below 1 by it; tells him
     bool				_canBear(PlayerObject* owner, Object* object);
 

@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/utils.h"
 
 #include "DatabaseManager/Database.h"
+#include "ZoneServer/AttachmentManager.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
@@ -459,9 +460,17 @@ void GroupManager::_setLeader(GroupObject* group, uint64 leaderId)
     // the old leader's don't count any more.
     _leaderKnown(group, leaderId, 0, 0);
     const uint64 groupId = group->getId();
+    const std::string db = std::string(mDatabase->galaxy()) + ".";
+    // and what he wears and holds gives
+    const auto worn = [&] (const char* mod) {
+        return "(SELECT CAST(LEAST(COALESCE(SUM(CAST(v.value AS SIGNED)), 0), " + std::to_string(gAttachmentManager->mostWorn()) + ") AS SIGNED) FROM " + db
+            + "items i JOIN " + db + "item_attributes v ON v.item_id = i.id JOIN " + db + "attributes a ON a.id = v.attribute_id WHERE i.parent_id = "
+            + std::to_string(leaderId) + " AND a.name = '" + ::common::kModLine + mod + "')";
+    };
     std::stringstream sql;
     sql << "SELECT CAST(COALESCE(SUM(IF(m.skillmod_id = " << SMod_group_burst_run << ", m.value, 0)), 0) AS SIGNED),"
-        << " CAST(COALESCE(SUM(IF(m.skillmod_id = " << SMod_group_slope_move << ", m.value, 0)), 0) AS SIGNED)"
+        << " CAST(COALESCE(SUM(IF(m.skillmod_id = " << SMod_group_slope_move << ", m.value, 0)), 0) AS SIGNED), " << worn("group_burst_run") << ", "
+        << worn("group_slope_move")
         << " FROM " << mDatabase->galaxy() << ".character_skills s JOIN " << mDatabase->galaxy() << ".skills_skillmods m ON m.skill_id = s.skill_id"
         << " WHERE s.character_id = " << leaderId;
     mDatabase->executeAsyncSql(sql, [this, groupId, leaderId] (DatabaseResult* result) {
@@ -472,7 +481,8 @@ void GroupManager::_setLeader(GroupObject* group, uint64 leaderId)
         GroupObject* group = getGroupObject(groupId);
         if(group && group->getLeader() == leaderId)
         {
-            _leaderKnown(group, leaderId, result->getResultSet()->getInt(1), result->getResultSet()->getInt(2));
+            sql::ResultSet& row = *result->getResultSet();
+            _leaderKnown(group, leaderId, row.getInt(1) + row.getInt(3), row.getInt(2) + row.getInt(4));
         }
     });
 }

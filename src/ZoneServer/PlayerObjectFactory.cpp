@@ -949,7 +949,7 @@ void PlayerObjectFactory::handleObjectReady(Object* object,DispatchClient* clien
         }
 
         // all he wears is there, and so are his buffs
-        playerObject->mEquipManager.updateEncumbrance(false);
+        playerObject->mEquipManager.updateWorn(false);
 
         // init equip counter
         playerObject->mEquipManager.setEquippedObjectsUpdateCounter(0);

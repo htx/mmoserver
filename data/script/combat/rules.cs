@@ -463,8 +463,7 @@ public sealed class Rules : CombatRules
     internal const double FireInterval = 10;
 
     // "Players have at least a 5% chance to resist any dot no matter what" (wiki, Dot
-    // Application Chance). The resistances of clothes and food aren't done: no item here
-    // has them.
+    // Application Chance). Clothes and food have rolls of their own (Lasting, Resists).
     private const double LastingChance = 95;
 
     // Any other hit now and then starts a bleeding of one point a tick, more often with a
@@ -956,10 +955,10 @@ public sealed class Rules : CombatRules
         // "This will reduce the chance of a bleed effect being applied to the player by the
         // given percentage" (wiki, Food and Skill Buff Effects, Blood Chowder).
         double food = Percent(attack.Defender.Buff("bleed_resist_eff"));
-        bool foodStopsBleeding = food > 0 && Roll() < food;
+        bool bleedingResisted = (food > 0 && Roll() < food) || Resists(attack.Defender, "bleeding");
         if (bleeding.Percent <= 0 && fire.Percent <= 0)
         {
-            if (Roll() * 100 < OrdinaryBleedChance * (1 + attack.Weapon.WoundChance / 100) && !foodStopsBleeding)
+            if (Roll() * 100 < OrdinaryBleedChance * (1 + attack.Weapon.WoundChance / 100) && !bleedingResisted)
             {
                 started.Add(Bleeds(pool, OrdinaryBleed, OrdinaryBleedDuration));
             }
@@ -969,7 +968,7 @@ public sealed class Rules : CombatRules
         {
             return (started, true);
         }
-        if (bleeding.Percent > 0 && !foodStopsBleeding)
+        if (bleeding.Percent > 0 && !bleedingResisted)
         {
             int[] shares = new int[3];
             int parts = Math.Clamp(bleeding.Parts, 1, MaxParts);
@@ -986,14 +985,24 @@ public sealed class Rules : CombatRules
                 }
             }
         }
-        if (fire.Percent > 0)
+        bool fireResisted = fire.Percent > 0 && Resists(attack.Defender, "fire");
+        if (fire.Percent > 0 && !fireResisted)
         {
             double hit = attack.Weapon.Group == Flamethrower ? before : damage;
             int tick = Math.Max(1, Rounded(hit * fire.Percent / 100));
             started.Add(new LastingDamage(LastingKind.Fire, pool, tick, FireInterval, TicksIn(fire.Duration, FireInterval),
                 hit * FireWounds, tick * FireFatigue * FatigueModifier, FireWoundsGrow));
         }
-        return (started, bleeding.Percent > 0 && foodStopsBleeding);
+        return (started, (bleeding.Percent > 0 && bleedingResisted) || fireResisted);
+    }
+
+    // The client's skill mods resistance_bleeding and resistance_fire, which only clothes, armor and weapons give. As the medicine
+    // rules for poison and disease (half take hold where resistance and potency are equal), with a potency of 100: a move's own
+    // isn't known. Reconstructed.
+    private static bool Resists(Combatant defender, string kind)
+    {
+        double resistance = defender.SkillMod($"resistance_{kind}");
+        return resistance > 0 && Roll() * 100 < Math.Min(resistance / 2, LastingChance);
     }
 
     private static int TicksIn(double duration, double interval) => Math.Max(1, Rounded(duration / interval));

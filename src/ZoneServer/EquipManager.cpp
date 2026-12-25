@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "MessageLib/MessageLib.h"
 
+#include "ZoneServer/AttachmentManager.h"
 #include "ZoneServer/CombatManager.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
@@ -275,7 +276,7 @@ bool EquipManager::EquipItem(Object* object)
 
     //Update the Equipped List
     gMessageLib->sendEquippedListUpdate_InRange(owner);
-    updateEncumbrance();
+    updateWorn();
 
     // weapon update
     if(item->getItemFamily() == ItemFamily_Weapon)
@@ -339,7 +340,7 @@ bool EquipManager::unEquipItem(Object* object)
 
     // the list without the item (sent before it was taken out, clients kept wearing it)
     gMessageLib->sendEquippedListUpdate_InRange(owner);
-    updateEncumbrance();
+    updateWorn();
 
     // if we unequiped our weapon, set the unarmed default weapon
     if(item->getItemFamily() == ItemFamily_Weapon && (item->getEquipSlotMask() & CreatureEquipSlot_Hold_Left) == CreatureEquipSlot_Hold_Left)
@@ -461,13 +462,17 @@ bool EquipManager::_canBear(PlayerObject* owner, Object* object)
 
 //=============================================================================
 
-void EquipManager::updateEncumbrance(bool sendUpdate)
+void EquipManager::updateWorn(bool sendUpdate)
 {
-    PlayerObject* owner = dynamic_cast<PlayerObject*>(mParent);
-    if (!owner)
+    if (PlayerObject* owner = dynamic_cast<PlayerObject*>(mParent))
     {
-        return;
+        _updateEncumbrance(owner, sendUpdate);
+        owner->setWornMods(gAttachmentManager->wornMods(this), sendUpdate);
     }
+}
+
+void EquipManager::_updateEncumbrance(PlayerObject* owner, bool sendUpdate)
+{
     common::Encumbrance all;
     Object* last = NULL;
     for (const auto& slot : mObjectMap)

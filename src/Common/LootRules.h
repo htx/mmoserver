@@ -19,12 +19,14 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include <cmath>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "Common/LootDice.h"
 #include "Common/LootQuality.h"
+#include "Common/WornMods.h"
 
 namespace common {
 
@@ -110,9 +112,10 @@ struct LootRule
     double chanceFirst = 0;		// 0 to 1
     double chanceMore = 0;		// for each one after it
     uint32_t most = 0;
-    // of its weapons and armor, 0 to 1; below 0: as the band of the level says
+    // of its weapons, armor and clothes, 0 to 1; below 0: as the band of the level says
     double exceptional = -1;
     double legendary = -1;
+    int mods = 0;				// so many skill mods at least on each weapon, piece of armor and of clothes
 };
 
 // loot_bands: what every humanoid may have, from a loot level up to the next band's. The quality counts for animals too.
@@ -122,7 +125,16 @@ struct LootBand
     double chance = 0;			// of anything, 0 to 1
     double second = 0;			// of one more, if there is something
     std::vector<std::pair<std::string, uint32_t>> shares;	// which pool it comes from, by weight
-    LootQualityChances quality;	// of weapons and armor, from its own rules too
+    LootQualityChances quality;	// of weapons, armor and clothes, from its own rules too
+    double attachment = 0;		// of an attachment besides, 0 to 1; for humanoids, see LootAttachments
+};
+
+// loot_attachments: who has attachments, and how many times as often as loot_bands says. The last row that fits counts.
+struct LootAttachments
+{
+    std::string match;
+    std::string group;
+    double factor = 1;
 };
 
 // loot_group_pools: a group's own list for one of the pools of the general roll. The last row that fits counts.
@@ -180,6 +192,8 @@ struct LootDrop
     std::string pool;
     LootItem item;
     LootQuality quality = LootQuality::Ordinary;
+    int32_t level = 0;			// of whoever had it: how high skill mods can be
+    int mods = 0;				// how many skill mods it gets
 };
 
 struct Loot
@@ -193,6 +207,8 @@ class LootTables
 public:
     // "Capped the max number of components that can be found off a single creature in loot at 10" (patch notes, 2003).
     static constexpr size_t kMostItems = 10;
+    // The pool of the general roll for attachments.
+    static constexpr const char* kAttachments = "attachments";
 
     std::map<std::string, std::vector<LootItem>> pools;
     std::vector<LootRule> rules;
@@ -205,6 +221,9 @@ public:
     double itemsFactor = 1;
     LootQualities qualities;
     std::map<uint32_t, LootStandard> standards;		// weapons, armor and clothes of the pools, by type
+    LootMods mods;
+    std::vector<LootAttachments> attachments;
+    std::set<uint32_t> attachmentTypes;		// what is one (attachment_fits)
 
     // The band of a level; NULL: there is none.
     const LootBand* band(int32_t level) const
@@ -276,6 +295,21 @@ public:
         return creature.level ? factor * creditsFactor : 0;
     }
 
+    // How often it has an attachment besides everything else.
+    double attachmentChance(const LootCreature& creature) const
+    {
+        const LootBand* by = band(creature.level);
+        double factor = 0;
+        for (const LootAttachments& one : attachments)
+        {
+            if (MatchesLoot(one.match, one.group, creature))
+            {
+                factor = one.factor;
+            }
+        }
+        return creature.level && by && mods.there() && pools.count(kAttachments) ? std::min(by->attachment * factor * itemsFactor, 1.0) : 0;
+    }
+
     // How often weapons and armor from the general roll, or from a rule, are better than ordinary.
     LootQualityChances qualityChances(const LootCreature& creature, const LootRule* rule = nullptr) const
     {
@@ -298,11 +332,34 @@ public:
         return qualities.there() && standard != standards.end() && LootQualities::hasQuality(standard->second);
     }
 
+    // Whether looted ones can have skill mods: weapons, armor, clothes and jewelry.
+    bool canHaveMods(uint32_t type) const
+    {
+        const auto standard = standards.find(type);
+        return mods.there() && qualities.there() && standard != standards.end() && !standard->second.bag;
+    }
+
     // What makes this one different from others of its kind.
     RolledLoot rollQuality(const LootDrop& drop, LootDice& dice) const
     {
         const auto standard = standards.find(drop.item.type);
-        return qualities.there() && standard != standards.end() ? qualities.roll(standard->second, drop.quality, dice) : RolledLoot();
+        const bool known = standard != standards.end();
+        RolledLoot rolled = qualities.there() && known ? qualities.roll(standard->second, drop.quality, dice) : RolledLoot();
+        if (drop.mods > 0)
+        {
+            // Its kind's own mods come before them, damage over time after: each heading once.
+            std::vector<std::string> own;
+            for (size_t i = 0; known && i < standard->second.values.size(); ++i)
+            {
+                own.push_back(ModOfLine(standard->second.values[i].first));
+            }
+            auto at = std::find_if(rolled.values.begin(), rolled.values.end(), [] (const auto& one) { return one.first.compare(0, 11, "cat_wpn_dot") == 0; });
+            for (const ModValue& one : mods.roll(drop.level, drop.mods, own, dice))
+            {
+                at = std::next(rolled.values.insert(at, std::make_pair(kModLine + one.mod, std::to_string(one.value))));
+            }
+        }
+        return rolled;
     }
 
     Loot roll(const LootCreature& creature, LootDice& dice) const
@@ -326,11 +383,16 @@ public:
         if (general && dice.roll() < general->chance * itemsFactor)
         {
             const LootQualityChances quality = qualityChances(creature);
-            _add(loot, _general(*general, creature, dice), quality, dice);
+            _add(loot, creature, _general(*general, creature, dice), quality, 0, dice);
             if (dice.roll() < general->second)
             {
-                _add(loot, _general(*general, creature, dice), quality, dice);
+                _add(loot, creature, _general(*general, creature, dice), quality, 0, dice);
             }
+        }
+        const double attachment = attachmentChance(creature);
+        if (attachment > 0 && dice.roll() < attachment)
+        {
+            _add(loot, creature, kAttachments, LootQualityChances(), 0, dice);
         }
         for (const LootRule& rule : rules)
         {
@@ -341,7 +403,7 @@ public:
             double chance = rule.chanceFirst * itemsFactor;
             for (uint32_t n = 0; n < rule.most && loot.items.size() < kMostItems && dice.roll() < chance; ++n)
             {
-                _add(loot, rule.pool, qualityChances(creature, &rule), dice);
+                _add(loot, creature, rule.pool, qualityChances(creature, &rule), rule.mods, dice);
                 chance = rule.chanceMore;
             }
         }
@@ -376,15 +438,36 @@ private:
         return own && dice.roll() < own->share ? own->pool : pool;
     }
 
-    void _add(Loot& loot, const std::string& pool, const LootQualityChances& quality, LootDice& dice) const
+    // `leastMods`: a rule of its own gives each thing so many skill mods.
+    void _add(Loot& loot, const LootCreature& creature, const std::string& pool, const LootQualityChances& quality, int leastMods, LootDice& dice) const
     {
         LootDrop drop;
         drop.pool = pool;
-        if (pick(pool, dice, drop.item))
+        drop.level = creature.level;
+        if (!pick(pool, dice, drop.item) || (attachmentTypes.count(drop.item.type) && !mods.there()))
         {
-            drop.quality = hasQuality(drop.item.type) ? qualities.pick(quality, dice) : LootQuality::Ordinary;
-            loot.items.push_back(drop);
+            return;
         }
+        const bool own = hasQuality(drop.item.type), modded = canHaveMods(drop.item.type);
+        drop.quality = own || modded ? qualities.pick(quality, dice) : LootQuality::Ordinary;
+        if (modded)
+        {
+            drop.mods = std::max(qualities.modCount(drop.quality, dice), leastMods);
+            if (leastMods && drop.quality == LootQuality::Ordinary && qualities.rows[static_cast<size_t>(LootQuality::Better)].enabled)
+            {
+                drop.quality = LootQuality::Better;
+            }
+        }
+        // Clothes have nothing but their mods: without any they are like others.
+        if (!own && !drop.mods)
+        {
+            drop.quality = LootQuality::Ordinary;
+        }
+        if (attachmentTypes.count(drop.item.type))
+        {
+            drop.mods = mods.count(dice);
+        }
+        loot.items.push_back(drop);
     }
 };
 
