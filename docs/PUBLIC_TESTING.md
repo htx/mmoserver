@@ -149,6 +149,10 @@ The full rules are in `docs/FACTIONS.md`.
   Bids made before this update don't count any more: bid again.
 - **Count your credits** before and after, cash and bank together. Any
   difference that a bid, a win or a mail doesn't explain is worth a report.
+- **Armor in colours (new).** An armorsmith chooses them in the last step of
+  crafting, more of them with more skill. Tell us if a piece looks different
+  on you, after a login or out of a factory's crate, or if a part has the
+  wrong colours to choose from.
 
 ### Entertainers and gatherers
 

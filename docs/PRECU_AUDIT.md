@@ -110,7 +110,7 @@ the boxes give is below.
 | Resources: spawning, rotation, surveying, sampling | Tested | #5a, #5b |
 | Harvesters, power, maintenance | Code | Stored functions (`sf_Harvest*`) |
 | Factories and crates | Code | Stored functions (`sf_Factory*`) |
-| Crafting, experimentation, schematics | Code | |
+| Crafting, experimentation, schematics | Code | Armor can be coloured (#171) |
 | Bank, credits, trading between players | Code | Trade window used during tests |
 | Bazaar | Partial | Selling, buying, fetching, taking back, auctions, searching and the mails tested with scripted players (`BAZAAR.md`; #86, #89, #90, #170) |
 | Player vendors | Partly | Terminals and droids; selling and upkeep tested with scripted players (KNOWN_ISSUES #102, #103, #105, #106); offers, NPCs and the planet map missing |

@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_TRADEMANAGERHELP_H
 
 #include <map>
+#include <string>
 #include <vector>
 
 #include "Utils/typedefs.h"
@@ -152,7 +153,7 @@ struct DescriptionItem
     uint64			ItemID;
     int8			Description[1024];
     int8			tang[128];
-    int8			details[1024];
+    std::string		colors;		// as the client gets them, see Common/ItemColors.h
 };
 
 

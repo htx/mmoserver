@@ -59,6 +59,9 @@ BEGIN
 
         UPDATE items i JOIN items ii ON (ii.id = template_id) SET i.item_family = ii.item_family, i.item_type = ii.item_type, i.customName = ii.customName WHERE i.id = tmpId;
 
+        -- its colours
+        INSERT INTO item_customization (id, `1`, `2`, `29`, `49`) SELECT tmpId, c.`1`, c.`2`, c.`29`, c.`49` FROM item_customization c WHERE c.id = template_id;
+
         OPEN cur_1;
         REPEAT
                 FETCH cur_1 INTO att_id,att_value,att_order;

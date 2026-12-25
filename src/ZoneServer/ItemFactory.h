@@ -71,6 +71,8 @@ public:
     void					requestObject(ObjectFactoryCallback* ofCallback,uint64 id,uint16 subGroup,uint16 subType,DispatchClient* client);
     void					requestContainerContent(ObjectFactoryCallback* ofCallback,uint64 id,uint16 subGroup,uint16 subType,DispatchClient* client, uint32 depth = 0);
 
+    void					saveColors(Item* item);
+
 private:
 
     ItemFactory(Database* database);
@@ -87,6 +89,7 @@ private:
 
     DataBinding*			mItemIdentifierBinding;
     DataBinding*			mItemBinding;
+    bool					mFourColors;	// the database has a column for each
 };
 
 //=============================================================================

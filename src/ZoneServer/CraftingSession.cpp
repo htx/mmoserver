@@ -50,6 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "MessageLib/MessageLib.h"
 
+#include "Common/ItemColors.h"
 #include "Common/PlayerNames.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseCallback.h"
@@ -398,7 +399,7 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
             CustomizationOption* cO = new(CustomizationOption);
             result->getNextRow(binding,cO);
 
-            cO->paletteSize =  (uint32)(cO->paletteSize /200)* getCustomization();
+            cO->paletteSize = ::common::HighestColor(cO->paletteSize, static_cast<int32>(getCustomization()));
 
             mManufacturingSchematic->mCustomizationList.push_back(cO);
         }

@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include <cppconn/resultset.h>
+#include <cppconn/resultset_metadata.h>
 
 #include "Utils/logger.h"
 
@@ -44,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/TradeCall.h"
 
 #include "Common/atMacroString.h"
+#include "Common/ItemColors.h"
 #include "Common/PlayerNames.h"
 #include "NetworkManager/DispatchClient.h"
 #include "NetworkManager/Message.h"
@@ -311,7 +313,28 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
         TradeManagerAsyncContainer* asyncContainer = new TradeManagerAsyncContainer(TRMQuery_GetAttributeDetails, asynContainer->mClient);
         asyncContainer->mItemDescription = mItemDescription;
 
-        mDatabase->executeSqlAsync(this,asyncContainer,sql);
+        // before that its colours: a column for each variable
+        const std::string attributes = sql;
+        mDatabase->executePreparedAsync(std::string("SELECT * FROM ") + mDatabase->galaxy() + ".item_customization WHERE id = ?", {std::to_string(mItemDescription->ItemID)},
+            [=] (DatabaseResult* result)
+        {
+            if(result && result->getResultSet() && result->getResultSet()->next())
+            {
+                uint16 colors[common::kColorVariablesEnd] = {};
+                sql::ResultSetMetaData* columns = result->getResultSet()->getMetaData();
+                for(uint32 i = 2; i <= columns->getColumnCount(); ++i)
+                {
+                    const uint32 variable = strtoul(columns->getColumnLabel(i).c_str(), NULL, 10);
+                    if(variable < common::kColorVariablesEnd)
+                    {
+                        colors[variable] = static_cast<uint16>(result->getResultSet()->getUInt(i));
+                    }
+                }
+                mItemDescription->colors = common::CustomizationText(colors, common::kColorVariablesEnd);
+            }
+
+            mDatabase->executeSqlAsyncNoArguments(this,asyncContainer,attributes.c_str());
+        });
 
         mDatabase->destroyDataBinding(binding);
     }

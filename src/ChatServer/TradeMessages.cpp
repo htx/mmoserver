@@ -153,7 +153,8 @@ void ChatMessageLib::SendGetAuctionDetailsResponse(TradeManagerAsyncContainer* a
     }
 
     gMessageFactory->addString(BString(asynContainer->mItemDescription->tang));
-    gMessageFactory->addUint32(0);
+    gMessageFactory->addString(BString(asynContainer->mItemDescription->colors.c_str()));
+    gMessageFactory->addUint16(0);
 
     Message* newMessage = gMessageFactory->EndMessage();
     asynContainer->mClient->SendChannelA(newMessage, asynContainer->mClient->getAccountId(),  CR_Client, 4);

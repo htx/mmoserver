@@ -59,6 +59,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DataBinding.h"
 #include "WorldConfig.h"
 
+#include "Common/ItemColors.h"
+
 #include "Utils/utils.h"
 
 #include <cassert>
@@ -86,8 +88,15 @@ ItemFactory*	ItemFactory::Init(Database* database)
 
 //=============================================================================
 
-ItemFactory::ItemFactory(Database* database) : FactoryBase(database)
+ItemFactory::ItemFactory(Database* database) : FactoryBase(database), mFourColors(false)
 {
+    // Without migration 202 only the first two are kept.
+    if(DatabaseResult* result = database->executeSynchSql("SELECT 1 FROM information_schema.columns WHERE table_schema = '%s' AND table_name = 'item_customization' AND column_name = '49'", database->galaxy()))
+    {
+        mFourColors = result->getRowCount() > 0;
+        database->destroyResult(result);
+    }
+
     _setupDatabindings();
 }
 
@@ -263,11 +272,11 @@ void ItemFactory::requestObject(ObjectFactoryCallback* ofCallback,uint64 id,uint
                                "items.oZ,items.oW,items.x,items.y,items.z,items.planet_id,items.customName,"
                                "item_types.object_string,item_types.stf_name,item_types.stf_file,item_types.stf_detail_name,"
                                "item_types.stf_detail_file,items.maxCondition,items.damage,items.dynamicint32,"
-                               "item_types.equipSlots,item_types.equipRestrictions, item_customization.1, item_customization.2, item_types.container "
+                               "item_types.equipSlots,item_types.equipRestrictions, item_customization.1, item_customization.2, item_types.container, %s "
                                "FROM %s.items "
                                "INNER JOIN %s.item_types ON (items.item_type = item_types.id) "
                                "LEFT JOIN %s.item_customization ON (items.id = item_customization.id)"
-                               "WHERE items.id = %" PRIu64 "",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),id);
+                               "WHERE items.id = %" PRIu64 "",mFourColors ? "item_customization.29, item_customization.49" : "0, 0",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),id);
    
 }
 
@@ -283,12 +292,28 @@ void ItemFactory::requestContainerContent(ObjectFactoryCallback* ofCallback,uint
                                "items.oZ,items.oW,items.x,items.y,items.z,items.planet_id,items.customName,"
                                "item_types.object_string,item_types.stf_name,item_types.stf_file,item_types.stf_detail_name,"
                                "item_types.stf_detail_file,items.maxCondition,items.damage,items.dynamicint32,"
-                               "item_types.equipSlots,item_types.equipRestrictions, item_customization.1, item_customization.2, item_types.container "
+                               "item_types.equipSlots,item_types.equipRestrictions, item_customization.1, item_customization.2, item_types.container, %s "
                                "FROM %s.items "
                                "INNER JOIN %s.item_types ON (items.item_type = item_types.id) "
                                "LEFT JOIN %s.item_customization ON (items.id = item_customization.id)"
-                               "WHERE items.id = %" PRIu64 "",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),id);
+                               "WHERE items.id = %" PRIu64 "",mFourColors ? "item_customization.29, item_customization.49" : "0, 0",mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),id);
   
+}
+
+//=============================================================================
+
+// The colours a crafted thing was given, in the columns of their variables.
+void ItemFactory::saveColors(Item* item)
+{
+    std::stringstream names, values;
+    for(uint32 i = 0; i < (mFourColors ? 4 : 2); ++i)
+    {
+        const uint32 variable = ::common::kColorVariables[i];
+        names << ", `" << variable << "`";
+        values << ", " << item->getCustomization(static_cast<uint8>(variable));
+    }
+
+    mDatabase->executeSqlAsync(0,0,"REPLACE INTO %s.item_customization (id%s) VALUES (%" PRIu64 "%s)",mDatabase->galaxy(),names.str().c_str(),item->getId(),values.str().c_str());
 }
 
 //=============================================================================
@@ -409,7 +434,7 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
     item->setItemFamily(itemIdentifier.mFamilyId);
     item->setItemType(itemIdentifier.mTypeId);
     item->setLoadState(LoadState_Attributes);
-    item->buildTanoCustomization(3); //x + 1
+    item->buildTanoCustomization(::common::kColorVariablesEnd);
 
     return item;
 }
@@ -418,7 +443,7 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
 
 void ItemFactory::_setupDatabindings()
 {
-    mItemBinding = mDatabase->createDataBinding(23);
+    mItemBinding = mDatabase->createDataBinding(25);
     mItemBinding->addField(DFT_uint64,offsetof(Item,mId),8,0);
     mItemBinding->addField(DFT_uint64,offsetof(Item,mParentId),8,1);
     mItemBinding->addField(DFT_uint64,offsetof(Item,mPrivateOwner),8,4);
@@ -442,6 +467,8 @@ void ItemFactory::_setupDatabindings()
     mItemBinding->addField(DFT_uint16,offsetof(Item,mCustomization[1]),2,24);
     mItemBinding->addField(DFT_uint16,offsetof(Item,mCustomization[2]),2,25);
     mItemBinding->addField(DFT_uint16,offsetof(Item,mCapacity),2,26);
+    mItemBinding->addField(DFT_uint16,offsetof(Item,mCustomization[29]),2,27);
+    mItemBinding->addField(DFT_uint16,offsetof(Item,mCustomization[49]),2,28);
 
 
 

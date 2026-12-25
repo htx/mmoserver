@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "TangibleObject.h"
 #include "WorldManager.h"
+#include "Common/ItemColors.h"
 #include "DatabaseManager/Database.h"
 
 #include <algorithm>
@@ -123,71 +124,8 @@ bool TangibleObject::updateTimer(uint64 callTime)
 //build the customization string based on the rawdata
 void TangibleObject::buildTanoCustomization(uint8 len)
 {
-    uint8 theCustomization[512];
-
-    uint16 byteCount = 4; // 2 byte header + 2 byte footer
-    uint8 elementCount = 0;
-
-    // get absolute bytecount(1 byte index + value)
-    for(uint8 i = 1; i < len; i++)
-    {
-        if(mCustomization[i] != 0)
-        {
-            if(mCustomization[i] == 0)
-                mCustomization[i] = 511;
-
-            if(mCustomization[i] == 255)
-                mCustomization[i] = 767;
-
-            if(mCustomization[i] < 255)
-                byteCount += 2;
-            else
-                byteCount += 3;
-
-            elementCount++;
-        }
-    }
-
-    if(!elementCount)
-    {
-        theCustomization[0] = '\0';
-        setCustomizationStr(theCustomization);
-        return;
-    }
-
-    // elements count
-    theCustomization[0] = 0x01;
-    theCustomization[1] = elementCount;
-
-    uint16 j = 2;
-
-    // fill our string
-    for(uint8 i = 1; i < len; i++)
-    {
-        if(mCustomization[i] != 0)
-        {
-            theCustomization[j] = i;
-
-            if(mCustomization[i] < 255)
-            {
-                theCustomization[j+1] = (uint8)(mCustomization[i] & 0xff);
-                j += 2;
-            }
-            else
-            {
-                theCustomization[j+1] = (uint8)(mCustomization[i] & 0xff);
-                theCustomization[j+2] = (uint8)((mCustomization[i] >> 8) & 0xff);
-                j += 3;
-            }
-        }
-    }
-
-    // footer
-    theCustomization[j] = 0xff;
-    theCustomization[j+1] = 0x03;
-    theCustomization[j+2] = '\0';
-
-    setCustomizationStr(theCustomization);
+    const std::string text = ::common::CustomizationText(mCustomization, len);
+    setCustomizationStr(reinterpret_cast<const uint8*>(text.c_str()));
 }
 
 //=============================================================================

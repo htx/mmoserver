@@ -3984,6 +3984,37 @@ the database had, and each mail came once. With the new servers on a database wi
 
 Not tested: the original client; auctions of resources in play.
 
+### 171. Armor couldn't be coloured when it was crafted — it can, to test in play
+
+- **No armor had rows in `draft_schematic_customization`,** which clothes have, so the last step of crafting offered only a name. All pieces an armorsmith
+  can make have them now (91; the client's files have no colours for the padded belt, the Ubese bandolier and the Ubese gloves), with one to four parts each.
+- **Parts, palettes and the colour a piece has by itself** are the client's: `tools/client/crafting_colors_sql.py` reads them out of its templates and
+  `customization/`. The same tool finds 523 of the 537 colours that clothes have here.
+- **How many he can choose from:** one more for each point of Armor Customization, at most the whole palette of that part. "The Armor Customization skill mod
+  determines how many colors the armorsmith can pick from (note, some items may not have all colors available for selection. The available colors depends on
+  the palettes used for that item)" (patch notes, Publish 4, 13 November 2003). A master has 255 points, which is all of the 256 colours of cloth.
+  Chitin has 10, metal 144, leather 96, the Ithorian armors 13.
+- **Up to four colours:** only the first two were kept. The third and fourth are now, also on seven clothes that have them.
+- **The first colour of a palette** showed as the one the thing has by itself, on clothes too.
+- **What a factory makes and what comes out of a crate** had no colours, clothes neither. It has its pattern's now.
+- **The bazaar's window** is told a thing's colours (the last field of its details, empty until now).
+- **Whoever bought or fetched something crafted didn't see it** until his next login: it had the crafting tool as its private owner, and such things are only
+  sent to him. It has none now, and the migration takes it off everything that is there.
+
+**Migration 202 and the ZoneServer belong together:** the older one can't keep the colours of what is crafted with it. Without the migration
+everything is as before. Pieces that are there keep their looks.
+
+Tested: unit tests (the colours as the client gets them, how many a skill allows); the migration twice. On a server of its own with scripted players: a chest
+piece of Zam's armor with three colours, among them the first and the last of a palette, a bracer of the Kashyyykian hunting armor with four, a Tantel
+chest piece by a smith with 120 points (a colour beyond them becomes the piece's own): each offers the parts of the table; the colours are the same on the finished
+piece, worn and seen by somebody else (not the bracer, it is for Wookiees), after a login, in a factory's copy, out of a crate, in the trade window, after the trade, in the bazaar's
+details and after buying. Gloves of a tailor as before. The new ZoneServer without the migration: clothes as before.
+
+Not tested: the original client; how the colours look; a factory running by itself.
+
+Known: owners could change the colours of composite armor themselves from its radial menu (Armorsmith FAQ, official forums); that is missing. Crafted clothes may
+be offered more numbers than the palette of a part has colours, as before.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create

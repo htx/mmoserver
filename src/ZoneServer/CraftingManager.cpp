@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CurrentResource.h"
 #include "Item.h"
 #include "Inventory.h"
+#include "ItemFactory.h"
 #include "ManufacturingSchematic.h"
 #include "CraftingSession.h"
 #include "NPCObject.h"
@@ -46,6 +47,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Wearable.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
+#include "Common/ItemColors.h"
 #include "MessageLib/MessageLib.h"
 
 #include "DatabaseManager/Database.h"
@@ -454,8 +456,8 @@ void CraftingManager::handleCraftCustomization(Object* object,Message* message)
     PlayerObject*		player		= dynamic_cast<PlayerObject*>(object);
     CraftingSession*	session		= player->getCraftingSession();
     BString				itemName;
-    uint8				hmmm1,hmmm2;
-    uint32				amount,color;
+    uint8				hmmm1,choices;
+    uint32				amount;
 
     if(!session)
         return;
@@ -473,32 +475,25 @@ void CraftingManager::handleCraftCustomization(Object* object,Message* message)
     message->getUint8(hmmm1);
 
     message->getUint32(amount);
-    message->getUint8(hmmm2);
+    message->getUint8(choices);
 
-    CustomizationList* cList;
-
-    cList = session->getManufacturingSchematic()->getCustomizationList();
-    CustomizationList::iterator	custIt = cList->begin();
-
-    uint32 i = 0;
-    while((custIt != cList->end())&&(i < hmmm2))
+    // Each is the number of a part and its colour, in the order of the list. A part may be left out.
+    const CustomizationList& parts = *session->getManufacturingSchematic()->getCustomizationList();
+    for(uint32 i = 0; i < choices && i < parts.size(); i++)
     {
-        message->getUint32(color);
-        message->getUint32(color);
+        const uint32 part	= std::max(message->getUint32(),i);
+        uint32		 color	= message->getUint32();
+        if(part >= parts.size())
+            continue;
 
         // beyond the colours his skill allows: as it comes
-        if(color > (*custIt)->paletteSize)
-            color = (*custIt)->defaultValue;
+        if(color > parts[part]->paletteSize)
+            color = parts[part]->defaultValue;
 
-        session->getItem()->setCustomization(static_cast<uint8>((*custIt)->cutomizationIndex),(uint16)color,3);
-
-        i++;
-        ++custIt;
+        session->getItem()->setCustomization(static_cast<uint8>(parts[part]->cutomizationIndex),::common::StoredColor(color),::common::kColorVariablesEnd);
     }
 
-    int8 sql[550];
-    sprintf(sql, "INSERT INTO %s.item_customization VALUES (%" PRIu64 ", %u, %u)",mDatabase->galaxy(),session->getItem()->getId(), session->getItem()->getCustomization(1), session->getItem()->getCustomization(2));
-    mDatabase->executeAsyncSql(sql);
+    gItemFactory->saveColors(session->getItem());
 
     // the client's window offers 1 to 1000
     session->setProductionAmount(std::min(std::max(amount,static_cast<uint32>(1)),static_cast<uint32>(1000)));

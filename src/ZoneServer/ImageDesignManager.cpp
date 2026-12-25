@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ContainerManager.h"
 #include "SpatialIndexManager.h"
 #include "Common/ImageDesignRules.h"
+#include "Common/ItemColors.h"
 #include "MessageLib/MessageLib.h"
 
 
@@ -147,17 +148,11 @@ bool hasWounds(PlayerObject* player)
     return false;
 }
 
-// a variable as it is kept and sent: 0 and 255 have an escape in the customization string
-uint16 storedValue(int32 value)
-{
-    return static_cast<uint16>(value == 0 ? 511 : value == 255 ? 767 : value);
-}
-
 // Sets a variable of the body and adds its column; whether it was something else before.
 bool putVariable(PlayerObject* customer, uint32 variable, const std::string& column, int32 value, DesignColumns& columns)
 {
     const uint8		index	= static_cast<uint8>(variable);
-    const uint16	stored	= storedValue(value);
+    const uint16	stored	= ::common::StoredColor(value);
     const bool		changed	= customer->getCustomization()[index] != stored;
 
     customer->setCustomization(index, stored);
@@ -854,7 +849,7 @@ uint32 EntertainerManager::commitIdColor(PlayerObject* customer, BString attribu
         return 0;
 
     const uint8		index	= static_cast<uint8>(control->Atr1ID);
-    const uint16	stored	= storedValue(value);
+    const uint16	stored	= ::common::StoredColor(value);
     const bool		changed	= hair->getCustomization(index) != stored;
 
     hair->setCustomization(index, stored, 3);
