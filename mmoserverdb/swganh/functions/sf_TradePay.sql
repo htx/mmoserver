@@ -31,52 +31,42 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 
-use swganh;
+USE swganh;
 
 --
--- Definition of function `sf_BidUpdate`
+-- Definition of function `sf_TradePay`
 --
 
-DROP FUNCTION IF EXISTS `sf_BidUpdate`;
+DROP FUNCTION IF EXISTS `sf_TradePay`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER' */ $$
-CREATE FUNCTION `sf_BidUpdate`(ID BIGINT(20), Bid INT(11), Proxy INT(11), Name CHAR(32)) RETURNS bigint(20) SQL SECURITY INVOKER
+/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
+CREATE FUNCTION `sf_TradePay`(who BIGINT(20) UNSIGNED, amount BIGINT(20)) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
 
 --
--- Declare Variables
+-- Credits into somebody's bank. What doesn't fit in there is kept in trade_owed and paid
+-- later (sp_TradeExpire). Only called by the other sf_Trade functions, in the same
+-- transaction as what it is for.
+--
+-- Returns how much went into the bank.
 --
 
-  DECLARE bid_count INT(11);
+  DECLARE room BIGINT DEFAULT 0;
 
+  -- a missing row leaves the variable as it was
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
---
--- See if we have bid before - update or insert as necessary
--- The SF_BidAuction tends to the BId of the HighBidder whereas SF_BidUpdate updates the Bid if we should not be the high bidder
---
+  SELECT 2147483647 - b.credits INTO room FROM banks b WHERE b.id = who + 4 FOR UPDATE;
+  SET room = LEAST(room, amount);
 
-  SELECT COUNT(*) FROM commerce_bidhistory WHERE ((auction_id = ID) AND (bidder_Name = Name)) INTO bid_count;
-
-
-  IF bid_count = 0 THEN INSERT INTO commerce_bidhistory VALUES (ID,Name,Proxy,Bid);
-
-
-  ELSE UPDATE commerce_bidhistory SET bidder_name = Name, proxy_bid = Proxy, max_bid = Bid WHERE auction_id = ID;
-
-
+  UPDATE banks b SET b.credits = b.credits + room WHERE b.id = who + 4;
+  IF room < amount THEN
+    INSERT INTO trade_owed (character_id, credits) VALUES (who, amount - room) ON DUPLICATE KEY UPDATE credits = credits + amount - room;
   END IF;
 
---
--- Return the Auction_ID
---
-
-  RETURN ID;
-
---
--- Exit
---
+  RETURN room;
 
 END $$
 /*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
@@ -89,3 +79,4 @@ DELIMITER ;
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
+/*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

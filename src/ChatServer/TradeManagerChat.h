@@ -61,7 +61,6 @@ class MessageDispatch;
 class Player;
 class Timer;
 
-struct AuctionItem;
 struct Bazaar;
 
 //typedef std::map<uint32,Player*>		PlayerAccountMap;
@@ -163,7 +162,6 @@ private:
     void				_sendMail(uint64 receiver, const char* subject, atMacroString& text, uint64 tradeLine = 0, const std::string& words = "");
     std::string			_filters(const AuctionSearch& search, BString& words, DatabaseParams& params);
     void				_searchVendor(uint64 playerId, const AuctionSearch& search, BString words);
-    void				processAuctionBid(TradeManagerAsyncContainer* asynContainer, Player* player);
     void				ProcessRequestTypeList(Message* message,DispatchClient* client);
 
     void				ProcessBankTip(Message* message,DispatchClient* client);
@@ -202,7 +200,6 @@ private:
     TimerEventQueue				mTimerEventQueue;
     boost::mutex                mTimerMutex;
     uint64						mTimerQueueProcessTimeLimit;
-    uint32						mBazaarMaxBid;
 };
 
 #endif

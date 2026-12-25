@@ -98,13 +98,15 @@ void ChatMessageLib::sendIsVendorOwnerResponseMessage(DispatchClient* client, BS
 //=======================================================================================================================
 // The bazaar's messages to a player's zone go through his connection, so the zone knows
 // whose request it is.
-void ChatMessageLib::sendTradeBuy(Player* player, uint64 listing, uint64 place, uint32 price) const
+void ChatMessageLib::sendTradeBuy(Player* player, uint64 listing, uint64 place, uint32 price, uint32 limit, uint32 held) const
 {
     gMessageFactory->StartMessage();
     gMessageFactory->addUint32(opIsmTradeBuy);
     gMessageFactory->addUint64(listing);
     gMessageFactory->addUint64(place);
     gMessageFactory->addUint32(price);
+    gMessageFactory->addUint32(limit);
+    gMessageFactory->addUint32(held);
 
     Message* newMessage = gMessageFactory->EndMessage();
     player->getClient()->SendChannelA(newMessage, player->getClient()->getAccountId(), static_cast<uint8>(player->getPlanetId())+8, 6);

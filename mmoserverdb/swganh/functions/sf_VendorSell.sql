@@ -201,7 +201,7 @@ BEGIN
   IF from_stock = 0 THEN
     IF is_new = 0 THEN
       SELECT sf_TradeLog('missing', thing, 0, 0, 0, 0, 0) INTO line;
-      DELETE FROM commerce_bidhistory WHERE auction_id = thing;
+      DO sf_TradeRelease(thing);
     END IF;
     IF thing_group = 7 THEN
       UPDATE items i SET i.parent_id = vendor WHERE i.id = thing;

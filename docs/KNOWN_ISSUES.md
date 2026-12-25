@@ -2871,7 +2871,7 @@ A routine made by a migration compares texts by other rules than the tables on M
 11.5 and later: a text column with a text variable fails with "Illegal mix of collations",
 columns with columns works.
 
-Open: bidding is as it was (#90). Deleting a character deletes his listings and
+Bidding is one more function since #170. Open: deleting a character deletes his listings and
 leaves the things at the terminal.
 
 ### 87. The bank lost credits that came from elsewhere — fixed, to test with the original client
@@ -3014,7 +3014,7 @@ Open:
 - The original client sells, buys, fetches and takes back (#90). Its texts for the refusals
   were seen with a made-up server only.
 - Several things fetched in a moment can end up as one or two more than the inventory holds.
-- Auctions: as in #90.
+- Auctions: #170.
 
 ### 90. The bazaar's lists, clock and mails — fixed
 
@@ -3052,7 +3052,7 @@ somebody being left in the zone.
 | taken back | "not purchased" to the owner, "canceled" to the highest bidder, now with the owner's name |
 | time over | "not purchased" to the owner; the thing waits 30 days |
 | not fetched in 30 days | "expired" to the owner; deleted 30 days later, without a mail |
-| auction over with a bid | the owner as above; the bidder "canceled" by the "auctioner" (reconstructed, until auctions are awarded) |
+| auction over with a bid | since #170: "sold" to the owner, "won" to the bidder |
 
 **The names in these mails** were sent as a player's text, so that a client showed "@weapon_name:knife_survival" instead
 of its own name for the thing. A reference goes into the fields for file and key now (`atMacroString::addTOname`),
@@ -3082,10 +3082,7 @@ highest bidder nowhere.
 
 Open:
 
-- **Bidding is unchanged.** Bids cost nothing, no auction is awarded, a bid after the end is
-  taken (`sf_BidAuction` doesn't look at the time). And whoever bids less than the highest
-  bidder's limit becomes the highest bidder himself, with the other's limit as his own
-  (`processAuctionBid` passes on the wrong name).
+- Bidding: done with #170.
 
 ### 91. One could act for other players — fixed
 
@@ -3126,7 +3123,7 @@ Open:
 
 - A character picked twice in the same session leaves an entry in the ChatServer that is never
   removed. Seen without harm so far.
-- Bidding (#90).
+- Bidding: done with #170.
 
 ### 92. One wrong packet stopped a server, and names could be references — fixed
 
@@ -3953,6 +3950,39 @@ Known: `/maskscent` isn't written yet, so the Mask Scent stim only shows in the 
 - **Black Sun, Death Watch, Geonosians, the Corvette:** none of them are on the server, so nor is what they dropped.
 - **Lairs** have nothing, and the Force sensitives' luck does nothing: no source says how much.
 - **Clothes of the Nightsisters and the Singing Mountain clan, stormtrooper, marauder and Mandalorian armor:** no source of the time says that they dropped (docs/LOOT.md, "Whose own things").
+
+### 170. Auctions cost nothing and nobody won them — bids are paid for and the highest one gets the thing, to test in play
+
+`docs/BAZAAR.md` has the rules and what each rests on.
+
+- **Bids were free,** no auction was ever awarded, a bid after the end was taken, and whoever bid less than the highest bidder's limit became the
+  highest bidder with that limit. Every bid was answered with "The bid was posted successfully."
+- **Now the highest limit leads,** at a credit more than the second one or what he offered. His limit is taken from his credits when he bids and goes
+  to his bank when somebody else leads. At the end the seller has the price and the winner the thing; what he didn't need comes back.
+- **Each step is one transaction,** and settled once: outbid, taken back, over, over while the server was down, two bids at the same moment, the
+  bidder offline, a full bank, a server or a connection that stops in between.
+- An auction can last 7 days, 24 hours and 60 minutes, as the client's sliders go. More than 7 days was refused.
+- "Instant Sale Item Purchased" is what a mail about something bought is called now; it was "Auction Won".
+- A listing that can't be ended for some reason no longer keeps the others waiting: `sp_TradeExpire` does each in a transaction of its own.
+
+**Migration 201, ZoneServer and ChatServer belong together.** With the older ones bidding doesn't work, all else does; with the new ones but
+without the migration every bid is refused ("The bid was invalid") and nothing is taken. `sf_BidAuction`, `sf_BidUpdate` and `sf_CancelLiveAuction` are gone.
+
+**Auctions that run when it is installed** go on until their time is over. The bids so far were free, so they don't count: their highest bidder gets the
+mail that he was outbid, the auction stays under his bids, and the price is what the seller asked again. For auctions from before migration 152 that isn't
+known, and the last bid stays the price to begin with.
+
+Tested: `auction_test.py` on a database of its own with 50 connections: every refusal; 300 auctions with bids in any order against the rules
+written down a second time; 38 bids at once, 50 times the same one, bids against the end and against taking it back, 2280 crosswise; 300 connections
+killed; a full bank; bidder and seller deleted. After each part all credits and things accounted for. `trade_test.py` and `vendor_test.py` once more. Migration
+201 twice on a database with old bids.
+On a server of its own with three scripted players: every refusal with its number; what each sees of a bid in the four lists; every mail with its text; the
+seller away when it ends; the bidder gone before the slow database answers; 15 times two bids in the same moment, and a bid against taking the auction back;
+eight auctions ending while 624 bids come in; a double click; 130 of the zone's database connections cut while they waited with a bid; ZoneServer and
+ChatServer killed (`kill -9`) in the middle of bids; three auctions ending while everything was down. Each time no credit was missing, each screen showed what
+the database had, and each mail came once. With the new servers on a database without the migration: selling, buying, taking back and fetching as before.
+
+Not tested: the original client; auctions of resources in play.
 
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 

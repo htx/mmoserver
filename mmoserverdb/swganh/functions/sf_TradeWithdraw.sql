@@ -48,7 +48,7 @@ BEGIN
 --
 -- Takes a listing or an offer back: the thing stays at its place and waits
 -- there for its owner (type 2, sf_TradeFetch). Bids on it are gone; the highest
--- bidder is in the line of the trade log (bidder_id).
+-- bidder is in the line of the trade log (bidder_id) and gets back what was held for him.
 --
 -- Returns the id of that line, or, with nothing changed,
 --  -1 no such listing    -2 it has ended, or was sold or taken back already
@@ -59,6 +59,8 @@ BEGIN
 
   DECLARE sale_type INT DEFAULT NULL;
   DECLARE owner BIGINT(20) UNSIGNED DEFAULT NULL;
+  DECLARE bidder BIGINT(20) UNSIGNED DEFAULT 0;
+  DECLARE bank BIGINT DEFAULT NULL;
   DECLARE clock BIGINT DEFAULT NULL;
   DECLARE days INT DEFAULT NULL;
   DECLARE line BIGINT DEFAULT NULL;
@@ -66,7 +68,7 @@ BEGIN
   -- a missing row leaves the variable as it was
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
-  SELECT a.type, a.owner_id INTO sale_type, owner FROM commerce_auction a WHERE a.auction_id = listing FOR UPDATE;
+  SELECT a.type, a.owner_id, a.bidder_id INTO sale_type, owner, bidder FROM commerce_auction a WHERE a.auction_id = listing FOR UPDATE;
 
   IF sale_type IS NULL THEN
     RETURN -1;
@@ -76,15 +78,17 @@ BEGIN
     RETURN -2;
   END IF;
 
+  IF bidder > 0 THEN
+    SELECT b.credits INTO bank FROM banks b WHERE b.id = bidder + 4 FOR UPDATE;
+  END IF;
   SELECT sf_TradeLog('withdraw', listing, 0, 0, 0, 0, 0) INTO line;
+  IF sale_type = 0 THEN
+    DO sf_TradeRelease(listing);
+  END IF;
 
   SELECT g.global_Tick_Count DIV 1000 INTO clock FROM galaxy g WHERE g.galaxy_id = 2;
   SELECT s.value INTO days FROM trade_settings s WHERE s.name = IF(sale_type = 4, 'offer_held_days', 'held_days');
   UPDATE commerce_auction a SET a.type = 2, a.start = clock + days * 86400, a.bidder_name = '' WHERE a.auction_id = listing;
-  IF sale_type = 0 THEN
-    DELETE FROM commerce_bidhistory WHERE auction_id = listing;
-  END IF;
-
   RETURN line;
 
 END $$

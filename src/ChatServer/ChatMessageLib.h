@@ -55,7 +55,6 @@ class TradeManagerAsyncContainer;
 class StructureManagerAsyncContainer;
 
 struct HarvesterHopperItem;
-struct AuctionItem;
 struct Bazaar;
 struct ItemDescriptionAttributes;
 
@@ -91,7 +90,7 @@ public:
 
     void sendBidAuctionResponse(DispatchClient* client, uint32 error, uint64 AuctionID) const;
     void sendIsVendorOwnerResponseMessage(DispatchClient* client, BString mBazaarString, uint32 mPermission, uint32 error, uint64 mId) const;
-    void sendTradeBuy(Player* player, uint64 listing, uint64 place, uint32 price) const;
+    void sendTradeBuy(Player* player, uint64 listing, uint64 place, uint32 price, uint32 limit = 0, uint32 held = 0) const;
     void sendTradeFetch(Player* player, uint64 listing, uint64 place) const;
     void SendGetAuctionDetailsResponse(TradeManagerAsyncContainer* asynContainer, AttributesList* mAttributesList) const;
     void sendCanceLiveAuctionResponseMessage(DispatchClient* client, uint32 error, uint64 mAuctionID) const;

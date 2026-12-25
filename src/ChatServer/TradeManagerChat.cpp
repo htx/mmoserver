@@ -113,7 +113,6 @@ TradeManagerChatHandler::TradeManagerChatHandler(Database* database, MessageDisp
 {
     mBazaarsLoaded = false;
     mBazaarCount = 0;
-    mBazaarMaxBid = 20000;
     mGlobalTickCount = 0;
     mClockRuns = false;
     mExpiring = false;
@@ -270,12 +269,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
     switch(asynContainer->mQueryType)
     {
 
-    case TRMQuery_ACKRetrieval:
-    {
-        //probably we should ponder letting the sf respond with 0 in case of everything ok and !0 in case of error
-        gChatMessageLib->sendBidAuctionResponse(asynContainer->mClient, 0, asynContainer->AuctionID);
-    }
-    break;
     case TRMQuery_GetDetails:
     {
         //TODO handle resources!!!!!!!!!!!
@@ -527,105 +520,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
     }
     break;
 
-    case TRMQuery_ProcessBidAuction:
-    {
-
-        DataBinding* binding = mDatabase->createDataBinding(3);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,HighProxy),4,0);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,HighBid),4,1);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,BidderID),8,2);
-
-        AuctionItem AuctionTemp;
-
-        uint64 count = result->getRowCount();
-        asynContainer->AuctionTemp->HighBid = 0 ;
-        asynContainer->AuctionTemp->HighProxy = 0;
-        asynContainer->AuctionTemp->BidderID = 0;
-        if(count == 1) {
-            //there is a highbidder ... - we have the highbid and proxy
-            result->getNextRow(binding,&AuctionTemp);
-            //proxy bid and id of current high bidder
-            asynContainer->AuctionTemp->HighBid = AuctionTemp.HighBid;
-            asynContainer->AuctionTemp->HighProxy = AuctionTemp.HighProxy;
-            asynContainer->AuctionTemp->BidderID = AuctionTemp.BidderID;
-        }
-        processAuctionBid(asynContainer,player);
-
-    }
-    break;
-
-    case TRMQuery_BidAuction:
-    {
-        DataBinding* binding = mDatabase->createDataBinding(10);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,ItemID),8,0);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,OwnerID),8,1);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,AuctionTyp),4,2);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,Category),4,3);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,Price),4,4);
-        binding->addField(DFT_uint32,offsetof(AuctionItem,ItemTyp),4,5);
-        binding->addField(DFT_string,offsetof(AuctionItem,Name),128,6);
-        binding->addField(DFT_uint64,offsetof(AuctionItem,BazaarID),8,7);
-        binding->addField(DFT_string,offsetof(AuctionItem,bidder_name),32,8);
-        binding->addField(DFT_string,offsetof(AuctionItem,Owner),32,9);
-
-
-        AuctionItem* AuctionTemp = new(AuctionItem);
-        const bool found = result->getRowCount() > 0;
-        if (found)
-        {
-            result->getNextRow(binding,AuctionTemp);
-        }
-
-        mDatabase->destroyDataBinding(binding);
-
-        // fetched, bought or taken back in the meantime
-        if (!player || !found || AuctionTemp->AuctionTyp > TRMVendor_Instant)
-        {
-            gChatMessageLib->sendBidAuctionResponse(asynContainer->mClient, 10, asynContainer->AuctionID);	// The purchase failed.
-            SAFE_DELETE(AuctionTemp);
-            break;
-        }
-
-        //is it an auction or an instant
-        if (AuctionTemp->AuctionTyp == 0)
-        {
-            //now get additional Information - do we have an actual high bidder? - Who is it? and
-            //what is the highbid and the highproxy
-            //_processAuctionBid(AuctionTemp,asynContainer,player);
-            TradeManagerAsyncContainer* asyncContainer;
-
-            // The bidder's name is a bound value (names are not limited to
-            // letters, and escaped into a 40-byte buffer they overflowed it).
-            std::string galaxy = mDatabase->galaxy();
-            std::string sql = "SELECT cbh.proxy_bid, cbh.max_bid, c.id FROM " + galaxy + ".characters AS c INNER JOIN " + galaxy
-                + ".commerce_bidhistory AS cbh ON c.firstname = ? WHERE cbh.auction_id = " + std::to_string(AuctionTemp->ItemID)
-                + " AND cbh.bidder_name = ?";
-
-            asyncContainer = new TradeManagerAsyncContainer(TRMQuery_ProcessBidAuction,asynContainer->mClient);
-            asyncContainer->MyBid = asynContainer->MyBid;
-            asyncContainer->MyProxy = asynContainer->MyProxy;
-            asyncContainer->AuctionID = asynContainer->AuctionID;
-
-            asyncContainer->BuyerID = player->getCharId();
-            asyncContainer->BazaarID = 0;//
-            asyncContainer->AuctionTemp = AuctionTemp;
-            mDatabase->executePreparedAsync(this, asyncContainer, sql, {AuctionTemp->bidder_name, AuctionTemp->bidder_name});
-            
-            break;
-        }
-
-        if (AuctionTemp->AuctionTyp == 1)
-        {
-            // Buying is for his zone to do: it knows where he stands and has his cash. He
-            // buys at the terminal he has opened, for the price he was shown, or not at all.
-            gChatMessageLib->sendTradeBuy(player, AuctionTemp->ItemID, asynContainer->BazaarID, asynContainer->MyBid);
-            SAFE_DELETE(AuctionTemp);
-
-        }
-        break;
-    }
-
-    break;
     case TRMQuery_NULL:
     {
         break;
@@ -651,129 +545,6 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
         mBazaarsLoaded = false;
         LOG(WARNING) << "Loaded bazaars";
     }
-}
-
-//=======================================================================================================================
-
-void TradeManagerChatHandler::processAuctionBid(TradeManagerAsyncContainer* asynContainer, Player* player)
-{
-//auction ...
-    // The bidder's name is a bound value in each statement below.
-    std::string sql;
-    const std::string PlayerName = DatabaseParam(player->getName().getAnsi()).value;
-
-    //Check the current add depending on the price
-
-    uint32 TheBid;
-    uint32 TheProxy;
-    // check if there is a valid bid
-    //a) the bid amount
-
-    if (asynContainer->MyBid > mBazaarMaxBid) {
-        asynContainer->MyBid = mBazaarMaxBid;
-    }
-
-    //basically the client checks for invalid bids
-    //so if there is a cheater, like someone with a dummyclient we should log that at this point
-    if (asynContainer->MyProxy > mBazaarMaxBid)
-    {
-        asynContainer->MyProxy = mBazaarMaxBid;
-        //invalid bids will be eaten by the client
-        //so if we are here we have a cheater -
-        // TODO is the 20000 really clientchecked for AuctionProxies?????
-    }
-    //are we bidding again while already being high bidder ???
-    if (asynContainer->AuctionTemp->BidderID == player->getCharId())
-    {
-        //yes AND we have a new high proxy
-        if (asynContainer->MyProxy > asynContainer->AuctionTemp->HighProxy)
-        {
-
-            //just update the high proxy
-            sql = std::string("UPDATE ") + mDatabase->galaxy() + ".commerce_bidhistory SET proxy_bid = " + std::to_string(asynContainer->MyProxy)
-                + " WHERE auction_id = " + std::to_string(asynContainer->AuctionTemp->ItemID) + " AND bidder_name = ?";
-
-            TradeManagerAsyncContainer* asyncContainer;
-            asyncContainer = new TradeManagerAsyncContainer(TRMQuery_ACKRetrieval,asynContainer->mClient);
-
-            asyncContainer->AuctionID = asynContainer->AuctionTemp->ItemID;
-            mDatabase->executePreparedAsync(this, asyncContainer, sql, {PlayerName});
-            
-
-            return;
-        }
-        else
-        {
-            // we are bidding on our own auction but our proxy is the same
-            //dont bid ourselfes unnecessarily up
-            gChatMessageLib->sendBidAuctionResponse(asynContainer->mClient,0,asynContainer->AuctionID);
-            return;
-        }
-    }
-
-
-    //are we bidding enough to be the high bidder????
-    if (asynContainer->MyProxy > asynContainer->AuctionTemp->HighProxy) {
-        //we will be the new high bidder
-
-        // Inform the client
-        //gChatMessageLib->sendBidAuctionResponse(asynContainer->mClient,0, asynContainer->AuctionTemp->ItemID);
-
-        //now send the Mail to the outbid bidder
-        //unless of course this is the first bid
-        if (asynContainer->AuctionTemp->BidderID != 0)
-        {
-            atMacroString text;
-            text.addMBstf("auction","bidder_outbid");
-            text.addTOname(asynContainer->AuctionTemp->Name);
-            text.addTextModule();
-            _sendMail(asynContainer->AuctionTemp->BidderID, "@auction:subject_auction_outbid", text);
-        }
-
-        //determine the new high Bid Proxy and bidder
-        TheBid = asynContainer->AuctionTemp->HighProxy+1;
-
-        //make sure the Bid resembles the items price should this be the first bid
-        if(TheBid < asynContainer->AuctionTemp->Price) {
-            TheBid = asynContainer->AuctionTemp->Price;
-        }
-
-        TheProxy = asynContainer->MyProxy;
-
-    }
-    else
-    {
-        //nope we didnt bid high enough :(
-        //gChatMessageLib->sendBidAuctionResponse(asynContainer->mClient,0, asynContainer->AuctionTemp->ItemID);
-
-        TheBid = asynContainer->MyProxy+1;
-        if (TheBid > asynContainer->AuctionTemp->HighProxy)
-            TheBid = asynContainer->AuctionTemp->HighProxy;
-
-        TheProxy = asynContainer->AuctionTemp->HighProxy;
-        int8 BidderName[40];
-        strcpy(BidderName,asynContainer->AuctionTemp->bidder_name);
-
-        // what do we do if this is our first bid and we are NOT the high bidder?
-        // sf_BidAuction only updates the bid of the high bidder
-
-        sql = std::string("SELECT ") + mDatabase->galaxy() + ".sf_BidUpdate(" + std::to_string(asynContainer->AuctionTemp->ItemID) + ", "
-            + std::to_string(asynContainer->MyBid) + ", " + std::to_string(asynContainer->MyProxy) + ", ?)";
-        TradeManagerAsyncContainer* asyncContainer;
-        asyncContainer = new TradeManagerAsyncContainer(TRMQuery_ACKRetrieval, asynContainer->mClient);
-        mDatabase->executePreparedAsync(this, asyncContainer, sql, {PlayerName});
-        
-
-    }
-
-    sql = std::string("SELECT ") + mDatabase->galaxy() + ".sf_BidAuction(" + std::to_string(asynContainer->AuctionTemp->ItemID) + ", "
-        + std::to_string(TheBid) + ", " + std::to_string(TheProxy) + ", ?)";
-    TradeManagerAsyncContainer* asyncContainer;
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_ACKRetrieval,asynContainer->mClient);
-
-    asyncContainer->AuctionID = asynContainer->AuctionTemp->ItemID;
-    mDatabase->executePreparedAsync(this, asyncContainer, sql, {PlayerName});
-    
 }
 
 //=======================================================================================================================
@@ -830,21 +601,21 @@ void TradeManagerChatHandler::_writeMail(const TradeLine& line, uint64 receiver)
 {
     const bool toOwner = receiver == line.ownerId;
 
-    if(line.action == "buy")
-    {
-        _writeSaleMail(line, receiver);
-
-        // shows the seller his credits, wherever he is
-        if(toOwner)
-        {
-            bankChanged(receiver);
-        }
-        return;
-    }
-
     if(line.action.compare(0, 7, "vendor_") == 0)
     {
         _writeVendorMail(line, receiver);
+        return;
+    }
+
+    // Credits went into his bank: shows them, wherever he is.
+    if(line.action == "buy" ? toOwner : line.action == "won" || line.fee)
+    {
+        bankChanged(receiver);
+    }
+
+    if(line.action == "buy" || line.action == "won")
+    {
+        _writeSaleMail(line, receiver);
         return;
     }
 
@@ -852,12 +623,13 @@ void TradeManagerChatHandler::_writeMail(const TradeLine& line, uint64 receiver)
     text.addTOname(line.name);
     if(!toOwner)
     {
-        // Reconstructed: when the time is over the bidder gets the same mail, from the bazaar.
-        // No auction is awarded yet, and there is no text of its own for that.
-        text.addMBstf("auction","buyer_canceled");
+        // what was held for his bid, our own words
+        const std::string back = line.fee ? "The " + std::to_string(line.fee) + " credits held for your bid are in your bank again.\n\n" : "";
+        const bool outbid = line.action == "outbid";
+        text.addMBstf("auction",outbid ? "bidder_outbid" : "buyer_canceled");
         text.addTT(line.action == "withdraw" ? line.owner.c_str() : "auctioner");
         text.addTextModule();
-        _sendMail(receiver, "@auction:subject_auction_cancelled", text, line.id);
+        _sendMail(receiver, outbid ? "@auction:subject_auction_outbid" : "@auction:subject_auction_cancelled", text, line.id, back);
     }
     else if(line.action == "expired")
     {
@@ -973,7 +745,10 @@ void TradeManagerChatHandler::_writeSaleMail(const TradeLine& line, uint64 recei
     BString planetName = planet;
     planetName.toUpperFirst();
 
-    const bool		toSeller = receiver == line.ownerId;
+    const bool		toSeller	= receiver == line.ownerId;
+    const bool		auction		= line.action == "won";
+    // our own words
+    const std::string	back	= auction && !toSeller && line.fee ? "The " + std::to_string(line.fee) + " credits held for your bid that you didn't need are in your bank again.\n\n" : "";
     atMacroString	text;
     text.addMBstf("auction",!toSeller ? "buyer_success" : atVendor ? "seller_success_vendor" : "seller_success");
     text.addTUname(line.vendor);
@@ -995,7 +770,8 @@ void TradeManagerChatHandler::_writeSaleMail(const TradeLine& line, uint64 recei
         text.addWaypoint();
     }
     _sendMail(receiver, atVendor ? (toSeller ? "@auction:subject_vendor_seller" : "@auction:subject_vendor_buyer")
-        : toSeller ? "@auction:subject_instant_seller" : "@auction:subject_auction_buyer", text, line.id);
+        : auction ? (toSeller ? "@auction:subject_auction_seller" : "@auction:subject_auction_buyer")
+        : toSeller ? "@auction:subject_instant_seller" : "@auction:subject_instant_buyer", text, line.id, back);
 }
 
 //=======================================================================================================================
@@ -1025,45 +801,67 @@ void TradeManagerChatHandler::processRetrieveAuctionItemMessage(Message* message
 }
 
 //=======================================================================================================================
+// He buys what is for sale, or bids at an auction. Both are for his zone to do: it knows
+// where he stands and has his cash. He does it at the terminal he has opened, for what
+// he was shown, or not at all.
 void TradeManagerChatHandler::processBidAuctionMessage(Message* message,DispatchClient* client)
 {
-    TradeManagerAsyncContainer* asyncContainer;
-
-    Player* player;
     PlayerAccountMap::iterator accIt = mChatManager->getPlayerAccountMap().find(client->getAccountId());
 
-    if(accIt != mChatManager->getPlayerAccountMap().end())
-        player = (*accIt).second;
-    else
+    if(accIt == mChatManager->getPlayerAccountMap().end())
     {
-		return;
+        return;
     }
 
-    //ID of the Auction that gets retrieved
-    uint64	ItemID	= message->getUint64();
-    uint32	MyBid	= message->getUint32();
-    uint32	MyProxy	= message->getUint32();
+    const uint64		listing		= message->getUint64();
+    const uint32		bid			= message->getUint32();
+    const uint32		limit		= std::max(bid, message->getUint32());	// how far it may be raised
+    const uint64		playerId	= (*accIt).second->getCharId();
+    const uint64		place		= (*accIt).second->getOpenPlace();
+    const std::string	galaxy		= mDatabase->galaxy();
 
-    // 1 We have to Query the auction to find out If its an auction or an instant sale
-    //
+    mDatabase->executePreparedAsync("SELECT type FROM " + galaxy + ".commerce_auction WHERE auction_id = ? AND type IN (0, 1)", {std::to_string(listing)},
+        [=] (DatabaseResult* result)
+    {
+        Player* player = gChatManager->getPlayerbyId(playerId);
+        if(!player || !player->getClient())
+        {
+            return;
+        }
 
-    int8 sql[490];
-    //auction_bidhistory fields will be NULL when we have no bids
+        // fetched, bought or taken back in the meantime
+        if(!result || !result->getResultSet() || !result->getResultSet()->next())
+        {
+            gChatMessageLib->sendBidAuctionResponse(player->getClient(), 10, listing);	// The purchase failed.
+            return;
+        }
 
-    sprintf(sql,"SELECT ca.auction_id, ca.owner_id, ca.type, ca.category, ca.price, ca.itemtype, ca.name, ca.bazaar_id, ca.bidder_name, c.firstname FROM %s.characters AS c INNER JOIN %s.commerce_auction AS ca ON (ca.owner_id = c.id) where ca.auction_id = %" PRIu64 "",mDatabase->galaxy(),mDatabase->galaxy(),ItemID);
+        if(result->getResultSet()->getUInt(1) == TRMVendor_Instant)
+        {
+            gChatMessageLib->sendTradeBuy(player, listing, place, bid);
+            return;
+        }
 
-    asyncContainer = new TradeManagerAsyncContainer(TRMQuery_BidAuction,client);
-    asyncContainer->MyBid = MyBid;
-    asyncContainer->MyProxy = MyProxy;
-    asyncContainer->AuctionID = ItemID;
-    asyncContainer->BuyerID = player->getCharId();
+        // What is held for him already he doesn't pay again. The database compares.
+        mDatabase->executePreparedAsync("SELECT held FROM " + galaxy + ".commerce_bidhistory WHERE auction_id = ? AND bidder_id = ?", {std::to_string(listing), std::to_string(playerId)},
+            [=] (DatabaseResult* result)
+        {
+            Player* player = gChatManager->getPlayerbyId(playerId);
+            if(!player || !player->getClient())
+            {
+                return;
+            }
 
-    asyncContainer->BazaarID = player->getOpenPlace();
+            if(!result || !result->getResultSet() || !limit)
+            {
+                gChatMessageLib->sendBidAuctionResponse(player->getClient(), 10, listing);	// The bid was invalid.
+                return;
+            }
 
-    mDatabase->executeSqlAsync(this,asyncContainer,sql);
-    
-    // client checks if we have enough money
-    // cheaters (bot modified client )will be flagged in the zoneserver
+            const uint32 held = result->getResultSet()->next() ? result->getResultSet()->getUInt(1) : 0;
+            gChatMessageLib->sendTradeBuy(player, listing, place, bid, limit, held);
+        });
+    });
 }
 
 //=======================================================================================================================

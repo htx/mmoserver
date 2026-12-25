@@ -31,38 +31,49 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 /*!40014 SET @OLD_FOREIGN_KEY_CHECKS=@@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS=0 */;
 /*!40101 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */;
 
-use swganh;
+USE swganh;
 
 --
--- Definition of function `sf_CancelLiveAuction`
+-- Definition of function `sf_TradeRelease`
 --
 
-DROP FUNCTION IF EXISTS `sf_CancelLiveAuction`;
+DROP FUNCTION IF EXISTS `sf_TradeRelease`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER' */ $$
-CREATE FUNCTION `sf_CancelLiveAuction`(ID BIGINT(20)) RETURNS char(128) CHARSET utf8 SQL SECURITY INVOKER
+/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
+CREATE FUNCTION `sf_TradeRelease`(listing BIGINT(20) UNSIGNED) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
 
-  DECLARE AuctionName CHAR(128);
+--
+-- Ends the bidding on a listing without a winner: the highest bidder gets back what was
+-- held for his bid, and all bids are gone. Only called by the other sf_Trade functions,
+-- which have locked the listing and written the line of the trade log (it has whom the
+-- credits went to and how many, see sf_TradeLog).
+--
+-- Returns how much was given back.
+--
 
-  UPDATE commerce_auction SET commerce_auction.type = 2 WHERE auction_id = ID;
+  DECLARE bidder BIGINT(20) UNSIGNED DEFAULT 0;
+  DECLARE kept BIGINT DEFAULT 0;
 
-  UPDATE commerce_auction SET commerce_auction.start = commerce_auction.start+ 2592000 WHERE auction_id = ID;
+  -- a missing row leaves the variable as it was
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
-  SELECT name FROM commerce_auction WHERE auction_id = ID INTO AuctionName;
+  SELECT h.bidder_id, h.held INTO bidder, kept FROM commerce_bidhistory h WHERE h.auction_id = listing AND h.held > 0;
+  IF kept > 0 THEN
+    DO sf_TradePay(bidder, kept);
+  END IF;
 
-  DELETE FROM commerce_bidhistory WHERE auction_id = ID;
+  DELETE FROM commerce_bidhistory WHERE auction_id = listing;
+  UPDATE commerce_auction a SET a.bidder_id = 0, a.bidder_name = '' WHERE a.auction_id = listing;
 
-  RETURN (AuctionName);
+  RETURN kept;
 
 END $$
 /*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
-
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;

@@ -53,8 +53,10 @@ inline bool isTradeRefused(int64_t outcome) { return outcome < 0 && outcome != k
 * \param params The function's parameters, in order.
 * \param done Gets the id of the line in trade_log, or a number below 0: the function's
 * own (nothing has changed then) or one of the above. The player may be gone by then.
+* \param request Its number in trade_log, for what one player can do several times with the
+* same listing.
 */
 void callTrade(Database* database, const std::string& function, const std::string& action, uint64_t listing, uint64_t who,
-               const DatabaseParams& params, std::function<void(int64_t)> done);
+               const DatabaseParams& params, std::function<void(int64_t)> done, uint64_t request = 0);
 
 #endif

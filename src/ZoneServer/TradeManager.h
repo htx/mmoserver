@@ -271,6 +271,8 @@ private:
 
     uint32						mZoneId;
 
+    uint32						mBids;			// so far
+
 
 };
 

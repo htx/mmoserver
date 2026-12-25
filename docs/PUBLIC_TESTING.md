@@ -140,6 +140,16 @@ The full rules are in `docs/FACTIONS.md`.
   remember them, stand where a piece should be, `/loc`, and post it with a
   screenshot: that is how the basic camp was put right.
 
+### The bazaar
+
+- **Auctions (new).** Put something up with "Auction" and let others bid. Your
+  limit (the proxy bid) leaves your credits at once and comes back to your
+  bank when somebody outbids you. When the time is over the winner finds the
+  thing under Available Items and the seller has the price; both get a mail.
+  Bids made before this update don't count any more: bid again.
+- **Count your credits** before and after, cash and bank together. Any
+  difference that a bid, a win or a mail doesn't explain is worth a report.
+
 ### Entertainers and gatherers
 
 - **A musician hears their own music** while playing, as do listeners.

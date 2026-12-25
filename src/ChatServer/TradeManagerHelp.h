@@ -136,8 +136,6 @@ enum TRMQueryType
     TRMQuery_NULL						=	0,
     TRMQuery_LoadBazaar					=	1,
     TRMQuery_GetDetails					=	4,
-    TRMQuery_BidAuction					= 8,
-    TRMQuery_ACKRetrieval				= 9,
     TRMQuery_MoneyTransaction			= 10,
     TRMQuery_BazaarMoneyTransaction		= 11,
     TRMQuery_ItemTableFrogQuery			= 13,
@@ -146,27 +144,7 @@ enum TRMQueryType
     TRMQuery_LoadGlobalTick =	15,
     TRMQuery_SaveGlobalTick =	16,
     TRMQuery_GetAttributeDetails		= 19,
-    TRMQuery_ProcessBidAuction			= 20,
     TRMQuery_GetResAttributeDetails		= 22
-};
-
-struct AuctionItem
-{
-    uint64			ItemID;
-    uint64			OwnerID;
-    uint64			BazaarID;
-    uint32          AuctionTyp;
-    uint32			Category;
-    uint32			ItemTyp;
-    uint32			Price;
-    int8			Name[128];
-    uint64			BidderID;
-
-    int8			bidder_name[32];
-    uint32			HighProxy;
-    uint32			HighBid;
-    int8			Owner[32];
-
 };
 
 struct DescriptionItem
@@ -189,17 +167,13 @@ public:
     ~TradeManagerAsyncContainer() {}
 
 
-    uint64				BuyerID;
     DescriptionItem*	mItemDescription;
-    AuctionItem*		AuctionTemp;
 
     TRMQueryType		mQueryType;
     DispatchClient*		mClient;
 
     uint64				AuctionID;
     uint64				BazaarID;
-    uint32				MyBid;
-    uint32				MyProxy;
     uint32				crc;
     uint32				time;
     BString				name;

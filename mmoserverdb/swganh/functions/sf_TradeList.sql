@@ -50,7 +50,8 @@ BEGIN
 -- The listing has the thing's id.
 --
 -- thing_group: 7 an item, 8 a resource container (TangibleGroup).
--- sale_type: 0 auction, 1 for sale. duration: in seconds.
+-- sale_type: 0 auction, 1 for sale. duration: in seconds. An auction lasts auction_days_max
+-- at most, and 24 hours and 60 minutes: the client's window has a slider for each.
 -- thing_category: 0 takes the item type's.
 -- fee_cash, fee_bank: what of the fee comes from the cash, what from the bank.
 --
@@ -153,7 +154,7 @@ BEGIN
     END IF;
 
     SELECT s.value * 3600 INTO shortest FROM trade_settings s WHERE s.name = 'sale_hours_min';
-    SELECT s.value * 86400 INTO longest FROM trade_settings s WHERE s.name = IF(sale_type = 0, 'auction_days_max', 'sale_days_max');
+    SELECT s.value * 86400 + IF(sale_type = 0, 90000, 0) INTO longest FROM trade_settings s WHERE s.name = IF(sale_type = 0, 'auction_days_max', 'sale_days_max');
     IF sale_type IS NULL OR sale_type NOT IN (0, 1) OR duration IS NULL OR duration < shortest OR duration > longest THEN
       SET refusal = -11;
       LEAVE checks;
@@ -185,7 +186,7 @@ BEGIN
 
   IF is_new = 0 THEN
     SELECT sf_TradeLog('missing', thing, 0, 0, 0, 0, 0) INTO line;
-    DELETE FROM commerce_bidhistory WHERE auction_id = thing;
+    DO sf_TradeRelease(thing);
   END IF;
 
   -- The rows are locked: what was checked still holds.

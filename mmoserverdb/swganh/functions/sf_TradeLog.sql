@@ -52,6 +52,9 @@ BEGIN
 -- the owner, the buyer and the highest bidder. The ChatServer writes the mails
 -- (sf_TradeMail).
 --
+-- When the bidding ends without a winner, the line also has what the highest bidder gets
+-- back (payee_id, fee); sf_TradeRelease gives it to him.
+--
 -- Returns the line's id.
 --
 
@@ -61,8 +64,10 @@ BEGIN
   -- a missing row leaves the variable as it was
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
-  SELECT c.id INTO bidder_id FROM commerce_auction a INNER JOIN characters c ON (c.firstname = a.bidder_name)
-    WHERE a.auction_id = listing AND a.bidder_name <> '';
+  SELECT a.bidder_id INTO bidder_id FROM commerce_auction a WHERE a.auction_id = listing;
+  IF bidder_id > 0 AND what IN ('withdraw', 'ended', 'missing') THEN
+    SELECT h.bidder_id, h.held INTO payee, paid_fee FROM commerce_bidhistory h WHERE h.auction_id = listing AND h.held > 0;
+  END IF;
 
   INSERT INTO trade_log (action, listing_id, item_group, name, place_id, place_kind, owner_id, bidder_id, price, payer_id, payee_id, from_cash, from_bank, fee)
     SELECT what, a.auction_id, a.itemtype, a.name, a.bazaar_id, a.place_kind, a.owner_id, bidder_id, a.price, payer, payee, paid_cash, paid_bank, paid_fee
@@ -70,14 +75,16 @@ BEGIN
 
   SET line = LAST_INSERT_ID();
   -- What is taken back or not sold at a vendor only goes to its owner's stockroom.
-  IF what IN ('buy', 'expired') OR (what IN ('withdraw', 'ended') AND (SELECT l.place_kind FROM trade_log l WHERE l.id = line) = 0) THEN
+  IF what IN ('buy', 'won', 'expired') OR (what IN ('withdraw', 'ended') AND (SELECT l.place_kind FROM trade_log l WHERE l.id = line) = 0) THEN
     INSERT IGNORE INTO trade_mails (log_id, receiver_id) SELECT l.id, l.owner_id FROM trade_log l WHERE l.id = line;
     IF payer > 0 THEN
       INSERT IGNORE INTO trade_mails (log_id, receiver_id) VALUES (line, payer);
     END IF;
-    IF bidder_id > 0 AND what IN ('withdraw', 'ended') THEN
-      INSERT IGNORE INTO trade_mails (log_id, receiver_id) VALUES (line, bidder_id);
-    END IF;
+  END IF;
+  IF bidder_id > 0 AND what IN ('withdraw', 'ended', 'missing') THEN
+    INSERT IGNORE INTO trade_mails (log_id, receiver_id) VALUES (line, bidder_id);
+  ELSEIF what = 'outbid' THEN
+    INSERT IGNORE INTO trade_mails (log_id, receiver_id) VALUES (line, payee);
   END IF;
 
   RETURN line;

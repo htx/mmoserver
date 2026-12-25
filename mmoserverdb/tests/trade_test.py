@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests the trading functions (sf_Trade*, sp_TradeExpire; migration 152) with
+"""Tests the trading functions (sf_Trade*, sp_TradeExpire; migrations 152, 201) with
 many connections at once: contests for one thing, connections killed in the
 middle, random actions, and after each part a balance of all credits and things.
 
@@ -35,6 +35,9 @@ DROID = 1000                  # added to a terminal's id: a place that isn't one
 
 NO_LISTING, WRONG_STATE, NOT_YOURS, WRONG_PLACE, PRICE, CREDITS, BANK_FULL, NOT_THERE, \
     TOO_MANY, NOT_EMPTY, DURATION, NOT_HELD = range(-1, -13, -1)
+OUTBID, CHANGED = -17, -18
+
+UNTOLD = ("purged", "closed", "missing", "outbid", "refund")
 
 args = None
 failures = []
@@ -89,6 +92,12 @@ class Db:
 
     def buy(self, listing, buyer, place, price=100, cash=None, bank=0):
         return self.one("SELECT sf_TradeBuy(%s,%s,%s,%s,%s,%s)", listing, buyer, place, price, price if cash is None else cash, bank)
+
+    def bid(self, listing, bidder, place, bid=0, most=0, cash=None, bank=0, request=None):
+        """Pays the whole of `most` in cash, or what cash and bank say; a new request each time."""
+        self.requests = getattr(self, "requests", 0) + 1
+        return self.one("SELECT sf_TradeBid(%s,%s,%s,%s,%s,%s,%s,%s)", listing, bidder, place, bid, most, max(bid, most) - bank if cash is None else cash, bank,
+                        request or self.id * 1000000 + self.requests)
 
     def withdraw(self, listing, who):
         return self.one("SELECT sf_TradeWithdraw(%s,%s)", listing, who)
@@ -176,7 +185,7 @@ def balance(db, reported=None, unknown=0, quiet=False):
     for who, c, b in db.rows("SELECT who, SUM(cash), SUM(bank) FROM trade_test_moves GROUP BY who"):
         cash[who] += int(c)
         bank[who] += int(b)
-    fees = 0
+    fees, held = 0, collections.Counter()
     for id_, action, listing, group, place, owner, price, payer, payee, c, b, fee in log:
         if payer:
             cash[payer] -= c
@@ -187,23 +196,44 @@ def balance(db, reported=None, unknown=0, quiet=False):
             expect(f"log line {id_}: a purchase in order", False, True)
         if action == "list" and (c + b != fee or payer != owner or payee):
             expect(f"log line {id_}: a fee in order", False, True)
-        if action not in ("buy", "list") and (payer or payee or c or b or fee):
+        if action == "bid":
+            held[listing, payer] += c + b
+        elif action == "won":
+            held[listing, payer] -= price + fee
+            bank[payer] += fee
+            bank[payee] += price
+        elif action in ("outbid", "withdraw", "ended", "missing", "refund"):
+            held[listing, payee] -= fee
+            if payee:
+                bank[payee] += fee
+            if payer or c or b or (fee and not payee):
+                expect(f"log line {id_}: {action} only gives back", False, True)
+        elif action == "list":
+            fees += fee
+        elif action != "buy" and (payer or payee or c or b or fee):
             expect(f"log line {id_}: {action} costs nothing", False, True)
-        fees += fee
     real_cash = {i - INVENTORY: c for i, c in db.rows("SELECT id, credits FROM inventories")}
     real_bank = {i - BANK_ID: c for i, c in db.rows("SELECT id, credits FROM banks")}
     expect("everybody's cash", real_cash, cash)
-    expect("everybody's bank", real_bank, bank)
-    start = sum(CASH + start_bank(n) for n in range(PLAYERS))
-    total = sum(real_cash.values()) + sum(real_bank.values())
+    owed = dict(db.rows("SELECT character_id, credits FROM trade_owed"))
+    expect("everybody's bank, with what is owed to him", {who: c + int(owed.get(who, 0)) for who, c in real_bank.items()}, bank)
+    real_held = {(listing, who): c for listing, who, c in db.rows("SELECT auction_id, bidder_id, held FROM commerce_bidhistory WHERE held > 0")}
+    expect("what is held for bids", real_held, {k: v for k, v in held.items() if v})
+    leaders = {(listing, who): (price <= most, bid) for listing, who, price, most, bid in db.rows("SELECT a.auction_id, a.bidder_id, a.price, h.held, CAST(h.max_bid AS SIGNED) - a.price "
+               "FROM commerce_auction a LEFT JOIN commerce_bidhistory h ON h.auction_id = a.auction_id AND h.bidder_id = a.bidder_id WHERE a.bidder_id > 0")}
+    expect("it is held for those who lead, and enough", leaders, {k: (True, 0) for k in real_held})
+    start = sum(CASH + start_bank(n) for n in range(PLAYERS)) + int(db.one("SELECT IFNULL(SUM(cash + bank), 0) FROM trade_test_moves"))
+    total = sum(real_cash.values()) + sum(real_bank.values()) + int(sum(owed.values())) + sum(real_held.values())
     expect("all credits and fees", total + fees, start)
 
     # the listings, by the log
     state, purged = {}, set()
-    leads_to = {"withdraw": 2, "ended": 2, "buy": 2, "expired": 3, "missing": 3}
-    comes_from = {"withdraw": (0, 1), "ended": (0, 1), "buy": (0, 1), "fetch": (2,), "expired": (2,), "purged": (3,), "closed": (3,)}
+    leads_to = {"withdraw": 2, "ended": 2, "buy": 2, "won": 2, "bid": 0, "outbid": 0, "expired": 3, "missing": 3}
+    comes_from = {"withdraw": (0, 1), "ended": (0, 1), "buy": (0, 1), "won": (0,), "bid": (0,), "outbid": (0,), "fetch": (2,), "expired": (2,), "purged": (3,), "closed": (3,)}
     for id_, action, listing, group, place, owner, price, payer, payee, c, b, fee in log:
         now = state.get(listing)
+        if action == "refund":
+            continue
         if action == "list":
             if now and now[0] != 3:
                 expect(f"log line {id_}: listed twice", now, None)
@@ -217,7 +247,7 @@ def balance(db, reported=None, unknown=0, quiet=False):
             if action == "purged":
                 purged.add((listing, group))
         else:
-            state[listing] = (leads_to[action], payer or owner, place, group)
+            state[listing] = (leads_to[action], payer if action in ("buy", "won") else owner, place, group)
     listings = {l: (min(t, 1) and t, o, p, g) for l, t, o, p, g in db.rows("SELECT auction_id, type, owner_id, bazaar_id, itemtype FROM commerce_auction")}
     listings = {l: (0 if v[0] == 1 else v[0],) + v[1:] for l, v in listings.items()}
     expect("the listings as the log has them", listings, state)
@@ -248,9 +278,11 @@ def balance(db, reported=None, unknown=0, quiet=False):
     # every mail is due or written, none twice
     due = set()
     for id_, action, listing, group, place, owner, price, payer, payee, c, b, fee in log:
-        if action in ("buy", "withdraw", "ended", "expired"):
+        if action in ("buy", "won", "withdraw", "ended", "expired"):
             due |= {(id_, who) for who in (owner, payer) if who}
-    due |= set(db.rows("SELECT id, bidder_id FROM trade_log WHERE action IN ('withdraw', 'ended') AND bidder_id > 0"))
+        elif action == "outbid":
+            due.add((id_, payee))
+    due |= set(db.rows("SELECT id, bidder_id FROM trade_log WHERE action IN ('withdraw', 'ended', 'missing') AND bidder_id > 0"))
     mails = db.rows("SELECT log_id, receiver_id FROM trade_mails") + tuple((int(s), to) for s, to in db.rows("SELECT subject, `To` FROM chat_mail"))
     expect("the mails, due or written", sorted(mails), sorted(due))
 
@@ -258,7 +290,7 @@ def balance(db, reported=None, unknown=0, quiet=False):
 
     # what the callers were told: every line of the log to exactly one of them
     if reported is not None:
-        ids = {row[0] for row in log if row[1] not in ("purged", "closed", "missing")}
+        ids = {row[0] for row in log if row[1] not in UNTOLD}
         twice = [i for i, n in collections.Counter(reported).items() if n > 1]
         expect("log lines told to two callers", twice, [])
         expect("log lines told but not there", set(reported) - ids, set())
@@ -296,7 +328,7 @@ def single(db):
         ("list for 20,001", lambda: db.list(a, mira, here, price=20001), PRICE),
         ("list for -1", lambda: db.list(a, mira, here, price=-1), PRICE),
         ("list for 59 minutes", lambda: db.list(a, mira, here, duration=3540), DURATION),
-        ("auction for 8 days", lambda: db.list(a, mira, here, kind=0, duration=8 * DAY), DURATION),
+        ("auction for more than 7 days, 24 hours and 60 minutes", lambda: db.list(a, mira, here, kind=0, duration=8 * DAY + 3601), DURATION),
         ("sell for 31 days", lambda: db.list(a, mira, here, duration=31 * DAY), DURATION),
         ("list as an offer", lambda: db.list(a, mira, here, kind=4), DURATION),
         ("list with a fee over the cash", lambda: db.list(a, mira, here, cash=CASH + 1), CREDITS),
@@ -370,10 +402,9 @@ def single(db):
     expect("the seller's bank is full", db.buy(gift, tavo, here, 1000), BANK_FULL)
     done("the rich one withdraws", db.withdraw(gift, rich))
 
-    # an auction: bids, time runs out
+    # an auction nobody bids at, time runs out (with bids: auction_test.py)
     done("auction", db.list(b, mira, here, kind=0, price=50))
     expect("buy an auction", db.buy(b, tavo, here, 50), WRONG_STATE)
-    db.rows("SELECT sf_BidAuction(%s, 60, 80, 'Trader1')", b)
     expect("nothing has run out", db.expire(), ())
     db.clock(DAY - 1)
     expect("a second before the end", db.expire(), ())
@@ -381,8 +412,7 @@ def single(db):
     expect("buy at the end", db.buy(crate, tavo, here), WRONG_STATE)
     ended = {r[2]: r for r in db.expire()}
     lines.extend(r[0] for r in ended.values())
-    expect("what has ended", {l: (r[1], r[4], r[5]) for l, r in ended.items()}, {b: ("ended", mira, tavo), crate: ("ended", mira, 0)})
-    expect("the bids are gone", db.one("SELECT COUNT(*) FROM commerce_bidhistory"), 0)
+    expect("what has ended", {l: (r[1], r[4], r[5]) for l, r in ended.items()}, {b: ("ended", mira, 0), crate: ("ended", mira, 0)})
     expect("told once", db.expire(), ())
     done("fetch what wasn't sold", db.fetch(b, mira, here))
 
@@ -461,7 +491,7 @@ def tally(answers):
 def contests(db, dbs, rounds=20):
     mira = character(0)
     here, _, _, _ = PLACES
-    lines = [i for i, in db.rows("SELECT id FROM trade_log WHERE action NOT IN ('purged', 'closed', 'missing')")]
+    lines = [i for i, in db.rows("SELECT id FROM trade_log WHERE action NOT IN ('purged', 'closed', 'missing', 'outbid', 'refund')")]
     note = lambda answers: lines.extend(a for a in answers if isinstance(a, int) and a > 0)
     seen = collections.defaultdict(collections.Counter)
 
@@ -571,7 +601,7 @@ def killed(db, rounds=10):
                 db.rows("SELECT id, parent_id FROM items WHERE parent_id IN (%s, %s, %s) ORDER BY id", here, mira + 1, tavo + 1),
                 db.one("SELECT COUNT(*) FROM trade_log"))
 
-    def kill_in(what, call, block, *values):
+    def kill_in(what, call, block, *values, stays=False):
         before = money_and_things()
         blocker.rows("START TRANSACTION")
         blocker.rows(block, *values)
@@ -592,7 +622,8 @@ def killed(db, rounds=10):
             if waiting and waiting[0][0]:
                 changed = waiting[0][1]
                 break
-        expect(f"{what}: stands still after some changes", changed > 0, True)
+        if not stays:
+            expect(f"{what}: stands still after some changes", changed > 0, True)
         db.rows(f"KILL CONNECTION {victim.id}")
         thread.join()
         blocker.rows("ROLLBACK")
@@ -601,7 +632,8 @@ def killed(db, rounds=10):
             time.sleep(.12)
             if not db.rows("SELECT 1 FROM information_schema.innodb_trx WHERE trx_mysql_thread_id = %s", victim.id):
                 break
-        expect(f"{what}: nothing of it stays", money_and_things(), before)
+        if not stays:
+            expect(f"{what}: nothing of it stays", money_and_things(), before)
         counts[f"killed in the middle of {what} ({changed} rows changed)"] += 1
         victim.connect()
 
@@ -616,13 +648,15 @@ def killed(db, rounds=10):
         # logged, the thing on its way to the inventory
         kill_in("fetch", lambda c: c.fetch(thing, tavo, here), "SELECT id FROM items WHERE parent_id = %s FOR UPDATE", tavo + 1)
         expect("fetch after it", db.fetch(thing, tavo, here) > 0, True)
-        # the first of two has ended, the second is held
+        # the first of two has ended, which stays, and the second is held
         other = make(db, mira + 1)
         expect("two listings", (db.list(thing, tavo, here) > 0, db.list(other, mira, here) > 0), (True, True))
         db.clock(DAY)
-        kill_in("expiry", lambda c: c.expire(), "SELECT auction_id FROM commerce_auction WHERE auction_id = %s FOR UPDATE", max(thing, other))
-        ended = {r[2] for r in db.expire()}
-        expect("expiry after it tells both", {thing, other} <= ended, True)
+        kill_in("expiry", lambda c: c.expire(), "SELECT auction_id FROM commerce_auction WHERE auction_id = %s FOR UPDATE", max(thing, other), stays=True)
+        types = lambda: [t for t, in db.rows("SELECT type FROM commerce_auction WHERE auction_id IN (%s, %s) ORDER BY auction_id", thing, other)]
+        expect("one has ended", types(), [2, 1])
+        db.expire()
+        expect("expiry after it ends the other", types(), [2, 2])
         db.fetch(thing, tavo, here)
         db.fetch(other, mira, here)
     balance(db)
@@ -687,7 +721,7 @@ class Player(threading.Thread):
         who = character(r.randrange(PLAYERS))
         place = r.choice(PLACES)
         action = r.choices(("list", "buy", "withdraw", "fetch", "expire", "bid", "late", "tip", "swap", "kill"),
-                           (24, 24, 8, 24, 3, 3, 2, 5, 4, 3))[0]
+                           (24, 24, 8, 24, 3, 12, 2, 5, 4, 3))[0]
         if action == "list":
             group = r.choices((7, 8), (5, 1))[0]
             table = "items" if group == 7 else "resource_containers"
@@ -723,8 +757,10 @@ class Player(threading.Thread):
             rows = db.rows("SELECT auction_id, price FROM commerce_auction WHERE type = 0 LIMIT 5")
             if rows:
                 listing, price = r.choice(rows)
-                db.rows("SELECT sf_BidAuction(%s, %s, %s, %s)", listing, price + 1, price + 5, f"Trader{r.randrange(PLAYERS)}")
-                self.results["bid", "done"] += 1
+                bid = price + r.choice((-1, 0, 1, 5, 200))
+                most, bank = bid + r.choice((0, 0, 10, 500)), r.choice((0, 1))
+                held = db.one("SELECT held FROM commerce_bidhistory WHERE auction_id = %s AND bidder_id = %s", listing, who) or 0
+                self.trade("bid", lambda: db.bid(listing, who, place, bid, most, max(most - held - bank, 0), bank))
         elif action == "late":
             # a zone's old write arrives after the listing: the thing is back
             rows = db.rows("SELECT auction_id, owner_id, bazaar_id FROM commerce_auction WHERE type IN (0, 1, 2) AND itemtype = 7 LIMIT 40")
@@ -763,7 +799,7 @@ class Player(threading.Thread):
 
 
 def random_actions(db, dbs):
-    lines = [i for i, in db.rows("SELECT id FROM trade_log WHERE action NOT IN ('purged', 'closed', 'missing')")]
+    lines = [i for i, in db.rows("SELECT id FROM trade_log WHERE action NOT IN ('purged', 'closed', 'missing', 'outbid', 'refund')")]
     first = max(lines, default=0)
     todo = [None] * args.actions
     players = []

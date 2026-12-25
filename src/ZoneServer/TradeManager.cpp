@@ -58,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageDispatch.h"
 #include "NetworkManager/MessageFactory.h"
 #include "NetworkManager/MessageOpcodes.h"
+#include "Utils/clock.h"
 #include "Utils/utils.h"
 
 #include <algorithm>
@@ -134,6 +135,21 @@ uint32 purchaseAnswer(int64 outcome)
     }
 }
 
+uint32 bidAnswer(int64 outcome)
+{
+    if(outcome > 0)
+        return 0;
+
+    switch(outcome)
+    {
+        case  -3:	return 11;	// The bid was rejected.
+        case  -6:	return 9;	// You don't have enough money to place that bid.
+        case -17:
+        case -18:	return 23;	// The bid failed. You have been outbid.
+        default:	return 10;	// The bid was invalid.
+    }
+}
+
 uint32 fetchAnswer(int64 outcome)
 {
     if(outcome > 0)
@@ -160,6 +176,7 @@ TradeManager*		TradeManager::mSingleton  = NULL;
 TradeManager::TradeManager(Database* database, MessageDispatch* dispatch)
 : mDatabase(database)
 , mMessageDispatch(dispatch)
+, mBids(0)
 {
     mMessageDispatch->RegisterMessageCallback(opCreateAuctionMessage,std::bind(&TradeManager::_processHandleAuctionCreateMessage, this, std::placeholders::_1, std::placeholders::_2));
     mMessageDispatch->RegisterMessageCallback(opCreateImmediateAuctionMessage,std::bind(&TradeManager::_processHandleImmediateAuctionCreateMessage, this, std::placeholders::_1, std::placeholders::_2));
@@ -619,8 +636,9 @@ void TradeManager::_finishSale(uint64 playerId, uint64 thingId, int32 fromCash, 
 
 //=======================================================================================================================
 //
-// He bids the price of what is for sale. The ChatServer adds the terminal he has
-// opened.
+// He bids the price of what is for sale, or at an auction. The ChatServer adds the terminal
+// he has opened. All he would pay at an auction leaves his credits now, and comes back to
+// his bank when somebody else leads or he wins for less.
 //
 
 void TradeManager::_processTradeBuy(Message* message,DispatchClient* client)
@@ -628,6 +646,10 @@ void TradeManager::_processTradeBuy(Message* message,DispatchClient* client)
     const uint64	listing		= message->getUint64();
     const uint64	terminalId	= message->getUint64();
     const uint32	price		= message->getUint32();
+    const uint32	limit		= message->getUint32();
+    const uint32	held		= message->getUint32();
+    const bool		auction		= limit > 0;
+    const uint32	toPay		= !auction ? price : limit > held ? limit - held : 0;
     PlayerObject*	player		= gWorldManager->getPlayerByAccId(client->getAccountId());
     Inventory*		inventory	= player ? dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory)) : NULL;
 
@@ -637,26 +659,33 @@ void TradeManager::_processTradeBuy(Message* message,DispatchClient* client)
         return;
     }
 
-    if(!_isAtPlace(player,terminalId) || player->getTrade()->isAtBazaar() || price > static_cast<uint32>(std::numeric_limits<int32>::max()))
+    if(!_isAtPlace(player,terminalId) || player->getTrade()->isAtBazaar() || std::max(price,limit) > static_cast<uint32>(std::numeric_limits<int32>::max()))
     {
         LOG(INFO) << "Bazaar: " << player->getId() << " can't buy " << listing << " at " << terminalId;
         gMessageLib->sendBidAuctionResponseMessage(player,listing,10);	// The purchase failed.
         return;
     }
 
+    const uint32 highest = gWorldConfig->getConfiguration<uint32>("Server_Bazaar_MaxPrice",20000);
+    if(limit > highest)
+    {
+        // The client's text for this number names 20000 credits itself.
+        gMessageLib->sendBidAuctionResponseMessage(player,listing,(highest == 20000) ? 14 : 10);
+        return;
+    }
+
     // cash first, the rest from the bank
     const uint64	playerId	= player->getId();
-    const int32		fromCash	= std::min(inventory->getCredits(),static_cast<int32>(price));
+    const int32		fromCash	= std::min(inventory->getCredits(),static_cast<int32>(toPay));
 
     inventory->setCredits(inventory->getCredits() - fromCash);
     player->getTrade()->startAtBazaar(listing);
 
-    callTrade(mDatabase,"sf_TradeBuy","buy",listing,playerId,{ std::to_string(listing), std::to_string(playerId), std::to_string(terminalId),
-        std::to_string(price), std::to_string(fromCash), std::to_string(price - fromCash) },[=] (int64_t outcome)
+    const std::function<void(int64_t)> done = [=] (int64_t outcome)
     {
         PlayerObject* player = _finishAtBazaar(playerId,listing,fromCash,outcome);
 
-        gMessageLib->sendBidAuctionResponseMessage(player,listing,purchaseAnswer(outcome));
+        gMessageLib->sendBidAuctionResponseMessage(player,listing,auction ? bidAnswer(outcome) : purchaseAnswer(outcome));
 
         // The ChatServer writes to both and shows the seller his credits, wherever he is. If
         // the buyer has left it finds out by itself, a few seconds later.
@@ -664,7 +693,27 @@ void TradeManager::_processTradeBuy(Message* message,DispatchClient* client)
         {
             gMessageLib->sendTradeDone(player,outcome);
         }
-    });
+    };
+
+    DatabaseParams params = { std::to_string(listing), std::to_string(playerId), std::to_string(terminalId), std::to_string(price) };
+    if(auction)
+    {
+        params.push_back(std::to_string(limit));
+    }
+    params.push_back(std::to_string(fromCash));
+    params.push_back(std::to_string(toPay - fromCash));
+
+    if(auction)
+    {
+        // One can bid several times at the same auction, so each has a number.
+        const uint64 request = Anh_Utils::Clock::getSingleton()->getGlobalTime() * 1000 + ++mBids % 1000;
+        params.push_back(std::to_string(request));
+        callTrade(mDatabase,"sf_TradeBid","bid",listing,playerId,params,done,request);
+    }
+    else
+    {
+        callTrade(mDatabase,"sf_TradeBuy","buy",listing,playerId,params,done);
+    }
 }
 
 //=======================================================================================================================

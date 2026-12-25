@@ -173,7 +173,7 @@ enum zone_opcodes
     opIsmBankChanged				= 0x1E33D16F,	//[ZO->CH->ZO]	<uint64 characterId>	crc-based on its name
 
     // the bazaar; crc-based on their names. The player is the one whose connection they come through
-    opIsmTradeBuy					= 0x538D5162,	//[CH->ZO]	<uint64 listing><uint64 place><uint32 price he was shown>
+    opIsmTradeBuy					= 0x538D5162,	//[CH->ZO]	<uint64 listing><uint64 place><uint32 price he was shown, or his bid><uint32 how far it may be raised, 0 he buys><uint32 of that held for him>
     opIsmTradeFetch					= 0x932BAF26,	//[CH->ZO]	<uint64 listing><uint64 place>
     opIsmTradeDone					= 0x059D769A,	//[ZO->CH]	<uint64 line in trade_log>
 

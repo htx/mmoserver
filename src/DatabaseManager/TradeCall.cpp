@@ -43,6 +43,7 @@ struct TradeCall
     std::string						action;
     uint64_t						listing;
     uint64_t						who;
+    uint64_t						request;
     std::function<void(int64_t)>	done;
 };
 typedef std::shared_ptr<TradeCall> TradeCallPtr;
@@ -53,9 +54,10 @@ typedef std::shared_ptr<TradeCall> TradeCallPtr;
 void lookItUp(TradeCallPtr call, int64_t refusal)
 {
     const std::string log = std::string(call->database->galaxy()) + ".trade_log";
+    const std::string which = call->request ? " AND request = " + std::to_string(call->request) : "";
 
     call->database->executePreparedAsync("SELECT id, action = ? AND ? IN (payer_id, owner_id) FROM " + log
-        + " WHERE listing_id = ? ORDER BY id DESC LIMIT 1",
+        + " WHERE listing_id = ?" + which + " ORDER BY id DESC LIMIT 1",
         {call->action, std::to_string(call->who), std::to_string(call->listing)}, [call, refusal] (DatabaseResult* result)
     {
         if (!result || !result->getResultSet())
@@ -97,7 +99,7 @@ void ask(TradeCallPtr call, bool again)
 }
 
 void callTrade(Database* database, const std::string& function, const std::string& action, uint64_t listing, uint64_t who,
-               const DatabaseParams& params, std::function<void(int64_t)> done)
+               const DatabaseParams& params, std::function<void(int64_t)> done, uint64_t request)
 {
     std::string places;
     for (size_t i = 0; i < params.size(); ++i)
@@ -112,6 +114,7 @@ void callTrade(Database* database, const std::string& function, const std::strin
     call->action	= action;
     call->listing	= listing;
     call->who		= who;
+    call->request	= request;
     call->done		= done;
 
     ask(call, false);
