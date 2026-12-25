@@ -81,6 +81,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "TradeManager.h"
 #include "TreasuryManager.h"
 #include "VehicleController.h"
+#include "WeaponLastingManager.h"
 #include "WorldConfig.h"
 #include "ZoneOpcodes.h"
 #include "ZoneServer.h"
@@ -218,13 +219,17 @@ void WorldManager::storeCharacterAttributes_(PlayerObject* player_object, bool r
         }
     };
 
-    // First the buffs, and what hurts over time: health, action and mind are saved with what the buffs
+    // First what his weapon has used up (WeaponLastingManager), or he would have it again when he comes back. Then the buffs,
+    // and what hurts over time: health, action and mind are saved with what the buffs
     // give, and the next zone reads all three when it is told of the player, at the end.
     const std::string attributes = query_stream.str();
     const std::string lasting = gLastingManager->saveStatement(player_object);
-    mDatabase->executeAsyncSql(gBuffManager->saveStatement(player_object), [=] (DatabaseResult*) {
-        mDatabase->executeAsyncSql(lasting, [=] (DatabaseResult*) {
-            mDatabase->executeAsyncSql(attributes, saved);
+    const std::string buffs = gBuffManager->saveStatement(player_object);
+    gWeaponLastingManager->save([=] () {
+        mDatabase->executeAsyncSql(buffs, [=] (DatabaseResult*) {
+            mDatabase->executeAsyncSql(lasting, [=] (DatabaseResult*) {
+                mDatabase->executeAsyncSql(attributes, saved);
+            });
         });
     });
 }
@@ -268,6 +273,7 @@ void WorldManager::savePlayerSync(uint32 accId,bool remove)
                              playerObject->getGroupId(),
                              playerObject->getId()));
 
+    gWeaponLastingManager->saveAndWait();
     mDatabase->destroyResult(mDatabase->executePrepared(gBuffManager->saveStatement(playerObject), {}));
     mDatabase->destroyResult(mDatabase->executePrepared(gLastingManager->saveStatement(playerObject), {}));
     if(remove)

@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Object_Enums.h"
 #include "TangibleEnums.h"
 #include "DatabaseManager/DatabaseCallback.h"
+#include "DatabaseManager/Database.h"
 #include "Utils/bstring.h"
 #include "Utils/typedefs.h"
 
@@ -49,6 +50,7 @@ class HarvesterFactory;
 class HouseFactory;
 class FactoryFactory;
 class IntangibleFactory;
+class Item;
 class OFAsyncContainer;
 class Object;
 class ObjectFactoryCallback;
@@ -95,8 +97,9 @@ public:
     void					requestNewClonedItem(ObjectFactoryCallback* ofCallback,uint64 templateId,uint64 parentId);//creates a clone item after a tangible template - out of a crate for exampl
     void					requestNewDefaultItem(ObjectFactoryCallback* ofCallback,uint32 schemCrc,uint64 parentId,uint16 planetId, const glm::vec3& position, const BString& customName = "");
     void					requestNewDefaultItem(ObjectFactoryCallback* ofCallback,uint32 familyId,uint32 typeId,uint64 parentId,uint16 planetId, const glm::vec3& position, const BString& customName = "");
-    // As that, marked as looted (its 'looted' attribute): a junk dealer buys it.
-    void					requestNewLootedItem(ObjectFactoryCallback* ofCallback,uint32 familyId,uint32 typeId,uint64 parentId);
+    // What lies in a corpse, for whoever takes it: the same kind with the values that were rolled on it, marked as looted
+    // (its 'looted' attribute), so that a junk dealer buys it.
+    void					requestNewLootedItem(ObjectFactoryCallback* ofCallback,Item* found,uint64 parentId);
     void					requestNewDefaultManufactureSchematic(ObjectFactoryCallback* ofCallback,uint32 schemCrc,uint64 parentId);
     void					requestNewWaypoint(ObjectFactoryCallback* ofCallback,BString name, const glm::vec3& coords,uint16 planetId,uint64 ownerId,uint8 wpType);
     void					requestUpdatedWaypoint(ObjectFactoryCallback* ofCallback,uint64_t wpId,BString name, const glm::vec3& coords,uint16_t planetId,uint64_t ownerId,uint16_t activeStatus);
@@ -119,6 +122,8 @@ public:
 private:
 
     ObjectFactory(Database* database);
+
+    void					_makeLootedItem(ObjectFactoryCallback* ofCallback,const DatabaseParams& params,int tries);
 
     static ObjectFactory*	mSingleton;
     static bool			mInsFlag;

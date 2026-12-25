@@ -316,6 +316,8 @@ What each number rests on (the wiki's pages were read 24 December 2026):
 **Food** (`docs/FOOD.md`): Blood Chowder keeps so many percent of the bleedings from taking hold, Trimpian makes the hit and
 so its fire smaller, Dustcrepe shortens what is left of everything that hurts over time.
 
+**Weapons with poison, disease or fire** of their own: docs/LOOT.md, "Damage over time on weapons".
+
 Not done: the resistances of clothes (nothing here has them), creatures'
 Open Wounds, weapons that bleed by themselves (Enhanced E11 Carbine, Modified Republic Blaster and a few more
 quest weapons).

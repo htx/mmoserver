@@ -77,6 +77,12 @@ void forRows(Database* database, const char* sql, std::function<void(sql::Result
     database->destroyResult(result);
 }
 
+// Better than ordinary (LootManager): the dealers pay by the kind, so "Sell All" passes it over. Alone it can be sold.
+bool isSpecial(Item* item)
+{
+    return item->hasInternalAttribute("loot_quality");
+}
+
 bool isYes(const std::string& value)
 {
     return value == "Yes" || value == "1";
@@ -189,7 +195,8 @@ void JunkManager::openSale(PlayerObject* player, uint64 dealerId)
     {
         const Goods* price = _buys(dealerId, item);
         sale.items.push_back(item->getId());
-        rows.push_back(("[" + std::to_string(price->price) + "] " + price->name).c_str());
+        const std::string name = isSpecial(item) && item->getCustomName().getLength() ? item->getCustomName().getAnsi() : price->name;
+        rows.push_back(("[" + std::to_string(price->price) + "] " + name).c_str());
     }
     mSales[player->getId()] = sale;
     gUIManager->createNewListBox(this, "handleJunkSale", "@loot_dealer:sell_title", "@loot_dealer:sell_prompt", rows, player,
@@ -224,7 +231,27 @@ void JunkManager::handleUIEvent(uint32 action, int32 element, BString inputStr, 
         gMessageLib->SendSystemMessage(::common::OutOfBand("system_msg", "out_of_range"), player);
         return;
     }
-    _sell(player, sale.dealer, all ? sale.items : std::vector<uint64>(1, sale.items[element]));
+    std::vector<uint64> chosen;
+    if (all)
+    {
+        for (uint64 id : sale.items)
+        {
+            Item* item = dynamic_cast<Item*>(gWorldManager->getObjectById(id));
+            if (item && !isSpecial(item))
+            {
+                chosen.push_back(id);
+            }
+        }
+        if (chosen.empty())
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("loot_dealer", "no_items"), player);
+        }
+    }
+    else
+    {
+        chosen.push_back(sale.items[element]);
+    }
+    _sell(player, sale.dealer, chosen);
 
     // More to sell: the window again.
     if (!all && hasGoods(player, sale.dealer))

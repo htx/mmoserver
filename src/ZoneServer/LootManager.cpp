@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "LootManager.h"
 
+#include <memory>
 #include <random>
 #include <set>
 #include <vector>
@@ -66,6 +67,33 @@ std::string attribute(AttackableCreature* creature, const char* name, const char
     return creature->hasInternalAttribute(name) ? creature->getInternalAttribute<std::string>(name) : otherwise;
 }
 
+// The thing in the corpse shows what the real one will have.
+void rollOn(Item* item, const std::shared_ptr<const common::RolledLoot>& rolled)
+{
+    item->setRolledLoot(rolled);
+    for (const auto& one : rolled->values)
+    {
+        const BString name = one.first.c_str();
+        if (item->hasAttribute(name))
+        {
+            item->setAttribute(name, one.second);
+        }
+        else
+        {
+            item->addAttribute(name, one.second);
+        }
+    }
+    if (rolled->whole)
+    {
+        item->setMaxCondition(rolled->whole);
+        item->setDamage(rolled->damage);
+    }
+    if (!rolled->name.empty())
+    {
+        item->setCustomName(rolled->name.c_str());
+    }
+}
+
 common::LootCreature describe(AttackableCreature* creature)
 {
     common::LootCreature it;
@@ -97,6 +125,17 @@ LootManager::LootManager(Database* database)
     for (const std::string& problem : problems)
     {
         LOG(WARNING) << "LootManager: " << problem << "; left out";
+    }
+    // What was rolled on a thing needs one function to become a real one, and its poison another to be used up (setup.sh
+    // brings both with the others).
+    int functions = 0;
+    eachRow(database, "SELECT 1 FROM information_schema.routines WHERE routine_schema = '" + std::string(database->galaxy())
+        + "' AND routine_name IN ('sf_LootedItemCreate', 'sf_WeaponLastingUsed')", [&functions] (sql::ResultSet&) { ++functions; });
+    if (functions < 2 || !hasQualities())
+    {
+        LOG(WARNING) << "LootManager: no " << (functions < 2 ? "sf_LootedItemCreate or sf_WeaponLastingUsed" : "loot_quality (migration 197)")
+                     << ", things have the standard values of their kind";
+        mTables.qualities = common::LootQualities();
     }
     std::set<uint32> types;
     for (const auto& pool : mTables.pools)
@@ -142,8 +181,14 @@ void LootManager::dropLoot(AttackableCreature* creature)
     {
         if (Item* item = NonPersistentItemFactory::Instance()->createItem(drop.item.type, gWorldManager->getRandomNpId()))
         {
+            const auto rolled = std::make_shared<const common::RolledLoot>(mTables.rollQuality(drop, mDice));
+            rollOn(item, rolled);
             inventory->handleObjectReady(item, NULL);
             things += ", " + drop.pool + " " + std::to_string(drop.item.type);
+            if (drop.quality != common::LootQuality::Ordinary)
+            {
+                things += " " + common::LootQualityNames()[static_cast<size_t>(drop.quality)];
+            }
         }
     }
     // One line for each corpse, to count (docs/LOOT.md).

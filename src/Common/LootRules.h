@@ -19,37 +19,18 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include <cmath>
 #include <cstdint>
 #include <map>
-#include <random>
 #include <string>
 #include <utility>
 #include <vector>
+
+#include "Common/LootDice.h"
+#include "Common/LootQuality.h"
 
 namespace common {
 
 // What the dead carry, as far as it needs nothing but numbers and texts (docs/LOOT.md,
 // KNOWN_ISSUES #160). The numbers come from the loot tables of the database (LootLoader.h).
 // ZoneServer rolls with this, and so does loot_odds, which counts what comes out.
-
-// Seeded in tests: the same on every system. The standard library's distributions aren't.
-class LootDice
-{
-public:
-    explicit LootDice(uint64_t seed) : engine_(seed) {}
-
-    // 0 up to, but not, 1
-    double roll()
-    {
-        return static_cast<double>(engine_() >> 11) / 9007199254740992.0;	// 2 to the 53rd
-    }
-    // 0 to n - 1
-    uint32_t below(uint32_t n)
-    {
-        return n ? static_cast<uint32_t>(roll() * n) : 0;
-    }
-
-private:
-    std::mt19937_64 engine_;
-};
 
 // Who died. ----------------------------------------------------------------------------
 
@@ -129,15 +110,19 @@ struct LootRule
     double chanceFirst = 0;		// 0 to 1
     double chanceMore = 0;		// for each one after it
     uint32_t most = 0;
+    // of its weapons and armor, 0 to 1; below 0: as the band of the level says
+    double exceptional = -1;
+    double legendary = -1;
 };
 
-// loot_bands: what every humanoid may have, from a loot level up to the next band's.
+// loot_bands: what every humanoid may have, from a loot level up to the next band's. The quality counts for animals too.
 struct LootBand
 {
     int32_t levelFrom = 0;
     double chance = 0;			// of anything, 0 to 1
     double second = 0;			// of one more, if there is something
     std::vector<std::pair<std::string, uint32_t>> shares;	// which pool it comes from, by weight
+    LootQualityChances quality;	// of weapons and armor, from its own rules too
 };
 
 // loot_group_pools: a group's own list for one of the pools of the general roll. The last row that fits counts.
@@ -194,6 +179,7 @@ struct LootDrop
 {
     std::string pool;
     LootItem item;
+    LootQuality quality = LootQuality::Ordinary;
 };
 
 struct Loot
@@ -217,6 +203,8 @@ public:
     bool creditsByLevel = false;		// false: the database hasn't got loot_credits (migration 195)
     double creditsFactor = 1;
     double itemsFactor = 1;
+    LootQualities qualities;
+    std::map<uint32_t, LootStandard> standards;		// weapons, armor and clothes of the pools, by type
 
     // The band of a level; NULL: there is none.
     const LootBand* band(int32_t level) const
@@ -288,6 +276,35 @@ public:
         return creature.level ? factor * creditsFactor : 0;
     }
 
+    // How often weapons and armor from the general roll, or from a rule, are better than ordinary.
+    LootQualityChances qualityChances(const LootCreature& creature, const LootRule* rule = nullptr) const
+    {
+        const LootBand* by = band(creature.level);
+        LootQualityChances chances = by ? by->quality : LootQualityChances();
+        if (rule && rule->exceptional >= 0)
+        {
+            chances.exceptional = rule->exceptional;
+        }
+        if (rule && rule->legendary >= 0)
+        {
+            chances.legendary = rule->legendary;
+        }
+        return chances;
+    }
+
+    bool hasQuality(uint32_t type) const
+    {
+        const auto standard = standards.find(type);
+        return qualities.there() && standard != standards.end() && LootQualities::hasQuality(standard->second);
+    }
+
+    // What makes this one different from others of its kind.
+    RolledLoot rollQuality(const LootDrop& drop, LootDice& dice) const
+    {
+        const auto standard = standards.find(drop.item.type);
+        return qualities.there() && standard != standards.end() ? qualities.roll(standard->second, drop.quality, dice) : RolledLoot();
+    }
+
     Loot roll(const LootCreature& creature, LootDice& dice) const
     {
         Loot loot;
@@ -308,10 +325,11 @@ public:
         const LootBand* general = creature.humanoid ? band(creature.level) : nullptr;
         if (general && dice.roll() < general->chance * itemsFactor)
         {
-            _add(loot, _general(*general, creature, dice), dice);
+            const LootQualityChances quality = qualityChances(creature);
+            _add(loot, _general(*general, creature, dice), quality, dice);
             if (dice.roll() < general->second)
             {
-                _add(loot, _general(*general, creature, dice), dice);
+                _add(loot, _general(*general, creature, dice), quality, dice);
             }
         }
         for (const LootRule& rule : rules)
@@ -323,7 +341,7 @@ public:
             double chance = rule.chanceFirst * itemsFactor;
             for (uint32_t n = 0; n < rule.most && loot.items.size() < kMostItems && dice.roll() < chance; ++n)
             {
-                _add(loot, rule.pool, dice);
+                _add(loot, rule.pool, qualityChances(creature, &rule), dice);
                 chance = rule.chanceMore;
             }
         }
@@ -358,12 +376,14 @@ private:
         return own && dice.roll() < own->share ? own->pool : pool;
     }
 
-    void _add(Loot& loot, const std::string& pool, LootDice& dice) const
+    void _add(Loot& loot, const std::string& pool, const LootQualityChances& quality, LootDice& dice) const
     {
-        LootItem item;
-        if (pick(pool, dice, item))
+        LootDrop drop;
+        drop.pool = pool;
+        if (pick(pool, dice, drop.item))
         {
-            loot.items.push_back(LootDrop{pool, item});
+            drop.quality = hasQuality(drop.item.type) ? qualities.pick(quality, dice) : LootQuality::Ordinary;
+            loot.items.push_back(drop);
         }
     }
 };

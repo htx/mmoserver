@@ -54,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "StructureManager.h"
 #include "TradeManager.h"
 #include "UIManager.h"
+#include "WeaponLastingManager.h"
 #include "WorldManager.h"
 
 #include "Food.h"
@@ -318,6 +319,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     UIManager::Init(mDatabase,mMessageDispatch);
     CombatManager::Init(mDatabase);
     LastingManager::Init(mDatabase);
+    WeaponLastingManager::Init(mDatabase);
     TravelMapHandler::Init(mDatabase,mMessageDispatch,zoneId);
     CharSheetManager::Init(mDatabase,mMessageDispatch);
     TradeManager::Init(mDatabase,mMessageDispatch);
@@ -359,6 +361,7 @@ ZoneServer::~ZoneServer(void)
     delete mObjectControllerDispatch;
     AdminManager::deleteManager();
 
+    gWeaponLastingManager->saveAndWait();
     gWorldManager->Shutdown();	// Should be closed before script engine and script support, due to halting of scripts.
     gScriptEngine->shutdown();
 

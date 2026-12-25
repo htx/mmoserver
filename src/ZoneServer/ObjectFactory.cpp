@@ -54,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "FactoryFactory.h"
 #include "IntangibleObject.h"
 #include "IntangibleFactory.h"
+#include "LootManager.h"
 #include "ManufacturingSchematic.h"
 #include "ObjectFactoryCallback.h"
 #include "PlayerObject.h"
@@ -234,12 +235,50 @@ void ObjectFactory::requestNewDefaultItem(ObjectFactoryCallback* ofCallback,uint
 
 //=============================================================================
 //
-// create a new item with default attributes, as loot
+// All of it or nothing, so what failed (two that waited for each other: a deadlock) can be asked for again. Only when the
+// connection is lost after the thing was made and before the answer came would there be two.
 //
-void ObjectFactory::requestNewLootedItem(ObjectFactoryCallback* ofCallback,uint32 familyId,uint32 typeId,uint64 parentId)
+void ObjectFactory::_makeLootedItem(ObjectFactoryCallback* ofCallback,const DatabaseParams& params,int tries)
 {
+    mDatabase->executePreparedAsync(std::string("SELECT ") + mDatabase->galaxy() + ".sf_LootedItemCreate(?,?,?,?,?,?,?,?)", params, [=] (DatabaseResult* result) {
+        const bool answered = result && result->getResultSet() && result->getResultSet()->next();
+        const int64 id = answered ? result->getResultSet()->getInt64(1) : 0;
+        if (id > 0) {
+            mTangibleFactory->requestObject(ofCallback,static_cast<uint64>(id),TanGroup_Item,0, 0);
+        } else if (!answered && tries > 1) {
+            _makeLootedItem(ofCallback, params, tries - 1);
+        } else {
+            LOG(ERR) << "Looted item of type " << params[1].value << " for " << params[2].value << " wasn't made (" << id << "): "
+                     << params[3].value << " " << params[7].value;
+        }
+    });
+}
+
+//=============================================================================
+//
+// make the real thing of what lies in a corpse
+//
+void ObjectFactory::requestNewLootedItem(ObjectFactoryCallback* ofCallback,Item* found,uint64 parentId)
+{
+    const uint32 familyId = found->getItemFamily(), typeId = found->getItemType();
+    const std::string schema = std::string(mDatabase->galaxy()) + ".";
+
+    if (gLootManager && gLootManager->hasQualities())
+    {
+        // the function makes all of it or nothing
+        static const ::common::RolledLoot ordinary;
+        const ::common::RolledLoot& rolled = found->getRolledLoot() ? *found->getRolledLoot() : ordinary;
+        const DatabaseParams params = { std::to_string(familyId), std::to_string(typeId), std::to_string(parentId), rolled.name,
+            std::to_string(rolled.whole), std::to_string(rolled.damage),
+            rolled.quality == ::common::LootQuality::Ordinary ? "" : ::common::LootQualityNames()[static_cast<size_t>(rolled.quality)],
+            ::common::AsJson(rolled.values) };
+        _makeLootedItem(ofCallback, params, 3);
+        return;
+    }
+
+    // Without migration 197: one with the standard values.
     stringstream query_stream;
-    query_stream << "SELECT "<<mDatabase->galaxy() << ".sf_DefaultItemCreate("
+    query_stream << "SELECT " << schema << "sf_DefaultItemCreate("
                  << familyId << "," << typeId << "," << parentId << ",0,99,0,0,0,'')";
 
     mDatabase->executeAsyncSql(query_stream, [=] (DatabaseResult* result) {
@@ -250,8 +289,8 @@ void ObjectFactory::requestNewLootedItem(ObjectFactoryCallback* ofCallback,uint3
         const uint64 id = result->getResultSet()->getUInt64(1);
 
         stringstream mark;
-        mark << "INSERT INTO " << mDatabase->galaxy() << ".item_attributes (item_id, attribute_id, value, `order`) SELECT "
-             << id << ", id, '1', 99 FROM " << mDatabase->galaxy() << ".attributes WHERE name = 'looted'";
+        mark << "INSERT INTO " << schema << "item_attributes (item_id, attribute_id, value, `order`) SELECT "
+             << id << ", id, '1', 99 FROM " << schema << "attributes WHERE name = 'looted'";
         mDatabase->executeAsyncSql(mark, [=] (DatabaseResult*) {
             mTangibleFactory->requestObject(ofCallback,id,TanGroup_Item,0, 0);
         });

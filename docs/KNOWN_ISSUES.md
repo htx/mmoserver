@@ -3830,7 +3830,52 @@ the tables; GitHub runs it on a fresh database.
 
 Not tested: the original client; a poster on a wall.
 
-Known: a fight doesn't know the poison and disease that the lance, the Nyax swords and the Janta and Donkuwah knives had.
+The poison and disease of the lance, the Nyax swords and the Janta and Donkuwah knives: #165.
+
+### 164. Every looted thing was like all others of its kind — they differ now, to test in play
+
+`docs/LOOT.md`, "How good a thing is".
+
+- **What lies in the corpse is what one gets.** A looted thing was made anew from its kind, so nothing could be rolled on it. Now it is shown in the corpse with its own values and has them ever after.
+- **Weapons and armor** are worn and below the standard mostly; 5 to 40% of them are better, by the level of the dead one. From level 20 on very few are exceptional, from 40 on legendary: at most 2 and 4 times the standard damage
+  per second, never faster than a second, armor up to 45 and 60%. Clothes have a condition.
+- **Names:** yellow for all that is better, with "(Exceptional)" and "(Legendary)".
+- **One step in the database** makes a looted thing with everything it has, or nothing. Two that waited for each other are tried again.
+- **Junk dealers'** "Sell All" keeps what is better than ordinary; their list shows its name.
+- Weapons in a corpse say whether one is certified for them, as in the inventory.
+
+**Migration 197** and the function `sf_LootedItemCreate`; without either everything has the standard values, as before.
+
+Tested: the rules' unit tests, a million rolls for each level band within three standard deviations, every weapon of the pools 3,000 times in each quality, never over its cap; all templates with `loot_odds`;
+`mmoserverdb/tests/loot_rates_test.py`; `mmoserverdb/tests/loot_test.py` on a database of its own, 10,000 things by 16 connections at once, connections killed meanwhile: none half made.
+On a server of its own with scripted players, the rare ones made frequent for it: 22 things of 15 corpses with the same values and name in the corpse and in the inventory, taken one by one or all at once; the same
+after a login; three of them seen in the trade window, traded, sold on the bazaar and bought back, unchanged. Two members of a group take the same things at the same moment, 21 corpses: each thing once. Four times the damage hits four times as
+hard (150 and 600), half of the seconds twice as often. Sliced: the damage of an exceptional axe 30% up, name and poison as before. Junk dealers. A zone without the migration: everything with the values of its kind.
+
+Not tested: the original client. What to look at there: the yellow names in the inventory, in the corpse, on the bazaar and in the title of the examine window.
+
+Known: skill mods on weapons, armor and clothes aren't there yet. A craftsman can give his weapon a yellow name with "(Legendary)" in it; the values tell the difference.
+
+### 165. No weapon poisoned, infected or burned — looted ones can, a number of times, to test in play
+
+`docs/LOOT.md`, "Damage over time on weapons", with the reasons for each number.
+
+- **2 of 5** exceptional and legendary weapons, and by themselves the Nightsister Lance (disease), both Nyax swords and the Donkuwah Knife (poison), Janta Knife and Staff (poison on the mind).
+- **Far weaker than the original's:** at most 120 a tick for exceptional and 240 for legendary weapons, 700 and 1,000 in all, on the mind half; those had up to 1,474 a tick, which here leaves nobody more than a point.
+- **1,000 to 8,000 uses,** one for each hit of somebody who is certified. They are counted in the zone and saved every ten seconds, when the weapon is put away, at a logout, a journey and when the zone shuts down. Nothing gives any back.
+- It is resisted and cured like any other, and counts for loot and experience.
+- The examine window shows it under "Damage Over Time", the client's own texts.
+
+**Migration 197** and the function `sf_WeaponLastingUsed`. Weapons that people have already get none.
+
+Tested: unit tests; `loot_test.py`: 4,000 times something off twenty weapons by 16 connections at once, every use counted once.
+Live: an axe with poison and disease against a dark trooper: both take hold and tick, a use for each hit. Put away, after a while and after a logout in the middle of the fight the database has the same number, and so has the
+weapon after the login. Three uses of a fire, then it is gone, from the window and the database. Without the certificate nothing takes hold and no use is lost. In a duel: 240 of health each 10 s, anew with each hit; cured by the
+doctor's own pack; a potency of 27 against a resistance of 320 resisted 6 times of 7, both read it, the uses are lost.
+
+Not tested: the original client; a journey to another planet with a poisoned weapon in hand; an attack on several at once; droids.
+
+Known: if the zone dies or is killed (`server.sh stop` does that), the uses of the last ten seconds are back.
 
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 

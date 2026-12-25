@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Compares the loot tables of a database (migrations 195 and 196) with what they should give, by loot_odds (docs/LOOT.md).
+"""Compares the loot tables of a database (migrations 195 to 197) with what they should give, by loot_odds (docs/LOOT.md).
 
 The numbers below are typed in from docs/LOOT.md, not read from anywhere, so a mistyped chance or pool in a migration
 shows. Whoever changes the loot on purpose changes them here too. Three questions:
 
 - Has the loader left out any row ("left out:")? Such things would stop dropping with nothing but a line in the zone's log.
-- Do the six level bands and some well-known enemies have the rates and credits they should have?
+- Do the six level bands and some well-known enemies have the rates, qualities and credits they should have, and no weapon more than its cap?
 - Do the dice give what the tables say, for every template (loot_odds --Check)? The seed is fixed: the same tables give the same answer.
 
 It only reads, so any database will do, but a server that has tuned its loot fails, of course.
@@ -34,6 +34,12 @@ BANDS = {
     95: (35, 18, 18, 28, 18, 18),
     150: (45, 10, 10, 35, 20, 25),
 }
+# percent of its weapons and armor that are better, exceptional and legendary
+QUALITIES = {5: (5, 0, 0), 15: (8, 0, 0), 30: (12, .05, 0), 55: (20, .2, .02), 95: (30, .4, .04), 150: (40, .25, .025)}
+RARE = {"canyon_krayt_dragon": (40, 2, .2), "bull_rancor": (20, 2, .2)}    # and some that are often good
+QUALITY_NAMES = ("better", "exceptional", "legendary")
+# what a weapon and a piece of armor of each quality may have at most: percent of the standard damage per second, percent of protection; a tick of poison
+CAPS = {"ordinary": (100, 60, 0), "better": (139, 60, 0), "exceptional": (200, 60, 120), "legendary": (400, 60, 240)}
 POOLS = ("junk", "kit_parts", "arms", "finery", "armor")
 SECOND = 1.1            # one more thing in one of ten cases
 LOCKED = 5              # percent of the humanoids
@@ -96,6 +102,39 @@ def compare(what, block, credits, rates):
         expect(f"{what}, {pool}", abs(tables.get(pool, 0) - rates.get(pool, 0)) < .011, f"{tables.get(pool, 0):g} instead of {rates.get(pool, 0):g} of 1000")
 
 
+def compare_quality(what, block, percents):
+    tables = {name: float(rate) for name, rate in re.findall(r"^  (\w+) arms +[\d.]+ of 1000; by the tables ([\d.]+)", block, re.M)}
+    every = sum(tables.values())
+    expect(f"{what}, weapons and armor", every > 0, "" if every > 0 else "none")
+    for name, percent in zip(QUALITY_NAMES, percents):
+        got = 100 * tables.get(name, 0) / every if every else 0
+        # printed with four digits
+        expect(f"{what}, {name}", abs(got - percent) < .01 + .0002 * percent, f"{got:.4f} instead of {percent:g} percent")
+
+
+def check_caps(cursor):
+    """The strongest that the tables can roll, against the numbers above."""
+    cursor.execute("SELECT quality, CONCAT(what, '.', value), low, high FROM loot_quality_values")
+    values, wrong = {}, []
+    for quality, what, low, high in cursor.fetchall():
+        values.setdefault(quality, {})[what] = (low, high)
+        if not 0 <= low <= high:
+            wrong.append(f"{quality} {what} from {low} to {high}")
+    expect("every range of a quality goes up", values and not wrong, "; ".join(wrong))
+    cursor.execute("SELECT name, value FROM loot_settings")
+    settings = dict(cursor.fetchall())
+    for quality, (power, protection, strength) in CAPS.items():
+        has = values.get(quality, {})
+        got = has["weapon.power"][1] if "weapon.power" in has else 100 * has["weapon.damage"][1] / has["weapon.seconds"][0]
+        expect(f"{quality}: damage per second", abs(got - power) < 1, f"{got:.0f} instead of {power} percent")
+        expect(f"{quality}: protection", settings["armor_most"] == protection and has.get("armor.protection", (0, 0))[1] <= protection, f"{settings['armor_most']}")
+        most = max([v[1] for k, v in has.items() if k.endswith(".strength")], default=0)
+        expect(f"{quality}: a tick", most == strength, f"{most:g} instead of {strength}")
+        if strength:
+            odd = [kind for kind in ("poison", "fire", "disease") if not has[f"{kind}.strength"][1] * 2 <= has[f"{kind}.total"][1] <= 1000]
+            expect(f"{quality}: each kind at least two ticks, at most a pool of 1,000", not odd, " ".join(odd))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("loot_odds")
@@ -131,6 +170,10 @@ def main():
         name = block.split(" (", 1)[0]
         expect(f"the band of level {level}", name == f"level {level}", "" if name == f"level {level}" else name)
         compare(name, block, level * min(max(5 + (level - 30) / 10, 5), 10), promised(level))
+        compare_quality(name, block, QUALITIES[level])
+    for name, percents in RARE.items():
+        expect(f"{name} is there", name in blocks, "" if name in blocks else "no such template")
+        compare_quality(name, blocks.get(name, ""), percents)
     for name, (level, credits, junk, own) in NPCS.items():
         if name not in blocks:
             expect(name, False, "no such template")
@@ -144,6 +187,7 @@ def main():
     with db.cursor() as cursor:
         cursor.execute("SELECT t.object_string FROM loot_pool_items p JOIN item_types t ON t.id = p.item_type_id WHERE p.pool = 'finery'")
         clothes = {re.sub(r".*/shared_|\.iff$", "", template) for template, in cursor.fetchall()}
+        check_caps(cursor)
     rewards = sorted(clothes.intersection(NOT_LOOTED))
     expect("no rewards among the ordinary clothes", clothes and not rewards, " ".join(rewards) if clothes else "no clothes at all")
 

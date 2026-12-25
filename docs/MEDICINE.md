@@ -105,7 +105,7 @@ wounds: `Lasting` in the medicine script; for the bleeding and fire of combat mo
 | Disease | 40 s | damage and as many wounds, both 1% more for each point of battle fatigue; 7.5% of what it is without them as battle fatigue | nobody: one for each of the nine stats |
 
 What causes them: combat moves bleeding and fire (docs/COMBAT.md, "Bleeding and fire"), creatures poison and disease (there, "Creatures' special
-attacks"). Combat medics' packs and weapons with poison, disease or fire aren't there yet; `inflict` is made for them.
+attacks"), weapons all three (docs/LOOT.md, "Damage over time on weapons"). Combat medics' packs aren't there yet; `inflict` is made for them.
 
 - **One in the way of another:** a weaker one does nothing. A stronger one takes its place and begins anew. One as strong lasts anew.
   What always has the same strength (a weapon, a pack) keeps its rhythm then, or a fast weapon's poison would never tick: our own choice.
@@ -132,10 +132,10 @@ strength of a tick, seconds, potency, source and, if it has its own, the seconds
 "poison_health_a", or a weapon's damage type (weapons "will not stack with one another unless the weapon used are of different damage types": wiki,
 Poison). The caller checks whether the attacker may fight the target, and counts uses. It tells both what becomes of it.
 
-**For weapons with a limited number of uses** that is all: a hit of somebody who has learned the weapon calls `inflict` with what the weapon says (kind, pool,
+**Weapons with a limited number of uses** do so (`WeaponLastingManager`): a hit of somebody who has learned the weapon calls `inflict` with what the weapon says (kind, pool,
 strength, seconds, potency), its damage type as the source, and the experience type of the weapon, and takes a use whether it took hold or not
 ("Each successful hit on a target consumes one dot usage from the weapon": wiki). An attack on several does so for each. A weapon with two of them calls twice. The
-unit test `WhatWeaponsDoOverTime` has weapons as players had them, up to 1474 a tick for 27 minutes.
+unit test `WhatWeaponsDoOverTime` has weapons as players had them, up to 1474 a tick for 27 minutes; ours are far weaker (docs/LOOT.md).
 
 ## Against poison and disease
 

@@ -152,17 +152,6 @@ std::string valueOf(Item* item, const char* name)
 {
     return item->hasAttribute(name) ? item->getAttribute<std::string>(name) : "";
 }
-
-// The names and values are the server's own: nothing in them has to be escaped.
-std::string asJson(const std::vector<std::pair<std::string, std::string> >& attributes)
-{
-    std::string json = "[";
-    for (const auto& attribute : attributes)
-    {
-        json += (json.size() > 1 ? ", " : "") + std::string("{\"name\": \"") + attribute.first + "\", \"value\": \"" + attribute.second + "\"}";
-    }
-    return json + "]";
-}
 }
 
 //=============================================================================
@@ -781,7 +770,7 @@ bool SlicingManager::_end(PlayerObject* player, const Job& job, Item* item, cons
     const int32 charges = _usesOf(knife);
 
     const int64 answer = _ask("sf_SliceEnd", player, item, {std::to_string(knife->getId()), std::to_string(charges),
-        std::to_string(kit ? kit->getId() : 0), common::SliceTexts(job.kind).name, outcome, std::to_string(percent), asJson(changes)});
+        std::to_string(kit ? kit->getId() : 0), common::SliceTexts(job.kind).name, outcome, std::to_string(percent), common::AsJson(changes)});
     if (answer != 1)
     {
         _refused(player, job.kind, item, answer);

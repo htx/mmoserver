@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Food.h"
 #include "ItemFactory.h"
 #include "ObjectFactoryCallback.h"
+#include "Weapon.h"
 #include "WorldManager.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
@@ -154,10 +155,11 @@ void NonPersistentItemFactory::requestObject(ObjectFactoryCallback* ofCallback,u
 
 //=============================================================================
 
-// What it is made of the player gets; until then nothing but food differs from a plain item.
+// What it is made of the player gets; until then nothing but food and weapons, which show whether one has learned them,
+// differs from a plain item.
 Item* NonPersistentItemFactory::_newItem(uint32 family)
 {
-    return family == ItemFamily_Foods ? new Food() : new Item();
+    return family == ItemFamily_Foods ? new Food() : family == ItemFamily_Weapon ? new Weapon() : new Item();
 }
 
 //=============================================================================

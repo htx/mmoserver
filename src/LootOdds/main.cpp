@@ -22,6 +22,7 @@ Reads the database's address from config/general.cfg, as the servers do, so it i
 */
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <exception>
@@ -146,10 +147,37 @@ private:
         return creatures;
     }
 
-    // How many things of each pool the tables promise for a kill.
-    static std::map<std::string, double> _promised(const common::LootTables& tables, const common::LootCreature& creature)
+    typedef std::array<double, common::kLootQualities> Qualities;
+
+    // How many things of each pool the tables promise for a kill, and how many weapons and pieces of armor of each quality.
+    static std::map<std::string, double> _promised(const common::LootTables& tables, const common::LootCreature& creature, Qualities& qualities)
     {
         std::map<std::string, double> promised;
+        const auto add = [&] (const std::string& pool, double rate, const common::LootRule* rule) {
+            promised[pool] += rate;
+            const auto items = tables.pools.find(pool);
+            double all = 0, good = 0;
+            for (size_t i = 0; items != tables.pools.end() && i < items->second.size(); ++i)
+            {
+                const common::LootItem& item = items->second[i];
+                all += item.weight;
+                good += tables.hasQuality(item.type) ? item.weight : 0;
+            }
+            if (good <= 0)
+            {
+                return;
+            }
+            const common::LootQualityChances chances = tables.qualityChances(creature, rule);
+            const double each[] = {0, chances.better, chances.exceptional, chances.legendary};
+            double left = 1;
+            for (size_t i = 1; i < qualities.size(); ++i)
+            {
+                const double chance = tables.qualities.rows[i].enabled ? each[i] : 0;
+                qualities[i] += rate * good / all * chance;
+                left -= chance;
+            }
+            qualities[0] += rate * good / all * left;
+        };
         if (!creature.level)
         {
             return promised;
@@ -165,10 +193,10 @@ private:
             const double rate = std::min(band->chance * tables.itemsFactor, 1.0) * (1 + band->second) * band->shares[i].second / all;
             const common::LootGroupPool* own = tables.groupPool(band->shares[i].first, creature);
             const double share = own ? std::min(own->share, 1.0) : 0;
-            promised[band->shares[i].first] += rate * (1 - share);
+            add(band->shares[i].first, rate * (1 - share), nullptr);
             if (own)
             {
-                promised[own->pool] += rate * share;
+                add(own->pool, rate * share, nullptr);
             }
         }
         for (const common::LootRule& rule : tables.rules)
@@ -178,7 +206,7 @@ private:
                 double chance = std::min(rule.chanceFirst * tables.itemsFactor, 1.0);
                 for (uint32_t n = 0; n < rule.most; ++n)
                 {
-                    promised[rule.pool] += chance;
+                    add(rule.pool, chance, &rule);
                     chance *= rule.chanceMore;
                 }
             }
@@ -193,6 +221,7 @@ private:
         int32_t least = 2147483647, most = 0;
         uint32_t some = 0;
         std::map<std::string, uint32_t> pools;
+        std::array<uint32_t, common::kLootQualities> qualities{}, lasting{};
         for (uint32_t i = 0; i < kills; ++i)
         {
             const common::Loot loot = tables.roll(creature, dice);
@@ -203,11 +232,19 @@ private:
             for (const common::LootDrop& drop : loot.items)
             {
                 ++pools[drop.pool];
+                if (tables.hasQuality(drop.item.type))
+                {
+                    const size_t quality = static_cast<size_t>(drop.quality);
+                    ++qualities[quality];
+                    const common::AttributeList values = tables.rollQuality(drop, dice).values;
+                    lasting[quality] += std::any_of(values.begin(), values.end(), [] (const auto& one) { return one.first == common::WeaponLastingKey(0, "uses"); });
+                }
                 const auto price = prices.find(drop.item.type);
                 goods += price != prices.end() ? price->second : 0;
             }
         }
-        const std::map<std::string, double> promised = _promised(tables, creature);
+        Qualities rates{};
+        const std::map<std::string, double> promised = _promised(tables, creature, rates);
         for (const auto& pool : promised)
         {
             pools.emplace(pool.first, 0);
@@ -225,6 +262,15 @@ private:
             const double rate = by != promised.end() ? by->second : 0;
             std::printf("  %-20s %8.2f of 1000; by the tables %.2f%s\n", pool.first.c_str(), 1000.0 * pool.second / kills, 1000 * rate,
                 _off(rate, pool.second, kills, rate * 1.5) ? "  OFF" : "");
+        }
+        for (size_t i = 0; tables.qualities.there() && i < qualities.size(); ++i)
+        {
+            if (qualities[i] || rates[i] > 0)
+            {
+                std::printf("  %-20s %8.2f of 1000; by the tables %.4f%s; %.2f with damage over time\n", (common::LootQualityNames()[i] + " arms").c_str(),
+                    1000.0 * qualities[i] / kills, 1000 * rates[i], _off(rates[i], qualities[i], kills, rates[i] * 1.5) ? "  OFF" : "",
+                    1000.0 * lasting[i] / kills);
+            }
         }
     }
 

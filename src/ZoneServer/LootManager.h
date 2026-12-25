@@ -43,8 +43,8 @@ class PlayerObject;
 // Loot on corpses (docs/LOOT.md, KNOWN_ISSUES #62 and #160): when a creature
 // or NPC that players have killed dies, its credits and things are rolled from
 // the loot tables (common::LootTables) into its corpse, the things as
-// temporary items; looting one makes the real item. Pools and chances are
-// reconstructed data.
+// temporary items with their own values; looting one makes the real item with
+// the same. Pools and chances are reconstructed data.
 class LootManager
 {
 public:
@@ -59,6 +59,9 @@ public:
 
     // The corpse's credits go to the looter and the members of his group around him. How many there were.
     int32 shareCredits(AttackableCreature* corpse, PlayerObject* looter);
+
+    // Whether things of one kind differ (migration 197).
+    bool hasQualities() const { return mTables.qualities.there(); }
 
     // Near enough to a corpse to take something from it.
     static bool inReach(PlayerObject* looter, NPCObject* corpse);

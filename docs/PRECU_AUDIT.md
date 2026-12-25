@@ -63,7 +63,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Players' worn armour in combat | Code | Migration 150; `docs/COMBAT.md`, "Worn armour" |
 | Encumbrance | Code | KNOWN_ISSUES #124; `docs/COMBAT.md`, "Worn armour" |
 | Dizzy, knockdown, stun, blind, intimidate | Partial | Brawler moves tested; the rest of the states not reviewed |
-| Poison and disease (damage over time) | Partial | Creatures poison and infect, doctors cure and protect (#112, #113); combat medics' and weapons' are open (#109) |
+| Poison and disease (damage over time) | Partial | Creatures poison and infect, doctors cure and protect (#112, #113), looted weapons cause them (#165); combat medics' are open (#109) |
 | Duels | Code | |
 | Incapacitation, death, cloning | Tested | #24 |
 | Insurance and item decay | Partial | On death: `docs/COMBAT.md`, "Death and cloning" (#97). Not by use, and no repairs |

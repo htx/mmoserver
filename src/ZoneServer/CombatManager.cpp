@@ -43,6 +43,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "StateManager.h"
 #include "Weapon.h"
 #include "VehicleController.h"
+#include "WeaponLastingManager.h"
 #include "WorldManager.h"
 #include "WorldConfig.h"
 
@@ -2161,6 +2162,16 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
     else if (outcome.hit)
     {
         applyWounds(attacker, defender, outcome, dynamic_cast<PlayerObject*>(attacker) ? experienceType(weapon) : 0);
+    }
+
+    // What the weapon itself is poisoned with, only for who has learned it ("Weapon DoT effects now only work if you are
+    // certified to use the weapon": the notes of 11 February 2004).
+    if (outcome.hit && attack.weapon.certified)
+    {
+        if (PlayerObject* player = dynamic_cast<PlayerObject*>(attacker))
+        {
+            gWeaponLastingManager->hit(player, weapon, defender, experienceType(weapon));
+        }
     }
 
 

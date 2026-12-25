@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/Inventory.h"
 #include "ZoneServer/Object.h"
 #include "ZoneServer/Weapon.h"
+#include "ZoneServer/WeaponLastingManager.h"
 #include "ZoneServer/WorldManager.h"
 
 
@@ -350,6 +351,8 @@ bool EquipManager::unEquipItem(Object* object)
     {
         gMessageLib->sendWeaponIdUpdate(owner);
         owner->updateCombatLevel();
+        // it may change hands now, or leave the zone
+        gWeaponLastingManager->save();
     }
 
     return true;

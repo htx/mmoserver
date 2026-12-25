@@ -1,6 +1,6 @@
 # Loot
 
-What the dead carry: credits, and things from pools. Since Dec 2026 by how strong they were and who they were (KNOWN_ISSUES #160 to #163);
+What the dead carry: credits, and things from pools. Since Dec 2026 by how strong they were and who they were (KNOWN_ISSUES #160 to #165);
 before that everybody had 10 to 34 credits, animals too, and the same chances.
 
 No source has the original's tables. What is known are single sightings, so most numbers are *reconstructed* from them, or *our own choice*.
@@ -142,7 +142,92 @@ The clothes in `finery`, for everybody and for the locked containers, are what a
 perk or from a single place isn't among them: ace pilots' jackets, pilot trainers' bandoliers, the collectors' edition's goggles, the Imperial Command Hat and others (`NOT_LOOTED` in
 `tools/reference/loot_groups_sql.py`).
 
-What a corpse carries is only a copy: taking it makes the real thing, with the standard values of its kind.
+What a corpse carries is only a copy: taking it makes the real thing, with the same values. In the zone nobody else can take it any more in that moment, and in the database one function
+(`sf_LootedItemCreate`) makes the thing with all of its values and its name, or nothing.
+
+### How good a thing is
+
+Since Dec 2026 (KNOWN_ISSUES #164) looted weapons and pieces of armor differ. "The chance and extent of randomized stats is based on the creature's level" (patch notes, 13 August 2003);
+how much is *our own choice*, after some twenty pictures of exceptional and legendary weapons and armor on the swganh wiki ("Exceptional Items Reference Lists").
+
+| Loot level | 1-9 | 10-19 | 20-39 | 40-69 | 70-119 | 120 and up | krayts, rancors |
+|---|---|---|---|---|---|---|---|
+| Better, of 100 weapons and pieces of armor | 5 | 8 | 12 | 20 | 30 | 40 | as their level |
+| Exceptional | - | - | 1 of 2,000 | 1 of 500 | 1 of 250 | 1 of 400 | 1 of 50 |
+| Legendary | - | - | - | 1 of 5,000 | 1 of 2,500 | 1 of 4,000 | 1 of 500 |
+
+That makes 0.7 to 1 exceptional thing in 1,000 **kills** and a tenth as many legendary ones from level 70 on, and from krayt dragons ("exceptional 1 in 1,000, legendary 1 in 10,000": a player's list of March 2005).
+Everything else is ordinary. Clothes only have their condition; skill mods on worn things, on weapons and armor aren't there yet.
+
+| | Ordinary | Better | Exceptional | Legendary |
+|---|---|---|---|---|
+| **Weapons,** of the standard of their kind: damage per second | 54-100% | 100-139% | 112-200% | 200-400% |
+| damage, least and most by the same factor | 70-100% | 100-125% | 70-200% | 90-360% |
+| seconds between two attacks | 100-130% | 90-100% | 50-125% | 45-90% |
+| **Armor:** effectiveness | 70-100% of the standard | 100-160% of it | 30-45% | 45-60% |
+| encumbrance, from the lightest (0) to the heaviest (100) crafted piece of its kind | 50-100 | 0-50 | 0-25 | 0-15 |
+| **Condition,** also of clothes | 30-95% | 30-95% | 30-95% | 80-100% |
+| Name | that of its kind | yellow | yellow, "(Exceptional)" | yellow, "(Legendary)" |
+| Damage over time | only what its kind has | the same | 2 of 5 weapons | 2 of 5 weapons |
+
+- **Never over the cap:** exceptional weapons do at most 2 times the standard's damage per second, legendary ones 4 times. The original's had up to 12 and 26 times; ours shouldn't make craftsmen
+  pointless. The best crafted one does about 1.4 times, 1.9 with a master smuggler's best slice. Slices come on top here too: at most 2.7 and 5.4.
+- **How it is rolled:** for the two rare ones first the power, the lower of two rolls: three of four are in the lower half ("more likely just slightly better then normal", a player's guide). Then the seconds, apart from it; the
+  damage follows from both. So one may do less damage in half of the time, as in the pictures (0.7 times the damage in a third of the time), another more and be slower. A slower one gets no more damage for it than its power: skill brings every
+  weapon near one second, and then only the damage counts.
+- **Never under a second.** Damage in whole points, rounded down, the seconds up to two decimals.
+- **Standard:** the values of its kind (`item_family_attribute_defaults`). What it hasn't got, or has as "-", isn't touched. Range, costs, wounds and armor piercing stay as they are.
+- **Armor:** a special protection is as much above the effectiveness as the standard's (padded armor 25 and 15), no protection is over 60% (`armor_most`), what it is vulnerable to stays. Crafted padded armor reaches 30 and
+  40% here. Ready-made armor has no encumbrance in our data; looted pieces have one, or they would be better than crafted for that alone.
+- **A weapon's whole condition** is 750 (pictures), armor's and clothes' 100 (wiki, Clothing and Wearables).
+- **Junk dealers** pay by the kind of a thing, so "Sell All" passes over whatever is better than ordinary. Alone it can be sold; the list shows its name.
+- The internal attribute `loot_quality` says what it is; no client is told of it. A name can be imitated by a craftsman, this can't.
+- **Locked containers** hold things with the standard values: they are made by slicing.
+
+### Damage over time on weapons
+
+KNOWN_ISSUES #165. Some weapons also poison, infect or burn whom they hit, a limited number of times ("Exceptional quality weapons will no longer drop with unlimited DOT charges", patch notes, 25 January 2005). It
+stands under "Damage Over Time" in the examine window.
+
+- **Who has it:** 2 of 5 exceptional and legendary weapons (as many as in the pictures), and some kinds by themselves, whatever their quality. A weapon that has one of its own may get a second of another kind (wiki).
+- **Each hit** of somebody certified for the weapon tries it on the target and takes a use, whether it takes hold or not ("Each successful hit on a target consumes one dot usage from the weapon": wiki, Poison). Also a hit that was dodged,
+  as with bleeding. An attack on several does so for each. Without the certificate nothing happens and no use is lost ("Weapon DoT effects now only work if you are certified to use the weapon", 11 February 2004). None is lost on lairs,
+  turrets, and droids that can't be poisoned: our own choice.
+- **From there on** it is like any other (docs/MEDICINE.md): resisting, cures, death; it counts for loot rights and experience. The source is the weapon's damage type, so two weapons of one type don't add up, whoever has them.
+- **With no use left** its lines disappear from the weapon.
+
+| | Exceptional | Legendary |
+|---|---|---|
+| **Poison** (60%), a tick every 10 s | 40-120, in all 350-700 | 120-240, in all 500-1,000 |
+| **Fire** (20%), every 10 s | 25-70, in all 200-400 | 70-140, in all 300-600 |
+| **Disease** (20%), every 40 s | 15-50, in all 150-300 | 40-100, in all 250-500 |
+| Pool | health or action; 1 of 20 mind, with half of the strength and half in all | the same |
+| Seconds | what fits, at most 603 (disease 1,200) | what fits, at most 1,627 |
+| Potency | 27-253% | 100-447% |
+| Uses | 1,000-5,000 | 3,000-8,000 |
+
+| Kinds with their own | | Seen |
+|---|---|---|
+| Nightsister Lance | disease, health, 40 for 240 s, 70%, 6,000-8,000 uses | 40 for 1,200 s, 70%, 6,250-7,995 (three pictures) |
+| Nyax Sword, Curved Nyax Sword, Donkuwah Knife | poison, health, 60 for 50 s, 60-75%, 2,000-8,000 uses | 110 (Nyax), 60-75%, 2,000-9,999 (players' posts); the knife's isn't known |
+| Janta Knife, Janta Staff | poison, mind, 30 for 50 s, otherwise the same | mind, 110 (a player's guide) |
+
+**Why not the original's numbers.** The pictures have 360 to 857 a tick on exceptional weapons and 1,474 on a legendary one, for 196 to 1,627 s, on characters with several thousand points in a pool and doctors' help. Here a player has
+about 1,000 and gets back a hundredth of his Constitution, Stamina or Willpower each second: 5 points with 500, so 50 between two ticks of a poison. A tick leaves a point and kills nobody, but whoever has one point left falls at the next
+scratch. So what counts is what one infliction does **in all**, if nobody helps:
+
+- **Exceptional poison:** at most 700, as much as the strongest poison of a creature here (110 six times, 660). 120 a tick then lasts 50 s; less the 250 points that he gets back meanwhile, he loses 350. 40 a tick for 170 s only
+  keeps him from recovering.
+- **Legendary poison:** at most 1,000. 240 a tick last 40 s; less 200, he loses 760 of his 1,000 and still stands.
+- **As long as he is hit** it begins anew, so in a fight the strength of a tick counts: 120 every 10 s are 12 points a second, on top of what the weapon does.
+- **Fire** about half of it: it wounds by 2% as well and leaves 7.5% of each tick as battle fatigue. In the pictures it has half of a poison's strength too.
+- **Disease** less than half: each point is a wound as well, which doesn't go away by itself. At most 300 or 500 of 1,000, more with battle fatigue.
+- **Mind** half of everything: nobody but a combat medic can heal it.
+
+The seconds are rolled from the pictures' range and then cut to what fits in "in all", in whole ticks, at least one. With `total` at 1,000,000 they are the original's.
+
+**The uses** are counted in the zone. The database learns of them every ten seconds, when the weapon is put away, when its owner logs out or travels, and when the zone shuts down by itself (`q` on its console, a CSR); it takes them off what it has (`sf_WeaponLastingUsed`), so nothing that
+comes in another order gives any back. If the zone dies or is killed, which `server.sh stop` does too, the uses of up to ten seconds are back.
 
 ### Weapons that had no values
 
@@ -158,8 +243,7 @@ The printed guides don't have them, so they had no damage, and a weapon without 
 | Corsec Scout Blaster | 35-80 | 3.1 | the scout blaster's (reconstructed) |
 
 Range modifiers, costs and wounds are from the same places. All but the staff need a certificate; the pictures show that, not which one. They have that of the weapon they
-are most like: Lance, Sword, Curved Sword, Dagger, Scout Blaster; the Donkuwah knife the dagger's too (reconstructed). The poison and disease that they had in the original wait for damage over
-time from weapons.
+are most like: Lance, Sword, Curved Sword, Dagger, Scout Blaster; the Donkuwah knife the dagger's too (reconstructed). Their poison and disease: above.
 
 ## Where it comes from
 
@@ -179,10 +263,13 @@ All of it is read at the zone's start.
 
 | Table | What |
 |---|---|
-| `loot_settings` | `credits_factor` and `items_factor` for everything at once, the numbers of the credits' rule, `players_share`, `sharing_range` |
-| `loot_bands` | the table above |
+| `loot_settings` | `credits_factor` and `items_factor` for everything at once, the numbers of the credits' rule, `players_share`, `sharing_range`; `armor_most`, `weapon_condition`, `armor_condition`, `lasting_mind_share`, `lasting_mind_strength` |
+| `loot_bands` | the tables above: what drops, and in percent how much of it is better, exceptional and legendary |
 | `loot_credits` | who has credits, and how many times the usual. `npc_match` is `humanoid` or a LIKE pattern on the name key, `social_group` empty or a `creature_social_group`. The last row that fits counts |
-| `loot_rules` | own drops: the same two columns, `level_from` and `level_to` (loot levels), pool, chance, chance of each one more, most |
+| `loot_rules` | own drops: the same two columns, `level_from` and `level_to` (loot levels), pool, chance, chance of each one more, most; `exceptional` and `legendary` in percent, empty for those of the level |
+| `loot_quality` | each quality: `enabled` 0 switches it off, those things are ordinary then; ordinary itself at 0 has the standard values. Color and words of the name, `lasting`: percent of its weapons with damage over time |
+| `loot_quality_values` | what is rolled, from `low` to `high`: `weapon` `damage` or `power` and `seconds`, `armor` `share` or `protection` and `encumbrance`, `all` `condition`; of `poison`, `fire` and `disease` the `weight` (how many), `strength` of a tick, `seconds`, `total`, `potency`, `uses`. Without a row it isn't rolled |
+| `loot_weapon_lasting` | which kinds poison, infect or burn by themselves |
 | `loot_group_pools` | whose own list stands in for a general pool: the same two columns, `instead_of`, `pool`, `share` in percent. The last row that fits counts; a row with share 0 takes a list away |
 | `loot_pool_items` | what is in a pool, and how often each. A weapon without damage in the data is left out, with a line in the log |
 
@@ -195,7 +282,7 @@ A pool is nothing but a name: to let Nightsisters drop their own dress, add a ro
 - `item_family` is that of the type's row in `item_family_attribute_defaults` (7 clothes and armor, 9 odds and ends, 10 weapons, 5 furniture). If it doesn't fit, or the
   type doesn't exist, the row is left out and the log says so.
 - The client must have a name and a model for it: `tools/client/loot_check.py` looks. Twenty of the clothes that dropped before had none of the first.
-- No dealer takes it without a row in `junk_items`.
+- No dealer takes it without a row in `junk_items`. A weapon or a piece of armor also needs one for its plain English name, or an exceptional one is called like any other.
 - The locked containers fill themselves from `finery` too, and from pools of their own (`slicing_crate_pools`), so changing `finery` changes them.
 
 **`loot_odds`** shows what comes out, without a zone. It stands with the servers and reads `config/general.cfg` as they do:
@@ -209,12 +296,15 @@ A pool is nothing but a name: to let Nightsisters drop their own dress, add a ro
 rewards among the clothes. It also runs the check of all templates above. GitHub runs it on a database with all migrations (`.github/workflows/build.yml`). Whoever changes a rate in a migration changes
 it there too; `loot_odds` alone can't find a wrong chance, as it compares the dice with the same tables.
 
-The zone writes a line for each corpse: `Loot: nightsister_ranger 4222... (Nightsister), level 75: 724 credits, arms 2301`.
+**`mmoserverdb/tests/loot_test.py`** makes 10,000 things with sixteen connections at once and kills some of them meanwhile: none is half made. It wants a database of its own.
+
+The zone writes a line for each corpse: `Loot: nightsister_ranger 4222... (Nightsister), level 75: 724 credits, arms 2301 better`.
 
 ## For the next steps
 
 - The rules without a database are in `Common/LootRules.h` with their unit test, reading the tables in `ZoneServer/LootLoader.h`. The dice are its own
-  (`LootDice`): `rand()` has only 32,768 numbers on Windows, too few for something that comes once in 10,000.
+  (`Common/LootDice.h`): `rand()` has only 32,768 numbers on Windows, too few for something that comes once in 10,000.
+- How good a thing is: `Common/LootQuality.h`; the poison of a weapon in its attributes: `Common/WeaponLasting.h`; its uses: `WeaponLastingManager`.
 - `tools/reference/loot_groups.csv` has the groups' rows, `loot_groups_sql.py` writes migration 196 from it and stops if a group has more or fewer templates than expected.
 - The Nightsisters' and the clan's clothes have a rule of their own (`finery`), so that they can get their skill mods there.
 - `NonPersistentItemFactory` has the kinds of all pools in memory; a thing is in the corpse at once.

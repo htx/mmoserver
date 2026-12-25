@@ -28,8 +28,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_ITEM_H
 #define ANH_ZONESERVER_ITEM_H
 
+#include <memory>
+
 #include "TangibleObject.h"
 #include "Item_Enums.h"
+
+namespace common {
+struct RolledLoot;
+}
 
 //=============================================================================
 
@@ -124,6 +130,14 @@ public:
         mLoadCount = c;
     }
 
+    // What makes this thing in a corpse different from others of its kind (LootManager). Null for all other things.
+    const common::RolledLoot*	getRolledLoot() const {
+        return mRolledLoot.get();
+    }
+    void	setRolledLoot(std::shared_ptr<const common::RolledLoot> rolled) {
+        mRolledLoot = std::move(rolled);
+    }
+
 
 protected:
 
@@ -143,6 +157,8 @@ protected:
     bool	mIsSitable;
 
     uint32	mLoadCount;
+
+    std::shared_ptr<const common::RolledLoot>	mRolledLoot;
 
 };
 
