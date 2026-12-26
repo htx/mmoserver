@@ -98,6 +98,8 @@ Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
   Trap 9 (Source)", "Camping 4 (Source)" and so on), among them a ranger FAQ and players' measurements of harvesting; players' pictures there of
   the area track windows, of camps and of crafted traps. The SWG Wiki's pages about them ("Traps (pre-NGE)", "Mask Scent (Ability)"...) are of August and
   September 2005, after the Combat Upgrade: only looked at. Each number's source stands beside it in `scout_settings`, `trap_types` and `camp_types`.
+- For the theme parks: a quest database of the time with players' dated comments, 2003 to January 2005 (`docs/FACTION_PARKS.md`). For who may wear faction armor
+  (`docs/FACTIONS.md`): players' comments of November 2003 to June 2004 and the rules as quoted in March 2005, read only in a web search's excerpts.
 - For loot: sightings of credits and things, on the swganh wiki and in players' posts and lists of 2003 to 2005, most of them
   kept in the Jedi Archives (`docs/LOOT.md` names them).
 

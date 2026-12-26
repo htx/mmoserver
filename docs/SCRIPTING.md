@@ -98,7 +98,7 @@ false (`IsDead` true), telling it does nothing.
 |---|---|
 | listen, wait | `On`, `WaitEvent`, `Raise` ([Events](#events)); `On(AnyEvent, ...)` |
 | the zone | `World`: players, weather, system messages, the time |
-| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into |
+| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, whether they have a skill, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into |
 | quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
 | creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |

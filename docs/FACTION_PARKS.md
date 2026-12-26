@@ -5,7 +5,7 @@ Jabba's palace (`docs/JABBA.md`), but only for members of the side. This is how 
 things they had since Publish 6 (11 February 2004); before that it was junk and a few credits, which many guides still list.
 
 `data/script/quests/jobs.cs` does the work, migration 250 has what it needs besides Jabba's tables; 251 the things, 252 the
-Rebels, 253 the Imperials, written by `tools/reference/faction_parks_sql.py` (edit that, not the migrations).
+Rebels, 253 the Imperials, 255 the pilots' and the ruins' doors, written by `tools/reference/faction_parks_sql.py` (edit that, not the migrations).
 
 ## What the sources say
 
@@ -41,7 +41,7 @@ retreat's entrance, let a player begin anew: all is paid again, standing and bad
 
 The jobs are done on their giver's planet, and the way back leads there. The zones Lok, Dantooine and Yavin IV have to run.
 
-**Doors:** the hideout lets in Rebels only. In the temple the room of Dodonna opens after Mon Mothma's jobs, the lower floor after Dodonna's.
+**Doors:** the hideout and the ruins on Dantooine let in Rebels only, combatants or Special Forces. In the temple the room of Dodonna opens after Mon Mothma's jobs, the lower floor after Dodonna's.
 
 ## The Imperials
 
@@ -56,6 +56,10 @@ The jobs are done on their giver's planet, and the way back leads there. The zon
 | Darth Vader | the round wall at the corridors' end | 33-38 | 2025 ... 2400 | 425; schematic of the Enhanced E11 Carbine; the badge | - |
 
 The retreat itself lets in Imperials only.
+
+**Imperial pilots** (members with `pilot_imperial_navy_novice`) get to the two trainers of the Inquisition squadron, whatever jobs they have done: into the main hall, with one of them in the room beside it, and
+through the corridors to Vader's room, where the other one is. The library and the lift stay shut. In the game a job in space did it, from 29 November 2004 on (patch notes); which doors it opened isn't said. There are no pilots on
+this server yet, and the trainers have nothing to teach: until then this lets nobody in.
 
 ## How it goes
 
@@ -89,6 +93,8 @@ What players examined in 2004, unless it says otherwise:
 | Grooved Two-handed Sword | 17-184, 3.5 s, medium piercing, wounds 24, intimidation 5; bleeding 125 for 60 s, 50 %, 9999 times. Two-handed II of the brawler |
 | Jagged Vibroblade | 15-90, 3.2 s, light piercing, wounds 8, berserk 5; bleeding 75 for 80 s, 60 %, 9999 times |
 
+The reinforced stormtrooper armor and the three suits are for the Special Forces of their side only: `docs/FACTIONS.md`, "What only members may wear".
+
 The schematics are in `docs/SCHEMATICS.md`. What the jobs are about has another thing's look, as it had: the holocron is Holocron Splinters, the bacta a Dermal Analyzer,
 the jar of blood a Decorative Shisha.
 
@@ -102,7 +108,7 @@ officers; royal guards by the lift and before the throne, stormtroopers, an RA-7
 - Reconstructed: the levels; who has no reported health (Borvo the Twi'lek 300 to 350, the troopers of Dodonna's jobs); the damage of all, which is that of the server's own creatures of
   their strength; the mawgax' 190 to 220; the number of parts (four to six are reported: five, and four at Kaja's).
 - Our own: what the people one meets look like; where exactly in the rooms people stand; guards and other inhabitants; the places of the hideout's own soldiers; 3000 points for whoever is
-  spoken to or comes along, or what is reported if it's more; that the ruins on Dantooine are open to all (nobody says they weren't); that the lower part of the retreat opens with the corridors.
+  spoken to or comes along, or what is reported if it's more; that the ruins on Dantooine are shut to others (no source says whether they were; the warning is the hideout's); that the lower part of the retreat opens with the corridors.
 - Escorts have to arrive alive, as in Jabba's palace. In the original it was enough to have spoken to them.
 
 **The sources disagree:**
@@ -121,7 +127,5 @@ officers; royal guards by the lift and before the throne, stormtroopers, an RA-7
 
 ## Open
 
-- The Rebel and Imperial things that only a declared member may wear can be worn by all (`must_be_declared`, `docs/FACTIONS.md`). The bleeding of the two schematics' weapons is missing, as
-  `docs/SCHEMATICS.md` says.
-- Pilots got into the retreat by a job in space from November 2004 on, and two of their trainers stand behind its doors: `docs/JTL.md`.
+- The bleeding of the two schematics' weapons is missing, as `docs/SCHEMATICS.md` says.
 - Jeremes Kelton's attackers go for the player, not for him.

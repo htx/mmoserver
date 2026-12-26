@@ -149,13 +149,37 @@ the rocket launcher and mines). Every cost but the uniform's is
 RECONSTRUCTED (furniture 100, armour and weapons 300, the rocket launcher
 1000, mines 50) and is the server's to tune in the table. Still to come:
 installations (the guide's p. 166 costs, once player bases exist),
-hirelings (the guide's soldiers, with pets), droid schematics, wearing
-rules (`must_be_declared`: a uniform only while Special Forces), and the
+hirelings (the guide's soldiers, with pets), droid schematics, and the
 Publish 14 prices that follow the planet's GCW standing.
 
 Where: the base data's 29 recruiters. The Imperial fort at Bestine's south
 edge (about -1138, -3891; building 1279918) has none in the base data,
 though players remember one or two there; to add once someone places them.
+
+## What only members may wear
+
+Since Dec 2026, table `wear_rules` (migration 254, written by `tools/reference/faction_parks_sql.py`): a line for each kind of thing (`item_types`),
+with its side, the status it takes and whether it stays on when that is over. A zone reads it when it starts; whatever has no line, everybody may wear.
+
+| | Side | Status | Source |
+|---|---|---|---|
+| Reinforced stormtrooper armor, the AT-AT, TIE and B-Wing pilots' survival suits | its own | Special Forces | the client's text: "a declared member"; a player of March 2004: "declared as Overt"; the client's character sheet calls the declared Special Forces |
+| Imperial Command Hat | Imperial | Special Forces | uniforms: the 2004 guide, p. 167. The uniform's jacket, slacks and boots are ordinary clothes, which tailors make, too: they have no rule |
+| Stormtrooper armor, Marine armor | its own | combatant or Special Forces | "Changed faction perk gating to fix coverts not being able to wear armor" (Publish 14, 9 March 2005) |
+| Marine Armor Backpack | Rebel | combatant or Special Forces; stays on | the swganh wiki |
+
+- **Putting it on** is refused with the client's own words: `faction_recruiter:must_be_faction_member` ("You must be an Overt or Covert member of the ... faction in order to equip that
+  item"), or `must_be_declared` for a combatant.
+- **When the status is over** (Special Forces to combatant, on leave, also by cloning, resigned) the thing comes off within a second and goes into the inventory, **even when that is full**; the player is told
+  why. So it was in January 2005: "faction items may auto-unequip and can sometimes overload your inventory" (Publish 12), and a player of November 2003 lost his armor in the moment he was covert again. Who had too
+  much couldn't move in the original; here only nothing more fits in.
+- **Backpacks stay on** ("no longer auto-unequipped", Publish 12) with all that is in them; once taken off they can't be put on again.
+- **At the login** the same is looked at: whoever wore something before there was a rule, or whose zone went down in that moment, has it in the inventory then. Nothing is ever lost.
+
+The sources disagree: the game's other wiki says that faction armor stays on when its wearer goes on leave. That page is of the time after 2005; the patch notes of January 2005 go first. The client's words also name
+battlefields, on which everybody might wear these things; there are none yet. That the hat, too, comes off is our own conclusion.
+
+The plain pilots' bodysuits and helmets, the Inquisitor's robe, the ace pilots' jackets and the Rebel shirt are marked for one side in the server's base data, but no source says that they can't be worn: they have no rule.
 
 ## The war's status
 

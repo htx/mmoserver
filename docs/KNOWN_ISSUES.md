@@ -4244,10 +4244,27 @@ Not tested: the original client; the stormtroopers and other strong enemies in a
 
 ### 227. Open: what the two sides' theme parks can't do yet
 
-- **"You must be a declared member"** say the reinforced stormtrooper armor and the pilots' suits, but anybody can put them on: nothing on this server asks for it yet (`docs/FACTIONS.md`, `must_be_declared`).
-- **The two pilots' trainers** behind the retreat's doors are out of reach for who hasn't come so far. In November 2004 a job in space let pilots in.
+- **Imperial pilots** get to their two trainers in the retreat (#228), but there are no pilots yet.
 - **Jeremes Kelton** (the Rebels' 31st) should be attacked himself; here the stormtroopers go for the player.
 - **Skill mods of the AT-AT and TIE pilots' suits** and the values of the rifle barrel, sword core and dispersal mechanism are guesses: no source has them.
+
+### 228. Anybody could wear the two sides' armor and uniforms — fixed, to test in play
+
+New (Dec 2026), migration 254, `docs/FACTIONS.md`, "What only members may wear". 25 kinds of things have a rule (`wear_rules`): Stormtrooper and Marine armor for combatants and Special Forces, the
+reinforced stormtrooper armor, the pilots' survival suits and the Imperial Command Hat for Special Forces alone. When the status is over they go into the inventory, even into a full one; backpacks stay on.
+Until now the server read the side of a thing from the wrong place in the base data, so everybody could wear all of them. Whoever wears something now that he may not finds it in his inventory after his next login.
+
+With it: a crate could put a thing into a container that held more than fits in.
+
+**Doors** (migration 255, `docs/FACTION_PARKS.md`): the ruins on Dantooine let in Rebels who take part in the war, as the hideout does. Imperial pilots get as far as their two trainers in the Emperor's Retreat.
+Nobody else needs to get into the ruins: there are Captain Ackbar and Mon Mothma with their people and two trainers of Rebel pilots; the badge for finding them is given outside; no terminal, no mission.
+
+**The ZoneServer and the scripts belong together;** without the two migrations everybody wears what he likes and the doors are as before.
+
+Tested on a server of its own with scripted players: eight things tried on as neutral, Imperial (on leave, combatant, Special Forces) and Rebel (combatant, Special Forces); Special Forces to combatant while a suit is worn: off, its skill mods gone, the
+combatant's armor stays; resigning with 80 things in the inventory: the 81st lies there, and at the next login too; worn from before the rule; a Rebel's backpack with something in it; the zone killed (`kill -9`) six times around the
+moment: every piece there once, and in the inventory after the next login. The retreat with and without the pilots' skill, on leave, neutral and as a Rebel; the ruins as neutral, Imperial and Rebel in all three states, and
+Captain Ackbar's first three jobs. The migrations on a fresh database, twice, and on one that had 250 to 253 already. Not tested: the original client.
 
 ### 225. Any language could be spoken, and most species didn't understand Basic — fixed, to test in play
 

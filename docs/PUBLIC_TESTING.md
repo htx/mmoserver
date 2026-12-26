@@ -228,6 +228,8 @@ The full rules are in `docs/FACTIONS.md`.
 - **What you get** should be useful: put it on, use it, learn it, and tell us what doesn't do what it says, or what you remember differently.
 - **Prisoners** come along when you talk to them, best after their guards are dead.
 - Falton Molard and Wurson Harro let you begin anew.
+- **Faction armor and uniforms** (`docs/FACTIONS.md`, "What only members may wear") can only be put on by members of that side, the pilots' suits and the reinforced armor only by Special Forces. When you
+  are that no more, they go into your inventory. Tell us if anything is missing then.
 
 ### Hero of Tatooine
 
