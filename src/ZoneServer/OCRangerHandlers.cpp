@@ -28,6 +28,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectController.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
+#include "CombatManager.h"
+#include "PlayerObject.h"
+#include "ScoutManager.h"
 #include "MessageLib/MessageLib.h"
 
 #include "DatabaseManager/Database.h"
@@ -45,6 +48,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 void ObjectController::_handleAreaTrack(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(player && gScoutManager->hasRules())
+        gScoutManager->areaTrack().start(player);
 }
 
 //=============================================================================================================================
@@ -54,6 +60,9 @@ void ObjectController::_handleAreaTrack(uint64 targetId,Message* message,ObjectC
 
 void ObjectController::_handleConceal(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(player && gScoutManager->hasRules())
+        gScoutManager->hidden().conceal(player, targetId);
 }
 
 //=============================================================================================================================
@@ -63,6 +72,9 @@ void ObjectController::_handleConceal(uint64 targetId,Message* message,ObjectCon
 
 void ObjectController::_handleRescue(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(player)
+        gCombatManager->handleRescue(player, targetId, cmdProperties);
 }
 
 //=============================================================================================================================

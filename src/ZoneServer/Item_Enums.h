@@ -282,6 +282,9 @@ enum ItemType
     ItemType_Pet_Stimpack_D				= 1942,
 
 
+    // camouflage kits: one for each planet, in the order of their ids
+    ItemType_Camokit_Corellia			= 1960,
+
     // camps
     ItemType_Camp_basic					= 1970, //Basic Camp Kit
     ItemType_Camp_elite					= 1971, //Field Base Kit

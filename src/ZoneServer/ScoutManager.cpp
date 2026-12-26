@@ -27,7 +27,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Camp.h"
 #include "CampRegion.h"
 #include "CampTerminal.h"
+#include "Heightmap.h"
 #include "Item_Enums.h"
+#include "MedicManager.h"
 #include "nonPersistantObjectFactory.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
@@ -42,15 +44,21 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "GroupManager.h"
 #include "CombatManager.h"
+#include "CurrentResource.h"
+#include "CraftingSession.h"
+#include "Trade.h"
 #include "Resource.h"
 #include "ResourceContainer.h"
 #include "ResourceManager.h"
 #include "ResourceType.h"
 #include "DatabaseManager/Database.h"
+#include "DatabaseManager/DatabaseResult.h"
+#include <cppconn/resultset.h>
 #include "SkillManager.h"
 #include "SkillEnums.h"
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <sstream>
 
 #include "MessageLib/MessageLib.h"
@@ -59,8 +67,71 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ScoutManager*	ScoutManager::mSingleton = NULL;
 
 
-ScoutManager::ScoutManager()
+ScoutManager::ScoutManager() : mHidden(mRules), mAreaTrack(mRules)
 {
+    Database* database = gWorldManager->getDatabase();
+    if (DatabaseResult* result = database->executeSynchSql("SELECT name, value FROM %s.scout_settings", database->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            mRules.set(result->getResultSet()->getString(1).c_str(), result->getResultSet()->getDouble(2));
+        }
+        database->destroyResult(result);
+    }
+    if (DatabaseResult* result = database->executeSynchSql("SELECT stf_name, name FROM %s.creature_names", database->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            mNames[result->getResultSet()->getString(1).c_str()] = result->getResultSet()->getString(2).c_str();
+        }
+        database->destroyResult(result);
+    }
+}
+
+//================================================================================
+
+bool ScoutManager::isAnimal(AttackableCreature* creature)
+{
+    return !creature->getMachine()
+        && !(creature->hasInternalAttribute("creature_humanoid") && creature->getInternalAttribute<std::string>("creature_humanoid") != "0");
+}
+
+std::string ScoutManager::nameOf(CreatureObject* creature) const
+{
+    const std::string key = creature->getSpeciesString().getLength() ? creature->getSpeciesString().getAnsi() : "";
+    const auto name = mNames.find(key);
+    return name != mNames.end() ? name->second : common::NameFromKey(key);
+}
+
+//================================================================================
+
+void ScoutManager::process()
+{
+    mHidden.process();
+    mAreaTrack.process();
+}
+
+Scout* ScoutManager::findItem(PlayerObject* player, const std::function<bool(const Scout*)>& willDo) const
+{
+    Inventory* inventory = player->getInventory();
+    std::vector<Object*> holders(inventory ? 1 : 0, inventory);
+    for (size_t i = 0; i < holders.size(); ++i)
+    {
+        for (uint64 id : *holders[i]->getObjects())
+        {
+            TangibleObject* thing = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(id));
+            Scout* item = dynamic_cast<Scout*>(thing);
+            if (item && willDo(item) && CraftingSession::isCarried(player, item) && !player->getTrade()->isOffered(item))
+            {
+                return item;
+            }
+            if (thing && !thing->getObjects()->empty() && holders.size() < 100)
+            {
+                holders.push_back(thing);
+            }
+        }
+    }
+    return NULL;
 }
 
 ScoutManager::~ScoutManager(void)

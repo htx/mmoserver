@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 #include "NetworkManager/Message.h"
 #include "ScoutManager.h"
+#include "SkillEnums.h"
 #include "ForageManager.h"
 #include "WorldManager.h"
 #include "PlayerObject.h"
@@ -95,6 +96,9 @@ void ObjectController::_handleHarvestCorpse(uint64 targetId,Message* message,Obj
 
 void ObjectController::_handleMaskScent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(player && gScoutManager->hasRules())
+        gScoutManager->hidden().maskScent(player);
 }
 
 //=============================================================================================================================

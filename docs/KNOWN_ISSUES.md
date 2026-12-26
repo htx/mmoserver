@@ -3939,7 +3939,7 @@ or a trade window. In a fight a weapon of 6 seconds comes every 4.8 instead of e
 
 Not tested: the original client; dying with one at work (it ends like food); in play whether 3% is right.
 
-Known: `/maskscent` isn't written yet, so the Mask Scent stim only shows in the list of skill mods.
+Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in the list of skill mods; it counts since #172.
 
 ### 169. Open: what loot can't do yet
 
@@ -4014,6 +4014,24 @@ Not tested: the original client; how the colours look; a factory running by itse
 
 Known: owners could change the colours of composite armor themselves from its radial menu (Armorsmith FAQ, official forums); that is missing. Crafted clothes may
 be offered more numbers than the palette of a part has colours, as before.
+
+### 172. `/maskscent`, `/conceal`, `/areatrack` and `/rescue` did nothing — they work, to test in play
+
+`docs/SCOUT.md` has the rules, the numbers and what each rests on.
+
+- **All four were empty:** a scout's musk and a ranger's camouflage, tracking and rescue were learned and had no effect.
+- **Creatures look once** for a player who hides when he comes within 64 m, and then leave him alone or attack. Camouflage kits have uses now ("Quantity");
+  crafted ones had them already, the others get 5.
+- **`/areatrack`** has the client's two windows; the names in it are the client's (`creature_names`, migration 204).
+- **`/rescue`** never draws anybody into a fight between players.
+
+Migrations 203 and 204; without 203 the commands do nothing, as before.
+
+Tested: unit tests (chances, times, experience); the migrations twice. On a server of its own with scripted players: past six aggressive animals of level 7 at 95%; the
+same without a mask, five attack; noticed at 60 m and not attacked, near and attacked; a krayt; a concealed friend beside raiders; every refusal; the tracking
+windows of a novice, with Tracking II and of a master; moving while tracking; four raiders that turn on the ranger; the zone without the tables.
+
+Not tested: the original client; two rangers, hiding from the other side of the civil war, mounts; other planets than Tatooine and their kits.
 
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 

@@ -65,6 +65,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "FactoryObject.h"
 #include "FireworkManager.h"
 #include "ForageManager.h"
+#include "ScoutManager.h"
 #include "GroupManager.h"
 #include "GroupObject.h"
 #include "HarvesterFactory.h"
@@ -714,6 +715,7 @@ void WorldManager::addCreatureObjectForTimedDeletion(uint64 creatureId, uint64 w
 bool WorldManager::_handleVariousUpdates(uint64 callTime, void* ref)
 {
     gForageManager->forageUpdate();
+    gScoutManager->process();
     gFireworkManager->Process();
     if (gFactionManager)
     {

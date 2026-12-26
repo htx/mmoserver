@@ -28,8 +28,18 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #pragma once
 
+#include "AreaTrack.h"
 #include "AttackableCreature.h"
+#include "HiddenPlayers.h"
 #include "Utils/typedefs.h"
+
+#include "Common/ScoutRules.h"
+
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
 
 #define gScoutManager ScoutManager::getSingletonPtr()
 
@@ -49,6 +59,8 @@ enum HarvestSelection
     HARVEST_BONE
 };
 
+
+class Scout;
 
 class ScoutManager
 {
@@ -76,6 +88,20 @@ public:
         }
     }
 
+    // Without migration 203 there are no rules, and what needs them does nothing.
+    const common::ScoutSettings&	rules() const { return mRules; }
+    bool			hasRules() const { return !mRules.empty(); }
+    HiddenPlayers&	hidden() { return mHidden; }
+    AreaTrack&		areaTrack() { return mAreaTrack; }
+    // Neither a person nor a machine.
+    static bool		isAnimal(AttackableCreature* creature);
+    // As its client's text says it: "a flesh eating chuba".
+    std::string		nameOf(CreatureObject* creature) const;
+    // Once a second.
+    void			process();
+    // The first one that will do of what the player carries, also in a bag, and doesn't offer in a trade.
+    Scout*			findItem(PlayerObject* player, const std::function<bool(const Scout*)>& willDo) const;
+
     //camps
     bool createCamp(uint32 typeId,uint64 parentId, const glm::vec3& position, const BString& customName, PlayerObject* player);
 
@@ -93,5 +119,10 @@ protected:
 
 private:
     static ScoutManager*	mSingleton;
+
+    common::ScoutSettings	mRules;
+    std::map<std::string, std::string>	mNames;	// of creatures whose key isn't their name
+    HiddenPlayers			mHidden;
+    AreaTrack				mAreaTrack;
 
 };

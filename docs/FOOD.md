@@ -66,7 +66,7 @@ same rules and with the same engine.
 
 - Crispic and Citros Snow Cake add to `ranged_accuracy` and `melee_accuracy`, which are other skill mods: they work beside a stim.
 - It comes on top of what is learned and of the 25 from clothes, also without the skill.
-- `/maskscent` isn't written yet, so the stim for it only shows in the list of skill mods, like Jawa Beer.
+- The stim for `mask_scent` and Jawa Beer count when `/maskscent` is used (`docs/SCOUT.md`).
 - The rules read the examine window's own lines: `skill_modifier_name` ("@stat_n:pistol_speed"), `skill_modifier_amount` ("10") and
   `skill_modifier_length` ("5 minutes."). Who changes these for a kind changes what it does. The filling is `StimDrink` in the script.
 - The uses left are in the window too, as on food. The pictures of the time don't have them there.

@@ -202,7 +202,9 @@ unsigned int
     SUI_Window_Vendor_Take,
 
     SUI_Window_Slicing,
-    SUI_Window_CharacterBuilder_ListBox_SlicingToolMenu
+    SUI_Window_CharacterBuilder_ListBox_SlicingToolMenu,
+    SUI_Window_AreaTrack_ListBox,
+    SUI_Window_AreaTrackResults_ListBox
 
 };
 

@@ -84,6 +84,11 @@ bool MessageLib::sendBaselinesTANO_3(const TangibleObject* const tangibleObject,
         float fUses = tangibleObject->getAttribute<float>("counter_uses_remaining");
         uses = (int) fUses;
     }
+    // traps and camouflage kits
+    else if(tangibleObject->hasAttribute("quantity"))
+    {
+        uses = static_cast<uint32>(tangibleObject->getAttribute<float>("quantity"));
+    }
 
     if(tangibleObject->hasAttribute("stacksize"))
     {
@@ -361,6 +366,10 @@ bool MessageLib::sendUpdateUses(TangibleObject* tangibleObject,PlayerObject* pla
     if(tangibleObject->hasAttribute("counter_uses_remaining"))
     {
         uses = tangibleObject->getAttribute<int>("counter_uses_remaining");
+    }
+    else if(tangibleObject->hasAttribute("quantity"))
+    {
+        uses = static_cast<uint32>(tangibleObject->getAttribute<float>("quantity"));
     }
 
 

@@ -313,6 +313,9 @@ public sealed class Rules : CombatRules
         ["warcry1"] = new(MoveKind.Delay, 25, "warcry", Radius: 15, Duration: 10),
         ["warcry2"] = new(MoveKind.Delay, 40, "warcry", Radius: 20, Duration: 20),
         ["taunt"] = new(MoveKind.Taunt, 50, "taunt", Range: 15),
+        // A ranger's Rescue: 15 and his skill, 10 to 50 (the wiki's proposal: Rescue, oldid 61217).
+        // As far as he might be from a friend he covers with a rifle: reconstructed.
+        ["rescue"] = new(MoveKind.Taunt, 15, "rescue", Range: 32),
         // The Wookiees' roar, for now only from what they drink for it (docs/FOOD.md): all
         // around instead of "a cone (frontal area)" (the client), 15 m as Intimidate, whose
         // time it has. Reconstructed.

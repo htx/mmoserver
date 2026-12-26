@@ -26,6 +26,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Scout.h"
+
+#include <algorithm>
+
 #include "Camp.h"
 #include "Inventory.h"
 #include "Item_Enums.h"
@@ -54,6 +57,25 @@ Scout::Scout() : Item()
 
 Scout::~Scout()
 {
+}
+
+//=============================================================================
+
+int32 Scout::uses() const
+{
+    return hasAttribute("quantity") ? std::max(static_cast<int32>(getAttribute<float>("quantity")), 1) : 1;
+}
+
+void Scout::use(PlayerObject* player)
+{
+    const int32 left = uses() - 1;
+    if(left <= 0)
+    {
+        gContainerManager->deleteObject(this, gWorldManager->getObjectById(getParentId()));
+        return;
+    }
+    setAttributeIncDB("quantity", std::to_string(left));
+    gMessageLib->sendUpdateUses(this, player);
 }
 
 //=============================================================================

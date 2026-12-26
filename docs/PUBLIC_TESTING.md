@@ -129,6 +129,20 @@ The full rules are in `docs/FACTIONS.md`.
   and only once.
 - **A looted corpse** goes away soon after it's empty.
 
+### Scouts and rangers (new)
+
+- **Mask your scent** (`/maskscent`, from Exploration II): aggressive animals
+  leave you alone, or notice you and attack. Lying down and slow is better
+  than running, and higher levels notice more. Each one you pass brings
+  experience. Tell us an animal's level and your skill if they never or always
+  notice you.
+- **Conceal** (`/conceal`, rangers): the same against people too, with a
+  camouflage kit for the planet; on somebody you have targeted as well.
+- **Track** (`/areatrack`, rangers): what is around you, with direction and
+  distance as you learn more. Stand still for it.
+- **Rescue** (`/rescue`, rangers): target a friend whom creatures fight and
+  who isn't attacking them; they turn on you, if it works.
+
 ### Camps
 
 - **The basic and improved camps** should look as they did: a fire among

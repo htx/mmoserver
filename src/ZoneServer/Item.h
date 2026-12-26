@@ -62,7 +62,7 @@ public:
 
     //----------------------------------------
     //thats the specific type!
-    uint32	getItemType() {
+    uint32	getItemType() const {
         return mItemType;
     }
     void	setItemType(uint32 type) {

@@ -240,7 +240,6 @@ public:
     bool	isHarvested(void) const { return mHarvested; }
     void	setHarvested(void) { mHarvested = true; }
 
-
 private:
     // Default constructor, should not be used.
     AttackableCreature();

@@ -1355,6 +1355,67 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
     return true;
 }
 
+bool CombatManager::handleRescue(PlayerObject* ranger, uint64 targetId, ObjectControllerCmdProperties* cmdProperties)
+{
+    std::string kind;
+    float range = 0, radius = 0;
+    if (!mRules.moveReach("rescue", kind, range, radius) || ranger->isIncapacitated() || ranger->isDead())
+    {
+        return false;
+    }
+    PlayerObject* friendly = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targetId));
+    if (!friendly || friendly == ranger || friendly->isDead())
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_not_player"), ranger);
+        return false;
+    }
+    if (glm::distance(ranger->getWorldPosition(), friendly->getWorldPosition()) > range)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), ranger);
+        return false;
+    }
+    // Never players: nobody is drawn into a fight between them (notes, 4 September 2003).
+    std::vector<AttackableCreature*> enemies;
+    for (uint64 id : *friendly->getDefenders())
+    {
+        AttackableCreature* enemy = dynamic_cast<AttackableCreature*>(gWorldManager->getObjectById(id));
+        if (enemy && enemy->getTargetId() == friendly->getId() && _canFight(ranger, enemy) && !_isImmune(enemy, "taunt")
+            && !(friendly->autoAttackEnabled() && friendly->getCombatTargetId() == id))
+        {
+            enemies.push_back(enemy);
+        }
+    }
+    if (enemies.empty())
+    {
+        gMessageLib->sendCombatSpam(ranger, friendly, 0, "cbt_spam", "rescue_fail");
+        return false;
+    }
+    if (!_payFlatCosts(ranger, cmdProperties))
+    {
+        return false;
+    }
+    CombatAttack attack;
+    attack.attacker = buildSide(ranger);
+    bool landed = false;
+    float chance = 0, duration = 0;
+    mRules.move("rescue", attack, 0, landed, chance, duration);
+    LOG(INFO) << "Rescue of " << friendly->getId() << " by " << ranger->getId() << " from " << enemies.size() << ": " << chance << "% "
+              << (landed ? "landed" : "failed");
+    if (cmdProperties->mAnimationCrc)
+    {
+        gMessageLib->sendCombatAction(ranger, friendly, cmdProperties->mAnimationCrc);
+    }
+    gMessageLib->sendCombatSpam(ranger, friendly, 0, "cbt_spam", landed ? "rescue_success" : "rescue_fail");
+    for (AttackableCreature* enemy : enemies)
+    {
+        if (landed && _verifyCombatState(ranger, enemy->getId()))
+        {
+            enemy->taunt(ranger->getId());
+        }
+    }
+    return landed;
+}
+
 void CombatManager::clearSelfBuffs(CreatureObject* creature)
 {
     for (size_t i = 0; i < mBuffs.size(); )
@@ -1399,6 +1460,7 @@ void CombatManager::flatCosts(CreatureObject* creature, const ObjectControllerCm
     case opOCwarcry1:
     case opOCwarcry2:
     case opOCtaunt:
+    case opOCrescue:
     case opOCberserk1:
     case opOCberserk2:
     case opOCcenterofbeing:

@@ -24,6 +24,7 @@ original game used. `tools/client/` reads them:
 | `../reference/loot_groups_sql.py <npcs.tsv> <items.tsv>` | writes what each group drops (`196_loot_groups.sql`) from `loot_groups.csv` |
 | `attachment_fits.py <folder with object/tangible> <items.tsv>` | writes what each attachment goes onto (a part of `199_attachments.sql`), from the client's templates |
 | `crafting_colors_sql.py <folder with customization, object/tangible, palette> <schematics.tsv> <items.tsv>` | writes which parts of a crafted thing can be coloured, with palette and default (as in `202_armor_colors.sql`), from the client's templates and `customization/` |
+| `creature_names_sql.py <creature_names.stf> <keys.tsv>` | writes the names of creatures whose key isn't their name (as `204_creature_names.sql`), for `/areatrack` |
 | `loot_check.py <client folder> <drops.tsv>` | looks whether everything that can drop has a name and a model in the client |
 | `../reference/garrisons_sql.py` | writes the city garrisons (as `107_garrisons.sql`): the base data's Crackdown NPCs as guard posts, with the 2004 guide's stats (pp. 186-193) and the reconstructed Rebel ones |
 | `tre.py list <client folder> [pattern]`, `tre.py extract <client folder> <pattern> <out folder>` | reads the client's `.tre` archives directly (the archive loaded last wins, by the `.cfg` search order); `--archives <list>` reads only the archives in a list file (in its order) or a client `.cfg` (by its searchTree priorities), e.g. `publish14_archives.txt`, the 50 archives of the Publish 14 client with Jump to Lightspeed; `extract` writes the matching files to a folder outside the repository, for the other tools |
@@ -93,6 +94,10 @@ Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
   18 May 2004) and Allakhazam's "Imperial Perk List" (MichaelF77, 2003).
 - For slicing the Smuggler FAQ of the official forums (v1.47, 2 July 2004), players' tests and logs on
   the swganh wiki, and others: the list is in `docs/SLICING.md`, "Sources".
+- For scouts and rangers: posts of the official forums, 2003 to 2005, quoted on the swganh wiki (the pages "Mask Scent 1 (Source)", "Throw
+  Trap 9 (Source)", "Camping 4 (Source)" and so on), among them a ranger FAQ and players' measurements of harvesting; players' pictures there of
+  the area track windows, of camps and of crafted traps. The SWG Wiki's pages about them ("Traps (pre-NGE)", "Mask Scent (Ability)"...) are of August and
+  September 2005, after the Combat Upgrade: only looked at. Each number's source stands beside it in `scout_settings`, `trap_types` and `camp_types`.
 - For loot: sightings of credits and things, on the swganh wiki and in players' posts and lists of 2003 to 2005, most of them
   kept in the Jedi Archives (`docs/LOOT.md` names them).
 

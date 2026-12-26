@@ -1279,6 +1279,12 @@ TEST_F(CombatRulesTest, BrawlerMovesRollTheirChance) {
     ASSERT_TRUE(rules_.move("taunt", a, 0, landed, chance, duration));
     EXPECT_FLOAT_EQ(95, chance);
     EXPECT_FLOAT_EQ(0, duration);
+    // Rescue: 15 and the ranger's skill.
+    a.attacker.skillMods["rescue"] = 50;
+    roll({0, 0.64});
+    ASSERT_TRUE(rules_.move("rescue", a, 0, landed, chance, duration));
+    EXPECT_TRUE(landed);
+    EXPECT_FLOAT_EQ(65, chance);
     // Warcry holds up, and no defence helps against it.
     a.attacker.skillMods["warcry"] = 10;
     ASSERT_TRUE(rules_.move("warcry1", a, 0, landed, chance, duration));

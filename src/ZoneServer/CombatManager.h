@@ -88,6 +88,9 @@ public:
     // Intimidate, Warcry and Taunt (rules.MOVES): their HAM cost, then a roll
     // against each target. False if the move could not be used.
     bool					handleBrawlerMove(PlayerObject* attacker, uint64 targetId, ObjectControllerCmdProperties* cmdProperties);
+    // A ranger's Rescue: the creatures that fight a player he doesn't fight himself turn on
+    // the ranger, if one roll for all of them succeeds (rules.MOVES).
+    bool					handleRescue(PlayerObject* ranger, uint64 targetId, ObjectControllerCmdProperties* cmdProperties);
     // Berserk and Center of Being: the rules decide (rules.selfBuff).
     bool					handleSelfBuff(PlayerObject* player, ObjectControllerCmdProperties* cmdProperties);
     // Aim: the next ranged attack hits more easily. Takes delayMs, an attack's time.

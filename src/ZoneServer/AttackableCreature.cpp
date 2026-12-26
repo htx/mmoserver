@@ -674,6 +674,16 @@ void AttackableCreature::_think(void)
         return;
     }
 
+    // Somebody who hides from it, and whom it has noticed.
+    if (mCombatState != State_CombatReady && (mIsAgressive || common::IsFactionMember(getFaction().getAnsi())))
+    {
+        if (PlayerObject* noticed = gScoutManager->hidden().look(this))
+        {
+            _startFight(noticed->getId());
+            return;
+        }
+    }
+
     // Aggressive: attack a player who comes too close (not on the way home).
     if (mIsAgressive && mCombatState != State_CombatReady)
     {
@@ -744,7 +754,8 @@ PlayerObject* AttackableCreature::_nearestPlayer(float range, bool includeIgnore
         PlayerObject* player = dynamic_cast<PlayerObject*>(*it);
         if (!player || !player->isConnected() || player->isDead() || player->isIncapacitated()
                 || ((player->isIgnoredByNpcs() || player->isGod()) && !includeIgnored) || !_sameBuilding(player)
-                || (factionEnemiesOnly && !areFactionEnemies(this, player)))
+                || (factionEnemiesOnly && !areFactionEnemies(this, player))
+                || (!includeIgnored && gScoutManager->hidden().isHiddenFrom(player, this)))
         {
             continue;
         }
