@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AttackableCreature.h"
 #include "Datapad.h"
 #include "Inventory.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "LootManager.h"
 //#include "MissionManager.h"
 #include "MissionObject.h"
@@ -385,9 +386,21 @@ void ObjectController::lootAll(uint64 targetId, PlayerObject* playerObject)
                         break;
                     }
 
+                    // Something that a script has put there (Script.OnTake): it gives
+                    // him the thing itself, or says why not.
+                    int64_t scripts = 0;
+                    const bool taken = gScriptEngine->dotNet().ask(ScriptQuestion::TakeThing, {item->getId(), playerObject->getId()}, scripts);
+                    if (taken && !scripts)
+                    {
+                        continue;
+                    }
+
                     // The loot is a non-persistent item; the player gets a
                     // real one with the same values.
-                    gObjectFactory->requestNewLootedItem(playerInventory, item, playerInventory->getId());
+                    if (!taken)
+                    {
+                        gObjectFactory->requestNewLootedItem(playerInventory, item, playerInventory->getId());
+                    }
 
                     // Remove it from the corpse: for the watching players, from
                     // the inventory, and from the world.

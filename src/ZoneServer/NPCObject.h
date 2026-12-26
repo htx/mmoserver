@@ -122,6 +122,10 @@ public:
     virtual void	postProcessfilterConversation(ActiveConversation* av,ConversationPage* page,PlayerObject* player) {}
     virtual void	prepareConversation(PlayerObject* player) {}
     virtual void	stopConversation(PlayerObject* player) {}
+    // The sign the client shows over people with a quest (docs/QUESTS.md), for all who see him.
+    void			setQuestSign(bool shown);
+    bool			hasQuestSign() const;
+
     void			restoreDefaultDirection() {
         mDirection = mDefaultDirection;
     }

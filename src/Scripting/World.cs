@@ -43,6 +43,9 @@ public static class World
     /// <summary>No creatures' lairs come near this place, until it is said that they may again.</summary>
     public static void KeepClear(Vector3 place, bool clear = true) => Zone.Call("keep_clear", place.X, place.Z, clear);
 
+    /// <summary>Whether one can walk straight from here to there in the open: no wall, no water, not steep.</summary>
+    public static bool FreeWay(Vector3 from, Vector3 to) => Zone.Call("free_way", from.X, from.Z, to.X, to.Z).Yes;
+
     public static float GroundHeight(float x, float z) => (float)Zone.Call("ground_height", x, z).Number;
 
     private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);

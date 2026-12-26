@@ -43,6 +43,7 @@ ActiveConversation::ActiveConversation(Conversation* baseConv,PlayerObject* play
     mTTCustom		= L"";
     mTTStfFile		= "";
     mTTStfVariable	= "";
+    mTUCustom		= L"";
     mTOCustom		= L"";
     mTOStfFile		= "";
     mTOStfVariable	= "";

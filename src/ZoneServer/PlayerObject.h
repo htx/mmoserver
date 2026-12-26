@@ -450,6 +450,9 @@ class PlayerObject : public CreatureObject
         // what he has with him; once for each death. storedClone: at the facility that
         // has his clone data. The pools are full after it but for the wounds.
         void				payForDeath(bool storedClone);
+        // Dead, he gets up where he lies, with this much of his health, action and mind, and pays
+        // nothing. False if he isn't dead.
+        bool				revive(float part);
         // Shows what lost condition, once he sees something again.
         void				tellWear();
 

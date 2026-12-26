@@ -80,6 +80,45 @@ public abstract class Script
     protected void OnUse(int itemType, Action<Player, Item> used) => ScriptHost.InCharge(this, (Question.UseItem, (ulong)itemType), used);
 
     /// <summary>
+    /// The same with an entry of its own in the item's menu, "@file:key", instead of Use; also for clothes and jewelry,
+    /// worn or not, and for a player who is dead.
+    /// </summary>
+    protected void OnUse(int itemType, string menu, Action<Player, Item> used)
+    {
+        Zone.Call("item_menu", itemType, menu);
+        OnUse(itemType, used);
+    }
+
+    /// <summary>A container of this script's (<see cref="Put(string, ValueTuple{string, string}, Place, string, int, int)"/>): whether it opens for this player.</summary>
+    protected void OnOpen(WorldObject thing, Func<Player, bool> opens) => ScriptHost.InCharge(this, (Question.OpenThing, thing.Id), opens);
+
+    /// <summary>A player puts something of his into it. It is still in his inventory: the script takes it, or says why not.</summary>
+    protected void OnPut(WorldObject thing, Action<Player, Item> put) => ScriptHost.InCharge(this, (Question.PutInto, thing.Id), put);
+
+    /// <summary>
+    /// A player takes this thing: out of a container of the script's, or off a corpse (<see cref="Npc.Carry"/>). Off a corpse: true, and it
+    /// is gone from there, the script gives him what he gets; false, and it stays, the script says why. Out of a container the script does all.
+    /// </summary>
+    protected void OnTake(WorldObject thing, Func<Player, bool> takes) => ScriptHost.InCharge(this, (Question.TakeThing, thing.Id), takes);
+
+    /// <summary>
+    /// A window with a list, from which the player chooses a line: its number from 0, or null if he doesn't. The texts can be "@file:key".
+    /// </summary>
+    protected async Task<int?> Choose(Player player, string title, string prompt, IEnumerable<string> lines, string ok = "@ok", string cancel = "@cancel")
+    {
+        ulong window = Zone.Call("player_list", player.Id, title, prompt, string.Join('\n', lines), ok, cancel).Integer;
+        TimeSpan until = World.Time + TimeSpan.FromMinutes(10);
+        while (window != 0 && player.Exists && World.Time < until)
+        {
+            if (await WaitEvent("list_answered", player.Id, TimeSpan.FromSeconds(30)) is { } answer && (ulong)answer.Number("window") == window)
+            {
+                return answer.Number("line") is >= 0 and double line ? (int)line : null;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
     /// A new NPC, from the templates (non_persistent_npcs). It goes when the
     /// script stops. Null if the zone couldn't make it.
     /// </summary>
@@ -109,14 +148,21 @@ public abstract class Script
 
     /// <summary>
     /// A thing of the client's ("object/tangible/...") that can be used (<see cref="OnUse(WorldObject, Action{Player})"/>),
-    /// with a name from its string files. It goes when the script stops.
+    /// with a name from its string files. It goes when the script stops. <paramref name="menu"/> is what its menu calls the use ("@file:key").
+    /// One that <paramref name="holds"/> something is opened instead (<see cref="OnOpen"/>, <see cref="OnPut"/>). What
+    /// is static ("object/static/...") is only to be seen, and in the way. To one with a <paramref name="conversation"/>
+    /// a player can speak as to an NPC (<see cref="Converse"/>): an intercom.
     /// </summary>
-    protected WorldObject Put(string template, (string File, string Key) name, Place place)
+    protected WorldObject Put(string template, (string File, string Key) name, Place place, string menu = "", int holds = 0, int conversation = 0)
     {
-        WorldObject thing = new(Zone.Call("thing_create", template, name.File, name.Key, place.Cell, place.Position.X, place.Position.Y, place.Position.Z, place.Facing).Integer);
+        WorldObject thing = new(Zone.Call("thing_create", template, name.File, name.Key, place.Cell, place.Position.X, place.Position.Y, place.Position.Z,
+            place.Facing, menu, holds, conversation).Integer);
         ScriptHost.Own(this, thing).Ready = true;
         return thing;
     }
+
+    /// <summary>A thing in one of the script's containers (<see cref="OnTake"/>).</summary>
+    protected WorldObject Put(string template, (string File, string Key) name, WorldObject inside) => Put(template, name, new Place(inside.Id, default));
 
     /// <summary>Raises an event for every script; delivered with the next tick.</summary>
     protected static void Raise(ScriptEvent e) => ScriptHost.Raise(e);

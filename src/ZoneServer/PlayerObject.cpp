@@ -1745,6 +1745,36 @@ void PlayerObject::clone(uint64 parentId, const glm::quat& dir, const glm::vec3&
 
 //=============================================================================
 
+bool PlayerObject::revive(float part)
+{
+    if (!isDead())
+    {
+        return false;
+    }
+    gWorldManager->removePlayerObjectForTimedCloning(mId);
+    gUIManager->closeWindowsOfType(this, SUI_Window_CloneSelect_ListBox);
+
+    // as clone(): the Dead posture lets nobody out by itself
+    states.unblock();
+    states.clearAllStates();
+    if (gCombatManager)
+    {
+        gCombatManager->clearSelfBuffs(this);
+    }
+    states.setPosture(CreaturePosture_Upright);
+    states.setLocomotion(CreatureLocomotion_Standing);
+    mOwesForDeath = false;
+    mHam.setMainPools(part);
+    gStateManager.setCurrentPostureState(this, CreaturePosture_Upright);
+    gMessageLib->sendCurrentHitpointDeltasCreo6_Full(this);
+    updateMovementProperties();
+    mHam.updateRegenRates();
+    mHam.checkForRegen();
+    return true;
+}
+
+//=============================================================================
+
 void PlayerObject::killedBy(CreatureObject* killer)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(killer);

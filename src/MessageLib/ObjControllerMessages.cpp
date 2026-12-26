@@ -1175,7 +1175,7 @@ bool MessageLib::sendNPCDialogMessage(ActiveConversation* av,PlayerObject* targe
     {
         uint32	realSize = av->getTOStfFile().getLength() + av->getTOStfVariable().getLength() + currentPage->mStfFile.getLength() + currentPage->mStfVariable.getLength();
 
-        mMessageFactory->addUint32(43 + ((uint32)ceil(((double)realSize) / 2.0)) + av->getTOCustom().getLength());
+        mMessageFactory->addUint32(43 + ((uint32)ceil(((double)realSize) / 2.0)) + av->getTOCustom().getLength() + av->getTTCustom().getLength() + av->getTUCustom().getLength());
         mMessageFactory->addUint16(0);
 
         if(realSize % 2)
@@ -1188,13 +1188,17 @@ bool MessageLib::sendNPCDialogMessage(ActiveConversation* av,PlayerObject* targe
         mMessageFactory->addString(currentPage->mStfFile);
         mMessageFactory->addUint32(0);
         mMessageFactory->addString(currentPage->mStfVariable);
-        mMessageFactory->addUint32(0);
+        // %TU and %TT: an object, a text of the client's, a text of ours
+        for(const BString& custom : {av->getTUCustom(), av->getTTCustom()})
+        {
+            mMessageFactory->addUint64(0);
+            mMessageFactory->addString(BString(""));
+            mMessageFactory->addUint32(0);
+            mMessageFactory->addString(BString(""));
+            mMessageFactory->addString(custom);
+        }
+        // %TO
         mMessageFactory->addUint64(0);
-        mMessageFactory->addUint64(0);
-        mMessageFactory->addUint64(0);
-        mMessageFactory->addUint64(0);
-        mMessageFactory->addUint64(0);
-        mMessageFactory->addUint32(0);
         mMessageFactory->addString(av->getTOStfFile());
         mMessageFactory->addUint32(0);
         mMessageFactory->addString(av->getTOStfVariable());

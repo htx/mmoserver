@@ -210,6 +210,28 @@ bool seenAt(const TrailPoint& spot)
     return false;
 }
 
+// The way from one place to another onto a trail, as far as one is known: from there it is a jump.
+void layWay(common::FollowTrail* trail, TrailPoint at, const TrailPoint& to)
+{
+    trail->add(at);
+    for (int i = 0; i < 40 && at.to(to) > 0.5f; ++i)
+    {
+        TrailPoint next = to;
+        if (!nextOnWay(at, to, &next) || (next.to(at) < 0.05f && next.room == at.room))
+        {
+            break;
+        }
+        trail->add(next);
+        at = next;
+    }
+    if (at.to(to) > 0.5f || at.room != to.room)
+    {
+        TrailPoint there = to;
+        there.jump = true;
+        trail->add(there);
+    }
+}
+
 void tell(const char* what, uint64 npc, uint64 player)
 {
     gScriptEngine->raiseEvent(ScriptEvent(what, npc, player));
@@ -224,7 +246,7 @@ Followers& Followers::Instance()
     return instance;
 }
 
-void Followers::follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt)
+void Followers::follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt, float behind)
 {
     if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(npc))
     {
@@ -233,7 +255,9 @@ void Followers::follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt)
     Following following;
     following.leader = playerId;
     following.arriveAt = arriveAt;
+    following.behind = behind > 0.0f ? behind : kBeside;
     mFollowing[npc->getId()] = following;
+    mWalking.erase(npc->getId());
 }
 
 void Followers::stay(uint64 npcId, bool stays)
@@ -249,6 +273,35 @@ void Followers::stay(uint64 npcId, bool stays)
 void Followers::stop(uint64 npcId)
 {
     mFollowing.erase(npcId);
+    mWalking.erase(npcId);
+}
+
+void Followers::walk(CreatureObject* npc, uint64 room, const glm::vec3& place, float speed)
+{
+    Object* building = buildingOf(room);
+    Walking walking;
+    walking.goal = pointAt(building ? BuildingCollision::fromBuilding(building, place) : place, room);
+    walking.speed = std::min(std::max(speed, 0.3f), kFastest);
+    layWay(&walking.trail, whereIs(npc), walking.goal);
+    mFollowing.erase(npc->getId());
+    mWalking[npc->getId()] = walking;
+}
+
+bool Followers::_walk(CreatureObject* npc, Walking& it)
+{
+    const float able = gCombatManager->waitsToStand(npc) ? 0.0f : gCombatManager->speedLeft(npc);
+    TrailPoint me = whereIs(npc);
+    if (able > 0.0f && !it.trail.walk(&me, it.speed * able * kPeriod / 1000.0f))
+    {
+        me = it.goal;
+    }
+    _moveTo(npc, me);
+    if (me.to(it.goal) > 0.3f || me.room != it.goal.room)
+    {
+        return true;
+    }
+    tell("npc_arrived", npc->getId(), 0);
+    return false;
 }
 
 uint64 Followers::leaderOf(uint64 npcId) const
@@ -285,6 +338,18 @@ void Followers::process()
         else
         {
             it = mFollowing.erase(it);
+        }
+    }
+    for (auto it = mWalking.begin(); it != mWalking.end();)
+    {
+        CreatureObject* npc = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(it->first));
+        if (npc && !npc->isDead() && _walk(npc, it->second))
+        {
+            ++it;
+        }
+        else
+        {
+            it = mWalking.erase(it);
         }
     }
 }
@@ -364,7 +429,7 @@ bool Followers::_process(CreatureObject* npc, Following& it)
     }
     else
     {
-        const float speed = std::min((behind - (fight ? kFromFight : kBeside)) / kPerSpeed, kFastest) * able;
+        const float speed = std::min((behind - (fight ? kFromFight : it.behind)) / kPerSpeed, kFastest) * able;
         if (speed > kSlowest)
         {
             walks = it.trail.walk(&me, speed * seconds);
@@ -399,25 +464,7 @@ bool Followers::_process(CreatureObject* npc, Following& it)
 // No trail yet, or none any more: a way to him, as far as one is known.
 void Followers::_join(CreatureObject* npc, PlayerObject* leader, Following& it)
 {
-    const TrailPoint him = whereIs(leader);
-    TrailPoint at = whereIs(npc);
-    it.trail.add(at);
-    for (int i = 0; i < 40 && at.to(him) > 0.5f; ++i)
-    {
-        TrailPoint next = him;
-        if (!nextOnWay(at, him, &next) || (next.to(at) < 0.05f && next.room == at.room))
-        {
-            break;
-        }
-        it.trail.add(next);
-        at = next;
-    }
-    if (at.to(him) > 0.5f || at.room != him.room)
-    {
-        TrailPoint there = him;
-        there.jump = true;
-        it.trail.add(there);
-    }
+    layWay(&it.trail, whereIs(npc), whereIs(leader));
 }
 
 // Straight on where that is shorter: he has walked in a circle, or come back.

@@ -3,7 +3,8 @@ namespace Mmo.Scripting;
 /// <summary>
 /// The talk of the NPCs with this conversation. Its pages and answers are the
 /// database's (conversation_pages, conversation_options); this says where it
-/// begins and what its answers do.
+/// begins and what its answers do. An NPC that is to go because of an answer goes later, not
+/// while it is asked here.
 /// </summary>
 public interface IConversation
 {

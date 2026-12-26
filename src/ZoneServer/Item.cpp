@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Item.h"
 #include "LearnedSchematics.h"
+#include "ScriptedItem.h"
 #include "PlayerObject.h"
 #include "SlicingManager.h"
 #include "WorldManager.h"
@@ -105,6 +106,10 @@ void Item::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCou
     {
         mRadialMenu = gSlicingManager->menuFor(player, this);
     }
+    if (RadialMenuPtr scripts = ScriptedItem::menuFor(this))
+    {
+        mRadialMenu = scripts;
+    }
     // a schematic to learn
     if (RadialMenuPtr learn = gLearnedSchematics->menuFor(this))
     {
@@ -138,7 +143,7 @@ void Item::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
         default:
             // it may be used up: nothing of it after that
-            if (gLearnedSchematics->menuChosen(player, this, messageType))
+            if (ScriptedItem::menuChosen(player, this, messageType) || gLearnedSchematics->menuChosen(player, this, messageType))
             {
                 return;
             }

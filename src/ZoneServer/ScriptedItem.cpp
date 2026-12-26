@@ -27,8 +27,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ScriptedItem.h"
 
+#include "ConversationManager.h"
 #include "PlayerObject.h"
+#include "ScriptedNpc.h"
 #include "ScriptEngine/ScriptEngine.h"
+
+#include <algorithm>
+#include <map>
+#include <string>
 
 bool ScriptedItem::is(uint32 itemType)
 {
@@ -57,15 +63,103 @@ void ScriptedItem::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
     Item::handleObjectMenuSelect(messageType, srcObject);
 }
 
+//=============================================================================
+
+namespace {
+std::map<uint32, std::string>& menuTexts()
+{
+    static std::map<uint32, std::string> texts;
+    return texts;
+}
+}
+
+void ScriptedItem::setMenuText(uint32 itemType, const std::string& text)
+{
+    menuTexts()[itemType] = text;
+}
+
+RadialMenuPtr ScriptedItem::menuFor(Item* item)
+{
+    const auto text = menuTexts().find(item->getItemType());
+    if(text == menuTexts().end() || !is(item->getItemType()))
+    {
+        return RadialMenuPtr();
+    }
+    // after the client's own entries (wear, destroy)
+    RadialMenuPtr menu(new RadialMenu());
+    uint8 last = 0;
+    if(MenuItemList* own = item->getMenuList())
+    {
+        for(const MenuItem* entry : *own)
+        {
+            menu->addItem(entry->sItem, entry->sSubMenu, static_cast<RadialIdentifier>(entry->sIdentifier), entry->sOption);
+            last = std::max(last, entry->sItem);
+        }
+    }
+    menu->addItem(last + 1, 0, radId_serverMenu1, radAction_ObjCallback, text->second.c_str());
+    return menu;
+}
+
+bool ScriptedItem::menuChosen(PlayerObject* player, Item* item, uint8 messageType)
+{
+    int64_t done = 0;
+    return messageType == radId_serverMenu1 && menuTexts().count(item->getItemType())
+        && gScriptEngine->dotNet().ask(ScriptQuestion::UseItem, {item->getId(), player->getId(), item->getItemType()}, done);
+}
+
+//=============================================================================
+
+namespace {
+class ThingsVoice : public ScriptedNpc
+{
+public:
+    // it doesn't turn to anybody
+    virtual void	prepareConversation(PlayerObject* player) {}
+    virtual void	stopConversation(PlayerObject* player) {}
+    virtual void	restorePosition(PlayerObject* player) {}
+};
+// the client's "conversable" among an object's options
+const uint32 kConversable = 0x8;
+}
+
 ScriptedThing::ScriptedThing()
 {
     mTanGroup = TanGroup_None;
     mTanType = TanType_None;
 }
 
+ScriptedThing::~ScriptedThing()
+{
+    if(mVoice)
+    {
+        gConversationManager->forget(mVoice.get());
+    }
+}
+
+void ScriptedThing::setConversation(uint32 conversation)
+{
+    mVoice.reset(new ThingsVoice());
+    mVoice->setId(getId());
+    mVoice->setParentId(getParentId());
+    mVoice->mPosition = mPosition;
+    mVoice->addInternalAttribute("base_conversation", std::to_string(conversation));
+    setTypeOptions(getTypeOptions() | kConversable);
+}
+
 void ScriptedThing::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
     mRadialMenu = RadialMenuPtr(new RadialMenu());
-    mRadialMenu->addItem(1, 0, radId_itemUse, radAction_ObjCallback, "");
+    if(mVoice)
+    {
+        mRadialMenu->addItem(1, 0, radId_converseStart, radAction_Default, "");
+    }
+    else if(getCapacity())
+    {
+        mRadialMenu->addItem(1, 0, radId_itemOpen, radAction_Default, "");
+    }
+    else
+    {
+        mRadialMenu->addItem(1, 0, mMenuText.empty() ? radId_itemUse : radId_serverMenu1, radAction_ObjCallback, mMenuText.c_str());
+    }
     mRadialMenu->addItem(2, 0, radId_examine, radAction_Default, "");
 }

@@ -85,6 +85,15 @@ public:
         mTOStfVariable = "";
         mTOCustom = custom;
     }
+    void					setTTCustom(const wchar_t* custom) {
+        mTTCustom = custom;
+    }
+    void					setTUCustom(const wchar_t* custom) {
+        mTUCustom = custom;
+    }
+    BString					getTUCustom() {
+        return mTUCustom;
+    }
     BString					getTTStfFile() {
         return mTTStfFile;
     }
@@ -127,6 +136,7 @@ private:
     BString				mTTStfVariable;
     BString				mTTCustom;
     uint64				mTTId;
+    BString				mTUCustom;
     BString				mTOStfFile;
     BString				mTOStfVariable;
     BString				mTOCustom;

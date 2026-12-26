@@ -48,6 +48,7 @@ class ConversationPage;
 class ConversationOption;
 class PlayerObject;
 class NPCObject;
+class CreatureObject;
 
 //=========================================================================================
 
@@ -98,6 +99,8 @@ public:
     void							startConversation(NPCObject* npc,PlayerObject* player);
     void							stopConversation(PlayerObject* player,bool sendStop = false);
     void							updateConversation(uint32 selectId,PlayerObject* player);
+    // The NPC, or the player, is about to be destroyed: nobody talks to him any more.
+    void							forget(const CreatureObject* creature);
 
     Conversation*					getConversation(uint32 id);
     ActiveConversation*				getActiveConversation(uint64 id);

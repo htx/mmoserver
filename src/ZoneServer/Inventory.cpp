@@ -173,6 +173,10 @@ std::vector<Item*> Inventory::belongings()
 bool Inventory::wearsOut(Item* item)
 {
     const uint32 family = item->getItemFamily();
+    if (item->hasInternalAttribute("no_wear"))
+    {
+        return false;
+    }
     return family == ItemFamily_Wearable || family == ItemFamily_SurveyTools || family == ItemFamily_CraftingTools;
 }
 

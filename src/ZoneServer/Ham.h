@@ -208,6 +208,8 @@ public:
 
     // fill health, action and mind up to their maximum less wounds (cloning)
     void			restoreMainPools();
+    // This much of each main pool, at least 1 point (0.1: a tenth)
+    void			setMainPools(float part);
 
     TargetStats		mTargetStats;
 

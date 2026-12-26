@@ -314,6 +314,7 @@ void WorldManager::destroyObject(Object* object)
 		case ObjType_Player:
 		{
 			PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+			gConversationManager->forget(player);
 
 			// whatever the way out was, the partner of a trade must not wait for him
 			gTradeManager->abortTrade(player);
@@ -391,6 +392,7 @@ void WorldManager::destroyObject(Object* object)
 		case ObjType_Creature:
 		{
 			CreatureObject* creature = dynamic_cast<CreatureObject*>(object);
+			gConversationManager->forget(creature);
 
 			// remove any timers we got running
 			removeCreatureHamToProcess(creature->getHam()->getTaskId());

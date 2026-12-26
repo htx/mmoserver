@@ -153,7 +153,7 @@ void UIManager::_processEventNotification(Message* message,DispatchClient* clien
 
 void UIManager::_openWindow(UIWindow* window,PlayerObject* playerObject)
 {
-    _closeWindowsOfType(playerObject,window->getWindowType());
+    closeWindowsOfType(playerObject,window->getWindowType());
 
     uint32 id = window->getId();
     mUIWindows.insert(id,window);
@@ -163,7 +163,7 @@ void UIManager::_openWindow(UIWindow* window,PlayerObject* playerObject)
     window->sendCreate();
 }
 
-void UIManager::_closeWindowsOfType(PlayerObject* playerObject,uint8 windowType)
+void UIManager::closeWindowsOfType(PlayerObject* playerObject,uint8 windowType)
 {
     if(!playerObject || windowType == SUI_Window_MessageBox || windowType == SUI_Window_ListBox || windowType == SUI_Window_InputBox)
         return;
@@ -205,7 +205,7 @@ void UIManager::createNewMessageBox(UICallback* callback,const int8* eventStr,co
 // create a listbox
 //
 
-uint32 UIManager::createNewListBox(UICallback* callback,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,ui_window_types windowType,uint8 lbType, uint64 object, float distance, void* container)
+uint32 UIManager::createNewListBox(UICallback* callback,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,ui_window_types windowType,uint8 lbType, uint64 object, float distance, void* container, const std::string& ok, const std::string& cancel)
 {
     if((!distance)&&object)
     {
@@ -214,7 +214,7 @@ uint32 UIManager::createNewListBox(UICallback* callback,const int8* eventStr,BSt
 
     uint32 lbId = _getFreeId();
 
-    UIListBox* listBox =  new UIListBox(callback,lbId,windowType,eventStr,caption,prompt,dataItems,playerObject,lbType,distance, object, container);
+    UIListBox* listBox =  new UIListBox(callback,lbId,windowType,eventStr,caption,prompt,dataItems,playerObject,lbType,distance, object, container, ok, cancel);
 
     _openWindow(listBox,playerObject);
     return lbId;

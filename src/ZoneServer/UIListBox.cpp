@@ -38,8 +38,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //================================================================================
 
-UIListBox::UIListBox(UICallback* callback,uint32 id,uint8 windowType,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,uint8 lbType, float distance, uint64 object, void* container)
-    : UIWindow(callback,id,windowType,"Script.listBox",eventStr,container),mLbType(lbType)
+UIListBox::UIListBox(UICallback* callback,uint32 id,uint8 windowType,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,uint8 lbType, float distance, uint64 object, void* container, const std::string& ok, const std::string& cancel)
+    : UIWindow(callback,id,windowType,"Script.listBox",eventStr,container),mLbType(lbType),mOk(ok),mCancel(cancel)
 {
     mDistance	= distance;
     mObjectID	= object;
@@ -274,8 +274,8 @@ void UIListBox::_initChildren()
 
     case SUI_LB_OKCANCEL:
     {
-        mChildElements.push_back(new UIButton(0,"btnCancel",true,"@cancel"));
-        mChildElements.push_back(new UIButton(0,"btnOk",true,"@ok"));
+        mChildElements.push_back(new UIButton(0,"btnCancel",true,mCancel.c_str()));
+        mChildElements.push_back(new UIButton(0,"btnOk",true,mOk.c_str()));
     }
     break;
 

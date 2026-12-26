@@ -237,6 +237,7 @@ Object* NonPersistentNpcFactory::_createNpc(const Request& request)
     npc->setRespawnDelay(request.respawnDelay);
 
     NpcTemplates::addAttributes(npc, npcTemplate->attributes);
+    npc->setQuestSign(npc->hasInternalAttribute("quest_sign"));
     return npc;
 }
 

@@ -593,6 +593,9 @@ bool MessageLib::sendCreateStaticObject(TangibleObject* tangible, PlayerObject* 
     }
 
     sendCreateObjectByCRC(tangible, target, false);
+    if(tangible->getParentId()) {
+        sendContainmentMessage(tangible->getId(), tangible->getParentId(), 0xffffffff, target);
+    }
     sendBaselinesSTAO_3(tangible, target);
     sendBaselinesSTAO_6(tangible, target);
     sendEndBaselines(tangible->getId(), target);

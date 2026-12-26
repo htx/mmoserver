@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ScriptFunctions.h"
 
+#include "ActiveConversation.h"
 #include "AttackableCreature.h"
 #include "AttackableStaticNpc.h"
 #include "Badge.h"
@@ -36,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CharSheetManager.h"
 #include "Container.h"
 #include "ContainerManager.h"
+#include "ConversationManager.h"
 #include "Datapad.h"
 #include "EntertainerManager.h"
 #include "FactionManager.h"
@@ -56,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SpatialIndexManager.h"
 #include "TradeManager.h"
 #include "Tutorial.h"
+#include "UIManager.h"
 #include "WaypointObject.h"
 #include "WorldManager.h"
 
@@ -226,19 +229,38 @@ uint64 createBuilding(const std::string& model, const glm::vec3& position, float
     return id;
 }
 
-// Something that can be used (Script.OnUse), until it is destroyed.
-uint64 createThing(const std::string& model, const std::string& nameFile, const std::string& name, uint64 cellId, const glm::vec3& position, float facing)
+// Something that can be used (Script.OnUse), until it is destroyed; one that holds so many
+// things opens instead (Script.OnOpen), one with a conversation speaks. `parentId`: a room, or a container of a script's.
+uint64 createThing(const std::string& model, const std::string& nameFile, const std::string& name, uint64 parentId, const glm::vec3& position,
+                   float facing, const std::string& menuText, uint16 holds, uint32 conversation)
 {
     ScriptedThing* thing = new ScriptedThing();
     thing->setId(gWorldManager->getRandomNpId());
     thing->setModelString(model.c_str());
     thing->setNameFile(nameFile.c_str());
     thing->setName(name.c_str());
-    thing->setParentId(cellId);
+    thing->setParentId(parentId);
     thing->mPosition = position;
     thing->mDirection = turned(facing);
+    thing->setMenuText(menuText);
+    thing->setCapacity(holds);
+    if(conversation)
+    {
+        thing->setConversation(conversation);
+    }
+    if(model.compare(0, 14, "object/static/") == 0)
+    {
+        // nothing but its shape: the client wants to know no more
+        thing->setTangibleGroup(TanGroup_Static);
+    }
     gWorldManager->addObject(thing, true);
-    if(CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(cellId)))
+    if(ScriptedThing* container = dynamic_cast<ScriptedThing*>(gWorldManager->getObjectById(parentId)))
+    {
+        container->addObjectSecure(thing);
+        gContainerManager->createObjectToRegisteredPlayers(container, thing);
+        return thing->getId();
+    }
+    if(CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(parentId)))
     {
         cell->addObjectSecure(thing);
     }
@@ -314,12 +336,18 @@ const Named kFunctions[] = {
     {"keep_clear", [] (const Values& in, Answer&) {
         NpcManager::Instance()->wildLairs().keepClear(glm::vec3(in.number(0), 0.0f, in.number(1)), in.yes(2));
     }},
+    {"free_way", [] (const Values& in, Answer& out) {
+        const auto ground = [] (float x, float z) { return glm::vec3(x, gHeightmap ? gHeightmap->getHeight(x, z) : 0.0f, z); };
+        const glm::vec3 from = ground(in.number(0), in.number(1)), to = ground(in.number(2), in.number(3));
+        out = gHeightmap && !gHeightmap->isWater(to.x, to.z) && std::fabs(to.y - from.y) < 0.6f * glm::distance(from, to) && gBuildingCollision->straightWay(from, to);
+    }},
     {"ground_height", [] (const Values& in, Answer& out) { out = gHeightmap ? gHeightmap->getHeight(in.number(0), in.number(1)) : 0.0f; }},
     {"building_create", [] (const Values& in, Answer& out) {
         out = createBuilding(in.text(0), glm::vec3(in.number(1), in.number(2), in.number(3)), in.number(4));
     }},
     {"thing_create", [] (const Values& in, Answer& out) {
-        out = createThing(in.text(0), in.text(1), in.text(2), in.id(3), glm::vec3(in.number(4), in.number(5), in.number(6)), in.number(7));
+        out = createThing(in.text(0), in.text(1), in.text(2), in.id(3), glm::vec3(in.number(4), in.number(5), in.number(6)), in.number(7),
+                          in.text(8), static_cast<uint16>(in.integer(9)), static_cast<uint32>(in.integer(10)));
     }},
 
     // anything
@@ -352,6 +380,14 @@ const Named kFunctions[] = {
                                      static_cast<uint8>(in.integer(5)), static_cast<uint8>(in.integer(6)), static_cast<uint8>(in.integer(7)));
         }
     }},
+    // One of the client's effects at it, for one player or for all who see it.
+    {"object_effect", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(1);
+        if(in.object(0) && (player || !in.id(1)))
+        {
+            gMessageLib->sendPlayClientEffectObjectMessage(in.text(2), "", in.object(0), player);
+        }
+    }},
     {"container_count", [] (const Values& in, Answer& out) {
         int32 count = 0;
         if(Container* container = in.as<Container>(0))
@@ -381,7 +417,7 @@ const Named kFunctions[] = {
     {"creature_points", [] (const Values& in, Answer& out) {
         static const uint8 bars[] = {HamBar_Health, HamBar_Action, HamBar_Mind};
         CreatureObject* creature = in.as<CreatureObject>(0);
-        out = creature && in.id(1) < 3 ? creature->getHam()->getPropertyValue(bars[in.id(1)], HamProperty_CurrentHitpoints) : 0;
+        out = creature && in.id(1) < 3 ? creature->getHam()->getPropertyValue(bars[in.id(1)], in.yes(2) ? HamProperty_MaxHitpoints : HamProperty_CurrentHitpoints) : 0;
     }},
     {"creature_say", [] (const Values& in, Answer&) {
         CreatureObject* creature = in.as<CreatureObject>(0);
@@ -437,6 +473,14 @@ const Named kFunctions[] = {
         if(CreatureObject* creature = in.as<CreatureObject>(0))
         {
             creature->die();
+        }
+    }},
+    // This much from each main pool; it may be the end of him.
+    {"creature_harm", [] (const Values& in, Answer&) {
+        CreatureObject* creature = in.as<CreatureObject>(0);
+        if(creature && !creature->isDead() && !creature->isIncapacitated())
+        {
+            creature->getHam()->damageMainPools(MainPools{{in.integer(1), in.integer(2), in.integer(3)}});
         }
     }},
     // Into a fight, with those of its kind around.
@@ -559,6 +603,10 @@ const Named kFunctions[] = {
         const bool dance = player && player->getPerformingState() == PlayerPerformance_Dance;
         const PerformanceStruct* going = music || dance ? static_cast<const PerformanceStruct*>(player->getPerformance()) : NULL;
         out = going ? std::string(music ? "music:" : "dance:") + going->performanceName : std::string();
+    }},
+    {"player_cash", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->getInventory() ? static_cast<int32>(player->getInventory()->getCredits()) : 0;
     }},
     {"player_pay", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
@@ -727,6 +775,37 @@ const Named kFunctions[] = {
         }
         gMessageLib->sendQuestJournalUpdate(player, journal);
     }},
+    // What the page of the client's texts leaves open where he is spoken to just now.
+    {"conversation_fill", [] (const Values& in, Answer&) {
+        if(ActiveConversation* talk = gConversationManager->getActiveConversation(in.id(0)))
+        {
+            talk->setTTCustom(wide(in.text(1)).c_str());
+            talk->setTUCustom(wide(in.text(2)).c_str());
+            talk->setTOCustom(wide(in.text(3)).c_str());
+        }
+    }},
+    // A window with a list to choose from: title, text, the lines, its two buttons. Its number;
+    // the event list_answered has the line.
+    {"player_list", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = uint64(0);
+        if(player && player->isConnected())
+        {
+            BStringVector lines;
+            std::istringstream text(in.text(3));
+            for(std::string line; std::getline(text, line);)
+            {
+                lines.push_back(BString(line.c_str()));
+            }
+            out = uint64(gUIManager->createNewListBox(&ScriptFunctions::Instance(), "handleScriptList", BString(in.text(1).c_str()), BString(in.text(2).c_str()),
+                                                      lines, player, SUI_Window_ListBox, SUI_LB_OKCANCEL, 0, 0, NULL, in.text(4), in.text(5)));
+        }
+    }},
+    // From the dead, with this much of health, action and mind.
+    {"player_revive", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->revive(in.number(1));
+    }},
     {"player_hud", [] (const Values& in, Answer&) {
         if(PlayerObject* player = in.as<PlayerObject>(0))
         {
@@ -759,15 +838,46 @@ const Named kFunctions[] = {
         spawn.name = in.text(9);
         out = ScriptFunctions::Instance().createNpc(in.id(0), spawn);
     }},
-    {"npc_carry", [] (const Values& in, Answer&) {
-        ScriptFunctions::Instance().carry(in.id(0), static_cast<uint32>(in.integer(1)), in.id(2));
+    {"npc_carry", [] (const Values& in, Answer& out) {
+        out = ScriptFunctions::Instance().carry(in.id(0), static_cast<uint32>(in.integer(1)), in.id(2));
+    }},
+    // Fights nobody and can't be attacked, but spoken to; or the other way round.
+    {"npc_calm", [] (const Values& in, Answer&) {
+        if(AttackableCreature* npc = in.as<AttackableCreature>(0))
+        {
+            npc->setCalm(in.yes(1));
+        }
+    }},
+    {"npc_walk", [] (const Values& in, Answer&) {
+        CreatureObject* npc = in.as<CreatureObject>(0);
+        if(npc && !npc->isDead())
+        {
+            gFollowers.walk(npc, in.id(1), glm::vec3(in.number(2), in.number(3), in.number(4)), in.number(5));
+        }
+    }},
+    {"npc_face", [] (const Values& in, Answer&) {
+        AttackableCreature* npc = in.as<AttackableCreature>(0);
+        if(npc && in.object(1))
+        {
+            npc->faceTo(in.object(1));
+        }
+    }},
+    {"npc_has_quest", [] (const Values& in, Answer& out) {
+        NPCObject* npc = in.as<NPCObject>(0);
+        out = npc && npc->hasQuestSign();
+    }},
+    {"npc_set_quest", [] (const Values& in, Answer&) {
+        if(NPCObject* npc = in.as<NPCObject>(0))
+        {
+            npc->setQuestSign(in.yes(1));
+        }
     }},
     {"npc_follow", [] (const Values& in, Answer& out) {
         CreatureObject* npc = in.as<CreatureObject>(0);
         out = npc && !npc->isDead() && in.as<PlayerObject>(1);
         if(out.value.integer)
         {
-            gFollowers.follow(npc, in.id(1), in.id(2));
+            gFollowers.follow(npc, in.id(1), in.id(2), in.number(3));
         }
     }},
     {"npc_stay", [] (const Values& in, Answer&) { gFollowers.stay(in.id(0), in.yes(1)); }},
@@ -776,6 +886,28 @@ const Named kFunctions[] = {
     {"item_type", [] (const Values& in, Answer& out) {
         Item* item = in.as<Item>(0);
         out = item ? static_cast<int32>(item->getItemType()) : 0;
+    }},
+    // An entry of the item's menu that uses it (Script.OnUse).
+    {"item_menu", [] (const Values& in, Answer&) { ScriptedItem::setMenuText(static_cast<uint32>(in.integer(0)), in.text(1)); }},
+    // What it is called in the table attributes; the client shows those that aren't internal.
+    {"item_value", [] (const Values& in, Answer& out) {
+        Object* item = in.object(0);
+        const BString name(in.text(1).c_str());
+        out = item && item->hasAttribute(name) ? item->getAttribute<std::string>(name)
+            : item && item->hasInternalAttribute(name) ? item->getInternalAttribute<std::string>(name) : std::string();
+    }},
+    // Here only: the database has it already.
+    {"item_set_value", [] (const Values& in, Answer&) {
+        Object* item = in.object(0);
+        const BString name(in.text(1).c_str());
+        if(item && item->hasAttribute(name))
+        {
+            item->setAttribute(name, in.text(2));
+        }
+        else if(item && item->hasInternalAttribute(name))
+        {
+            item->setInternalAttribute(name, in.text(2));
+        }
     }},
     {"item_remove", [] (const Values& in, Answer&) {
         Item* item = in.as<Item>(0);
@@ -879,6 +1011,17 @@ int32_t ScriptFunctions::call(int32_t function, const DotNetValue* values, int32
 
 //=============================================================================
 
+void ScriptFunctions::handleUIEvent(uint32 action, int32 element, BString inputStr, UIWindow* window)
+{
+    if(window && window->getOwner())
+    {
+        gScriptEngine->raiseEvent(ScriptEvent("list_answered", window->getOwner()->getId())
+            .set("window", static_cast<double>(window->getId())).set("line", action == 0 ? static_cast<double>(element) : -1.0));
+    }
+}
+
+//=============================================================================
+
 uint64 ScriptFunctions::createNpc(uint64 templateId, const Spawn& spawn)
 {
     const uint64 id = gWorldManager->getRandomNpNpcIdSequence();
@@ -895,7 +1038,7 @@ uint64 ScriptFunctions::createNpc(uint64 templateId, const Spawn& spawn)
     return id;
 }
 
-void ScriptFunctions::carry(uint64 npcId, uint32 itemType, uint64 ownerId)
+uint64 ScriptFunctions::carry(uint64 npcId, uint32 itemType, uint64 ownerId)
 {
     const uint64 id = gWorldManager->getRandomNpId();
     if(id)
@@ -903,6 +1046,7 @@ void ScriptFunctions::carry(uint64 npcId, uint32 itemType, uint64 ownerId)
         mCarried[id] = Carried{npcId, ownerId};
         NonPersistentItemFactory::Instance()->requestObject(this, itemType, id);
     }
+    return id;
 }
 
 void ScriptFunctions::handleObjectReady(Object* object)

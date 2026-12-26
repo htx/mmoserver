@@ -30,6 +30,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Item.h"
 
+#include <memory>
+#include <string>
+
+class NPCObject;
+
 // An item whose use is a C# script's (Script.OnUse, docs/SCRIPTING.md).
 class ScriptedItem : public Item
 {
@@ -39,17 +44,35 @@ public:
 
     virtual void	prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
     virtual void	handleObjectMenuSelect(uint8 messageType, Object* srcObject);
+
+    // An entry of a script's own in the menu of all items of a type, whatever they are
+    // besides (a ring that is worn); used with it, the item is used. "@file:key".
+    static void				setMenuText(uint32 itemType, const std::string& text);
+    static RadialMenuPtr	menuFor(Item* item);
+    static bool				menuChosen(PlayerObject* player, Item* item, uint8 messageType);
 };
 
 // A thing in the world that a script has put there: its use is the script's
-// (Script.OnUse).
+// (Script.OnUse), also what goes into it and comes out of it.
 class ScriptedThing : public TangibleObject
 {
 public:
     ScriptedThing();
+    virtual ~ScriptedThing();
+
+    // What the menu calls its use ("@file:key"); empty: the client's own word.
+    void			setMenuText(const std::string& text) { mMenuText = text; }
+    // One can speak to it, as to an NPC with this conversation: it has a voice, which is
+    // nowhere to be seen, with the thing's id for the client.
+    void			setConversation(uint32 conversation);
+    NPCObject*		voice() const { return mVoice.get(); }
 
     virtual void	prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
     virtual void	prepareCustomRadialMenuInCell(CreatureObject* creatureObject, uint8 itemCount) { prepareCustomRadialMenu(creatureObject, itemCount); }
+
+private:
+    std::string					mMenuText;
+    std::unique_ptr<NPCObject>	mVoice;
 };
 
 #endif

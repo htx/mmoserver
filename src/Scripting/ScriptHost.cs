@@ -13,7 +13,10 @@ internal enum Question
     TalkTo = 4,
     UsesItem = 5,
     UseItem = 6,
-    UseThing = 7
+    UseThing = 7,
+    OpenThing = 8,
+    PutInto = 9,
+    TakeThing = 10
 }
 
 internal enum LogLevel
@@ -231,6 +234,11 @@ internal static class ScriptHost
                 return 1;
             case Question.UseThing when mInCharge.TryGetValue((question, values[0]), out var usedThing):
                 ((Action<Player>)usedThing.Handler)(new Player(values[1]));
+                return 1;
+            case Question.OpenThing or Question.TakeThing when mInCharge.TryGetValue((question, values[0]), out var may):
+                return ((Func<Player, bool>)may.Handler)(new Player(values[1])) ? 1 : 0;
+            case Question.PutInto when mInCharge.TryGetValue((question, values[0]), out var putInto):
+                ((Action<Player, Item>)putInto.Handler)(new Player(values[1]), new Item(values[2]));
                 return 1;
             case Question.UsesItem:
                 return mInCharge.ContainsKey((Question.UseItem, values[0])) ? 1 : null;

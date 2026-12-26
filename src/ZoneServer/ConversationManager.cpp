@@ -326,6 +326,29 @@ void ConversationManager::stopConversation(PlayerObject* player,bool sendStop)
 
 //=========================================================================================
 
+void ConversationManager::forget(const CreatureObject* creature)
+{
+    for (ActiveConversations::iterator it = mActiveConversations.begin(); it != mActiveConversations.end();)
+    {
+        ActiveConversation* talk = it->second;
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(it->first));
+        if (it->first != creature->getId() && talk->getNpc() != creature)
+        {
+            ++it;
+            continue;
+        }
+        if (player && talk->getNpc() == creature)
+        {
+            gMessageLib->sendStopNPCConversation(talk->getNpc(), player);
+        }
+        gScriptEngine->raiseEvent(ScriptEvent("conversation_ended", talk->getNpc()->getId(), it->first));
+        mActiveConversationPool.free(talk);
+        it = mActiveConversations.erase(it);
+    }
+}
+
+//=========================================================================================
+
 void ConversationManager::updateConversation(uint32 selectId,PlayerObject* player)
 {
     ActiveConversation* av	= getActiveConversation(player->getId());

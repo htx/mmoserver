@@ -707,3 +707,27 @@ bool NPCObject::allowedToLoot(uint64 targetId, uint64 groupId)
     return targetId == mLootBestFighter && gGroupManager->getZoneMembers(mLootAllowedById).empty();
 }
 
+//=============================================================================
+
+namespace {
+// the client's "interesting" among an object's options
+const uint32 kQuestSign = 0x800;
+}
+
+bool NPCObject::hasQuestSign() const
+{
+    return (getTypeOptions() & kQuestSign) != 0;
+}
+
+void NPCObject::setQuestSign(bool shown)
+{
+    if (shown == hasQuestSign())
+    {
+        return;
+    }
+    setTypeOptions(getTypeOptions() ^ kQuestSign);
+    for (PlayerObject* player : *getRegisteredWatchers())
+    {
+        gMessageLib->sendUpdateTypeOption(this, player);
+    }
+}

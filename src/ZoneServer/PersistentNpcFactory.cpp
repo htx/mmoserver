@@ -110,6 +110,7 @@ void PersistentNpcFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* r
     case PersistentNpcQuery_Attributes:
     {
         _buildAttributeMap(asyncContainer->mObject,result);
+        dynamic_cast<NPCObject*>(asyncContainer->mObject)->setQuestSign(asyncContainer->mObject->hasInternalAttribute("quest_sign"));
 
         if(asyncContainer->mObject->getLoadState() == LoadState_Loaded && asyncContainer->mOfCallback)
             asyncContainer->mOfCallback->handleObjectReady(asyncContainer->mObject,asyncContainer->mClient);

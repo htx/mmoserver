@@ -51,6 +51,9 @@ public class WorldObject(ulong id)
     public void FlyText(Player player, string file, string key, byte red = 255, byte green = 255, byte blue = 255, int display = 0) =>
         Zone.Call("object_fly_text", Id, player.Id, file, key, (int)red, (int)green, (int)blue, display);
 
+    /// <summary>One of the client's effects at it, for all who see it ("clienteffect/...").</summary>
+    public void ShowEffect(string effect) => Zone.Call("object_effect", Id, 0, effect);
+
     /// <summary>How many things of this player are in it (the tutorial's shared containers).</summary>
     public int CountOf(Player player) => Zone.Call("container_count", Id, player.Id).Int;
 
@@ -69,6 +72,12 @@ public class Creature(ulong id) : WorldObject(id)
     public ulong Target => Zone.Call("creature_target", Id).Integer;
 
     public int PointsOf(Pool pool) => Zone.Call("creature_points", Id, (int)pool).Int;
+
+    /// <summary>What it lacks in all three of its pools, from damage or anything else.</summary>
+    public int PointsLost => ((Pool[])[Pool.Health, Pool.Action, Pool.Mind]).Sum(p => Math.Max(0, Zone.Call("creature_points", Id, (int)p, true).Int - PointsOf(p)));
+
+    /// <summary>Takes this much from each of its pools; it can die of that.</summary>
+    public void Harm(int health, int action, int mind) => Zone.Call("creature_harm", Id, health, action, mind);
 
     /// <summary>Says a text, or "@file:key", for all around or only for one player.</summary>
     public void Say(string text, Player? to = null) => Zone.Call("creature_say", Id, to?.Id ?? 0, text, false);
@@ -142,8 +151,20 @@ public sealed class Player(ulong id) : Creature(id)
         ? new Performance(what.StartsWith("music:"), what[(what.IndexOf(':') + 1)..])
         : null;
 
+    /// <summary>The credits in the inventory.</summary>
+    public int Cash => Zone.Call("player_cash", Id).Int;
+
     /// <summary>Credits into the inventory (less than 0: out of it); false if that cannot be.</summary>
     public bool Pay(int credits) => Zone.Call("player_pay", Id, credits).Yes;
+
+    /// <summary>Brings a dead player back where he lies, with this part of his health, action and mind; false if he isn't dead.</summary>
+    public bool Revive(double part) => Zone.Call("player_revive", Id, part).Yes;
+
+    /// <summary>
+    /// What the text of the NPC the player is speaking to leaves open: %TT, %TU and %TO of a page
+    /// of <see cref="IConversation"/>. It stays until something else is filled in, or the talk ends.
+    /// </summary>
+    public void FillTalk(string target = "", string you = "", string other = "") => Zone.Call("conversation_fill", Id, target, you, other);
 
     /// <summary>Experience of a type ("combat_general"), as far as the player's limit for it allows.</summary>
     public void AddExperience(string type, int amount) => Zone.Call("player_experience", Id, type, amount);
@@ -209,15 +230,43 @@ public sealed class Player(ulong id) : Creature(id)
 
 public sealed class Npc(ulong id) : Creature(id)
 {
-    /// <summary>A melon for the corpse: a new item of this type into what the NPC carries.</summary>
-    public void Carry(int itemType, Player owner) => Zone.Call("npc_carry", Id, itemType, owner.Id);
+    /// <summary>
+    /// A melon for the corpse: a new item of this type into what the NPC carries. It is there with
+    /// the next ticks. With <see cref="Script.OnTake"/> a script gives the looter the thing itself.
+    /// </summary>
+    public Item Carry(int itemType, Player? owner = null) => new(Zone.Call("npc_carry", Id, itemType, owner?.Id ?? 0).Integer);
+
+    /// <summary>
+    /// The sign the client shows over people with a quest. All players see the same. NPCs of the
+    /// database have it with the attribute quest_sign (docs/QUESTS.md).
+    /// </summary>
+    public bool HasQuest
+    {
+        get => Zone.Call("npc_has_quest", Id).Yes;
+        set => Zone.Call("npc_set_quest", Id, value);
+    }
+
+    /// <summary>
+    /// Calm: it fights nobody, can't be attacked and can be spoken to (<see cref="Place.Calm"/>). In the
+    /// middle of a fight it gives up: the fight is over for all, it stands, and what was done to it doesn't go on.
+    /// </summary>
+    public void BeCalm(bool calm = true) => Zone.Call("npc_calm", Id, calm);
+
+    /// <summary>Walks there by itself, round walls and through doors; the event npc_arrived comes when it is there.
+    /// Metres a second: 1.5 is a walk, 5 a run.</summary>
+    public void WalkTo(Place place, double speed = 1.5) =>
+        Zone.Call("npc_walk", Id, place.Cell, place.Position.X, place.Position.Y, place.Position.Z, speed);
+
+    /// <summary>Turns to somebody.</summary>
+    public void Face(WorldObject other) => Zone.Call("npc_face", Id, other.Id);
 
     /// <summary>
     /// Follows a player from here on, a few metres behind on the way the player walks (docs/SCRIPTING.md,
     /// "Followers"). The event follower_arrived comes when it is near <paramref name="until"/>, or in it
-    /// if that is a building. False if one of them is gone.
+    /// if that is a building. Several who follow the same player walk at different distances <paramref name="behind"/> him (metres, 0: 3.5).
+    /// False if one of them is gone.
     /// </summary>
-    public bool Follow(Player player, WorldObject? until = null) => Zone.Call("npc_follow", Id, player.Id, until?.Id ?? 0).Yes;
+    public bool Follow(Player player, WorldObject? until = null, double behind = 0) => Zone.Call("npc_follow", Id, player.Id, until?.Id ?? 0, behind).Yes;
 
     /// <summary>Waits here until <see cref="ComeAlong"/>.</summary>
     public void Stay() => Zone.Call("npc_stay", Id, true);
@@ -236,6 +285,20 @@ public sealed class Item(ulong id) : WorldObject(id)
 
     /// <summary>Takes it out of the inventory it is in, for good.</summary>
     public void Use() => Zone.Call("item_remove", Id);
+
+    /// <summary>One of its attributes ("counter_uses_remaining"), "" if it has none of that name.</summary>
+    public string Value(string attribute) => Zone.Call("item_value", Id, attribute).Text;
+
+    /// <summary>Changes two attributes it has, both or none; the task ends when they are saved.</summary>
+    public async Task SetValues((string Attribute, string Value) one, (string Attribute, string Value) other)
+    {
+        await Db.Query($"""
+            UPDATE {Db.Table("item_attributes")} v INNER JOIN {Db.Table("attributes")} a ON (a.id = v.attribute_id)
+               SET v.value = IF(a.name = {one.Attribute}, {one.Value}, {other.Value}) WHERE v.item_id = {Id} AND a.name IN ({one.Attribute}, {other.Attribute})
+            """);
+        Zone.Call("item_set_value", Id, one.Attribute, one.Value);
+        Zone.Call("item_set_value", Id, other.Attribute, other.Value);
+    }
 
     /// <summary>The same wherever it is: a bank, a house, another planet.</summary>
     public void Vanish() => Zone.Call("item_vanish", Id);

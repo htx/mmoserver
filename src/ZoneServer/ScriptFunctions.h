@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #define ANH_ZONESERVER_SCRIPT_FUNCTIONS_H
 
 #include "ObjectFactoryCallback.h"
+#include "UICallback.h"
 #include "ScriptEngine/DotNetScripts.h"
 #include "Utils/typedefs.h"
 
@@ -45,7 +46,7 @@ class PlayerObject;
 // calls. Things go by id; one that is gone is nothing: asking gives 0, telling
 // does nothing. All on the main loop's thread.
 
-class ScriptFunctions : public ObjectFactoryCallback
+class ScriptFunctions : public ObjectFactoryCallback, public UICallback
 {
 public:
     static ScriptFunctions& Instance();
@@ -68,7 +69,7 @@ public:
     };
     uint64	createNpc(uint64 templateId, const Spawn& spawn);
     // A new item into what an NPC carries, for its corpse.
-    void	carry(uint64 npcId, uint32 itemType, uint64 ownerId);
+    uint64	carry(uint64 npcId, uint32 itemType, uint64 ownerId);
 
     // The player is gone, or lost the connection: so are their own NPCs.
     void	removeOwnedBy(PlayerObject* player);
@@ -76,6 +77,9 @@ public:
     virtual void	handleObjectReady(Object* object);
     // what the item factory calls
     virtual void	handleObjectReady(Object* object, DispatchClient* client) { handleObjectReady(object); }
+
+    // a list a script has shown (player_list) is answered
+    virtual void	handleUIEvent(uint32 action, int32 element, BString inputStr, UIWindow* window);
 
 private:
     ScriptFunctions() {}

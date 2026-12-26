@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CurrentResource.h"
 #include "FillerNPC.h"
 #include "ScriptEngine/ScriptEngine.h"
+#include "ScriptedItem.h"
 #include "Item.h"
 #include "MissionManager.h"
 #include "NPCObject.h"
@@ -84,6 +85,12 @@ void ObjectController::_handleNPCConversationStart(uint64 targetId,Message* mess
 {
 	PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
 	NPCObject*		npc		= dynamic_cast<NPCObject*>(gWorldManager->getObjectById(targetId));
+
+	// a thing one can speak to, an intercom (Script.Put)
+	if(ScriptedThing* thing = npc ? NULL : dynamic_cast<ScriptedThing*>(gWorldManager->getObjectById(targetId)))
+	{
+		npc = thing->voice();
+	}
 
 	if(!npc)
 	{

@@ -47,9 +47,10 @@ public:
     void	filterConversationOptions(ConversationPage* page, std::vector<ConversationOption*>* filteredOptions, PlayerObject* player);
     uint32	handleConversationEvent(ActiveConversation* av, ConversationPage* page, ConversationOption* option, PlayerObject* player);
 
-private:
-
-    uint64	_conversation();
+    // The same for an NPC of another kind (AttackableCreature).
+    static bool		greet(NPCObject* npc, ActiveConversation* av, PlayerObject* player);
+    static void		offer(NPCObject* npc, ConversationPage* page, std::vector<ConversationOption*>* offered, PlayerObject* player);
+    static uint32	answer(NPCObject* npc, ConversationOption* option, PlayerObject* player);
 };
 
 #endif

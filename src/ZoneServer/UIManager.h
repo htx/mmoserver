@@ -82,13 +82,16 @@ public:
 
     void				sendForceCloseWindow(UIWindow* window);
 
+    // His windows of a type, except the general ones (message, list, input box)
+    void				closeWindowsOfType(PlayerObject* playerObject,uint8 windowType);
+
     // It is about to be destroyed: whatever window it had opened, for anybody, does nothing now.
     void				forgetCallback(const UICallback* callback);
 
     // generic
     void				createNewMessageBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* text,PlayerObject* playerObject,ui_window_types windowType = SUI_Window_MessageBox,uint8 mbType = SUI_MB_OK, void* container = NULL);
     // returns the window's id
-    uint32				createNewListBox(UICallback* callback,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,ui_window_types windowType = SUI_Window_ListBox,uint8 lbType = SUI_LB_OK,uint64 object = 0, float distance = 0, void* container = NULL);
+    uint32				createNewListBox(UICallback* callback,const int8* eventStr,BString caption,BString prompt,const BStringVector dataItems,PlayerObject* playerObject,ui_window_types windowType = SUI_Window_ListBox,uint8 lbType = SUI_LB_OK,uint64 object = 0, float distance = 0, void* container = NULL, const std::string& ok = "@ok", const std::string& cancel = "@cancel");
     void				createNewInputBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* text,const BStringVector dropdownElements,PlayerObject* playerObject,uint8 ibType,ui_window_types windowType = SUI_Window_InputBox,uint16 maxInputLength = 127);
     void				createNewTransferBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* text,const int8* leftTitle,const int8* rightTitle,uint32 leftValue, uint32 rightValue,PlayerObject* playerObject, uint8 windowType = SUI_Window_Transfer_Box);
 
@@ -120,7 +123,6 @@ private:
     // its type (one window per purpose), except the generic message, list and input boxes, and the window whose event is
     // being handled
     void				_openWindow(UIWindow* window,PlayerObject* playerObject);
-    void				_closeWindowsOfType(PlayerObject* playerObject,uint8 windowType);
 
     static bool			mInsFlag;
     static UIManager*	mSingleton;

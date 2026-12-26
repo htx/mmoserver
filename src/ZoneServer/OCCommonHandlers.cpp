@@ -93,6 +93,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <cerrno>
 #include <cstdlib>
 #include "ScriptEngine/ScriptEngine.h"
+#include "ScriptedItem.h"
 
 using ::common::IEventPtr;
 using ::common::OutOfBand;
@@ -182,6 +183,18 @@ void ObjectController::_handleOpenContainer(uint64 targetId,Message* message,Obj
 		if (locked && locked->getItemType() == ItemType_LockedContainer)
 		{
 			gMessageLib->SendSystemMessage(::common::OutOfBand("slicing/slicing", locked->hasInternalAttribute("slice") ? "broken" : "locked"), playerObject);
+			return;
+		}
+
+		// a script's own container (Script.OnOpen)
+		if (dynamic_cast<ScriptedThing*>(itemObject))
+		{
+			int64_t opens = 0;
+			if (gScriptEngine->dotNet().ask(ScriptQuestion::OpenThing, {targetId, playerObject->getId()}, opens) && opens)
+			{
+				gContainerManager->registerPlayerToContainer(itemObject, playerObject);
+				gMessageLib->sendOpenedContainer(targetId, playerObject);
+			}
 			return;
 		}
 
@@ -659,6 +672,14 @@ bool ObjectController::removeFromContainer(uint64 targetContainerId, uint64 targ
 		(creatureInventory->getId() == itemObject->getParentId()) && (creatureInventory->getId() != inventory->getId()))
 	{
 		
+		// something that a script has put there (Script.OnTake): it gives him the thing itself, or says why not
+		int64_t scripts = 0;
+		const bool taken = gScriptEngine->dotNet().ask(ScriptQuestion::TakeThing, {targetId, playerObject->getId()}, scripts);
+		if(taken && !scripts)
+		{
+			return false;
+		}
+
 		if(!creatureInventory->removeObject(itemObject))
 		{
 			LOG(WARNING) << "ObjectController::removeFromContainer: Internal Error could not remove  " <<  itemObject->getId() << " from creature inventory "  << creatureInventory->getId();
@@ -689,7 +710,10 @@ bool ObjectController::removeFromContainer(uint64 targetContainerId, uint64 targ
 
 		//bail out here and request the item over the db - as the item in the NPC has a temporary id and we dont want that in the db
 		// This ensure that we do not use/store any of the temp id's in the database.
-        gObjectFactory->requestNewLootedItem(inventory, item, inventory->getId());
+        if (!taken)
+        {
+            gObjectFactory->requestNewLootedItem(inventory, item, inventory->getId());
+        }
 
 		// The temporary item is out of the corpse's inventory; free it.
 		gWorldManager->destroyObject(itemObject);
@@ -784,6 +808,33 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	//get our containers
 	Object* newContainer = gWorldManager->getObjectById(targetContainerId);
 	Object* oldContainer = gWorldManager->getObjectById(tangible->getParentId());
+
+	// Into a script's container, or out of it (Script.OnPut, OnTake): the script does it.
+	if (dynamic_cast<ScriptedThing*>(newContainer) || dynamic_cast<ScriptedThing*>(itemObject))
+	{
+		const bool into = dynamic_cast<ScriptedThing*>(newContainer) != NULL;
+		Object* thing = into ? newContainer : itemObject;
+		// what lies in a container is where that is
+		Object* place = into ? newContainer : dynamic_cast<ScriptedThing*>(oldContainer) ? oldContainer : itemObject;
+		int64_t done = 0;
+		if (!inventory || (into ? tangible->getParentId() : targetContainerId) != inventory->getId())
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container28"), playerObject);
+		}
+		else if (playerObject->isDead() || playerObject->isIncapacitated() || glm::distance(playerObject->getWorldPosition(), place->getWorldPosition()) > 10)
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("system_msg", "out_of_range"), playerObject);
+		}
+		else if (into)
+		{
+			gScriptEngine->dotNet().ask(ScriptQuestion::PutInto, {thing->getId(), playerObject->getId(), targetId}, done);
+		}
+		else
+		{
+			gScriptEngine->dotNet().ask(ScriptQuestion::TakeThing, {thing->getId(), playerObject->getId()}, done);
+		}
+		return;
+	}
 
 	// The item in a factory crate is the pattern for what is taken out of the
 	// crate (_ExtractObject); it stays in there.
@@ -889,6 +940,18 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 		Item* kit = dynamic_cast<Item*>(newContainer);
 		if (kit && gJunkManager->addToKit(playerObject, kit, item))
 		{
+			return;
+		}
+	}
+
+	// What can't be given away stays in his own hands: he wears it, or has it in his inventory or his bank.
+	if (item && item->hasInternalAttribute("no_trade"))
+	{
+		Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
+		if (targetContainerId != playerObject->getId() && !(inventory && targetContainerId == inventory->getId()) && !(bank && targetContainerId == bank->getId()))
+		{
+			LOG(INFO) << "Transfer of " << targetId << " refused: it can't be given away";
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container28"), playerObject);
 			return;
 		}
 	}

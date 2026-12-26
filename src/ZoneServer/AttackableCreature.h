@@ -85,6 +85,12 @@ public:
     virtual void prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
     virtual void handleObjectMenuSelect(uint8 messageType,Object* srcObject);
 
+    // One with a conversation of a script's (base_conversation in its template).
+    virtual void	filterConversationOptions(ConversationPage* page, std::vector<ConversationOption*>* filteredOptions, PlayerObject* player);
+    virtual uint32	handleConversationEvent(ActiveConversation* av, ConversationPage* page, ConversationOption* option, PlayerObject* player);
+    virtual bool	preProcessfilterConversation(ActiveConversation* av, Conversation* conversation, PlayerObject* player);
+    virtual void	prepareConversation(PlayerObject* player);
+
     // Examine: the pre-CU creature fields only (KNOWN_ISSUES #49).
     virtual void sendAttributes(PlayerObject* playerObject);
 
@@ -236,6 +242,8 @@ public:
     // speak to it. Who follows somebody is (Followers), or a script says so.
     void	setCalm(bool calm);
     bool	isCalm(void) const { return mCalm; }
+    // Turns to somebody, for all to see.
+    void	faceTo(Object* other);
     // A brawler's Taunt landed: fight the taunter.
     void	taunt(uint64 taunterId);
     // A pack member of the same social group called for help: join its

@@ -320,6 +320,9 @@ bool Trade::_mayBeTraded(Object* object)
     if(deed && deed->isBeingPlaced())
         return false;
 
+    if(object->hasInternalAttribute("no_trade"))
+        return false;
+
     // patch notes, 17 July 2003: vendors can't be traded
     if(dynamic_cast<Vendor*>(object))
         return false;

@@ -530,7 +530,7 @@ public:
 	// deltas
 	bool				sendUpdateComplexity(TangibleObject* tangibleObject,PlayerObject* playerObject);
 	bool				sendUpdateTimer(TangibleObject* tangibleObject,PlayerObject* playerObject);
-	bool				sendUpdateTypeOption(TangibleObject* tangibleObject,PlayerObject* playerObject);
+	bool				sendUpdateTypeOption(Object* object,PlayerObject* playerObject);
 	bool				sendUpdateCustomization_InRange(TangibleObject* tangibleObject,PlayerObject* playerObject);
 	bool				sendUpdateUses(TangibleObject* tangibleObject,PlayerObject* playerObject);
 	bool				sendUpdateCustomName(TangibleObject* tangibleObject,PlayerObject* playerObject);

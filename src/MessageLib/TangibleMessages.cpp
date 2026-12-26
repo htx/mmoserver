@@ -265,19 +265,19 @@ bool  MessageLib::sendUpdateCustomization_InRange(TangibleObject* tangibleObject
 
 //======================================================================================================================
 //
-// Tangible deltas Type 3
+// Tangible and Creature deltas Type 3
 // update: type option
 //
 
-bool MessageLib::sendUpdateTypeOption(TangibleObject* tangibleObject,PlayerObject* playerObject)
+bool MessageLib::sendUpdateTypeOption(Object* object,PlayerObject* playerObject)
 {
     if(!(playerObject->isConnected()))
         return(false);
 
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opDeltasMessage);
-    mMessageFactory->addUint64(tangibleObject->getId());
-    mMessageFactory->addUint32(opTANO);
+    mMessageFactory->addUint64(object->getId());
+    mMessageFactory->addUint32(dynamic_cast<CreatureObject*>(object) ? opCREO : opTANO);
     mMessageFactory->addUint8(3);
 
     mMessageFactory->addUint32(8);		//length
@@ -285,7 +285,7 @@ bool MessageLib::sendUpdateTypeOption(TangibleObject* tangibleObject,PlayerObjec
     mMessageFactory->addUint16(1);	   //one update
 
     mMessageFactory->addUint16(6);	   //nr 6 = type option.
-    mMessageFactory->addUint32(tangibleObject->getTypeOptions());
+    mMessageFactory->addUint32(object->getTypeOptions());
 
     (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
     return(true);

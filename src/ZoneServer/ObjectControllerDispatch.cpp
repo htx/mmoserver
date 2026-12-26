@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "RadialEnums.h"
 #include "ScriptEngine/ScriptEngine.h"
+#include "ScriptedItem.h"
 #include "WorldManager.h"
 #include "CraftingManager.h"
 #include "ZoneOpcodes.h"
@@ -287,7 +288,7 @@ void ObjectControllerDispatch::_dispatchObjectMenuSelect(Message* message,Dispat
 
         // a script may do it in the object's place (Script.OnUse)
         int64_t done = 0;
-        if(!(player && menuId == radId_itemUse && gScriptEngine->dotNet().ask(ScriptQuestion::UseThing, {objectId, player->getId()}, done)))
+        if(!(player && (menuId == radId_itemUse || (menuId == radId_serverMenu1 && dynamic_cast<ScriptedThing*>(object))) && gScriptEngine->dotNet().ask(ScriptQuestion::UseThing, {objectId, player->getId()}, done)))
         {
             object->handleObjectMenuSelect(menuId,player);
         }

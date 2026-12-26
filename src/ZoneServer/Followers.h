@@ -52,12 +52,16 @@ public:
     static Followers& Instance();
 
     // The NPC follows from where it stands. follower_arrived once it is near
-    // `arriveAt`, or in that building; 0: nowhere.
-    void	follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt);
+    // `arriveAt`, or in that building; 0: nowhere. So many metres behind him; 0: as usual.
+    void	follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt, float behind = 0.0f);
     // It waits where it is until it is told to come on.
     void	stay(uint64 npcId, bool stays);
     void	stop(uint64 npcId);
     uint64	leaderOf(uint64 npcId) const;
+
+    // It walks there by itself, round walls and through doors: a room and a place in it, or
+    // in the open. npc_arrived tells it; where no way is known it is put there.
+    void	walk(CreatureObject* npc, uint64 room, const glm::vec3& place, float speed);
 
     // A player has moved: that is the way his followers go.
     void	playerMoved(PlayerObject* player);
@@ -75,6 +79,7 @@ private:
     {
         uint64	leader = 0;
         uint64	arriveAt = 0;
+        float	behind = 0.0f;
         bool	stays = false;
         bool	lost = false;		// the leader was too fast
         uint64	awaySince = 0;		// he isn't in the zone, or has no connection
@@ -83,6 +88,15 @@ private:
         common::FollowTrail	trail;
     };
 
+    struct Walking
+    {
+        common::FollowTrail	trail;
+        common::TrailPoint	goal;
+        float				speed;
+    };
+
+    // False when it is there, or has nowhere to go any more.
+    bool	_walk(CreatureObject* npc, Walking& it);
     // False when it follows no longer.
     bool	_process(CreatureObject* npc, Following& it);
     void	_join(CreatureObject* npc, PlayerObject* leader, Following& it);
@@ -92,6 +106,7 @@ private:
     void	_arrive(CreatureObject* npc, Following& it);
 
     std::map<uint64, Following>	mFollowing;		// by the follower
+    std::map<uint64, Walking>	mWalking;
 };
 
 #define gFollowers Followers::Instance()

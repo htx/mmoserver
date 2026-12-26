@@ -54,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ContainerManager.h"
 #include "ZoneServer/Heightmap.h"
 #include "ZoneServer/Inventory.h"
+#include "ZoneServer/LastingManager.h"
 #include "ZoneServer/LootManager.h"
 #include "ZoneServer/LairObject.h"
 #include "ZoneServer/NpcManager.h"
@@ -62,6 +63,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ResourceContainer.h"
 #include "ZoneServer/Sight.h"
 #include "ZoneServer/ScoutManager.h"
+#include "ZoneServer/ScriptedNpc.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/Tutorial.h"
 #include "ZoneServer/Weapon.h"
@@ -844,11 +846,21 @@ void AttackableCreature::setCalm(bool calm)
     if (calm && mCombatState == State_Combat)
     {
         _endFight();
+        mCombatState = State_Alerted;
+        // On its feet, and nothing of the fight goes on: it could die of a burning wound yet.
+        states.unblock();
+        states.clearAllStates();
+        gCombatManager->statesCleared(getId());
+        gLastingManager->clear(this);
+        states.setPosture(CreaturePosture_Upright);
+        states.setLocomotion(CreatureLocomotion_Standing);
+        gMessageLib->sendPostureAndStateUpdate(this);
+        gMessageLib->sendSelfPostureUpdate(this);
     }
     mCalm = calm;
     setRoamingSteps(0);
     disableHoming();
-    mTypeOptions = calm ? 0x108 : 0x0;
+    mTypeOptions = (calm ? 0x108 : 0x0) | (mTypeOptions & ~0x108u);
     if (calm)
     {
         togglePvPStateOff(CreaturePvPStatus_Attackable);
@@ -861,9 +873,43 @@ void AttackableCreature::setCalm(bool calm)
     }
     for (PlayerObject* player : *getRegisteredWatchers())
     {
+        gMessageLib->sendUpdateTypeOption(this, player);
         gMessageLib->sendUpdatePvpStatus(this, player);
     }
 }
+
+//=============================================================================
+//
+//	The talk with one of a script's.
+//
+
+void AttackableCreature::filterConversationOptions(ConversationPage* page, std::vector<ConversationOption*>* filteredOptions, PlayerObject* player)
+{
+    ScriptedNpc::offer(this, page, filteredOptions, player);
+}
+
+uint32 AttackableCreature::handleConversationEvent(ActiveConversation* av, ConversationPage* page, ConversationOption* option, PlayerObject* player)
+{
+    return ScriptedNpc::answer(this, option, player);
+}
+
+bool AttackableCreature::preProcessfilterConversation(ActiveConversation* av, Conversation* conversation, PlayerObject* player)
+{
+    return ScriptedNpc::greet(this, av, player);
+}
+
+void AttackableCreature::prepareConversation(PlayerObject* player)
+{
+    faceTo(player);
+}
+
+void AttackableCreature::faceTo(Object* other)
+{
+    faceObject(other);
+    updatePosition(getParentId(), glm::vec3(mPosition));
+}
+
+//=============================================================================
 
 void AttackableCreature::_startFight(uint64 targetId, bool callPack)
 {

@@ -906,6 +906,18 @@ void Ham::restoreMainPools()
 
 //===========================================================================
 
+void Ham::setMainPools(float part)
+{
+    HamProperty* pools[] = { &mHealth, &mAction, &mMind };
+    for (HamProperty* pool : pools)
+    {
+        pool->calcModifiedHitPoints();
+        pool->setCurrentHitPoints(std::max(1, static_cast<int32>(pool->getModifiedHitPoints() * part)));
+    }
+}
+
+//===========================================================================
+
 void Ham::resetCounters()
 {
     mBaseHitpointsUpdateCounter			= 0;

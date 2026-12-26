@@ -38,15 +38,17 @@ ScriptedNpc::ScriptedNpc() : QuestGiver()
     mNpcFamily = NpcFamily_Scripted;
 }
 
-uint64 ScriptedNpc::_conversation()
+namespace {
+uint64 conversationOf(NPCObject* npc)
 {
-    return hasInternalAttribute("base_conversation") ? getInternalAttribute<uint32>("base_conversation") : 0;
+    return npc->hasInternalAttribute("base_conversation") ? npc->getInternalAttribute<uint32>("base_conversation") : 0;
+}
 }
 
-bool ScriptedNpc::preProcessfilterConversation(ActiveConversation* av, Conversation* conversation, PlayerObject* player)
+bool ScriptedNpc::greet(NPCObject* npc, ActiveConversation* av, PlayerObject* player)
 {
     int64_t page = 0;
-    if(!gScriptEngine->dotNet().ask(ScriptQuestion::Greeting, {getId(), player->getId(), _conversation()}, page) || page <= 0)
+    if(!gScriptEngine->dotNet().ask(ScriptQuestion::Greeting, {npc->getId(), player->getId(), conversationOf(npc)}, page) || page <= 0)
     {
         return false;
     }
@@ -54,25 +56,42 @@ bool ScriptedNpc::preProcessfilterConversation(ActiveConversation* av, Conversat
     return av->getCurrentPage() != NULL;
 }
 
-void ScriptedNpc::filterConversationOptions(ConversationPage* page, std::vector<ConversationOption*>* filteredOptions, PlayerObject* player)
+void ScriptedNpc::offer(NPCObject* npc, ConversationPage* page, std::vector<ConversationOption*>* offered, PlayerObject* player)
 {
     for(ConversationOption* option : page->mOptions)
     {
         int64_t shown = 1;
         if(option->mEvent)
         {
-            gScriptEngine->dotNet().ask(ScriptQuestion::Offers, {getId(), player->getId(), _conversation(), option->mEvent}, shown);
+            gScriptEngine->dotNet().ask(ScriptQuestion::Offers, {npc->getId(), player->getId(), conversationOf(npc), option->mEvent}, shown);
         }
         if(shown)
         {
-            filteredOptions->push_back(option);
+            offered->push_back(option);
         }
     }
 }
 
-uint32 ScriptedNpc::handleConversationEvent(ActiveConversation* av, ConversationPage* page, ConversationOption* option, PlayerObject* player)
+uint32 ScriptedNpc::answer(NPCObject* npc, ConversationOption* option, PlayerObject* player)
 {
     int64_t next = option->mPageLinkId;
-    gScriptEngine->dotNet().ask(ScriptQuestion::Answered, {getId(), player->getId(), _conversation(), option->mEvent, option->mPageLinkId}, next);
+    gScriptEngine->dotNet().ask(ScriptQuestion::Answered, {npc->getId(), player->getId(), conversationOf(npc), option->mEvent, option->mPageLinkId}, next);
     return static_cast<uint32>(next);
+}
+
+//=============================================================================
+
+bool ScriptedNpc::preProcessfilterConversation(ActiveConversation* av, Conversation* conversation, PlayerObject* player)
+{
+    return greet(this, av, player);
+}
+
+void ScriptedNpc::filterConversationOptions(ConversationPage* page, std::vector<ConversationOption*>* filteredOptions, PlayerObject* player)
+{
+    offer(this, page, filteredOptions, player);
+}
+
+uint32 ScriptedNpc::handleConversationEvent(ActiveConversation* av, ConversationPage* page, ConversationOption* option, PlayerObject* player)
+{
+    return answer(this, option, player);
 }
