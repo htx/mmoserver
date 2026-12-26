@@ -427,9 +427,10 @@ void CraftingSession::handleFillSlotComponent(uint64 componentId,uint32 slotId,u
         return;
     }
 
-    // Things can't be taken out of a factory crate here yet, and no slot asks
-    // for a crafting tool, which may be the one at work.
-    if(dynamic_cast<FactoryCrate*>(component) || dynamic_cast<CraftingTool*>(component))
+    // Things can't be taken out of a factory crate here yet. A crafting tool can be
+    // a part (the aprons'), but not the one at work nor one with something in it.
+    CraftingTool* toolPart = dynamic_cast<CraftingTool*>(component);
+    if(dynamic_cast<FactoryCrate*>(component) || (toolPart && (toolPart->getId() == mToolId || toolPart->getCurrentItem() || !toolPart->getObjects()->empty())))
     {
         gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Bad_Component_Chosen,counter,mOwner);
         return;

@@ -63,6 +63,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "JunkManager.h"
 #include "SlicingManager.h"
 #include "AttachmentManager.h"
+#include "LearnedSchematics.h"
 #include "VendorManager.h"
 #include "ScriptFunctions.h"
 #include "BuildingCollision.h"
@@ -308,6 +309,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     VendorManager::Init(mDatabase);
     SlicingManager::Init(mDatabase);
     AttachmentManager::Init(mDatabase);
+    LearnedSchematics::Init(mDatabase);
     // Buildings' walls, for line of sight (KNOWN_ISSUES #66).
     gBuildingCollision->init("navigation/", mZoneName);
     Sight::set(configuration_variables_map_["lineOfSight"].as<int>());

@@ -48,6 +48,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WoundTreatmentEvent.h"
 #include "NetworkManager/DispatchClient.h"
 #include "Common/Event.h"
+#include "Common/SchematicRules.h"
 #include <map>
 
 class BazaarTerminal;
@@ -141,6 +142,9 @@ class PlayerObject : public CreatureObject
 
         // Commands learned beside the skills' (character_learned_commands).
         std::set<std::string>	mLearnedCommands;
+        // Schematics learned beside the skills' (LearnedSchematics).
+        ::common::SchematicBook	mLearnedSchematics;
+        bool				mSchematicsLoaded = false;
         void                setInventory(Inventory* pad) {mInventory = pad; }
 
         /*! Returns the current player's Datapad
@@ -398,7 +402,8 @@ class PlayerObject : public CreatureObject
         SchematicsIdList*	getSchematicsAddList(){ return &mSchematicAddList; }
 
         // Schematics a mission lends (crafting missions, KNOWN_ISSUES #28):
-        // kept in the list prepareSchematicIds builds from skills. Both send
+        // kept in the list prepareSchematicIds builds from skills and from what
+        // he has learned besides (LearnedSchematics). Both send
         // the player's new schematic list.
         void				addMissionSchematic(uint64 id);
         void				removeMissionSchematic(uint64 id);

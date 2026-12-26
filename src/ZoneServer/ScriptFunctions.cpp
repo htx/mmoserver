@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Heightmap.h"
 #include "Inventory.h"
 #include "Item.h"
+#include "LearnedSchematics.h"
 #include "NonPersistentItemFactory.h"
 #include "NonPersistentNpcFactory.h"
 #include "NpcManager.h"
@@ -521,6 +522,16 @@ const Named kFunctions[] = {
         player->prepareSkillCommands();
         gMessageLib->sendSkillCmdDeltasPLAY_9(player);
         out = true;
+    }},
+    // For good: beside the skills' schematics (LearnedSchematics)
+    {"player_learn_schematic", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gLearnedSchematics->teach(player, in.text(1));
+    }},
+    // -1: as often as he likes
+    {"player_schematic_uses", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player ? gLearnedSchematics->usesOf(player, in.text(1)) : 0;
     }},
     {"player_skill_mod", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);

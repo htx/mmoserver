@@ -53,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/CraftingTool.h"
 #include "ZoneServer/CraftingStation.h"
 #include "ZoneServer/CurrentResource.h"
+#include "ZoneServer/LearnedSchematics.h"
 #include "ZoneServer/DraftWeight.h"
 #include "ZoneServer/DraftSlot.h"
 #include "ZoneServer/DraftSchematic.h"
@@ -698,7 +699,8 @@ bool MessageLib::sendDraftslotsResponse(DraftSchematic* schematic,PlayerObject* 
 
     mMessageFactory->addUint32(schematic->getComplexity());
     mMessageFactory->addUint32(schematic->getDataSize());
-    mMessageFactory->addUint8(1);
+    // whether a schematic for factories can be made with it
+    mMessageFactory->addUint8(gLearnedSchematics->canManufacture(static_cast<uint32>(schematic->getId() >> 32)));
 
     DraftSlots*	slots = schematic->getDraftSlots();
 
@@ -1409,7 +1411,8 @@ bool MessageLib::sendManufactureSlots(ManufacturingSchematic* manSchem,CraftingT
     mMessageFactory->addUint64(manSchem->getId());
     mMessageFactory->addUint64(item->getId());
     mMessageFactory->addUint32(1);
-    mMessageFactory->addUint8(1);
+    // whether a schematic for factories can be made with it
+    mMessageFactory->addUint8(gLearnedSchematics->canManufacture(manSchem->getDynamicInt32()));
 
     ManufactureSlots*	slots = manSchem->getManufactureSlots();
 

@@ -47,6 +47,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "GroupManager.h"
 #include "GroupObject.h"
 #include "Inventory.h"
+#include "LearnedSchematics.h"
 #include "Item.h"
 #include "ContainerManager.h"
 
@@ -841,6 +842,14 @@ void PlayerObject::prepareSchematicIds()
     }
 
     for(uint64 id : mMissionSchematicIds)
+    {
+        if(!checkSchematicId(id))
+        {
+            mSchematicIdList.push_back(id);
+        }
+    }
+
+    for(uint64 id : gLearnedSchematics->usable(this))
     {
         if(!checkSchematicId(id))
         {

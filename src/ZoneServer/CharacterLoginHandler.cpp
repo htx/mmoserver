@@ -60,6 +60,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/TravelMapHandler.h"
 #include "ZoneServer/TravelTicket.h"
 #include "ZoneServer/CraftingSession.h"
+#include "ZoneServer/LearnedSchematics.h"
 #include "ZoneServer/Tutorial.h"
 #include "ZoneServer/WorldConfig.h"
 #include "ZoneServer/WorldManager.h"
@@ -216,6 +217,7 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
             gMissionManager->loadMissions(player);
         }
         loadLearnedCommands(gWorldManager->getDatabase(), player->getId());
+        gLearnedSchematics->load(player->getId());
 
         player->showBuffs();
 

@@ -127,6 +127,14 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>Teaches a command for good; false if it knows it, or there is none.</summary>
     public bool Learn(string command) => Zone.Call("player_learn", Id, command).Yes;
 
+    /// <summary>Teaches one of the draft schematics that no skill brings (table learnable_schematics,
+    /// "clothing/clothing_belt_field_05_quest") for good or for its number of uses, whatever skills the player has;
+    /// false if it has it already, or there is none.</summary>
+    public bool LearnSchematic(string draft) => Zone.Call("player_learn_schematic", Id, draft).Yes;
+
+    /// <summary>How often it can still use one it has learned: 0 if it hasn't got it, -1 without a limit.</summary>
+    public int SchematicUses(string draft) => Zone.Call("player_schematic_uses", Id, draft).Int;
+
     public int SkillMod(string name) => Zone.Call("player_skill_mod", Id, name).Int;
     public int SkillPointsLeft => Zone.Call("player_skill_points", Id).Int;
 

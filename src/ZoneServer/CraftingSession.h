@@ -336,6 +336,7 @@ private:
     //fact is we dont have asynccontainers with Objectcreates :(
     // the amount still to come, 0 when nothing is on its way
     uint32							mAsyncComponentAmount;
+    bool							mUseTaken;			// of a learned schematic, and nothing made yet
     uint32							mAsyncStackSize;
     ManufactureSlot*				mAsyncManSlot;
     uint32							mAsyncSlotId;

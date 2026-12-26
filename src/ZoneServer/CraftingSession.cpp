@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DraftSlot.h"
 #include "Inventory.h"
 #include "Item.h"
+#include "LearnedSchematics.h"
 #include "ManufacturingSchematic.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
@@ -183,6 +184,7 @@ CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,Play
     , mFinished(false)
     , mPrototypePending(false)
     , mAsyncComponentAmount(0)
+    , mUseTaken(false)
 {
 	// update player variables
 	mOwner->setCraftingStage(mStage);
@@ -215,6 +217,10 @@ CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,Play
 //
 CraftingSession::~CraftingSession()
 {
+	// Given up after it was assembled: the use is gone. A prototype on its way into the inventory says so itself.
+	if(mUseTaken && !mPrototypePending)
+		gLearnedSchematics->made(mOwner,mManufacturingSchematic->getId());
+
 	_cleanUp();
 	mAnswers->sessionEnded(mAsyncComponentAmount);
 
@@ -261,6 +267,7 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
         if(prototype)
         {
             mPrototypePending = false;
+            mUseTaken = false;
             gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Failure,counter,mOwner);
             gCraftingSessionFactory->destroySession(this);
         }
@@ -299,6 +306,14 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
             mOwner->setExperimentationPoints(mOwnerExpSkillMod / 10);
             gMessageLib->sendUpdateExperimentationPoints(mOwner);
         }
+        // no skill brings it: a learned one says itself what helps
+        else if(const LearnedSchematics::Learnable* learned = gLearnedSchematics->find(mSchematicCRC))
+        {
+            mExpSkillModId = learned->experimentMod;
+            mOwnerExpSkillMod = std::max(mOwner->getSkillModValue(mExpSkillModId), 0);
+            mOwner->setExperimentationPoints(mOwnerExpSkillMod / 10);
+            gMessageLib->sendUpdateExperimentationPoints(mOwner);
+        }
 
 
         mDatabase->destroyDataBinding(binding);
@@ -329,9 +344,9 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
         uint32 count = static_cast<uint32>(result->getRowCount());
 
         mOwnerAssSkillMod = 0;
-        // A schematic no skill grants (a crafting mission's), or whose skills
-        // bring no assembly: the player's general assembly, or the mod the
-        // schematic has of its own where that is higher.
+        // A schematic no skill grants (a crafting mission's, a learned one), or
+        // whose skills bring no assembly: the player's general assembly, or the
+        // mod the schematic has of its own where that is higher.
         if(!count)
         {
             int32 general = mOwner->getSkillModValue(SMod_general_assembly);
@@ -340,7 +355,8 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
                 mAssSkillModId = SMod_general_assembly;
                 mOwnerAssSkillMod = general;
             }
-            const uint32 ownMod = gSchematicManager->getAssemblyMod(mDraftSchematic->getWeightsBatchId());
+            const LearnedSchematics::Learnable* learned = gLearnedSchematics->find(mSchematicCRC);
+            const uint32 ownMod = learned ? learned->assemblyMod : gSchematicManager->getAssemblyMod(mDraftSchematic->getWeightsBatchId());
             const int32 own = ownMod ? mOwner->getSkillModValue(ownMod) : 0;
             if(own > static_cast<int32>(mOwnerAssSkillMod))
             {
@@ -446,6 +462,9 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
         }
 
         mPrototypePending = false;
+
+        // The use went with it; if nothing was made, he has it back at his next login.
+        mUseTaken = false;
 
         // all went well
         if(!resultId)
@@ -1027,6 +1046,20 @@ void CraftingSession::assemble(uint32 counter)
         return;
     }
 
+    // A learned schematic has one use less from here on; a critical failure costs none.
+    switch(gLearnedSchematics->takeUse(mOwner,mSchematicCRC,mManufacturingSchematic->getId()))
+    {
+    case LearnedSchematics::Use_Taken:
+        mUseTaken = true;
+        break;
+    case LearnedSchematics::Use_Refused:
+        mStage = 2;
+        gMessageLib->sendGenericIntResponse(static_cast<uint32>(-static_cast<int32>(CraftError_Internal_No_Manufacture_Schematic)),static_cast<uint8>(counter),mOwner);
+        return;
+    case LearnedSchematics::Use_Free:
+        break;
+    }
+
     // ---------------------------------------------
     // it wasnt a critical so go on
 
@@ -1038,6 +1071,11 @@ void CraftingSession::assemble(uint32 counter)
     _addMedicineComponents();
     _addWeaponParts();
     gAttachmentManager->giveSockets(mItem, mOwnerAssSkillMod);
+    if(const LearnedSchematics::Learnable* learned = gLearnedSchematics->find(mSchematicCRC))
+    {
+        for(const auto& bonus : learned->bonuses)
+            mItem->setAttributeIncDB(bonus.first.c_str(),bonus.second);
+    }
 
     mOwner->setCraftingStage(mStage);
     gMessageLib->sendUpdateCraftingStage(mOwner);
@@ -1182,6 +1220,9 @@ void CraftingSession::createPrototype(uint32 noPractice,uint32 counter)
             + "' WHERE id=" + std::to_string(mItem->getId());
 
         t->addQuery("%s", sql.c_str());
+        // Together with the use it took. If that was given back meanwhile, there is no item either.
+        if(mUseTaken)
+            t->addQuery("%s", gLearnedSchematics->madeStatement(mOwner,mManufacturingSchematic->getId()).c_str());
         t->execute();
         
 
@@ -1487,14 +1528,21 @@ void CraftingSession::createManufactureSchematic(uint32 counter)
 
     // No room in the datapad (it tells the player): the session stays as it
     // is, and he can try again.
+    // The client doesn't offer it for a schematic that makes a single thing.
     Datapad* datapad = mOwner->getDataPad();
-    if(!isAssembled() || !datapad->addManufacturingSchematic(mManufacturingSchematic))
+    if(!isAssembled() || !gLearnedSchematics->canManufacture(mSchematicCRC) || !datapad->addManufacturingSchematic(mManufacturingSchematic))
     {
         gMessageLib->sendCraftAcknowledge(opCreatePrototypeResponse,CraftCreate_Failure,static_cast<uint8>(counter),mOwner);
         return;
     }
 
     mFinished = true;
+
+    if(mUseTaken)
+    {
+        gLearnedSchematics->made(mOwner,mManufacturingSchematic->getId());
+        mUseTaken = false;
+    }
 
     // the template item factories copy gets the item's own stats too
     applyCraftedStats();

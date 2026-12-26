@@ -61,18 +61,21 @@ ALWAYS = {2745: {"carbine_speed": 3}, 616: {"carbine_speed": 3}, 2754: {"pistol_
           640: {"ranged_defense": 5}, 789: {"resistance_disease": 10}, 812: {"resistance_bleeding": 10}, 550: {"resistance_poison": 10},
           917: MABARI, 964: MABARI, 1104: MABARI}
 
+# tailors' parts: 2%, then 70% for each one more, up to eleven (docs/SCHEMATICS.md)
+SETS = 2 * sum(.7 ** n for n in range(11))
+
 # name: one of the band's levels (None: no general roll), credits on average, its own junk and percent of it, percent of its own things
 NPCS = {
-    "meatlump_buffoon": (5, 25, ("junk_meatlump", 70), {}),
-    "crackdown_stormtrooper": (55, 125, ("junk_soldier", 30), {"imperial_arms": 5}),
-    "crackdown_dark_trooper": (55, 35 * 5.5, ("junk_soldier", 30), {"imperial_arms": 5}),
-    "canyon_corsair_captain": (55, 350, ("junk_corsair", 70), {}),
-    "nightsister_ranger": (95, 712.5, None, {"finery": 4, "nightsister_arms": 4}),
-    "tusken_raider": (15, 60, ("junk_tusken", 30), {"tusken_arms": 6, "tusken_clothes": 5}),
-    "jawa_warlord": (5, 40, ("junk_jawa", 30), {"jawa": 15}),
+    "meatlump_buffoon": (5, 25, ("junk_meatlump", 70), {"schem_meatlump": 1}),
+    "crackdown_stormtrooper": (55, 125, ("junk_soldier", 30), {"imperial_arms": 5, "schem_imperial": 1}),
+    "crackdown_dark_trooper": (55, 35 * 5.5, ("junk_soldier", 30), {"imperial_arms": 5, "schem_imperial": 1}),
+    "canyon_corsair_captain": (55, 350, ("junk_corsair", 70), {"schem_motor": 1}),
+    "nightsister_ranger": (95, 712.5, None, {"finery": 4, "nightsister_arms": 4, "heavy_leather": SETS, "heavy_clasps": SETS}),
+    "tusken_raider": (15, 60, ("junk_tusken", 30), {"tusken_arms": 6, "tusken_clothes": 5, "schem_tusken": 1, "heavy_leather": SETS, "clothing_treatment": 1}),
+    "jawa_warlord": (5, 40, ("junk_jawa", 30), {"jawa": 15, "heavy_leather": SETS}),
     "corsec_trooper": (5, 35, None, {"rogue_corsec": 20}),
     "aakuan_champion": (30, 150, ("junk_aakuan", 70), {"aakuan": 4}),
-    "janta_warrior": (95, 800, None, {"janta_arms": 6}),
+    "janta_warrior": (95, 800, None, {"janta_arms": 6, "schem_spears": 1, "heavy_leather": SETS}),
     "blood_crazed_plains_marauder": (55, 55 * 7.5, None, {"marauder_arms": 5}),
     "force_trained_archaist": (95, 900, None, {"jedi": 15}),
     # bones and skulls: 60%, then 40% for each one more, up to four
@@ -172,11 +175,13 @@ def check_mods(cursor):
     cursor.execute("SELECT COUNT(*), MAX(skillmod_id) FROM skillmods")
     expect("their numbers have no gap", len(set(cursor.fetchone())) == 1)
     cursor.execute("SELECT d.item_type_id, SUBSTRING_INDEX(a.name, ':', -1), d.attribute_value FROM item_family_attribute_defaults d"
-                   " JOIN attributes a ON a.id = d.attribute_id WHERE a.name LIKE 'cat\\_skill\\_mod\\_bonus.%'")
+                   " JOIN attributes a ON a.id = d.attribute_id WHERE a.name LIKE 'cat\\_skill\\_mod\\_bonus.%'"
+                   # what is crafted has some as well: only what is looted or a reward of Jabba's jobs
+                   " AND (d.item_type_id IN (SELECT item_type_id FROM loot_pool_items) OR d.item_type_id IN (917, 964, 1104))")
     got = {}
     for kind, mod, value in cursor.fetchall():
         got.setdefault(kind, {})[mod] = int(value)
-    expect("the kinds that always have one", got == ALWAYS, "" if got == ALWAYS else str(got))
+    expect("the looted kinds that always have one", got == ALWAYS, "" if got == ALWAYS else str(got))
     cursor.execute("SELECT social_group FROM loot_rules WHERE mods = 1 AND pool = 'finery' ORDER BY social_group")
     expect("whose clothes always have one", [group for group, in cursor.fetchall()] == ["Nightsister", "Singing Mountain clan"])
 
