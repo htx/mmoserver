@@ -170,11 +170,16 @@ public:
     PlayerObject*		getPlayerObject() {
         return mPlayerObject;
     }
-    PlayerObject*		getTeacher() {
-        return mteacher;
+    // who is choosing something to teach this player, or waiting for the answer to an offer (SkillManager::offerTeaching); 0: nobody
+    uint64_t				getTeacherId() const {
+        return mTeacherId;
     }
-    void				setTeacher(PlayerObject* teacher) {
-        mteacher = teacher;
+    uint64_t				getTaughtSince() const {
+        return mTaughtSince;
+    }
+    void				setTeacher(uint64_t id, uint64_t now) {
+        mTeacherId = id;
+        mTaughtSince = now;
     }
 
 private:
@@ -201,7 +206,8 @@ private:
     bool				mAcceptTrade;
     bool				mCompleting;
     PlayerObject*		mPlayerObject;
-    PlayerObject*		mteacher;
+    uint64_t				mTeacherId;
+    uint64_t				mTaughtSince;       // global tick, ms
     ItemTradeList		mItemTradeList;
     TradeItem			mAtBazaar;
     int32_t				mMoney;

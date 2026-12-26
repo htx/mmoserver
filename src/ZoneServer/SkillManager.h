@@ -172,7 +172,10 @@ public:
 
     bool					checkRaceLearnSkill(uint32 skillId,CreatureObject* creatureObject);
     bool					checkTeachSkill(uint32 skillId,PlayerObject* pupilObject);
-    void					teach(PlayerObject* pupilObject,PlayerObject* teacherObject,BString show);
+    // teaching another player: the teacher picks a profession and a skill of it (or a language), the pupil is asked, and learns it
+    void					offerTeaching(PlayerObject* teacher, PlayerObject* pupil);
+    void					teachingChosen(PlayerObject* teacher, PlayerObject* pupil, Skill* skill);
+    void					teachingAnswered(PlayerObject* pupil, uint64 teacherId, Skill* skill, bool accepted);
     bool					checkLearnSkill(uint32 skillId,PlayerObject* pupilObject);
     BString					getSkillProfession(uint32 skillId,BString leaveAsIs);
 
@@ -181,6 +184,10 @@ public:
     }
 
 private:
+
+    bool					mayTeach(PlayerObject* teacher, PlayerObject* pupil);
+    void					showTeachable(PlayerObject* teacher, PlayerObject* pupil, BString profession);
+
     int32					getMaxXpCap(uint8 xpType);
     int32					getXpCap(PlayerObject* playerObject, uint8 xpType);
 

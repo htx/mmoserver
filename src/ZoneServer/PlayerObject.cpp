@@ -1185,20 +1185,7 @@ void PlayerObject::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
     {
     case radId_serverTeach:
     {
-        // todo : In theory - if someone breaks our encryption - we might get a botter
-        // in which case our checks need to be better! At this time we can *assume* that the client provided
-        // us with a teacher and pupil!
-
-        // check if our pupil already gets taught
-        if (!mTrade->getTeacher())
-        {
-            mTrade->setTeacher(callingObject);
-            gSkillManager->teach(this,callingObject,"");
-        }
-        else
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("teaching", "student_has_offer_to_learn", 0, mId, 0), callingObject);
-        }
+        gSkillManager->offerTeaching(callingObject, this);
     }
     break;
 
@@ -1348,81 +1335,31 @@ void PlayerObject::handleUIEvent(uint32 action,int32 element,BString inputStr,UI
     // teaching, skill select box
     case SUI_Window_Teach_SelectSkill_ListBox:
     {
-        UISkillSelectBox*	skillSelectBox	= dynamic_cast<UISkillSelectBox*>(window);
-        PlayerObject*		pupilObject		= skillSelectBox->getPupil();
+        // this is the teacher, deciding what to teach
+        UISkillSelectBox* skillSelectBox = dynamic_cast<UISkillSelectBox*>(window);
+        PlayerObject* pupil = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(skillSelectBox->getPupilId()));
+        BStringVector* dataItems = skillSelectBox->getDataItems();
 
-        if(action == 1)
-        {
-            pupilObject->getTrade()->setTeacher(NULL);
-            return;
-        }
-
-        // WE are the teacher at this point deciding what to teach
-        BStringVector*		dataItems	= skillSelectBox->getDataItems();
-        BStringVector		splitSkill;
-        BStringVector		splitProf;
-        BString				skillString = dataItems->at(element);
-
-        if(!skillString.getLength() || skillString.split(splitSkill,':') < 2)
+        if (!pupil)
         {
             return;
         }
-
-        Skill* skill = gSkillManager->getSkillByName(splitSkill[1]);
-
-        if(!skill)
+        BStringVector splitSkill;
+        Skill* skill = nullptr;
+        if (action != 1 && element >= 0 && static_cast<size_t>(element) < dataItems->size() && dataItems->at(element).split(splitSkill,':') >= 2)
         {
-            DLOG(INFO) << "PlayerObject: teach skill : skill list surprisingly empty";
-            return;
+            skill = gSkillManager->getSkillByName(splitSkill[1]);
         }
-
-        // test whether its a profession
-        // in that case redo the box with the professions skills shown and any other profession reduced
-        int8 caption[128],text[128];
-
-        if(splitSkill[1].split(splitProf,'_') == 2)
-        {
-            // its a profession. Build the list new with the professions skills shown
-            gSkillManager->teach(pupilObject,this,splitSkill[1]);
-
-            return;
-        }
-
-        // its a skill - offer to teach it
-        sprintf(text,"@skl_n:%s",skill->mName.getAnsi());
-        sprintf(caption,"%s offers to teach you : %s",mFirstName.getAnsi(),text);
-
-        gUIManager->createNewSkillTeachMessageBox(this,"askteach",caption,text,pupilObject,SUI_MB_OKCANCEL,skillSelectBox->getPupil(),skill);
+        gSkillManager->teachingChosen(this, pupil, skill);
     }
     break;
 
     // teaching, accept / decline box
     case SUI_Window_Teach_OfferSkill_MsgBox:
     {
+        // this is the pupil
         UIOfferTeachBox* teachBox = dynamic_cast<UIOfferTeachBox*>(window);
-
-        if(action == 1)
-        {
-            teachBox->getPupil()->getTrade()->setTeacher(NULL);
-            gUIManager->createNewMessageBox(NULL,"askteach","","@teaching:offer_refused",this);
-            return;
-        }
-
-        teachBox->getPupil()->getTrade()->setTeacher(NULL);
-
-        //send mission accomplished to teacher
-        BString convName = teachBox->getPupil()->getFirstName().getAnsi();
-        convName.convert(BSTRType_Unicode16);
-
-        ::common::ProsePackage prose("teaching", "teacher_skill_learned");
-        prose.to_stf_file = "skl_n";
-        prose.to_stf_label = teachBox->getSkill()->mName.getAnsi();
-        prose.tt_custom_string = convName.getUnicode16();
-
-        gMessageLib->SendSystemMessage(::common::OutOfBand(prose), this);
-
-        //add skill to our pupils repertoir and send mission accomplished to our pupil
-        gSkillManager->learnSkill(teachBox->getSkill()->mId,teachBox->getPupil(),true);
+        gSkillManager->teachingAnswered(this, teachBox->getTeacherId(), teachBox->getSkill(), action != 1);
     }
     break;
 

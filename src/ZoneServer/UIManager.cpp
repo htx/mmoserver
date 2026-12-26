@@ -239,11 +239,11 @@ void UIManager::createNewInputBox(UICallback* callback,const int8* eventStr,cons
 // create a skill select box(teaching)
 //
 
-void UIManager::createNewSkillSelectListBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* prompt,const BStringVector dataItems,PlayerObject* playerObject,uint8 lbType,PlayerObject* pupil)
+void UIManager::createNewSkillSelectListBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* prompt,const BStringVector dataItems,PlayerObject* playerObject,uint8 lbType,uint64 pupilId)
 {
     uint32 lbId = _getFreeId();
 
-    UISkillSelectBox* listBox =  new UISkillSelectBox(callback,lbId,eventStr,caption,prompt,dataItems,playerObject,lbType,pupil);
+    UISkillSelectBox* listBox =  new UISkillSelectBox(callback,lbId,eventStr,caption,prompt,dataItems,playerObject,lbType,pupilId);
 
     _openWindow(listBox,playerObject);
 }
@@ -280,11 +280,11 @@ void UIManager::createNewTransferBox(UICallback* callback,const int8* eventStr,c
 // create a skill teach request message box(teaching)
 //
 
-void UIManager::createNewSkillTeachMessageBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* text,PlayerObject* playerObject,uint8 mbType,PlayerObject* pupil,Skill* skill)
+void UIManager::createNewSkillTeachMessageBox(UICallback* callback,const int8* eventStr,const int8* caption,const int8* text,PlayerObject* playerObject,uint8 mbType,uint64 teacherId,Skill* skill)
 {
     uint32 mbId = _getFreeId();
 
-    UIOfferTeachBox* messageBox =  new UIOfferTeachBox(callback,mbId,eventStr,caption,text,playerObject,mbType,pupil,skill);
+    UIOfferTeachBox* messageBox =  new UIOfferTeachBox(callback,mbId,eventStr,caption,text,playerObject,mbType,teacherId,skill);
 
     _openWindow(messageBox,playerObject);
 }

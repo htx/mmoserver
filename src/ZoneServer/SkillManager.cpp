@@ -27,6 +27,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "SkillManager.h"
 #include "GroupManager.h"
+#include "Trade.h"
+#include "WorldManager.h"
 
 
 #include "Utils/logger.h"
@@ -657,13 +659,142 @@ bool SkillManager::learnSkillLine(uint32 skillId, CreatureObject* creatureObject
 
 //======================================================================================================================
 
-void SkillManager::teach(PlayerObject* pupilObject,PlayerObject* teacherObject,BString show)
+namespace {
+
+const float kTeachRange = 10.0f;            // m, swganh wiki
+const uint64 kTeachTime = 60 * 1000;        // ms: a teacher who does nothing for so long lets others teach (reconstructed)
+
+// a message of the teaching texts naming the other player, some the skill too
+void tell(PlayerObject* player, const char* entry, PlayerObject* other, Skill* skill = nullptr)
 {
-    if(pupilObject->isDead() || teacherObject->isDead() || !pupilObject->getHam()->checkMainPools(1, 1, 1)
-            || !teacherObject->getHam()->checkMainPools(1, 1, 1))
+    BString name = other->getFirstName().getAnsi();
+    name.convert(BSTRType_Unicode16);
+
+    ::common::ProsePackage prose("teaching", entry);
+    prose.tt_custom_string = name.getUnicode16();
+    if (skill)
+    {
+        prose.to_stf_file = "skl_n";
+        prose.to_stf_label = skill->mName.getAnsi();
+    }
+    gMessageLib->SendSystemMessage(::common::OutOfBand(prose), player);
+}
+
+}
+
+// says why not
+bool SkillManager::mayTeach(PlayerObject* teacher, PlayerObject* pupil)
+{
+    if (teacher->isDead() || teacher->isIncapacitated())
+    {
+        return false;
+    }
+    if (pupil->isDead() || pupil->isIncapacitated())
+    {
+        tell(teacher, "student_dead", pupil);
+        return false;
+    }
+    if (teacher->getGroupId() == 0 || teacher->getGroupId() != pupil->getGroupId())
+    {
+        tell(teacher, "not_in_same_group", pupil);
+        return false;
+    }
+    if (glm::distance(teacher->getWorldPosition(), pupil->getWorldPosition()) > kTeachRange)
+    {
+        tell(teacher, "student_too_far_target", pupil);
+        return false;
+    }
+    return true;
+}
+
+void SkillManager::offerTeaching(PlayerObject* teacher, PlayerObject* pupil)
+{
+    if (teacher == pupil || !mayTeach(teacher, pupil))
     {
         return;
     }
+    const uint64 now = gWorldManager->GetCurrentGlobalTick();
+    Trade* learning = pupil->getTrade();
+    if (learning->getTeacherId() != 0 && learning->getTeacherId() != teacher->getId() && now - learning->getTaughtSince() < kTeachTime)
+    {
+        tell(teacher, "student_has_offer_to_learn", pupil);
+        return;
+    }
+    learning->setTeacher(teacher->getId(), now);
+    showTeachable(teacher, pupil, "");
+}
+
+// null: the teacher closed the window
+void SkillManager::teachingChosen(PlayerObject* teacher, PlayerObject* pupil, Skill* skill)
+{
+    if (pupil->getTrade()->getTeacherId() != teacher->getId())
+    {
+        return;         // took too long, somebody else teaches him
+    }
+    if (!skill || !mayTeach(teacher, pupil))
+    {
+        pupil->getTrade()->setTeacher(0, 0);
+        return;
+    }
+    pupil->getTrade()->setTeacher(teacher->getId(), gWorldManager->GetCurrentGlobalTick());
+
+    // a profession: its skills are listed next
+    BStringVector parts;
+    if (skill->mName.split(parts, '_') == 2)
+    {
+        showTeachable(teacher, pupil, skill->mName);
+        return;
+    }
+
+    std::string text = std::string("@skl_n:") + skill->mName.getAnsi();
+    std::string caption = std::string(teacher->getFirstName().getAnsi()) + " offers to teach you";
+    gUIManager->createNewSkillTeachMessageBox(pupil, "askteach", caption.c_str(), text.c_str(), pupil, SUI_MB_OKCANCEL, teacher->getId(), skill);
+    tell(teacher, "offer_given", pupil, skill);
+}
+
+void SkillManager::teachingAnswered(PlayerObject* pupil, uint64 teacherId, Skill* skill, bool accepted)
+{
+    if (pupil->getTrade()->getTeacherId() != teacherId)
+    {
+        return;
+    }
+    pupil->getTrade()->setTeacher(0, 0);
+
+    PlayerObject* teacher = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(teacherId));
+    if (!teacher)
+    {
+        if (accepted)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("teaching", "teacher_too_far"), pupil);
+        }
+        return;
+    }
+    if (!accepted)
+    {
+        tell(teacher, "offer_refused", pupil);
+        return;
+    }
+
+    if (pupil->getSkillPointsLeft() < skill->mSkillPointsRequired)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_nsf_skill_pts", "", "", "", "", "skl_n", skill->mName.getAnsi()), pupil);
+    }
+    // much may have changed since the offer
+    if (!mayTeach(teacher, pupil) || !teacher->checkSkill(skill->mId) || pupil->checkSkill(skill->mId) || !checkLearnSkill(skill->mId, pupil)
+            || !checkTeachSkill(skill->mId, pupil) || !learnSkill(skill->mId, pupil, true))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("teaching", "learning_failed"), pupil);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("teaching", "teaching_failed"), teacher);
+        return;
+    }
+    tell(pupil, "student_skill_learned", teacher, skill);
+    tell(teacher, "teacher_skill_learned", pupil, skill);
+}
+
+//======================================================================================================================
+
+void SkillManager::showTeachable(PlayerObject* teacherObject, PlayerObject* pupilObject, BString show)
+{
     // pupil and teacher bozh exist and are grouped
     // we will now compare the teachers skill list to the pupils skill list
     // and assemble a list with the skills the pupil does not have but were she/he has the prerequesits
@@ -715,13 +846,12 @@ void SkillManager::teach(PlayerObject* pupilObject,PlayerObject* teacherObject,B
 
     if(nr > 0)
     {
-        gUIManager->createNewSkillSelectListBox(teacherObject,"handleSkillteach","select skill","Select a skill to teach",availableSkills,teacherObject,SUI_LB_OK,pupilObject);
+        gUIManager->createNewSkillSelectListBox(teacherObject,"handleSkillteach","Teach","Select a skill to teach",availableSkills,teacherObject,SUI_LB_OKCANCEL,pupilObject->getId());
     }
     else
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("teaching", "no_skills"), teacherObject);
-
-        pupilObject->getTrade()->setTeacher(NULL);
+        tell(teacherObject, "no_skills_for_student", pupilObject);
+        pupilObject->getTrade()->setTeacher(0, 0);
     }
 }
 

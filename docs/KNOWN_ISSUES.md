@@ -4223,13 +4223,23 @@ Fixed (Dec 2026, migration 247). The zone took whatever language the client name
 error); now it has to be one the player speaks, else he is told he isn't fluent in it. Which species starts with what follows the client's skill
 table and the language notes of the swganh wiki: everyone understands Basic (only humans had the skill for it), Wookiees understand Basic but
 speak Shyriiwook alone, Twi'leks also have Lekku. The migration gives the characters there are the same. A character whose language is one he
-can't speak speaks the first one he can. Wookiees can't be taught to speak another language.
+can't speak speaks the first one he can.
+
+**Learning a language:** another player teaches it (`/teach`, or Teach in the menu of a group member). Speaking and understanding are two skills,
+cost no skill points and can be passed on by whoever learned them. Wookiees can't learn to speak another language, nobody else Shyriiwook, and
+Lekku stays with the Twi'leks.
+
+**Teaching in general** was tidied up with it (rules: swganh wiki, "Skill Teaching"): both have to be in the same group and at most 10 m apart,
+also when the pupil accepts; the teacher can close his window; both get the messages the client has for it. A pupil whose teacher left or closed
+the window badly stayed "already being taught" until the next restart: now for a minute at most (our own choice). The open windows kept a pointer
+to the other player, who may be gone when they are answered. Teachers get no apprenticeship experience: it was as good as gone by publish 14.1.
 
 What is said goes out as it was typed, with the speaker's language: the client garbles it for those who don't understand it.
 
 On the way: messages with names from the client's texts carried random numbers as object ids (`ProsePackage` left them unset); they are 0 now.
 
-Tested with two scripted characters, a Wookiee and a human. Not tested: the original client; teaching a language.
+Tested with two characters, a Wookiee and a human: speaking, refusing and learning Shyriiwook, learning a brawler's skill. Not tested: the
+original client.
 
 ### 214. Looted and given schematics couldn't be learned — done, to test in play
 

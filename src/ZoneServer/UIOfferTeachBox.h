@@ -40,16 +40,14 @@ class UIOfferTeachBox : public UIMessageBox
 {
 public:
 
-    UIOfferTeachBox(UICallback* callback,uint32 id,const int8* eventStr,const int8* caption,const int8* text,PlayerObject* playerObject,uint8 mbType,PlayerObject* pupil,Skill* skill)
-        : UIMessageBox(callback,id,SUI_Window_Teach_OfferSkill_MsgBox,eventStr,caption,text,playerObject,mbType),mPupil(pupil),mSkill(skill) {}
+    UIOfferTeachBox(UICallback* callback,uint32 id,const int8* eventStr,const int8* caption,const int8* text,PlayerObject* playerObject,uint8 mbType,uint64 teacherId,Skill* skill)
+        : UIMessageBox(callback,id,SUI_Window_Teach_OfferSkill_MsgBox,eventStr,caption,text,playerObject,mbType),mTeacherId(teacherId),mSkill(skill) {}
 
     virtual ~UIOfferTeachBox() {}
 
-    PlayerObject*		getPupil() {
-        return mPupil;
-    }
-    void				setPupil(PlayerObject* pupil) {
-        mPupil = pupil;
+    // the window is the pupil's; the teacher may have left while it was open
+    uint64				getTeacherId() const {
+        return mTeacherId;
     }
     Skill*				getSkill() {
         return mSkill;
@@ -60,7 +58,7 @@ public:
 
 private:
 
-    PlayerObject*		mPupil;
+    uint64		mTeacherId;
     Skill*				mSkill;
 
 };

@@ -40,21 +40,19 @@ class UISkillSelectBox : public UIListBox
 {
 public:
 
-    UISkillSelectBox(UICallback* callback,uint32 id,const int8* eventStr,const int8* caption,const int8* prompt,const BStringVector dataItems,PlayerObject* playerObject,uint8 lbType,PlayerObject* pupil)
-        : UIListBox(callback,id,SUI_Window_Teach_SelectSkill_ListBox,eventStr,caption,prompt,dataItems,playerObject,lbType),mPupil(pupil) {}
+    UISkillSelectBox(UICallback* callback,uint32 id,const int8* eventStr,const int8* caption,const int8* prompt,const BStringVector dataItems,PlayerObject* playerObject,uint8 lbType,uint64 pupilId)
+        : UIListBox(callback,id,SUI_Window_Teach_SelectSkill_ListBox,eventStr,caption,prompt,dataItems,playerObject,lbType),mPupilId(pupilId) {}
 
     virtual		~UISkillSelectBox() {}
 
-    PlayerObject*		getPupil() {
-        return mPupil;
-    }
-    void				setPupil(PlayerObject* pupil) {
-        mPupil = pupil;
+    // he may have left while the window was open
+    uint64				getPupilId() const {
+        return mPupilId;
     }
 
 private:
 
-    PlayerObject*		mPupil;
+    uint64				mPupilId;
 };
 
 //================================================================================
