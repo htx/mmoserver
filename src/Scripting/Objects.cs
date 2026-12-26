@@ -173,6 +173,12 @@ public sealed class Player(ulong id) : Creature(id)
     public int Standing(string faction) => Zone.Call("player_standing", Id, faction).Int;
     public void AddStanding(string faction, int points) => Zone.Call("player_standing_add", Id, faction, points);
 
+    /// <summary>The side the player has joined, "rebel" or "imperial", or "neutral" (docs/FACTIONS.md).</summary>
+    public string Side => Zone.Call("player_side", Id).Text;
+
+    /// <summary>A member of a side who takes no part: neither side minds.</summary>
+    public bool OnLeave => Zone.Call("player_on_leave", Id).Yes;
+
     /// <summary>A badge by its name in the client's texts; false if the player has it, or there is none.</summary>
     public bool GiveBadge(string badge) => Zone.Call("player_badge", Id, badge).Yes;
 

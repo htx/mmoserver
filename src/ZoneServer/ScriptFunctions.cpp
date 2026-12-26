@@ -62,6 +62,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WaypointObject.h"
 #include "WorldManager.h"
 
+#include "Common/FactionRules.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "MessageLib/MessageLib.h"
@@ -640,6 +641,14 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         const uint32 faction = gCharSheetManager->getFactionIdByName(in.text(1).c_str());
         out = player && faction ? gFactionManager->standingRoom(player, faction, in.integer(2)) : 0;
+    }},
+    {"player_side", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = std::string(player ? player->getFaction().getAnsi() : "");
+    }},
+    {"player_on_leave", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->getFactionStatus() == ::common::kFactionOnLeave;
     }},
     {"player_badge", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);

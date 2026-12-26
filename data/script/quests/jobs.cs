@@ -25,9 +25,10 @@ public enum JobKind
 }
 
 /// <summary>
-/// Jobs that one giver after the other hands out, as in a theme park (docs/JABBA.md): each job is
-/// a quest, the tables quest_series, quest_givers and quest_jobs say what is to be done, and
-/// the givers and those they send to speak from the client's own texts.
+/// Jobs that one giver after the other hands out, as in a theme park (docs/JABBA.md, docs/FACTION_PARKS.md):
+/// each job is a quest, the tables quest_series, quest_givers and quest_jobs say what is to be done, and
+/// the givers and those they send to speak from the client's own texts. Givers of one series can stand on several
+/// planets; a job is done on its giver's.
 /// </summary>
 [Script]
 public sealed class Jobs : Script
@@ -45,6 +46,8 @@ public sealed class Jobs : Script
     private const float Nearest = 850, Furthest = 1250, InSight = 120, BuildingInSight = 350;
     // Those of the group who are so near count too.
     private const float WithHim = 80;
+    // How near he is when his client hears of a door into the open, and how far when it has forgotten it.
+    private const float DoorInSight = 100, Forgotten = 150;
     private static readonly TimeSpan Look = TimeSpan.FromSeconds(2);
 
     /// <summary>What the players' answers do (conversation_event_types).</summary>
@@ -55,14 +58,23 @@ public sealed class Jobs : Script
         Reset = 49
     }
 
-    internal sealed record Series(string Name, string Faction, int Standing, ulong Building, Vector3 Home, string HomeName, string Done)
+    internal sealed record Series(string Name, string Faction, int Standing, bool Members, House Home, string Done)
     {
         public List<Job> Jobs { get; } = [];                // in their order
-        public List<Room> Rooms { get; } = [];
+        public List<Room> Rooms { get; } = [];              // those here
     }
 
-    /// <summary>Closed until a giver's jobs are done, or all (giver 0).</summary>
-    internal sealed record Room(ulong Cell, int Giver, string Warning, Vector3 Door);
+    /// <summary>Where givers are: jobs are around it, whoever is brought along has arrived in the building.</summary>
+    internal sealed record House(uint Planet, ulong Building, Vector3 Position, string Name)
+    {
+        public bool IsHere => Planet == World.PlanetId;
+    }
+
+    /// <summary>
+    /// Closed until a giver's jobs are done, or all (giver 0); where only members of a side get work, to all others,
+    /// too, and some only to them. Its door by the building's own measure, or in the world if one comes through it from outside.
+    /// </summary>
+    internal sealed record Room(ulong Cell, ulong Building, int Giver, bool MembersOnly, string Warning, Vector3 Door, bool Outside);
 
     internal sealed record Job(Quest Quest, Giver Giver, int Number, JobKind Kind)
     {
@@ -70,13 +82,21 @@ public sealed class Jobs : Script
         public string TargetName { get; init; } = "";
         public ulong Helper { get; init; }
         public int Helpers { get; init; }
+        public ulong Other { get; init; }                   // helpers of another kind
+        public int Others { get; init; }
+        public bool Waits { get; init; }                    // the target doesn't strike first
         public bool All { get; init; }                      // the helpers have to die too
         public bool Speaks { get; init; }
         public string Stranger { get; init; } = "";         // what the target says to others
+        public string NotIt { get; init; } = "";            // and when he doesn't get his thing
+        public int NotItPage { get; init; }                 // what the giver says then; 0: what he always says
+        public bool SaysArrived { get; init; }              // npc_dropoff
         public (int Family, int Type) Brings { get; init; } // back to the giver
         public (int Family, int Type) Carries { get; init; }// to the target
         public string Waypoint { get; init; } = "";
+        public string Back { get; init; } = "";             // the waypoint to the giver
         public int Seconds { get; init; }
+        public House Home => Giver.Home;
 
         /// <summary>One of the giver's texts for this job: "npc_breech".</summary>
         public string Text(string key) => Giver.Text($"{key}_{Number}");
@@ -87,45 +107,65 @@ public sealed class Jobs : Script
     private readonly Dictionary<(ulong Player, Job Job), JobSite> mSites = [];
     private readonly Dictionary<(ulong Player, Job Job), Vector3> mPlaces = [];     // kept clear of lairs
     private readonly Dictionary<ulong, DateTime> mWarned = [];
+    private readonly Dictionary<(ulong Player, ulong Cell), bool> mShown = [];      // doors into the open, as his client has them
 
     protected override async Task Run()
     {
-        foreach (Row row in await Db.Query($"SELECT series, faction, standing, building_id, x, y, z, home_name, keeper_conversation, done_message FROM {Db.Table("quest_series")} WHERE planet_id = {World.PlanetId}"))
+        Db.Name series = Db.Table("quest_series"), givers = Db.Table("quest_givers"), jobs = Db.Table("quest_jobs"), rooms = Db.Table("quest_series_rooms");
+        foreach (Row row in await Db.Query($"""
+            SELECT series, faction, standing, building_id, x, y, z, home_name, keeper_conversation, done_message, planet_id, members, keeper_partly, keeper_stranger
+              FROM {series} s WHERE planet_id = {World.PlanetId} OR EXISTS (SELECT 1 FROM {givers} g WHERE g.series = s.series AND g.planet_id = {World.PlanetId})
+            """))
         {
-            Series series = mSeries[row.Text(0)] = new Series(row.Text(0), row.Text(1), row.Int(2), row.Id(3), Vector(row, 4), row.Text(7), row.Text(9));
-            Converse(row.Int(8), new Keeper(this, series));
+            Series read = mSeries[row.Text(0)] = new Series(row.Text(0), row.Text(1), row.Int(2), row.Int(11) != 0,
+                new House((uint)row.Id(10), row.Id(3), Vector(row, 4), row.Text(7)), row.Text(9));
+            if (read.Home.IsHere)
+            {
+                Converse(row.Int(8), new Keeper(this, read) { Partly = row.Int(12), Stranger = row.Int(13) });
+            }
         }
         if (mSeries.Count == 0)
         {
             return;
         }
-        Dictionary<int, Giver> givers = [];
-        foreach (Row row in await Db.Query($"SELECT giver_id, series, place, conversation_id, text_file FROM {Db.Table("quest_givers")} ORDER BY series, place"))
+        Dictionary<int, Giver> byId = [];
+        foreach (Row row in await Db.Query($"SELECT giver_id, series, place, conversation_id, text_file, planet_id, building_id, x, y, z, home_name FROM {givers} ORDER BY series, place"))
         {
-            if (mSeries.TryGetValue(row.Text(1), out Series? series))
+            if (mSeries.TryGetValue(row.Text(1), out Series? of))
             {
-                Converse(row.Int(3), givers[row.Int(0)] = new Giver(this, series, row.Int(0), row.Int(2), row.Text(4)));
+                // on another planet than the series: a place of his own
+                House home = row.Id(6) == 0 ? of.Home : new House((uint)row.Id(5), row.Id(6), Vector(row, 7), row.Text(10));
+                Giver giver = byId[row.Int(0)] = new Giver(this, of, row.Int(0), row.Int(2), row.Text(4), home);
+                if (home.IsHere)
+                {
+                    Converse(row.Int(3), giver);
+                }
             }
         }
         foreach (Row row in await Db.Query($"""
             SELECT q.name, j.giver_id, j.number, j.kind, j.target, j.target_name, j.helper, j.helpers, j.all_die, j.speaks, j.stranger,
-                   j.brings_family, j.brings_type, j.carries_family, j.carries_type, j.waypoint, j.seconds
-              FROM {Db.Table("quest_jobs")} j INNER JOIN {Db.Table("quest_definitions")} q ON (q.quest_id = j.quest_id)
-              INNER JOIN {Db.Table("quest_givers")} g ON (g.giver_id = j.giver_id) ORDER BY g.series, g.place, j.number
+                   j.brings_family, j.brings_type, j.carries_family, j.carries_type, j.waypoint, j.seconds, j.other, j.others, j.waits, j.not_it, j.not_it_page, j.says_arrived, j.back
+              FROM {jobs} j INNER JOIN {Db.Table("quest_definitions")} q ON (q.quest_id = j.quest_id)
+              INNER JOIN {givers} g ON (g.giver_id = j.giver_id) ORDER BY g.series, g.place, j.number
             """))
         {
-            if (givers.TryGetValue(row.Int(1), out Giver? giver) && Enum.TryParse(row.Text(3), true, out JobKind kind))
+            if (byId.TryGetValue(row.Int(1), out Giver? giver) && Enum.TryParse(row.Text(3), true, out JobKind kind))
             {
                 giver.Series.Jobs.Add(new Job(new Quest(row.Text(0)), giver, row.Int(2), kind)
                 {
                     Target = row.Id(4), TargetName = row.Text(5), Helper = row.Id(6), Helpers = row.Int(7), All = row.Int(8) != 0, Speaks = row.Int(9) != 0,
-                    Stranger = row.Text(10), Brings = (row.Int(11), row.Int(12)), Carries = (row.Int(13), row.Int(14)), Waypoint = row.Text(15), Seconds = row.Int(16)
+                    Stranger = row.Text(10), Brings = (row.Int(11), row.Int(12)), Carries = (row.Int(13), row.Int(14)), Waypoint = row.Text(15), Seconds = row.Int(16),
+                    Other = row.Id(17), Others = row.Int(18), Waits = row.Int(19) != 0, NotIt = row.Text(20), NotItPage = row.Int(21), SaysArrived = row.Int(22) != 0,
+                    Back = row.Text(23) is { Length: > 0 } back ? back : giver.Home.Name
                 });
             }
         }
-        foreach (Row row in await Db.Query($"SELECT series, cell_id, giver_id, warning, door_x, door_y, door_z FROM {Db.Table("quest_series_rooms")}"))
+        foreach (Row row in await Db.Query($"""
+            SELECT r.series, r.cell_id, r.giver_id, r.warning, r.door_x, r.door_y, r.door_z, c.parent_id, r.members_only, r.outside
+              FROM {rooms} r INNER JOIN {Db.Table("cells")} c ON (c.id = r.cell_id) INNER JOIN {Db.Table("buildings")} b ON (b.id = c.parent_id) WHERE b.planet_id = {World.PlanetId}
+            """))
         {
-            mSeries.GetValueOrDefault(row.Text(0))?.Rooms.Add(new Room(row.Id(1), row.Int(2), row.Text(3), Vector(row, 4)));
+            mSeries.GetValueOrDefault(row.Text(0))?.Rooms.Add(new Room(row.Id(1), row.Id(7), row.Int(2), row.Int(8) != 0, row.Text(3), Vector(row, 4), row.Int(9) != 0));
         }
 
         On("cell_entered", e => Entered(new Player(e.Source), e.Subject, (ulong)e.Number("building"), (ulong)e.Number("previous_cell")));
@@ -169,8 +209,14 @@ public sealed class Jobs : Script
 
     internal static bool IsAtWork(Player player, Job job) => job.Quest.StepOf(player) == AtWork;
 
+    // Where only members of a side get work: he has to take part in the war, whether openly or not.
+    private static bool IsMember(Player player, Series series) => !series.Members || (player.Side == series.Faction && !player.OnLeave);
+
     // Whom a giver talks work with.
     private static bool IsWelcome(Player player, Series series) => series.Faction == "" || player.Standing(series.Faction) >= series.Standing;
+
+    // The jobs that he is at here.
+    private IEnumerable<Job> At(Player player) => mSeries.Values.SelectMany(s => s.Jobs).Where(j => j.Home.IsHere && IsAtWork(player, j));
 
     // The things he has been given for the job.
     private static IEnumerable<Item> Things(Player player, Job job) =>
@@ -216,7 +262,7 @@ public sealed class Jobs : Script
         {
             return known;
         }
-        if (World.ClearGround(job.Giver.Series.Home, Nearest, Furthest) is not { } place)
+        if (World.ClearGround(job.Home.Position, Nearest, Furthest) is not { } place)
         {
             LogError($"no place for {job.Quest}");
             return null;
@@ -245,7 +291,7 @@ public sealed class Jobs : Script
             thing.Vanish();
         }
         player.RemoveWaypoint(job.Waypoint);
-        player.RemoveWaypoint(job.Giver.Series.HomeName);
+        player.RemoveWaypoint(job.Back);
         Leave(player.Id, job);
     }
 
@@ -270,7 +316,7 @@ public sealed class Jobs : Script
             await Hand(player, job, job.Brings);
         }
         player.RemoveWaypoint(job.Waypoint);
-        player.AddWaypoint(job.Giver.Series.HomeName, job.Giver.Series.Home, World.Planet, WaypointColor.Green);
+        player.AddWaypoint(job.Back, job.Home.Position, World.Planet, WaypointColor.Green);
         player.Tell(new Message(Messages, well ? job.Giver.Series.Done : "generic_fail_message"));
     }
 
@@ -292,11 +338,11 @@ public sealed class Jobs : Script
         Item[] things = [.. Things(player, job)];
         if (!HasThing(player, job, job.Brings))
         {
-            return Giver.Page.Of(job.Giver, Giver.Page.NotIt);
+            return job.NotItPage > 0 ? job.NotItPage : Giver.Page.Of(job.Giver, Giver.Page.NotIt);
         }
         IReadOnlyList<Reward> rewards = job.Quest.Rewards(Return);
         bool item = rewards.Any(r => r.Kind == RewardKind.Item);
-        if (item && !player.HasRoomFor(rewards.Where(r => r.Kind == RewardKind.Item).Max(r => r.Amount)))
+        if (item && !player.HasRoomFor(job.Quest.MostThings(Return)))
         {
             player.Tell(new Message(Messages, "item_create_fail"));
             return 0;
@@ -314,7 +360,7 @@ public sealed class Jobs : Script
             {
                 thing.Vanish();
             }
-            player.RemoveWaypoint(job.Giver.Series.HomeName);
+            player.RemoveWaypoint(job.Back);
             if (rewards.Where(r => r.Kind == RewardKind.Credits).Sum(r => r.Amount) is > 0 and int credits)
             {
                 player.Tell(new Message(Messages, "theme_park_credits_pp") { Number = credits });
@@ -333,8 +379,9 @@ public sealed class Jobs : Script
 
     private void LookAfter(Player player)
     {
+        ShowDoors(player);
         Warn(player);
-        foreach (Job job in mSeries.Values.SelectMany(s => s.Jobs).Where(j => IsAtWork(player, j)))
+        foreach (Job job in At(player))
         {
             LookAfter(player, job);
         }
@@ -363,12 +410,16 @@ public sealed class Jobs : Script
     // any more is where he was fetched.
     private void Back(Player player)
     {
+        foreach ((ulong, ulong) door in mShown.Keys.Where(k => k.Player == player.Id).ToArray())
+        {
+            mShown.Remove(door);
+        }
         ShowRooms(player);
-        foreach (Job job in mSeries.Values.SelectMany(s => s.Jobs).Where(j => j.Kind == JobKind.Escort && IsAtWork(player, j)))
+        foreach (Job job in At(player).Where(j => j.Kind == JobKind.Escort))
         {
             if (!mSites.ContainsKey((player.Id, job)) && PlaceOf(player, job) is { } place)
             {
-                player.RemoveWaypoint(job.Giver.Series.HomeName);
+                player.RemoveWaypoint(job.Back);
                 player.AddWaypoint(job.Waypoint, place, World.Planet);
             }
         }
@@ -386,25 +437,48 @@ public sealed class Jobs : Script
     // rooms
     //=========================
 
-    private static bool IsOpen(Player player, Series series, Room room) => room.Giver == 0
-        ? series.Jobs.All(j => Next(player, series) == null)
-        : series.Jobs.Where(j => j.Giver.Id == room.Giver).All(j => j.Quest.Of(player) is { State: QuestState.Done });
+    private static bool IsOpen(Player player, Series series, Room room) => IsMember(player, series)
+        && (room.MembersOnly || (room.Giver == 0 ? Next(player, series) == null
+            : series.Jobs.Where(j => j.Giver.Id == room.Giver).All(j => j.Quest.Of(player) is { State: QuestState.Done })));
 
     private void ShowRooms(Player player)
     {
         ulong building = player.Building;
-        foreach (Series series in mSeries.Values.Where(s => s.Building == building && building != 0))
+        foreach ((Series series, Room room) in RoomsWhere(r => r.Building == building && building != 0))
         {
-            foreach (Room room in series.Rooms)
+            player.OpenRoom(room.Cell, IsOpen(player, series, room));
+        }
+    }
+
+    private IEnumerable<(Series, Room)> RoomsWhere(Func<Room, bool> wanted) => mSeries.Values.SelectMany(s => s.Rooms.Where(wanted).Select(r => (s, r)));
+
+    // Doors into the open: the client has to know of them before he is at them, and again when he comes back
+    // from so far away that it has forgotten the building.
+    private void ShowDoors(Player player)
+    {
+        if (player.Parent != 0 || !player.IsReady)
+        {
+            return;
+        }
+        Vector3 here = player.Position;
+        foreach ((Series series, Room room) in RoomsWhere(r => r.Outside))
+        {
+            float distance = Vector3.Distance(room.Door, here);
+            if (distance > Forgotten)
             {
-                player.OpenRoom(room.Cell, IsOpen(player, series, room));
+                mShown.Remove((player.Id, room.Cell));
+            }
+            else if (distance < DoorInSight && IsOpen(player, series, room) is var open && (!mShown.TryGetValue((player.Id, room.Cell), out bool shown) || shown != open))
+            {
+                mShown[(player.Id, room.Cell)] = open;
+                player.OpenRoom(room.Cell, open);
             }
         }
     }
 
     private void Entered(Player player, ulong cell, ulong building, ulong from)
     {
-        if (mSeries.Values.FirstOrDefault(s => s.Building == building) is not { } series || !QuestBook.IsReady(player))
+        if (!RoomsWhere(r => r.Building == building).Any() || !QuestBook.IsReady(player))
         {
             return;
         }
@@ -413,9 +487,9 @@ public sealed class Jobs : Script
             ShowRooms(player);
         }
         // a client that has gone in all the same
-        if (series.Rooms.FirstOrDefault(r => r.Cell == cell && !IsOpen(player, series, r)) is { } room)
+        if (RoomsWhere(r => r.Cell == cell).FirstOrDefault(r => !IsOpen(player, r.Item1, r.Item2)) is ({ } series, { } room))
         {
-            player.Move(0, series.Home);
+            player.Move(0, series.Jobs.Select(j => j.Home).Prepend(series.Home).First(h => h.Building == building).Position);
             player.Tell(room.Warning);
         }
     }
@@ -423,14 +497,15 @@ public sealed class Jobs : Script
     // The client stops him at the door, without a word.
     private void Warn(Player player)
     {
-        ulong building = player.Building;
-        if (building == 0 || mSeries.Values.FirstOrDefault(s => s.Building == building) is not { } series
-            || (mWarned.TryGetValue(player.Id, out DateTime last) && DateTime.UtcNow - last < TimeSpan.FromSeconds(15)))
+        if (mWarned.TryGetValue(player.Id, out DateTime last) && DateTime.UtcNow - last < TimeSpan.FromSeconds(15))
         {
             return;
         }
+        ulong building = player.Building;
+        bool outside = player.Parent == 0;
         Vector3 here = player.Position;
-        if (series.Rooms.FirstOrDefault(r => Vector3.Distance(r.Door, here) < 2.5f && !IsOpen(player, series, r)) is { } room)
+        if (RoomsWhere(r => r.Outside == outside && (outside || r.Building == building) && Vector3.Distance(r.Door, here) < (outside ? 5 : 2.5f))
+            .FirstOrDefault(r => !IsOpen(player, r.Item1, r.Item2)) is ({ }, { } room))
         {
             mWarned[player.Id] = DateTime.UtcNow;
             player.Tell(room.Warning);
@@ -441,11 +516,12 @@ public sealed class Jobs : Script
     // the talk
     //=========================
 
-    /// <summary>Who hands out jobs. His pages: seven for each job, by its number with him, and six more.</summary>
-    internal sealed class Giver(Jobs jobs, Series series, int id, int place, string file) : IConversation
+    /// <summary>Who hands out jobs. His pages: seven for each job, by its number with him, and six more; seven where only members get work.</summary>
+    internal sealed class Giver(Jobs jobs, Series series, int id, int place, string file, House home) : IConversation
     {
         public Series Series => series;
         public int Id => id;
+        public House Home => home;
 
         public static class Page
         {
@@ -454,7 +530,7 @@ public sealed class Jobs : Script
             public static int Of(Job job, int page) => (job.Number - 1) * EachJob + page;
 
             // after those of all his jobs
-            public const int NotYet = 1, Next = 2, NoStanding = 3, NotIt = 6;
+            public const int NotYet = 1, Next = 2, NoStanding = 3, NotIt = 6, Stranger = 7;
             public static int Of(Giver giver, int page) => giver.Series.Jobs.Count(j => j.Giver == giver) * EachJob + page;
         }
 
@@ -465,6 +541,10 @@ public sealed class Jobs : Script
             if (!QuestBook.IsReady(player) || series.Jobs.Count == 0)
             {
                 return 0;
+            }
+            if (!IsMember(player, series))
+            {
+                return Page.Of(this, Page.Stranger);
             }
             if (!IsWelcome(player, series))
             {
@@ -522,8 +602,14 @@ public sealed class Jobs : Script
     {
         private const int Nothing = 1, Ask = 2;
 
+        /// <summary>What he says to who isn't through yet, and to who gets no work here; 0: the same as to others.</summary>
+        public int Partly { get; init; }
+        public int Stranger { get; init; }
+
         public int Greeting(Player player, Npc npc) => !QuestBook.IsReady(player) ? 0
-            : series.Jobs.Any(j => j.Quest.Of(player) is { } q && (q.State == QuestState.Active || q.TimesDone > 0)) ? Ask : Nothing;
+            : Stranger > 0 && !IsMember(player, series) ? Stranger
+            : !series.Jobs.Any(j => j.Quest.Of(player) is { } q && (q.State == QuestState.Active || q.TimesDone > 0)) ? Nothing
+            : Partly > 0 && Jobs.Next(player, series) != null ? Partly : Ask;
 
         public int Answered(Player player, Npc npc, int answer, int page)
         {
@@ -603,9 +689,9 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
                 mEnemies.Add(mTarget);
             }
         }
-        for (int i = 0; i < job.Helpers; i++)
+        for (int i = 0; i < job.Helpers + job.Others; i++)
         {
-            if (await Spawn(job.Helper, HelperPlace(i, facing)) is { } helper)
+            if (await Spawn(i < job.Helpers ? job.Helper : job.Other, HelperPlace(i, facing)) is { } helper)
             {
                 mEnemies.Add(helper);
             }
@@ -667,7 +753,7 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
                 (mTarget ?? mEnemies.FirstOrDefault())?.Say(job.Text("npc_breech"));
             }
         }
-        foreach (Npc enemy in mEnemies.Where(e => !e.IsDead && !e.InCombat))
+        foreach (Npc enemy in mEnemies.Where(e => !e.IsDead && !e.InCombat && (!job.Waits || e != mTarget)))
         {
             enemy.Attack(owner);
         }
@@ -705,7 +791,7 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
         }
         else if (job.Kind == JobKind.Deliver && !Jobs.HasThing(who, job, job.Carries))
         {
-            mTarget!.Say(job.Giver.Text("notit"), who);
+            mTarget!.Say(job.Giver.Text(job.NotIt == "" ? "notit" : job.NotIt), who);
         }
         else if (job.Kind == JobKind.Deliver)
         {
@@ -720,8 +806,8 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
         {
             mTarget.Say(job.Text("npc_takeme"));
             owner.RemoveWaypoint(job.Waypoint);
-            owner.AddWaypoint(job.Giver.Series.HomeName, job.Giver.Series.Home, World.Planet, WaypointColor.Green);
-            mTarget.Follow(owner, new WorldObject(job.Giver.Series.Building));
+            owner.AddWaypoint(job.Back, job.Home.Position, World.Planet, WaypointColor.Green);
+            mTarget.Follow(owner, new WorldObject(job.Home.Building));
         }
     }
 
@@ -735,6 +821,10 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
     private async Task Arrived()
     {
         Task over = Over(true);
+        if (job.SaysArrived)
+        {
+            mTarget!.Say(job.Text("npc_dropoff"));
+        }
         await Delay(TimeSpan.FromSeconds(10));
         mTarget!.PartWays();
         mTarget.Destroy();

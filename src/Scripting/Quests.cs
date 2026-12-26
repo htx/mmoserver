@@ -33,6 +33,13 @@ public sealed record Reward(RewardKind Kind, string What, int Family, int Type, 
 
     /// <summary>The player says which one; otherwise chance does.</summary>
     public bool Chosen { get; init; }
+
+    /// <summary>Of those of which one is given, the ones with the same number come together, as one; 0: alone.</summary>
+    public int Bundle { get; init; }
+
+    /// <summary>What of rewards with the same <see cref="OneOf"/> can be given: one of them, or one bundle.</summary>
+    internal static IReadOnlyList<Reward[]> Parts(IEnumerable<Reward> group) =>
+        [.. group.Select((r, i) => (Reward: r, Part: r.Bundle != 0 ? r.Bundle : -1 - i)).GroupBy(r => r.Part, r => r.Reward).Select(p => p.ToArray())];
 }
 
 /// <summary>How far a character is with a quest.</summary>
@@ -80,6 +87,10 @@ public sealed class Quest(string name)
     /// <summary>What leaving this step can bring (<see cref="Reward.OneOf"/>).</summary>
     public IReadOnlyList<Reward> Rewards(int step) =>
         QuestBook.Find(Name)?.Rewards.GetValueOrDefault(step) ?? (IReadOnlyList<Reward>)[];
+
+    /// <summary>The most things that leaving this step can bring: so much room it takes.</summary>
+    public int MostThings(int step) => Rewards(step).Where(r => r.Kind == RewardKind.Item).GroupBy(r => r.OneOf)
+        .Sum(g => g.Key == 0 ? g.Sum(r => r.Amount) : Reward.Parts(g).Max(p => p.Sum(r => r.Amount)));
 
     /// <summary>Null if the player never took it, or isn't loaded yet (<see cref="QuestBook.IsReady"/>).</summary>
     public QuestProgress? Of(Player player) => QuestBook.Of(player, Name);
@@ -186,13 +197,14 @@ public static class QuestBook
             mDefining = null;
             return;
         }
-        // Without migration 240 the last two are those of `without`: 0.
+        // Without the migrations 240 and 250 the last three are those of `without`: 0.
         foreach (Row row in await Db.Query($"""
             SELECT d.name, r.step, r.kind, r.what, r.item_family, r.item_type, r.amount,
                    CASE r.kind WHEN 'credits' THEN 0 WHEN 'item' THEN i.item_type_id WHEN 'experience' THEN x.id WHEN 'faction' THEN f.id WHEN 'badge' THEN b.Id ELSE c.id END,
                    (SELECT one_of FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place),
-                   (SELECT chosen FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place)
-              FROM (SELECT 0 AS one_of, 0 AS chosen) without INNER JOIN {Db.Table("quest_rewards")} r INNER JOIN {Db.Table("quest_definitions")} d ON (d.quest_id = r.quest_id)
+                   (SELECT chosen FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place),
+                   (SELECT bundle FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place)
+              FROM (SELECT 0 AS one_of, 0 AS chosen, 0 AS bundle) without INNER JOIN {Db.Table("quest_rewards")} r INNER JOIN {Db.Table("quest_definitions")} d ON (d.quest_id = r.quest_id)
               LEFT JOIN {Db.Table("item_family_attribute_defaults")} i ON (r.kind = 'item' AND i.family_id = r.item_family AND i.item_type_id = r.item_type)
               LEFT JOIN {Db.Table("xp_types")} x ON (r.kind = 'experience' AND x.xp_type = r.what)
               LEFT JOIN {Db.Table("faction")} f ON (r.kind = 'faction' AND f.name = r.what)
@@ -215,7 +227,7 @@ public static class QuestBook
             {
                 quest.Rewards[row.Int(1)] = rewards = [];
             }
-            rewards.Add(new Reward(kind, row.Text(3), row.Int(4), row.Int(5), row.Int(6)) { Id = row.Id(7), OneOf = row.Int(8), Chosen = row.Int(9) != 0 });
+            rewards.Add(new Reward(kind, row.Text(3), row.Int(4), row.Int(5), row.Int(6)) { Id = row.Id(7), OneOf = row.Int(8), Chosen = row.Int(9) != 0, Bundle = row.Int(10) });
         }
         mQuests = quests;
     }
@@ -315,9 +327,10 @@ public static class QuestBook
         {
             foreach (IGrouping<int, Reward> group in quest.Rewards(from).GroupBy(r => r.OneOf))
             {
-                List<Reward> given = group.Key == 0 ? [.. group] : group.First().Chosen ? [.. group.Intersect(chosen).Take(1)]
-                    : [group.ElementAt((int)(Draw(player, definition, before, group.Key) % (uint)group.Count()))];
-                if (given.Count == 0)
+                IReadOnlyList<Reward[]> parts = group.Key == 0 ? [[.. group]] : Reward.Parts(group);
+                Reward[] given = group.Key == 0 ? parts[0] : group.First().Chosen ? parts.FirstOrDefault(p => p.Intersect(chosen).Any()) ?? []
+                    : parts[(int)(Draw(player, definition, before, group.Key) % (uint)parts.Count)];
+                if (given.Length == 0)
                 {
                     Error($"Quest {quest}: player {player.Id} has chosen none of the rewards {group.Key} for step {from}");
                     return false;

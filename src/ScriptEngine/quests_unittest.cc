@@ -33,6 +33,7 @@ using dotnet_test::scripts;
 namespace {
 
 const uint64_t kPlayer = 8589934593;
+const char kHere[] = "8";                       // the planet of dotnet_test.h
 
 typedef std::vector<std::vector<std::string>> Rows;
 
@@ -122,13 +123,17 @@ protected:
         // the quests themselves are read once
         if (asked().find("quest_definitions") != std::string::npos) {
             answer({{"10", "hunt", "0", "0", "33", "quest/lf_safety1"}, {"11", "broken", "0", "0", "NULL", "NULL"},
-                    {"12", "job_1", "0", "0", "NULL", "NULL"}, {"13", "job_2", "0", "0", "NULL", "NULL"}, {"14", "job_3", "0", "0", "NULL", "NULL"}});
+                    {"12", "job_1", "0", "0", "NULL", "NULL"}, {"13", "job_2", "0", "0", "NULL", "NULL"}, {"14", "job_3", "0", "0", "NULL", "NULL"},
+                    {"15", "war_1", "0", "0", "NULL", "NULL"}, {"16", "war_2", "0", "0", "NULL", "NULL"}});
             ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
-            answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0"},
-                    {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0"},
+            answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0", "0"},
+                    {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0", "0"},
                     // one of three by chance, one of two by choice, one always
-                    {"hunt", "4", "item", "", "9", "1", "1", "1", "1", "0"}, {"hunt", "4", "item", "", "9", "2", "1", "2", "1", "0"}, {"hunt", "4", "item", "", "9", "3", "1", "3", "1", "0"},
-                    {"hunt", "5", "credits", "", "0", "0", "11", "0", "1", "1"}, {"hunt", "5", "credits", "", "0", "0", "22", "0", "1", "1"}, {"hunt", "5", "credits", "", "0", "0", "5", "0", "0", "0"}});
+                    {"hunt", "4", "item", "", "9", "1", "1", "1", "1", "0", "0"}, {"hunt", "4", "item", "", "9", "2", "1", "2", "1", "0", "0"}, {"hunt", "4", "item", "", "9", "3", "1", "3", "1", "0", "0"},
+                    {"hunt", "5", "credits", "", "0", "0", "11", "0", "1", "1", "0"}, {"hunt", "5", "credits", "", "0", "0", "22", "0", "1", "1", "0"}, {"hunt", "5", "credits", "", "0", "0", "5", "0", "0", "0", "0"},
+                    // by chance one pair of two
+                    {"hunt", "6", "item", "", "9", "11", "1", "11", "1", "0", "1"}, {"hunt", "6", "item", "", "9", "12", "1", "12", "1", "0", "1"},
+                    {"hunt", "6", "item", "", "9", "13", "1", "13", "1", "0", "2"}, {"hunt", "6", "item", "", "9", "14", "1", "14", "1", "0", "2"}});
             EXPECT_EQ(1u, dotnet_test::errors.size());      // broken
             dotnet_test::errors.clear();
         }
@@ -360,6 +365,29 @@ TEST_F(QuestsTest, ChanceDrawsOnce) {
     for (const auto& each : drawn) EXPECT_GT(each.second, 8) << each.first;
 }
 
+// What belongs together comes together: a helmet and its suit.
+TEST_F(QuestsTest, ABundleComesAsOne) {
+    std::map<std::string, int> drawn;
+    for (int taken = 1; taken <= 40; ++taken) {
+        enter({{"10", "active", "6", "0", "5", "0", std::to_string(taken), "0", "5"}});
+        tell("finish");
+        const std::string sql = asked();
+        EXPECT_EQ(2, std::count(sql.begin(), sql.end(), '{')) << sql;
+        ++drawn[sql.substr(sql.find("[{"))];
+        answer({{"1 5 6"}});
+        scripts().event(ScriptEvent("player_left_zone", kPlayer));
+        tick();
+    }
+    ASSERT_EQ(2u, drawn.size());
+    for (const auto& each : drawn) {
+        EXPECT_GT(each.second, 8) << each.first;
+        const bool first = each.first.find("\"type\":11") != std::string::npos || each.first.find("11") != std::string::npos;
+        EXPECT_EQ(first, each.first.find("12") != std::string::npos) << each.first;
+        EXPECT_NE(first, each.first.find("13") != std::string::npos) << each.first;
+        EXPECT_NE(first, each.first.find("14") != std::string::npos) << each.first;
+    }
+}
+
 TEST_F(QuestsTest, ThePlayerChooses) {
     enter({{"10", "active", "5", "0", "5", "0", "1", "0", "4"}});
     tell("finish");                                     // without a choice
@@ -388,6 +416,11 @@ protected:
                 answer->integer = static_cast<uint64_t>(static_cast<int64_t>(standing));
             } else if (function == "object_parent") {
                 answer->integer = values[0].integer == 777 ? kPlayer + 1 : 0;       // the thing, in his inventory
+            } else if (function == "player_side") {
+                answer->kind = DotNetValue::Text;
+                answer->text = side;
+            } else if (function == "player_on_leave") {
+                answer->integer = onLeave;
             } else if (function == "players") {
                 answer->kind = DotNetValue::Text;
                 answer->text = "";
@@ -397,12 +430,18 @@ protected:
         ASSERT_TRUE(running);
         tick();
         if (asked().find("quest_series") != std::string::npos) {
-            answer({{"test", "jabba", "-1000", "500", "0", "0", "0", "home", "900", "done"}});
-            answer({{"1", "test", "1", "901", "texts/one"}, {"2", "test", "2", "902", "texts/two"}});
-            answer({{"job_1", "1", "1", "kill", "5", "", "0", "0", "0", "0", "", "0", "0", "0", "0", "there", "0"},
-                    {"job_2", "1", "2", "take", "5", "", "0", "0", "0", "0", "", "9", "3015", "0", "0", "there", "0"},
-                    {"job_3", "2", "1", "kill", "5", "", "0", "0", "0", "0", "", "0", "0", "0", "0", "there", "0"}});
-            answer({{"test", "501", "1", "@warning", "0", "0", "0"}});
+            answer({{"test", "jabba", "-1000", "500", "0", "0", "0", "home", "900", "done", kHere, "0", "0", "0"},
+                    // only for rebels; its second giver is on another planet
+                    {"war", "rebel", "0", "600", "0", "0", "0", "@war:return", "910", "done", kHere, "1", "5", "6"}});
+            answer({{"1", "test", "1", "901", "texts/one", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"2", "test", "2", "902", "texts/two", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
+                    {"3", "war", "1", "911", "texts/three", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"4", "war", "2", "912", "texts/four", "99", "700", "0", "0", "0", "@war:return"}});
+            const auto job = [] (const char* name, const char* giver, const char* number, const char* kind, const char* brings, const char* page) {
+                return std::vector<std::string>{name, giver, number, kind, "5", "", "0", "0", "0", "0", "", brings[0] == '0' ? "0" : "9", brings, "0", "0", "there", "0",
+                                                "0", "0", "0", "", page, "0", ""};
+            };
+            answer({job("job_1", "1", "1", "kill", "0", "0"), job("job_2", "1", "2", "take", "3015", "0"), job("job_3", "2", "1", "kill", "0", "0"),
+                    job("war_1", "3", "1", "take", "3015", "20"), job("war_2", "4", "1", "kill", "0", "0")});
+            answer({{"test", "501", "1", "@warning", "0", "0", "0", "500", "0", "0"}, {"war", "601", "0", "@members", "0", "0", "0", "600", "1", "1"}});
         }
     }
 
@@ -423,6 +462,8 @@ protected:
     }
 
     int standing = 0;
+    const char* side = "neutral";
+    bool onLeave = false;
 };
 
 TEST_F(JobsTest, OneGiverAfterTheOther) {
@@ -445,6 +486,33 @@ TEST_F(JobsTest, OneGiverAfterTheOther) {
 
     enter({quest("12", "done", "2"), quest("13", "done", "2"), quest("14", "done", "2")});
     EXPECT_EQ(7 + 2, greeting(902));
+}
+
+TEST_F(JobsTest, OnlyWhoTakesPartInTheWar) {
+    enter();
+    EXPECT_EQ(7 + 7, greeting(911));        // nobody's side
+    EXPECT_EQ(6, greeting(910));
+    side = "imperial";
+    EXPECT_EQ(7 + 7, greeting(911));
+    side = "rebel";
+    EXPECT_EQ(1, greeting(911));
+    EXPECT_EQ(1, greeting(910));
+    onLeave = true;
+    EXPECT_EQ(7 + 7, greeting(911));
+    EXPECT_EQ(1, greeting(901));            // where everybody gets work
+}
+
+TEST_F(JobsTest, GiversOnOtherPlanets) {
+    side = "rebel";
+    enter({quest("15", "active", "2")});
+    EXPECT_EQ(20, greeting(911));           // a page of this job's own: where is it?
+    EXPECT_EQ(5, greeting(910));            // begun, not through
+    EXPECT_NE(7 + 1, greeting(912));        // he isn't here: nobody speaks for him
+    enter({quest("15", "done", "2"), quest("16", "active", "1")});
+    EXPECT_EQ(7 + 2, greeting(911));        // go and see the next
+    EXPECT_EQ(5, greeting(910));
+    enter({quest("15", "done", "2"), quest("16", "done", "2")});
+    EXPECT_EQ(2, greeting(910));
 }
 
 TEST_F(JobsTest, HasToBringWhatItWasAbout) {
