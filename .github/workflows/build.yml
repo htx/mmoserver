@@ -224,6 +224,10 @@ jobs:
         if: matrix.mariadb == '10.11'
         run: /usr/bin/python3 mmoserverdb/tests/hero_test.py --host "$DB_HOST" --port 3306
 
+      - name: Check that all of the two sides' theme parks is there
+        if: matrix.mariadb == '10.11'
+        run: /usr/bin/python3 mmoserverdb/tests/faction_parks_test.py --host "$DB_HOST" --port 3306
+
   linux-vcpkg:
     name: Linux debug (vcpkg)
     runs-on: ubuntu-24.04

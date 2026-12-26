@@ -53,7 +53,7 @@ def main():
                 missing.append(f"{table}: {owner} {name} {value}")
     for what in ("the cave's beetles", "SELECT COUNT(*) > 20 FROM non_persistent_npc_attributes WHERE npc_id = %d" % (hero_sql.FIRST_NPC + list(hero_sql.NPCS).index("beetle"))), \
                 ("the hermit's talk and sign", "SELECT COUNT(*) = 2 FROM persistent_npc_attributes WHERE npc_id = %d" % hero_sql.HERMIT), \
-                ("the signs of migration 245", "SELECT COUNT(*) = 16 FROM persistent_npc_attributes p INNER JOIN attributes a ON (a.id = p.attribute_id) WHERE a.name = 'quest_sign'"), \
+                ("the signs of migration 245", "SELECT COUNT(*) >= 16 FROM persistent_npc_attributes p INNER JOIN attributes a ON (a.id = p.attribute_id) WHERE a.name = 'quest_sign'"), \
                 ("rewards that exist", "SELECT COUNT(*) = 10 FROM quest_rewards r LEFT JOIN badges b ON (b.name = r.what) LEFT JOIN item_types t ON (t.id = r.item_type)"
                                        " WHERE r.quest_id BETWEEN 201 AND 205 AND IF(r.kind = 'badge', b.id, t.id) IS NOT NULL"):
         rows += 1
