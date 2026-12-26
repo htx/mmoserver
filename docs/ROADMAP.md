@@ -136,7 +136,9 @@ and friends (#21).
    2026, `docs/HERO_OF_TATOOINE.md`); its people who are met now here, now
    there, its puzzle, its scene in a house and its explosives are there for others.
    **The parks of the two sides**, the Rebels' hideout with 48 jobs on four planets and the Emperor's Retreat with 38, came with
-   it in Dec 2026 (`docs/FACTION_PARKS.md`), as rows for the same script. Next: the named quest givers.
+   it in Dec 2026 (`docs/FACTION_PARKS.md`), as rows for the same script. **The named quest givers**,
+   159 of them with 463 jobs on nine planets, followed the same month (`docs/GIVERS.md`). Next: the
+   Krayt dragon's skull and the other longer stories, the heralds.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi

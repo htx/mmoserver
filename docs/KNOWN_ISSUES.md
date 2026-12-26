@@ -4228,6 +4228,36 @@ Not tested: with the original client; the strong enemies in a real fight; a whol
 - **The original client's behaviour** at a closed door of the palace is only known from its messages: it should stop there.
 - **The journal** doesn't show the jobs: the client's own has no place for them.
 
+### 236. Nobody in the towns had work — 159 people with 463 jobs on nine planets, to test in play
+
+New (Dec 2026), `docs/GIVERS.md`, migrations 256 to 265. Those whom the client has its own texts for (`static_npc/`) stood around or weren't there; now they have the quest sign, talk, and hand out one to six jobs
+each, one after the other: Tatooine 106, Naboo 58, Corellia 103, Talus 40, Rori 39, Dantooine 23, Dathomir 50, Endor 17, Yavin IV 27. Two record keepers, for Tatooine and Dantooine.
+
+**ZoneServer, scripts and migration 256 belong together;** 257 to 265 are a planet each. Without 256 the theme parks work as before.
+
+With it, for all scripts: `World.ClearGround` can also look in the open ground that belongs to a town (`besideTowns`).
+
+Tested on a server of its own with scripted players:
+
+- **All 463 jobs from the offer to the pay:** talk, waypoint, who is there and his words, the thing, credits, standing and things exactly as listed and once, no waypoint left, "no more work" at the end. The ways out were jumps; the
+  123 escorts were walked, 400 to 1100 m each. Most enemies died by a word; those of 17 jobs were weakened and beaten in a fight.
+- **Whoever works for another:** stays with him or leaves him (thing, job and waypoint are gone), also from another planet. Declining, giving up, again at another place; the thing thrown away; a contact and an escort who die;
+  neutral and the other side; who comes after another; a group of two, both are paid; both record keepers: anew, left as it is, only once, also after the next login.
+- **The zone killed** (`kill -9`) while somebody comes along: the people and the waypoint are where they were. Right after the pay: paid once. Within the same second the thing that was handed over could stay in the inventory; it is good for nothing.
+- **Every giver** has a place for jobs around them (asked of the zone for all 159).
+- The migrations twice, from a database at 255 and on a fresh one, MariaDB 11.8 and 10.11 (`mmoserverdb/tests/quest_givers_test.py`); one employer at a time and the record keepers in the unit tests.
+- Jabba's palace, both factions' theme parks and the hermit of Hero of Tatooine as before.
+
+Not tested: the original client; the stronger enemies in a real fight at full strength; travelling to another planet and back in the middle of a job.
+
+### 237. Open: what the people with jobs can't do yet
+
+- **Three schematics given as pay** can't be learned: the shellfish harvesting tool (Rakir Banai, Vardias Tyne), the medic's stimpack A (Melios Purl) and the personal shield generator of the imperial test (Xaan Talmaron). What they make isn't known here yet.
+- **"This task is beneath your capabilities"** (`static_npc/default_dialog`): somebody heard it in January 2005 from Tolan Nokkar, but nobody wrote down from which level on. Here nobody is refused.
+- **Pay without a source of the time:** 145 jobs, most of them on Corellia, Dathomir and Yavin IV (`tools/reference/quest_giver_jobs.csv`, certainty low). Whoever knows better corrects the table.
+- **Slow to strike:** four enemies in some three hundred (on Dathomir and Endor) spoke or stood there for more than 15 s before they struck. The reason isn't known; steep ground is a guess.
+- **Surlin Rolei's seven jobs** for the Royal Security Forces and what **Borvo the Hutt** wants of those after the Krayt dragon's skull.
+
 ### 226. No Rebel and no Imperial theme park — 48 and 38 jobs, to test in play
 
 New (Dec 2026), `docs/FACTION_PARKS.md`, migrations 250 to 253. The Rebels' hideout on Corellia was empty, the Emperor's Retreat had three pilots' trainers in it; Han Solo and Nien Nunb sat in

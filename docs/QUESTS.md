@@ -165,7 +165,7 @@ isn't known: nothing in the client says it.
   Jabba's palace (migration 245) and those of the two sides (252, 253), with their `base_conversation`.
 - In a script: `npc.HasQuest = true`, and false when there is nothing to be had any more. Who sees him is told at once.
 
-Who has it: the theater managers, the givers in Jabba's palace (not 8-LOM, who only lets somebody begin anew), in the Rebels' and the Emperor's theme parks, the hermit, the moisture farmer until somebody helps him, the
+Who has it: the theater managers, the 159 of `docs/GIVERS.md`, the givers in Jabba's palace (not 8-LOM, who only lets somebody begin anew), in the Rebels' and the Emperor's theme parks, the hermit, the moisture farmer until somebody helps him, the
 bounty hunter, the pirate leader when he has given up, the farmer's wife in the cave and the rancher's wife while she is free.
 
 ## Trying things out
