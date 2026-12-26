@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <tbb/concurrent_queue.h>
 
+#include "DatabaseManager/WorkerCount.h"
 #include "DatabaseManager/DatabaseCallback.h"
 #include "DatabaseManager/DatabaseType.h"
 #include "DatabaseManager/DataBindingFactory.h"
@@ -296,6 +297,11 @@ private:
     DatabaseJobQueue job_pending_queue_;
     DatabaseJobQueue job_complete_queue_;
     DatabaseWorkerThreadQueue idle_worker_queue_;
+    DatabaseWorkerThreadQueue failed_worker_queue_;     // those that got no connection
+
+    void adjustWorkers_();
+    WorkerCount worker_count_;
+    std::function<DatabaseWorkerThread* (std::function<void (DatabaseWorkerThread*, bool)>)> open_worker_;
 
     std::unique_ptr<DatabaseImplementation> database_impl_;  // Use this implementation for any syncronous calls.
     

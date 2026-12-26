@@ -68,6 +68,21 @@ public:
                          const std::string& pass, 
                          const std::string& schema);
 
+    typedef std::function<void (DatabaseWorkerThread*, bool)> ReadyCallback;
+
+    /*! Connects on the worker's own thread, without keeping the caller waiting.
+    *
+    * \param ready Called on that thread: whether it has a connection. Without one
+    *   the worker is of no use.
+    */
+    DatabaseWorkerThread(DBType type, 
+                         const std::string& host, 
+                         uint16_t port, 
+                         const std::string& user, 
+                         const std::string& pass, 
+                         const std::string& schema,
+                         ReadyCallback ready);
+
     /*! Executes a DatabaseJob asynchronusly on the worker's private thread.
     *
     * \param job The database job to execute.

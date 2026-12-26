@@ -37,6 +37,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <cstdlib>
 #include <cstdio>
 #include <algorithm>
+#include <chrono>
+#include <thread>
+
+#include <cppconn/exception.h>
 
 #include "Utils/logger.h"
 
@@ -51,8 +55,32 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/Transaction.h"
 
 
+namespace {
+
+// While other servers of the galaxy start, the database can be out of connections for a moment;
+// they give back what they don't need. Everything else that goes wrong is up to the caller.
+template<typename Connect>
+auto connectWhenPossible(Connect connect) -> decltype(connect()) {
+    const int kTooManyConnections = 1040;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(2);
+    for (;;) {
+        try {
+            return connect();
+        } catch (const sql::SQLException& e) {
+            if (e.getErrorCode() != kTooManyConnections || std::chrono::steady_clock::now() > until) {
+                throw;
+            }
+            LOG(WARNING) << "The database has no connection left: trying again (its max_connections is too low for so many servers)";
+        }
+        std::this_thread::sleep_for(std::chrono::seconds(2));
+    }
+}
+
+}
+
 Database::Database(DBType type, const std::string& host, uint16_t port, const std::string& user, const std::string& pass, const std::string& schema, DatabaseConfig& config) 
-    : database_impl_(nullptr)
+    : worker_count_(std::min(config.getDbMinThreads(), config.getDbMaxThreads()), config.getDbMaxThreads())
+    , database_impl_(nullptr)
     , job_pool_(sizeof(DatabaseJob))
     , transaction_pool_(sizeof(Transaction))
 {
@@ -60,25 +88,21 @@ Database::Database(DBType type, const std::string& host, uint16_t port, const st
     // Create our DBImplementation object
     switch (type) {
         case DBTYPE_MYSQL: 
-            database_impl_.reset(new DatabaseImplementationMySql(host, port, user, pass, schema));
+            database_impl_.reset(connectWhenPossible([&] { return new DatabaseImplementationMySql(host, port, user, pass, schema); }));
             break;
     }
 
-	uint32_t min_threads = config.getDbMinThreads();
-	uint32_t max_threads = config.getDbMaxThreads();
 	global_ = config.getDbGlobalSchema();
 	galaxy_ = config.getDbGalaxySchema();
 	config_ = config.getDbConfigSchema();
 
-    // Create our worker threads and put them in the idle queue
-    uint32_t const hardware_threads = boost::thread::hardware_concurrency();
-    uint32_t const num_threads = std::min(hardware_threads != 0 ? hardware_threads : min_threads, max_threads);
-
-    DatabaseWorkerThread* worker = nullptr;
-    for (uint32_t i = 0; i < num_threads; i++) {
-        worker = new DatabaseWorkerThread(type, host, port, user, pass, schema);
-        idle_worker_queue_.push(worker);
+    // Create our worker threads and put them in the idle queue; process() sees to more and fewer
+    for (uint32_t i = 0; i < worker_count_.count(); i++) {
+        idle_worker_queue_.push(connectWhenPossible([&] { return new DatabaseWorkerThread(type, host, port, user, pass, schema); }));
     }
+    open_worker_ = [=] (std::function<void (DatabaseWorkerThread*, bool)> ready) {
+        return new DatabaseWorkerThread(type, host, port, user, pass, schema, ready);
+    };
 }
 
 
@@ -89,6 +113,36 @@ Database::~Database() {
         if (idle_worker_queue_.try_pop(worker)) {
             delete worker;
         }
+    }
+    while (failed_worker_queue_.try_pop(worker)) {
+        delete worker;
+    }
+}
+
+
+void Database::adjustWorkers_() {
+    const auto now = std::chrono::steady_clock::now();
+    DatabaseWorkerThread* worker = nullptr;
+    while (failed_worker_queue_.try_pop(worker)) {
+        delete worker;
+        worker_count_.failed(now);
+    }
+    switch (worker_count_.next(now, job_pending_queue_.unsafe_size(), idle_worker_queue_.unsafe_size())) {
+        case WorkerCount::Step_Open:
+            // it puts itself among the idle ones
+            open_worker_([this] (DatabaseWorkerThread* opened, bool connected) {
+                (connected ? idle_worker_queue_ : failed_worker_queue_).push(opened);
+            });
+            break;
+
+        case WorkerCount::Step_Close:
+            if (idle_worker_queue_.try_pop(worker)) {
+                delete worker;
+            }
+            break;
+
+        default:
+            break;
     }
 }
 
@@ -155,6 +209,8 @@ void Database::executeAsyncProcedure(const std::string& sql, AsyncDatabaseCallba
 void Database::process() {
     DatabaseWorkerThread* worker = nullptr;
     DatabaseJob* job = nullptr;
+
+    adjustWorkers_();
 
     // Check to see if we have any idle workers/jobs and execute them.
     int process_count = std::min(idle_worker_queue_.unsafe_size(), job_pending_queue_.unsafe_size());

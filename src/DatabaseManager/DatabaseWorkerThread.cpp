@@ -41,6 +41,24 @@ DatabaseWorkerThread::DatabaseWorkerThread(DBType type, const std::string& host,
 }
 
 
+DatabaseWorkerThread::DatabaseWorkerThread(DBType type, const std::string& host, uint16_t port, const std::string& user, const std::string& pass, const std::string& schema, ReadyCallback ready)
+    : database_impl_(nullptr)
+{
+    active_.Send([=] {
+        try {
+            switch (type) {
+                case DBTYPE_MYSQL:
+                    database_impl_.reset(new DatabaseImplementationMySql(host, port, user, pass, schema));
+                    break;
+            }
+        } catch (const std::exception&) {
+            // logged where it happened
+        }
+        ready(this, database_impl_ != nullptr);
+    });
+}
+
+
 void DatabaseWorkerThread::executeJob(DatabaseJob* job, Callback callback) { 
     active_.Send([=] {
         job->result = job->prepared

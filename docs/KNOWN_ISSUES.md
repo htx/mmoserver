@@ -13,6 +13,17 @@ with a client), or **fixed**.
 
 ## Connection and stability
 
+### 235. With more than eight servers the next zones didn't start: "Too many connections" — fixed
+
+Every server opened a connection to the database for each core of the machine (16 at most) and one more, whether it needed them or not:
+17 each. MariaDB allows 151 unless told otherwise, so the ninth server died at its start; `DBMinThreads` did nothing.
+
+Now a server opens `DBMinThreads` (4) and one, more only while queries wait (up to `DBMaxThreads`, 8), and gives them back after ten quiet seconds.
+If the database has none left at a server's start, it tries again for two minutes and says so in its log; later it goes on with those it has.
+All fifteen servers of a galaxy need about 75. Settings that exist already (`config/general.cfg`) keep their values: 8 and 16 there are fine, but 4 and 8 leave more room.
+
+Tested with five servers and a database that allows 22 connections: the fifth waited and came up when there was room; it used nine while it loaded and five afterwards.
+
 ### 69. Two saves close together can land in the wrong order — fixed for scripts and the tutorial, open elsewhere
 
 Seen Dec 2026: the tutorial went from step 7 to 8 at once, and the database
