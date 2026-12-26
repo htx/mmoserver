@@ -168,7 +168,7 @@ to its side's. The scores fade by `factionWarFadePerHour` (0.99 an hour,
 about half in three days; RECONSTRUCTED) so the war can turn, and are saved
 every minute.
 
-- **Newsnet terminals** (the base data's 14: Tatooine 6, Corellia 8): using
+- **Newsnet terminals** (Tatooine 6, Corellia 8, Naboo 8 since migration 248): using
   one shows the planet's paper (gcw.stf `naboo_newsnet_name`,
   `corellia_newsnet_name`, `general_newsnet_name` elsewhere) with the
   headline for the state: even (`headline_<feed>_equal`) or the Rebellion
