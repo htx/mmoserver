@@ -110,8 +110,8 @@ BEGIN
     ELSE
       SELECT COUNT(*) FROM items i
         WHERE i.parent_id = inHopper AND i.item_type = vType
-          AND (vKind <> 2 OR EXISTS (SELECT 1 FROM item_attributes ia
-                 WHERE ia.item_id = i.id AND ia.attribute_id = 16 AND ia.value = vSerial))
+          AND (vKind <> 2 OR IFNULL((SELECT ia.value FROM item_attributes ia
+                 WHERE ia.item_id = i.id AND ia.attribute_id = 16 LIMIT 1), '') = vSerial)
         INTO have;
       IF have < vAmount THEN
         CLOSE ingredients;
@@ -122,8 +122,8 @@ BEGIN
         WHILE taken < vAmount DO
           SELECT i.id FROM items i
             WHERE i.parent_id = inHopper AND i.item_type = vType
-              AND (vKind <> 2 OR EXISTS (SELECT 1 FROM item_attributes ia
-                     WHERE ia.item_id = i.id AND ia.attribute_id = 16 AND ia.value = vSerial))
+              AND (vKind <> 2 OR IFNULL((SELECT ia.value FROM item_attributes ia
+                     WHERE ia.item_id = i.id AND ia.attribute_id = 16 LIMIT 1), '') = vSerial)
             LIMIT 1 INTO itemID;
           DELETE FROM item_attributes WHERE item_id = itemID;
           DELETE FROM items WHERE id = itemID;
