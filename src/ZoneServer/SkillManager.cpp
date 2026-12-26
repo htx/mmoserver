@@ -780,7 +780,11 @@ bool SkillManager::checkRaceLearnSkill(uint32 skillId,CreatureObject* creatureOb
     //check if Shyriiwook speak 655
     //check if lekku speak -> 667
     //check if lekku understand -> 668
+    //the other languages' speaking: anyone but a wookiee (4), who understands but can't pronounce them
     switch (skillId) {
+    case 643: case 646: case 649: case 652: case 658: case 661: case 664: case 670: case 673:
+        return creatureObject->getRaceId() != 4;
+
     case 655: {
         //wookiee = 5
         if (creatureObject->getRaceId() == 4) {

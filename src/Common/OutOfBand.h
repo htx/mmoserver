@@ -84,26 +84,26 @@ struct ProsePackage {
     std::string  base_stf_file;  ///< File containing the STF message.
     std::string  base_stf_label; ///< Label of the STF message.
 
-    uint64_t     tu_object_id;     ///< Text You value: object id
+    uint64_t     tu_object_id = 0;     ///< Text You value: object id
     std::string  tu_stf_file;      ///< Text You value: STF file
     std::string  tu_stf_label;     ///< Text You value: STF label
     std::wstring tu_custom_string; ///< Text You value: custom string
 
-    uint64_t     tt_object_id;     ///< Text Target value: object id
+    uint64_t     tt_object_id = 0;     ///< Text Target value: object id
     std::string  tt_stf_file;      ///< Text Target value: STF file
     std::string  tt_stf_label;     ///< Text Target value: STF label
     std::wstring tt_custom_string; ///< Text Target value: custom string
 
-    uint64_t     to_object_id;     ///< Text Object value: object id
+    uint64_t     to_object_id = 0;     ///< Text Object value: object id
     std::string  to_stf_file;      ///< Text Object value: STF file
     std::string  to_stf_label;     ///< Text Object value: STF label
     std::wstring to_custom_string; ///< Text Object value: custom string
 
-    int32_t di_integer; ///< Decimal value: integer
-    float df_float;     ///< Decimal value: float
+    int32_t di_integer = 0; ///< Decimal value: integer
+    float df_float = 0.0f; ///< Decimal value: float
 
     // @todo: this value needs further testing.
-    bool display_flag; ///< True display's the message and false leaves it blank
+    bool display_flag = false; ///< True display's the message and false leaves it blank
 };
 
 // @todo fully document the WaypointPackage

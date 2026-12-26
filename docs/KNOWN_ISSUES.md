@@ -4217,6 +4217,20 @@ Not tested: with the original client; the strong enemies in a real fight; a whol
 - **The original client's behaviour** at a closed door of the palace is only known from its messages: it should stop there.
 - **The journal** doesn't show the jobs: the client's own has no place for them.
 
+### 225. Any language could be spoken, and most species didn't understand Basic — fixed, to test in play
+
+Fixed (Dec 2026, migration 247). The zone took whatever language the client named (a text that is no number even ended the command with an
+error); now it has to be one the player speaks, else he is told he isn't fluent in it. Which species starts with what follows the client's skill
+table and the language notes of the swganh wiki: everyone understands Basic (only humans had the skill for it), Wookiees understand Basic but
+speak Shyriiwook alone, Twi'leks also have Lekku. The migration gives the characters there are the same. A character whose language is one he
+can't speak speaks the first one he can. Wookiees can't be taught to speak another language.
+
+What is said goes out as it was typed, with the speaker's language: the client garbles it for those who don't understand it.
+
+On the way: messages with names from the client's texts carried random numbers as object ids (`ProsePackage` left them unset); they are 0 now.
+
+Tested with two scripted characters, a Wookiee and a human. Not tested: the original client; teaching a language.
+
 ### 214. Looted and given schematics couldn't be learned — done, to test in play
 
 New (Dec 2026), `docs/SCHEMATICS.md`, migration 243. A thing with "Learn Schematic" teaches a draft schematic that no skill brings, mostly for a few uses:

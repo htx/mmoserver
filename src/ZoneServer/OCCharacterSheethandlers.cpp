@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CraftingTool.h"
 #include "CurrentResource.h"
 #include "Item.h"
+#include "Languages.h"
 #include "NPCObject.h"
 #include "ObjectController.h"
 #include "ObjectControllerOpcodes.h"
@@ -92,7 +93,18 @@ void ObjectController::_handleSetSpokenLanguage(uint64 targetId,Message* message
     message->getStringUnicode16(tmpStr);
     tmpStr.convert(BSTRType_ANSI);
 
-    uint32 languageId = boost::lexical_cast<uint32>(tmpStr.getAnsi());
+    // the language's number; the client offers all there are
+    uint32 languageId = static_cast<uint32>(strtoul(tmpStr.getAnsi(), nullptr, 10));
+    const languages::Language* language = languages::find(languageId);
+    if (!language)
+    {
+        return;
+    }
+    if (!languages::speaks(playerObject, languageId))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("game_language", "not_fluent_in_language", "", "", "game_language", language->name, "", ""), playerObject);
+        return;
+    }
     playerObject->setLanguage(languageId);
     gMessageLib->sendLanguagePlay9(playerObject);
 }

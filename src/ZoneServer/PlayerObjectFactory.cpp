@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactoryCallback.h"
 #include "PlayerObject.h"
 #include "CombatManager.h"
+#include "Languages.h"
 #include "LastingManager.h"
 #include "StateManager.h"
 #include "TangibleFactory.h"
@@ -165,6 +166,8 @@ void PlayerObjectFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* re
 
         playerObject->mSkillCmdUpdateCounter = playerObject->getSkillCommands()->size();
         playerObject->mSkillModUpdateCounter = playerObject->getSkillMods()->size();
+        // a new character comes with Basic, which Wookiees understand but don't speak
+        playerObject->setLanguage(languages::allowed(playerObject, playerObject->getLanguage()));
 
         QueryContainerBase* asContainer = new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(asyncContainer->mOfCallback,POFQuery_Lasting,asyncContainer->mClient);
         asContainer->mObject = playerObject;
