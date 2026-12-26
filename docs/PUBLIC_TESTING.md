@@ -219,6 +219,19 @@ The full rules are in `docs/FACTIONS.md`.
 - **8-LOM**, outside by the door, lets you begin anew.
 - Tell us if a pay or a thing is missing or came twice, if somebody isn't where the waypoint is, and what you remember differently.
 
+### Hero of Tatooine
+
+- **The hermit in the Squill Cave** (10 -218 on Tatooine) and the four marks (`docs/HERO_OF_TATOOINE.md`). Bring friends: the caves are full. The marks can be earned in any
+  order, and before you have seen him.
+- **Farmer, bounty hunter, boar and pirates** are at one place at a time and somewhere else after an hour or so. Tell us how long you had to look, and where you found them:
+  should they come more often?
+- **The Sennex' cave:** did the wall stand in the way before the bang, and was the way free afterwards? Did the farmer's wife and daughter come along to the
+  exit, or did you lose them without having run?
+- **In the rancher's house** help the pirates once and the wife once. Did you see the husband and the troopers?
+- **The ring:** die with it on your finger and choose Restore Life in its menu. Can you do it in your client while you are dead?
+- **The blue sign** over people with a quest: do you see it, and is it missing over somebody?
+- Tell us if a mark, a badge or the ring is missing or came twice.
+
 ### Schematics and weapon parts
 
 - **Learn Schematic** (`docs/SCHEMATICS.md`): schematics are found on many groups, about one in a hundred, and given by Jabba's people. Examined, each says which skill it takes

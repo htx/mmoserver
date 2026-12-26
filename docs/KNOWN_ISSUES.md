@@ -4271,6 +4271,50 @@ schematics and weaponsmiths' lists of 2004 have it. Until now the best barrel ma
 
 Tested with scripted players: the same pistol with an ordinary barrel and with Reelo's. Not tested: every weapon; the original client.
 
+### 216. Nobody had the sign over people with a quest — the client shows it, to test in play
+
+New (Dec 2026), `docs/QUESTS.md`, "The sign over people with a quest", migration 245. The client shows a blue sign over an NPC with the bit 0x800 among its options; the server
+never set it. The theater managers and seven people in Jabba's palace have it with the attribute `quest_sign`; scripts set it with `HasQuest`. A change goes to all who see him.
+
+Tested with scripted players: at login, set and taken away while they look. Not tested: the original client.
+
+### 217. An NPC that went away in the middle of a talk — fixed
+
+The conversation kept pointing to him, and to a player who had logged out: the next step or answer read freed memory. Until now hardly any NPC that one can speak to went away; those of
+scripts do. The talk ends now when one of the two is destroyed.
+
+### 218. No Hero of Tatooine — the hermit, the four marks and the ring, to test in play
+
+New (Dec 2026), `docs/HERO_OF_TATOOINE.md`, migration 246. The Squill Cave and the Sennex' cave were empty; they are full now.
+
+**ZoneServer, scripts and migration 246 belong together.** Without the migration there is no hermit, and nothing else changes.
+
+With it, for all scripts: NPCs that walk, that have a conversation with gaps filled in, that give up in a fight; containers, an intercom, things on a corpse that a script gives; a list window; an entry of its
+own in the menu of worn things (`docs/SCRIPTING.md`). **Things that can't be given away** (`no_trade`: the skull, the explosives, the ring) can't be traded, sold or put anywhere but into one's own inventory
+and bank.
+
+Tested on a server of its own with scripted players (their ways between the places were jumps, but for the way out of the cave):
+
+- The whole of it: every answer of the hermit's that matters, the skull (full inventory, twice at once, a second time, thrown away), each mark, the marks owed for want of room, the ring.
+- Two players at every place: one farmer for two; two at one group of smugglers, one wrong, and right at the next group; a group at the boar, four times; two who both take the pirate leader's side,
+  after one has refused; one who disturbs in the cave (crate, rock, family); one who waits at the rancher's house while the other lets the prisoners go, logs out or uses up the seven minutes.
+- **The way out of the cave on foot,** 289 m at a player's speed: wife and daughter never more than 9 m behind. At twice the speed they are lost.
+- Logged out with the family for 50 seconds (they wait) and for three minutes (all is new); dead and brought back beside them (on they go).
+- **The zone killed (`kill -9`)** with the skull in the inventory, with the explosives, on the way out, while the prisoners are led away. And 11 times right while the hermit pays out: every mark, the ring and
+  all badges were there once.
+- **The ring:** alive, in the inventory, worn, twice at once (one use), too early, after a login, the last use and none left. It can't be traded or put into a backpack.
+- 2000 puzzles with every thief and every pair of liars tried (`hero_of_tatooine_unittest.cc`). The migration twice on a fresh database, and that each of its 2269 rows is there (`mmoserverdb/tests/hero_test.py`).
+
+Not tested: the original client and our own. The caves' inhabitants in a real fight: they strike who comes near and are back in time, but nobody fought his way through. The boar was beaten with a fraction of its
+health. The Mark of Courage with two groups at the same boar.
+
+### 219. Open: what Hero of Tatooine can't do yet
+
+- **With the original client** nothing was tried: whether its menu lets a dead player use a worn ring, whether the rock opens like other containers, and whether the intercom can be spoken to. The
+  messages are those of other menus, containers and talks.
+- **The puzzle** can be looked up: the thief is always the one who calls two others liars. It was so in the game; the client has no other texts.
+- **Creatures know through how much rock they see somebody only by the distance** (16 m in these caves): one on the floor below can notice a player.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create

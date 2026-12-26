@@ -31,7 +31,7 @@ it would put the project and everyone who hosts it at legal risk.
 |---|---|---|
 | `world/common/` | every planet: weather, login messages | `config_zone_scripts` |
 | `tutorial/` | the new-player tutorial: one `TutorialRun` for each player | `config_zone_scripts` |
-| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of a theme park (`docs/JABBA.md`) | `config_zone_scripts` |
+| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of a theme park (`docs/JABBA.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
 | `medicine/` | the medicine rules: what food does, how healers heal | asked for every bite and heal |
@@ -100,13 +100,15 @@ false (`IsDead` true), telling it does nothing.
 | the zone | `World`: players, weather, system messages, the time |
 | players | `Player`: tell, sounds, fly text, credits, items, experience, standing, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into |
 | quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
-| creatures | `Creature`: say, shout, animate, effects, points, target, kill, attack somebody |
-| NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. What a script spawned goes when it stops |
+| creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
+| NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |
 | followers | `Npc.Follow(player, until)`, `Stay`, `ComeAlong`, `PartWays` ([Followers](#followers)) |
-| places | `World.ClearGround` finds one where nothing stands, `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used |
+| places | `World.ClearGround` finds one where nothing stands, `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used, opened (a container) or spoken to (an intercom); `FreeWay`: whether one can walk there straight |
 | speaking to an NPC | `OnTalk` for one of its own |
 | conversations | `Converse(number, IConversation)`, see below |
-| using an item | `OnUse(item type, ...)` |
+| using an item | `OnUse(item type, ...)`; with an entry of its own in the menu also for clothes and jewelry, and for a dead player |
+| containers | `OnOpen(thing, ...)`, `OnPut`, `OnTake`: what goes into a script's container and out of it; `OnTake` also for something that lies on a corpse (`Npc.Carry`) |
+| windows | `Choose(player, title, text, lines, ...)`: a list; gives the line he has chosen |
 | using one thing in the world | `OnUse(thing, ...)`: instead of what it does otherwise (the tutorial's travel terminals) |
 | the database | `Db.Query($"... {value}")`, `Db.Execute`: values are quoted, everything happens in order |
 | a player's own script | a `PlayerScript`, begun with `Start(new ...)`; stops when the player leaves the zone, or with `End` |
@@ -118,7 +120,9 @@ they have gaps (`%TO`, `%DI`).
 (`conversation_pages`, `conversation_options`). NPCs of family 13 (Scripted)
 leave the rest to the script in charge of their conversation: `Greeting` gives
 the first page, `Offers` says whether an answer with an event is shown,
-`Answered` does what it does and gives the next page.
+`Answered` does what it does and gives the next page. A script's own NPC talks like
+that with the attribute `base_conversation` in its template (`non_persistent_npc_attributes`).
+`Player.FillTalk` fills in what the page leaves open (%TT, %TU, %TO).
 
 ### Followers
 
@@ -134,7 +138,7 @@ On("follower_lost", e => player.AddWaypoint("Romo Vax", guest.WorldPosition), gu
 On("creature_died", e => ..., guest.Id);
 ```
 
-- 3 to 6 m behind, at his speed, up to 8 m/s (a player runs 5.75). It takes the straight way where that is free and shorter.
+- 3 to 6 m behind (`Follow` takes another distance, for several who walk behind each other), at his speed, up to 8 m/s (a player runs 5.75). It takes the straight way where that is free and shorter.
 - Who rides or flies away from it (60 m; on foot 100 m) loses it: it stands still, `follower_lost`. It comes along again when he
   is within 20 m, on foot: `follower_found`.
 - More than 60 m behind on foot, it is put on his trail nearer to him if nobody sees that. 5 s after an elevator it is beside him, too, and after 20 s
@@ -224,6 +228,8 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `quest_started`, `quest_advanced`, `quest_finished`, `quest_failed`, `quest_abandoned` | player | 0 | `quest` (its name), `from_step`, `step`: once it is saved |
 | `quest_wait_over` | player | 0 | `quest`, `step`: what it waited for is over, now or while he was away |
 | `follower_arrived`, `follower_lost`, `follower_found`, `follower_gone` | NPC | whom it follows | near the goal of `Follow`; he was too fast; he is back; he was away for 10 minutes |
+| `npc_arrived` | NPC | 0 | it is where `WalkTo` sent it |
+| `list_answered` | player | 0 | `window`, `line` (-1: none): a window of `Choose` |
 | `client_report` | player | 0 | `action`: what the client reports, e.g. `zoomCamera`, `chatActive`, `openInventory`, `closeInventory`, `foodSelected`, `foodUsed`, `cloneDataSaved`, `insureItemsDone`, `closeHolocron`, `changeLookAtTarget`; `clientReady` at login |
 
 Region and cell events are raised for players only. A player placed in a
@@ -274,7 +280,7 @@ scripts. They are compiled when the server is built, not by the zones: each
 zone is a process, and the compiler would cost every one of them its memory.
 
 Tests (`src/ScriptEngine/*_unittest.cc`) run real scripts through the real
-runtime: `dotnet_scripts` the machinery (`testdata/csharp/tests.cs`), `quests` the quest manager,
+runtime: `dotnet_scripts` the machinery (`testdata/csharp/tests.cs`), `quests` the quest manager, `hero_of_tatooine` the smugglers' puzzle,
 `combat_rules` the rules, `tutorial` whole tutorials in a station that isn't
 there (`testdata/csharp/tutorial_tests.cs`; `Zone.Stand` takes the zone's
 place).
