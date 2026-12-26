@@ -250,9 +250,12 @@ def main():
     everybody = odds("%", args.kills, 1)
     left_out = re.findall(r"^left out: .*", everybody.stdout, re.M)
     expect("no row is left out", not left_out, "\n      ".join(left_out))
-    blocks = {block.split(" (", 1)[0]: block for block in re.split(r"\n(?=\S)", everybody.stdout) if "loot level" in block}
+    blocks = {}
+    for block in re.split(r"\n(?=\S)", everybody.stdout):
+        if "loot level" in block:
+            blocks.setdefault(block.split(" (", 1)[0], block)       # of several with one name the first, the one with the lowest number
     expect("there are templates", len(blocks) > 1000, "" if len(blocks) > 1000 else str(len(blocks)))
-    off = [f"{name}: {line.strip()}" for name, block in blocks.items() for line in block.splitlines() if line.endswith("OFF")]
+    off = [f"{name}: {line.strip()}" for block in re.split(r"\n(?=\S)", everybody.stdout) for name in [block.split(" (", 1)[0]] for line in block.splitlines() if line.endswith("OFF")]
     expect("the dice give what the tables say", everybody.returncode == 0 and not off, "\n      ".join(off))
 
     bands = [block for block in re.split(r"\n(?=\S)", odds("", 1).stdout) if block.startswith("level ")]

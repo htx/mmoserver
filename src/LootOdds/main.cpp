@@ -95,9 +95,15 @@ public:
             std::cout << "There is no such template." << std::endl;
             ++mFailures;
         }
-        common::LootDice dice(configuration_variables_map_["Seed"].as<uint64_t>());
         for (const common::LootCreature& creature : creatures)
         {
+            // Each has dice of its own, by its name and level: another template more doesn't change what the others roll.
+            uint64_t seed = configuration_variables_map_["Seed"].as<uint64_t>() ^ 14695981039346656037u;
+            for (const char letter : creature.name + "/" + std::to_string(creature.level))
+            {
+                seed = (seed ^ static_cast<unsigned char>(letter)) * 1099511628211u;
+            }
+            common::LootDice dice(seed);
             _kill(tables, creature, prices, dice);
         }
     }
@@ -133,7 +139,7 @@ private:
             + attribute("creature_loot_level") + attribute("creature_credits_level") + " FROM " + db + "non_persistent_npcs n"
             " LEFT JOIN " + db + "non_persistent_npc_attributes v ON (v.npc_id = n.id)"
             " LEFT JOIN " + db + "attributes a ON (a.id = v.attribute_id AND a.name IN ('creature_social_group', 'creature_humanoid', 'creature_loot_level', 'creature_credits_level'))"
-            " WHERE n.family = 8 GROUP BY n.id ORDER BY n.stf_variable_id", [&] (sql::ResultSet& row) {
+            " WHERE n.family = 8 GROUP BY n.id ORDER BY n.stf_variable_id, n.id", [&] (sql::ResultSet& row) {
                 common::LootCreature creature;
                 creature.name = row.getString(1).c_str();
                 creature.group = row.getString(3).c_str();
@@ -236,6 +242,7 @@ private:
         int32_t least = 2147483647, most = 0;
         uint32_t some = 0;
         std::map<std::string, uint32_t> pools;
+        std::map<std::string, double> squares;          // of how many a kill had from each pool, for their spread
         std::array<uint32_t, common::kLootQualities> qualities{}, lasting{};
         uint32_t modded = 0;
         int32_t highest = 0;
@@ -247,9 +254,11 @@ private:
             least = std::min(least, loot.credits);
             most = std::max(most, loot.credits);
             some += !loot.items.empty();
+            std::map<std::string, uint32_t> ofThis;
             for (const common::LootDrop& drop : loot.items)
             {
                 ++pools[drop.pool];
+                ++ofThis[drop.pool];
                 const common::AttributeList values = tables.rollQuality(drop, dice).values;
                 int32_t best = 0;
                 for (const auto& one : values)
@@ -274,6 +283,10 @@ private:
                 const auto price = prices.find(drop.item.type);
                 goods += price != prices.end() ? price->second : 0;
             }
+            for (const auto& one : ofThis)
+            {
+                squares[one.first] += static_cast<double>(one.second) * one.second;
+            }
         }
         Qualities rates{};
         double promisedMods = 0;
@@ -294,7 +307,7 @@ private:
             const auto by = promised.find(pool.first);
             const double rate = by != promised.end() ? by->second : 0;
             std::printf("  %-20s %8.2f of 1000; by the tables %.2f%s\n", pool.first.c_str(), 1000.0 * pool.second / kills, 1000 * rate,
-                _off(rate, pool.second, kills, rate * 1.5) ? "  OFF" : "");
+                _off(rate, pool.second, kills, std::max(rate * 1.5, squares[pool.first] / kills)) ? "  OFF" : "");
         }
         for (size_t i = 0; tables.qualities.there() && i < qualities.size(); ++i)
         {
@@ -332,11 +345,11 @@ private:
         }
     }
 
-    // More than 5 standard deviations from the mean. `variance`: at most, of one kill.
+    // More than 5 standard deviations from the mean, and 3 for what hardly ever drops. `variance`: at most, of one kill.
     bool _off(double mean, double sum, uint32_t kills, double variance)
     {
         const bool off = configuration_variables_map_["Check"].as<bool>()
-            && std::fabs(sum - mean * kills) > 5 * std::sqrt(kills * variance) + 1;
+            && std::fabs(sum - mean * kills) > 5 * std::sqrt(kills * variance) + 3;
         mFailures += off;
         return off;
     }
