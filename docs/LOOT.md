@@ -103,6 +103,8 @@ A rule for people asks for `humanoid` too: the Nightsisters, the Singing Mountai
 Nobody has the clothes of the Nightsisters and of the clan, or stormtrooper, marauder and Mandalorian armor: the client has them, but no source of the time says
 that they dropped. A server can add them (below).
 
+Schematics to learn, and the parts that tailors need for some of them, drop too: who has which is in `docs/SCHEMATICS.md` (migration 243).
+
 ### Whose own junk
 
 When the general roll gives junk, it comes from the group's own list in 7 of 10 cases, 3 of 10 if the list has fewer than three things in it, or it would be

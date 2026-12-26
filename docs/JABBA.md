@@ -43,7 +43,8 @@ then, wherever it is. Members of the group who have the same job and are within 
 | Bib Fortuna | 1050, 1150, 1250, - | 150; schematic of the dancer's leotard or the demolitionist's belt |
 | G-5PO | 1350, 1450 ... 2000 | 200; schematic of the featherweight FWG5 pistol, the badge; Jabba's own rooms open |
 
-Of several things chance gives one.
+Of several things chance gives one. The schematics can be used three times (`docs/SCHEMATICS.md`); of the four aprons chance picks one when it is learned. The parts for
+weapons add their values to what is made with them.
 
 8-LOM, outside by the door, lets a player begin anew: all jobs can be done and are paid again, the standing stays.
 
@@ -65,5 +66,4 @@ Of several things chance gives one.
 
 ## Open
 
-- The schematics are things without use: the server can't teach looted schematics yet (KNOWN_ISSUES #169).
-- The weapon parts have no values of their own in crafting.
+- The grenadier's half of the demolitionist's belt does nothing yet: grenades have no skill mods of their own here (`docs/SCHEMATICS.md`).

@@ -129,7 +129,9 @@ and friends (#21).
    So is what quests need in the world: kill, fetch, deliver, destroy, steal,
    and **escort**, with NPCs that follow a player (pets and droids will use the
    same). **Jabba's palace**, 27 jobs, is the first theme park (Dec 2026,
-   `docs/JABBA.md`), as rows for a script that serves the others, too.
+   `docs/JABBA.md`), as rows for a script that serves the others, too. The
+   **schematics** that quests give and people loot can be learned
+   (`docs/SCHEMATICS.md`); those of the other parks are ready.
    Next: Hero of Tatooine, the Rebel and Imperial parks and the named quest
    givers.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:

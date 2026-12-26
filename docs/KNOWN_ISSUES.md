@@ -3943,8 +3943,8 @@ Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in th
 
 ### 169. Open: what loot can't do yet
 
-- **Schematics:** the 83 of the client, for 50 of which it is known who dropped them. They need learning with a limited number of uses. The recyclers and the tumble blender come with them.
-- **Components of creatures** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood): crafting has no optional components yet.
+- **Schematics** can be learned and drop (#214, `docs/SCHEMATICS.md`). Open: the recyclers, and what comes from places that aren't on the server.
+- **Components of creatures and enhancements** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood, energy capacitors, vibro motors): the slots are there, and what goes into a weapon's counts now (#215); nobody drops them.
 - **Crystals, pearls, holocrons, lightsabers:** with the Jedi. **Treasure maps.**
 - **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
 - **Black Sun, Death Watch, Geonosians, the Corvette:** none of them are on the server, so nor is what they dropped.
@@ -4214,9 +4214,38 @@ Not tested: with the original client; the strong enemies in a real fight; a whol
 
 ### 213. Open: what the jobs in Jabba's palace can't do yet
 
-- **Schematics** are given, but can't be learned (#169). **The weapon parts** add nothing in crafting.
 - **The original client's behaviour** at a closed door of the palace is only known from its messages: it should stop there.
 - **The journal** doesn't show the jobs: the client's own has no place for them.
+
+### 214. Looted and given schematics couldn't be learned — done, to test in play
+
+New (Dec 2026), `docs/SCHEMATICS.md`, migration 243. A thing with "Learn Schematic" teaches a draft schematic that no skill brings, mostly for a few uses:
+the four of Jabba's palace, and 53 others that are looted or belong to quests. 30 kinds drop, and the looted parts the tailors' ones need.
+
+- **ZoneServer and migration 243 with its functions belong together.** Without them nothing teaches anything, as before.
+- **A use goes when something is assembled,** not on a critical failure. If the zone goes down before the thing is made, he has the use back at the next login; the resources are lost.
+- **Apart from this:** a crafting tool can be a part (the aprons need one); a factory takes looted parts without a serial number for "identical" ones.
+
+Found on the way: old rows gave these schematics empty slots; nobody had them, so nobody saw it. The DE-10 pistol took 38 seconds for an attack.
+
+Tested on a server of its own with scripted players: learned with the skill, without it, known already, the same thing five times at once, five aprons at once; somebody else's thing, one offered in a trade, one just traded;
+in the list at once, after a login, without the skill and with it again; the belt until its uses are gone, with one given up; two apron makers and the pistol at a private station; all 57 assembled once; a factory's schematic of the belt and three belts from a factory (by the
+database's function, not by a standing factory); one use and no factory's schematic; three givers of Jabba's from the job to the finished thing; looted from a Tusken.
+The zone killed (`kill -9`) five times while three players learn and craft as fast as they can: every thing that was gone had taught one, uses and finished things always added up, four times a use was given back.
+`mmoserverdb/tests/schematic_test.py`: 16 connections at once, connections killed in between.
+
+Not tested: the original client; a running factory in a house or outdoors; another planet.
+
+### 215. No part of a weapon did anything — parts add what they are, to test in play
+
+New (Dec 2026), `docs/SCHEMATICS.md`, "What a weapon's parts add". A barrel, scope, stock, core, power handler, feed mechanism or vibro unit adds its damage, speed, wounds, range, costs and unit integrity to the weapon, as the client's
+schematics and weaponsmiths' lists of 2004 have it. Until now the best barrel made the same weapon as the worst one. Reelo Baruk's five parts have the values of those lists.
+
+**Crafted weapons get stronger by it:** a pistol with an average projectile barrel by about 6 and 11 points of damage and a quarter of a second, with the best advanced one by 20 and 20 and a second. Weapons that are there already don't change.
+
+**33 weapons could hardly be made with the original client** (migration 244): their slots for a power handler, a scope or a pistol barrel named templates of the client that nobody makes, and the client only lets the kind a slot asks for into it.
+
+Tested with scripted players: the same pistol with an ordinary barrel and with Reelo's. Not tested: every weapon; the original client.
 
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 

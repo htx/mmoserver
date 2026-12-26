@@ -82,10 +82,13 @@ def one_by_one(db, of):
     expect("given back after a crash", (db.one("SELECT sf_SchematicsRestore(%s)", who), book(db, who)[belt], db.one("SELECT sf_SchematicsRestore(%s)", who)), (1, (1, 0), 0))
     # the transaction that makes the thing, late
     item = thing(db, who, BELT)
-    call = f"UPDATE items SET parent_id = 7 WHERE id = {item}$$SET @made = sf_SchematicMade({who},72,1)$$"
-    expect("what was given back makes nothing", (db.one("CALL sp_MultiTransaction(%s)", call), db.one("SELECT parent_id FROM items WHERE id = %s", item)), (2, who + INVENTORY))
+
+    def make(session):
+        return f"UPDATE items SET parent_id = 7 WHERE id = {item}$$SET @made = sf_SchematicMade({who},{session},1)$$"
+
+    expect("what was given back makes nothing", (db.one("CALL sp_MultiTransaction(%s)", make(72)), db.one("SELECT parent_id FROM items WHERE id = %s", item)), (2, who + INVENTORY))
     use(74)
-    expect("what wasn't does", (db.one("CALL sp_MultiTransaction(%s)", call.replace("72", "74")), db.one("SELECT parent_id FROM items WHERE id = %s", item)), (0, 7))
+    expect("what wasn't does", (db.one("CALL sp_MultiTransaction(%s)", make(74)), db.one("SELECT parent_id FROM items WHERE id = %s", item)), (0, 7))
     expect("and is gone with the last use", belt in book(db, who), False)
     expect("then it can be learned again", db.one(*[x for part in learn(who, thing(db, who, BELT), belt) for x in (part if isinstance(part, tuple) else (part,))]), 1)
     expect("without a thing", db.one("SELECT sf_SchematicLearn(%s, 0, %s, 0)", other, belt), 1)
@@ -129,7 +132,12 @@ def crowd(db, dbs, of, rnd, jobs_each=3000):
     def run(connection, mine):
         for key, sql, call in mine:
             try:
-                rows = connection.rows(sql, *call)
+                try:
+                    rows = connection.rows(sql, *call)
+                except pymysql.err.OperationalError as e:
+                    if e.args[0] != 1213:
+                        raise
+                    rows = connection.rows(sql, *call)      # a deadlock undoes it all; the zone asks once more, too
                 if key[0] == "learn":
                     answers[rows[0][0]] += 1
             except pymysql.err.Error as e:

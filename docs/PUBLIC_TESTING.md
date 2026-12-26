@@ -215,8 +215,17 @@ The full rules are in `docs/FACTIONS.md`.
 - **Three of them are escorts.** Whoever you fetch walks where you walked. Go round rocks and through buildings, stop, run, fight, get on a
   speeder and come back for him, log out on the way. Tell us where he stood still, went through a wall, sank into the ground or got in your way.
 - **In a group** those who have the same job and are near have done it, too.
+- **The schematics** that Porcellus, Bib Fortuna and G-5PO give can be learned now: see below.
 - **8-LOM**, outside by the door, lets you begin anew.
 - Tell us if a pay or a thing is missing or came twice, if somebody isn't where the waypoint is, and what you remember differently.
+
+### Schematics and weapon parts
+
+- **Learn Schematic** (`docs/SCHEMATICS.md`): schematics are found on many groups, about one in a hundred, and given by Jabba's people. Examined, each says which skill it takes
+  and how many uses it has. A use goes when you assemble, not on a critical failure. Tell us if a count is wrong, if one disappeared or came back, or if it isn't in your tool.
+- **Tailors need looted parts** for the aprons, the belt and the leotard: heavy duty leather, heavy duty clasps, crystalline clothing treatment. Are there too few of them, or too many?
+- **A weapon's parts count now:** a better barrel, scope, stock, core or power handler makes a better weapon. Compare, and tell us if a weapon comes out far too strong.
+- **Weaponsmiths:** do your power handlers, scopes and pistol barrels go into every blaster that asks for one?
 
 ### Anything else
 
