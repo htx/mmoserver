@@ -4101,6 +4101,23 @@ Not tested: the original client; bait; `/medicalforage` since the change; harves
 Migration 107 made guard posts of the towns' soldiers (`docs/FACTIONS.md`) and gave all of them the same direction. Migration 208 takes the one each had
 in the base data.
 
+### 178. On Windows the servers' clock started over after 49.7 days — fixed, Windows not tested
+
+- The clock was the milliseconds since Windows started, in 32 bits. When it started over, everything that waits for a time (cooldowns, buffs, logging out)
+  would have waited for up to 49.7 days. It's now the milliseconds since 1970 in 64 bits, as on Linux.
+- Three servers kept the time of their last heartbeat in 32 bits, so it was always due. Only a line in the debug log hung on it.
+- 19 January 2038, when seconds since 1970 leave signed 32 bits: servers and MariaDB 11.8 were run over that moment with a shifted clock on Linux.
+  No mail was stored from then on: `sf_MailCreate` and `sf_TradeMail` took the time as a signed 32-bit number. Migration 209 changes that.
+  MariaDB before 11.5 can't store such dates in its TIMESTAMP columns.
+- The original client crashes when its mail window or its list of support tickets shows a time after that moment. Both are sent 28 years earlier:
+  weekday, date and time of day are right, the year isn't. The database has the real time.
+- The original client also crashes at the login if its own computer's date is after that moment. The server can't help that.
+
+### 179. Open: the list of support tickets stays empty
+
+`sp_CSRTicketActivityGet`, which tells the client at the login that there are tickets, looks for `bugreport = 0`, `sp_CSRTicketGet`, which lists them, for
+`bugreport = 1`. A player with one ticket never sees it. Which of the two is meant has to be found out first.
+
 ### 200. Every quest had to keep its own state — the quest manager does it now, to test in play
 
 New (Dec 2026), `docs/QUESTS.md`. A quest is a row in `quest_definitions` with its rewards in `quest_rewards`; the scripts take it, bring it on, count and

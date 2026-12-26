@@ -96,7 +96,7 @@ private:
     void	_connectToConnectionServer(void);
 
     std::string                   mZoneName;
-    uint32						  mLastHeartbeat;
+    uint64						  mLastHeartbeat;
 
     std::shared_ptr<anh::event_dispatcher::IEventDispatcher> event_dispatcher_;
     NetworkManager*               mNetworkManager;

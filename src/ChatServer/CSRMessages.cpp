@@ -104,7 +104,7 @@ void ChatMessageLib::sendGetTicketsResponseMessage(DispatchClient* client, Ticke
     gMessageFactory->addString(ticket->mComment);
     gMessageFactory->addString(ticket->mLanguage);
     gMessageFactory->addUint32(ticket->mId);
-    gMessageFactory->addUint64(ticket->mLastModified);
+    gMessageFactory->addUint64(timeForClient(ticket->mLastModified));
     gMessageFactory->addUint8(ticket->mActivity);
     gMessageFactory->addUint8(ticket->mClosed);
 

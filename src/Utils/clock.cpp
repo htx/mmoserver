@@ -28,13 +28,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "clock.h"
 
 #include <cassert>
+#include <chrono>
 #include <ctime>
 #include "Scheduler.h"
 
 #if(ANH_PLATFORM == ANH_PLATFORM_WIN32)
 #include <windows.h>
-#else
-#include <sys/time.h>
 #endif
 
 using namespace Anh_Utils;
@@ -111,13 +110,8 @@ uint64 Clock::getGlobalTime() const
 
 uint64 Clock::getLocalTime() const
 {
-#if(ANH_PLATFORM == ANH_PLATFORM_WIN32)
-    return timeGetTime();
-#else
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-	return (tv.tv_sec*1000)+(tv.tv_usec / 1000);
-#endif
+    // milliseconds since 1970, on Windows too: its own millisecond counter starts over after 49.7 days
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
 //==============================================================================================================================

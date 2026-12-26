@@ -437,7 +437,7 @@ void ZoneServer::Process(void)
     // Heartbeat once in awhile
     if (Anh_Utils::Clock::getSingleton()->getLocalTime() - mLastHeartbeat > 180000)
     {
-        mLastHeartbeat = static_cast<uint32>(Anh_Utils::Clock::getSingleton()->getLocalTime());
+        mLastHeartbeat = Anh_Utils::Clock::getSingleton()->getLocalTime();
     }
 }
 

@@ -75,6 +75,10 @@ public:
 
     explicit ChatMessageLib(DispatchClient* client);
 
+    // A date (seconds since 1970) as the client can take it. It reads dates as signed 32-bit numbers and crashes on later ones than
+    // 19 January 2038: those are sent 28 years earlier, when weekday, date and time of day are the same and only the year is not.
+    static uint32 timeForClient(uint64 time);
+
     //Mail
     void sendChatonPersistantMessage(DispatchClient* client, uint64 mailCounter) const;
     void sendChatPersistantMessagetoClient(DispatchClient* client,Mail* mail, uint32 mailId,uint32 mailCounter,uint8 status) const;

@@ -50,6 +50,19 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <cmath>
 #include <cassert>
 
+uint32 ChatMessageLib::timeForClient(uint64 time)
+{
+    const uint64 last = 0x7FFFFFFF;
+    const uint64 years28 = (28 * 365 + 7) * 24 * 3600;
+
+    while(time > last)
+        time -= years28;
+
+    return static_cast<uint32>(time);
+}
+
+//======================================================================================================================
+
 void ChatMessageLib::sendChatPersistantMessagetoClient(DispatchClient* client,Mail* mail,uint32 mailId,uint32 mailCounter,uint8 status) const
 {
 
@@ -65,7 +78,7 @@ void ChatMessageLib::sendChatPersistantMessagetoClient(DispatchClient* client,Ma
     gMessageFactory->addString(mail->mSubject);
     gMessageFactory->addUint32(0);
     gMessageFactory->addUint8(status);
-    gMessageFactory->addUint32(mail->mTime);
+    gMessageFactory->addUint32(timeForClient(mail->mTime));
     newMessage = gMessageFactory->EndMessage();
 
     client->SendChannelA(newMessage,client->getAccountId(),CR_Client,2);
@@ -86,7 +99,7 @@ void ChatMessageLib::sendChatPersistantMessagetoClient(DispatchClient* client,Ma
     gMessageFactory->addString(mail->mSubject);
     gMessageFactory->addString(mail->mAttachments);
     gMessageFactory->addUint8(MailStatus_Read);
-    gMessageFactory->addUint32(mail->mTime);
+    gMessageFactory->addUint32(timeForClient(mail->mTime));
     newMessage = gMessageFactory->EndMessage();
 
     client->SendChannelA(newMessage,client->getAccountId(),CR_Client,2);

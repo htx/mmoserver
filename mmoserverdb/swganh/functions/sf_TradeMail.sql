@@ -42,7 +42,7 @@ DROP FUNCTION IF EXISTS `sf_TradeMail`;
 DELIMITER $$
 
 /*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
-CREATE FUNCTION `sf_TradeMail`(line BIGINT(20) UNSIGNED, receiver BIGINT(20) UNSIGNED, from_name CHAR(255), subject_text CHAR(255), mail_text TEXT, attachments BLOB, attachments_size INT, sent_at INT) RETURNS int(11) SQL SECURITY INVOKER
+CREATE FUNCTION `sf_TradeMail`(line BIGINT(20) UNSIGNED, receiver BIGINT(20) UNSIGNED, from_name CHAR(255), subject_text CHAR(255), mail_text TEXT, attachments BLOB, attachments_size INT, sent_at BIGINT(20) UNSIGNED) RETURNS int(11) SQL SECURITY INVOKER
 BEGIN
 
 --
