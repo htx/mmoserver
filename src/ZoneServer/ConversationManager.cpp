@@ -374,7 +374,11 @@ void ConversationManager::updateConversation(uint32 selectId,PlayerObject* playe
     }
     gScriptEngine->raiseEvent(selected);
 
-    av->updateCurrentPage(selectId);
+    // a script may have ended the talk, or taken the one he talks to away
+    if(getActiveConversation(player->getId()) != av || !av->updateCurrentPage(selectId))
+    {
+        return;
+    }
 
     ConversationPage*	currentPage = av->getCurrentPage();
 

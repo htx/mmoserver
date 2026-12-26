@@ -4282,6 +4282,7 @@ Tested with scripted players: at login, set and taken away while they look. Not 
 
 The conversation kept pointing to him, and to a player who had logged out: the next step or answer read freed memory. Until now hardly any NPC that one can speak to went away; those of
 scripts do. The talk ends now when one of the two is destroyed.
+The same when a script takes the NPC away in its answer: the talk ends there, and nothing of it is used any more.
 
 ### 218. No Hero of Tatooine — the hermit, the four marks and the ring, to test in play
 

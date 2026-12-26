@@ -54,7 +54,8 @@ public:
     void					setCurrentPage(uint32 pageLink);
     void					prepareFilteredOptions();
 
-    void					updateCurrentPage(uint32 selectId);
+    // false: the talk is over and gone, nothing of it may be used any more
+    bool					updateCurrentPage(uint32 selectId);
     bool					preProcessConversation();
     void					postProcessCurrentPage();
 

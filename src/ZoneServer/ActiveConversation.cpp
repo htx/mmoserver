@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ActiveConversation.h"
+#include "ConversationManager.h"
 #include "Conversation.h"
 #include "NPCObject.h"
 #include "PlayerObject.h"
@@ -75,7 +76,7 @@ ActiveConversation::~ActiveConversation()
 
 //=============================================================================
 
-void ActiveConversation::updateCurrentPage(uint32 selectId)
+bool ActiveConversation::updateCurrentPage(uint32 selectId)
 {
     ConversationOption* option = mSelectOptionMap[selectId];
 
@@ -88,7 +89,7 @@ void ActiveConversation::updateCurrentPage(uint32 selectId)
         // We are out of range.
         mCurrentPage = NULL;
         gMessageLib->SendSystemMessage(common::OutOfBand("system_msg", "out_of_range"), player);
-        return;
+        return true;
     }
 
     if(option->mEvent)
@@ -123,7 +124,13 @@ void ActiveConversation::updateCurrentPage(uint32 selectId)
         }
 
         // Prepare data and select what dialog to use.
+        const uint64 playerId = mPlayer->getId();
         pageLink = mNpc->handleConversationEvent(this,mCurrentPage,option,mPlayer);
+        // the answer has taken the one he talks to out of the world, and this talk with it
+        if (gConversationManager->getActiveConversation(playerId) != this)
+        {
+            return false;
+        }
 
         // And now it's time for the Dirty part....
         // Since the %DI is used in several cases (credits or skillpoints missing),
@@ -146,6 +153,7 @@ void ActiveConversation::updateCurrentPage(uint32 selectId)
     {
         mCurrentPage = NULL;
     }
+    return true;
 }
 
 //=============================================================================
