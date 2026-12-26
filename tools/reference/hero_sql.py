@@ -179,11 +179,11 @@ ITEMS = {
 
 def items():
     ids = {key: FIRST_ITEM + i for i, key in enumerate(ITEMS)}
-    print("-- things: the skull, the explosives and the ring can't be given away")
+    print("-- things: none of them can be given away")
     insert("item_types", "id, object_string, stf_name, stf_file, stf_detail_name, stf_detail_file, bazaar_category, equipSlots, equipRestrictions, complete, b_isSitable, container",
            [(ids[k], q(o), q(n), q(f + "_n"), q(n), q(f + "_d"), 8205, "'0'", 0, "'No'", 0, 0) for k, (o, n, f) in ITEMS.items()])
     defaults = [(9, i, "volume", 1, 3) for i in ids.values()]
-    defaults += [(family, i, "no_trade", 1, 0) for family, i in ((9, ids["skull"]), (9, ids["explosives"]), (7, RING))]
+    defaults += [(family, i, "no_trade", 1, 0) for family, i in [(9, i) for i in ids.values()] + [(7, RING)]]
     defaults += [(7, RING, "counter_uses_remaining", 50, 10), (7, RING, "restore_ready", 0, 0), (7, RING, "no_wear", 1, 0)]
     ATTRIBUTES.append(("item_family_attribute_defaults", "item_type_id", [(i, a, v) for _, i, a, v, _ in defaults]))
     print("INSERT IGNORE INTO item_family_attribute_defaults (family_id, item_type_id, attribute_id, attribute_value, attribute_value_max, attribute_order, attribute_type)")
@@ -497,7 +497,7 @@ CREATE TABLE IF NOT EXISTS quest_wanderer_places (
   PRIMARY KEY (name, x, z)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 """)
-    insert("quest_wanderers", "name, planet_id, stays_seconds, next_from_seconds, next_to_seconds", [(q("hero_" + name), 8, 2700, 1800, 3600) for name in PLACES])
+    insert("quest_wanderers", "name, planet_id, stays_seconds, next_from_seconds, next_to_seconds", [(q("hero_" + name), 8, 2700, 600, 1200) for name in PLACES])
     insert("quest_wanderer_places", "name, x, z", [(q("hero_" + name), *place.split()) for name, places in PLACES.items() for place in places.split(", ")])
     print("INSERT INTO config_zone_scripts (planet_id, file, priority)\n  SELECT 8, 'script/quests/hero_of_tatooine.cs', 0 FROM DUAL"
           " WHERE NOT EXISTS (SELECT 1 FROM config_zone_scripts WHERE planet_id = 8 AND file = 'script/quests/hero_of_tatooine.cs');")

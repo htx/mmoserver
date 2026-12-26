@@ -43,7 +43,7 @@ is always the one who says that two others are liars.
 ### One at a time
 
 Farmer, bounty hunter, boar and pirates are each at one place of the planet at a time, then somewhere else. `quest_wanderers` has how long they stay
-(45 minutes, or up to 20 more while somebody is busy with them) and how long it takes until they are somewhere else (30 to 60 minutes);
+(45 minutes, or up to 20 more while somebody is busy with them) and how long it takes until they are somewhere else (10 to 20 minutes, for a server with few players);
 `quest_wanderer_places` where they can be: where players met them, and there the most even spot within 30 m, as many of them stood on a slope. The zone's log says where they are. Nothing of it outlasts the zone: after a start the first are there within a minute.
 
 - **Farmer:** who first says that he'll help has him; he goes then, and so does his sign. Anybody can speak to him before.
@@ -78,7 +78,7 @@ needs no insurance.
 - Our own: how long everybody stays and is away; 32 m for the family; 400 points at most from the bang, which kills nobody; the smugglers' names; a tenth of life from
   the ring; that a player who is cloned while he leads the family begins again without having failed; that the skull can be found again if it was thrown away; the places in
   the rancher's house; that he gives up a second time.
-- The marks can be traded: nothing says that they couldn't. Skull, explosives and ring can't.
+- Marks, skull, explosives and ring can't be traded. Of the marks no source says whether they could; here everybody earns his own.
 
 Contradictory in the sources: the pirate leader gives up after 3,000 points (two statements) or a third of his health (one); the ring's wait is 23 hours in the client and
 24 on the wikis.

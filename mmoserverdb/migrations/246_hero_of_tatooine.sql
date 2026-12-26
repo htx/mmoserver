@@ -644,7 +644,7 @@ INSERT IGNORE INTO non_persistent_npc_attributes (npc_id, attribute_id, value, `
    WHERE v.npc_id = 5022
   UNION ALL SELECT 13027, a.id, '16', 0 FROM attributes a WHERE a.name = 'creature_attack_range';
 
--- things: the skull, the explosives and the ring can't be given away
+-- things: none of them can be given away
 INSERT IGNORE INTO item_types (id, object_string, stf_name, stf_file, stf_detail_name, stf_detail_file, bazaar_category, equipSlots, equipRestrictions, complete, b_isSitable, container) VALUES
   (5001, 'object/tangible/loot/quest/hero_of_tatooine/shared_squill_skull.iff', 'squill_skull', 'item_n', 'squill_skull', 'item_d', 8205, '0', 0, 'No', 0, 0),
   (5002, 'object/tangible/item/quest/hero_of_tatooine/shared_explosives.iff', 'hero_of_tatooine_explosives', 'quest_item_n', 'hero_of_tatooine_explosives', 'quest_item_d', 8205, '0', 0, 'No', 0, 0),
@@ -663,6 +663,10 @@ INSERT IGNORE INTO item_family_attribute_defaults (family_id, item_type_id, attr
     UNION ALL SELECT 9, 5006, 'volume', '1', 3
     UNION ALL SELECT 9, 5001, 'no_trade', '1', 0
     UNION ALL SELECT 9, 5002, 'no_trade', '1', 0
+    UNION ALL SELECT 9, 5003, 'no_trade', '1', 0
+    UNION ALL SELECT 9, 5004, 'no_trade', '1', 0
+    UNION ALL SELECT 9, 5005, 'no_trade', '1', 0
+    UNION ALL SELECT 9, 5006, 'no_trade', '1', 0
     UNION ALL SELECT 7, 1135, 'no_trade', '1', 0
     UNION ALL SELECT 7, 1135, 'counter_uses_remaining', '50', 10
     UNION ALL SELECT 7, 1135, 'restore_ready', '0', 0
@@ -2246,10 +2250,10 @@ CREATE TABLE IF NOT EXISTS quest_wanderer_places (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 INSERT IGNORE INTO quest_wanderers (name, planet_id, stays_seconds, next_from_seconds, next_to_seconds) VALUES
-  ('hero_farmer', 8, 2700, 1800, 3600),
-  ('hero_smugglers', 8, 2700, 1800, 3600),
-  ('hero_boar', 8, 2700, 1800, 3600),
-  ('hero_pirates', 8, 2700, 1800, 3600);
+  ('hero_farmer', 8, 2700, 600, 1200),
+  ('hero_smugglers', 8, 2700, 600, 1200),
+  ('hero_boar', 8, 2700, 600, 1200),
+  ('hero_pirates', 8, 2700, 600, 1200);
 
 INSERT IGNORE INTO quest_wanderer_places (name, x, z) VALUES
   ('hero_farmer', -483, 2355),
