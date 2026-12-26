@@ -142,6 +142,9 @@ The full rules are in `docs/FACTIONS.md`.
   distance as you learn more. Stand still for it.
 - **Rescue** (`/rescue`, rangers): target a friend whom creatures fight and
   who isn't attacking them; they turn on you, if it works.
+- **Traps:** target an animal and use the trap, up to 50 m. Watch what is over
+  its head: a net holds it, a dart slows it down, a noise maker stuns it.
+  Not for people. Ones above your skill's reach never fall for it.
 
 ### Camps
 

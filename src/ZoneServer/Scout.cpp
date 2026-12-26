@@ -33,6 +33,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "Item_Enums.h"
 #include "nonPersistantObjectFactory.h"
+#include "ObjectController.h"
+#include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "ScoutManager.h"
@@ -89,6 +91,12 @@ void Scout::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         {
         case radId_itemUse:
         {
+            // A trap goes into the combat queue, for his target.
+            if(gScoutManager->trapType(getItemType()))
+            {
+                player->getController()->enqueueOwnCommand(opOCthrowtrap, player->getTargetId(), std::to_string(getId()));
+                break;
+            }
             //make sure it is a camp
             if(this->getItemType() >= ItemType_Camp_basic && this->getItemType() <= ItemType_Camp_quality)
             {

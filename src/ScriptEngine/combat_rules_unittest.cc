@@ -1255,6 +1255,21 @@ TEST_F(CombatRulesTest, FireBurnsAndWounds) {
     EXPECT_FLOAT_EQ(75, fire.fatigue);
 }
 
+// A trap that takes 50 points of its defence: half as often again.
+TEST_F(CombatRulesTest, AWeakenedDefenceLetsMoreStatesThrough) {
+    CombatAttack a;
+    a.defender.skillMods["intimidate_defense"] = -50;
+    bool landed = false;
+    float chance = 0, duration = 0;
+    roll({0, 0.59});
+    ASSERT_TRUE(rules_.move("intimidate2", a, 40, landed, chance, duration));
+    EXPECT_TRUE(landed);
+    EXPECT_FLOAT_EQ(60, chance);
+    roll({0, 0.61});
+    ASSERT_TRUE(rules_.move("intimidate2", a, 40, landed, chance, duration));
+    EXPECT_FALSE(landed);
+}
+
 TEST_F(CombatRulesTest, BrawlerMovesRollTheirChance) {
     CombatAttack a;
     a.attacker.skillMods["intimidate"] = 20;

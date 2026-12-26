@@ -119,6 +119,31 @@ TEST(ScoutRulesTest, NamesOfKeys) {
     EXPECT_EQ("", NameFromKey(""));
 }
 
+TEST(ScoutRulesTest, TrapsReachAsHighAsTheSkill) {
+    const ScoutSettings r = rules();
+    EXPECT_EQ(95, TrapChance(r, 5, 2));
+    EXPECT_EQ(80, TrapChance(r, 5, 10));
+    EXPECT_EQ(50, TrapChance(r, 5, 25));
+    EXPECT_EQ(0, TrapChance(r, 5, 26));
+    EXPECT_EQ(95, TrapChance(r, 100, 95));
+    EXPECT_EQ(50, TrapChance(r, 100, 120));
+    EXPECT_EQ(0, TrapChance(r, 100, 121));
+}
+
+TEST(ScoutRulesTest, HowLongATrapHoldsAndWhatItLeaves) {
+    const ScoutSettings r = rules();
+    TrapType mesh;
+    mesh.seconds = 30;
+    EXPECT_EQ(30, TrapHolds(r, mesh, 95, 1));
+    EXPECT_NEAR(15, TrapHolds(r, mesh, 95, .5), .001);
+    EXPECT_NEAR(15.79, TrapHolds(r, mesh, 50, 1), .01);
+    EXPECT_EQ(1, TrapHolds(r, mesh, 95, 0));
+    EXPECT_EQ(900, TrapDamage(900, 1000));
+    EXPECT_EQ(99, TrapDamage(900, 100));
+    EXPECT_EQ(0, TrapDamage(900, 1));
+    EXPECT_EQ(0, TrapDamage(900, 0));
+}
+
 TEST(ScoutRulesTest, WhatACreatureIsWorth) {
     const ScoutSettings r = rules();
     EXPECT_EQ(0, CreatureExperience(r, 0));

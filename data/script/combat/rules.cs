@@ -886,11 +886,13 @@ public sealed class Rules : CombatRules
     }
 
     // The part of the attacks with a state that the defence against it stops, in
-    // percent.
+    // percent. A trap (Stink Bomb) can bring it below 0: they land that much more often.
+    // Reconstructed.
     private static double StateDefense(Combatant defender, string defense) =>
-        Math.Clamp(defender.SkillMod(defense) * DefenseLeft(defender), 0, MaxStateDefense);
+        Math.Clamp(defender.SkillMod(defense) * DefenseLeft(defender), -MaxStateDefense, MaxStateDefense);
 
-    private static bool Lands(double defense, double chance) => Roll() * 100 >= defense && Roll() * 100 < chance;
+    private static bool Lands(double defense, double chance) =>
+        Roll() * 100 >= defense && Roll() * 100 < chance * (1 + Math.Max(-defense, 0) / 100);
 
     public override (bool Falls, double Seconds) DizzyFall() => (Roll() * 100 < DizzyFallChance, PostureEffectDuration);
 

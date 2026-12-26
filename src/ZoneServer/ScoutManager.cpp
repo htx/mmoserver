@@ -78,6 +78,32 @@ ScoutManager::ScoutManager() : mHidden(mRules), mAreaTrack(mRules)
         }
         database->destroyResult(result);
     }
+    if (DatabaseResult* result = database->executeSynchSql(
+        "SELECT item_type, trapping, state, weakens, melee_defense, ranged_defense, state_defense, slows, health, action, mind, seconds,"
+        " radius, effect, text FROM %s.trap_types", database->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            sql::ResultSet& row = *result->getResultSet();
+            common::TrapType& trap = mTraps[row.getUInt(1)];
+            trap.trapping = row.getInt(2);
+            trap.state = row.getString(3).c_str();
+            trap.weakens = row.getString(4).c_str();
+            trap.meleeDefense = row.getInt(5);
+            trap.rangedDefense = row.getInt(6);
+            trap.stateDefense = row.getInt(7);
+            trap.slows = row.getInt(8);
+            for (int i = 0; i < 3; ++i)
+            {
+                trap.damage[i] = row.getInt(9 + i);
+            }
+            trap.seconds = row.getDouble(12);
+            trap.radius = row.getDouble(13);
+            trap.effect = row.getString(14).c_str();
+            trap.text = row.getString(15).c_str();
+        }
+        database->destroyResult(result);
+    }
     if (DatabaseResult* result = database->executeSynchSql("SELECT stf_name, name FROM %s.creature_names", database->galaxy()))
     {
         while (result->getResultSet() && result->getResultSet()->next())
@@ -104,6 +130,12 @@ std::string ScoutManager::nameOf(CreatureObject* creature) const
 }
 
 //================================================================================
+
+const common::TrapType* ScoutManager::trapType(uint32 itemType) const
+{
+    const auto trap = mTraps.find(itemType);
+    return trap != mTraps.end() ? &trap->second : NULL;
+}
 
 void ScoutManager::process()
 {

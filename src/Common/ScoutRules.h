@@ -111,6 +111,46 @@ inline std::string NameFromKey(const std::string& key)
     return name.empty() ? name : (std::string("aeiou").find(name[0]) != std::string::npos ? "an " : "a ") + name;
 }
 
+// Traps. -----------------------------------------------------------------------------------
+
+// What a trap does to the animal it is thrown at, or to all around it (the table trap_types).
+struct TrapType
+{
+    int                 trapping = 0;       // the skill it needs
+    std::string         state;              // "stun", "blind" and "dizzy", with a comma between two
+    std::string         weakens;            // the text over its head: "melee_def_1"
+    int                 meleeDefense = 0;   // points it loses
+    int                 rangedDefense = 0;
+    int                 stateDefense = 0;
+    int                 slows = 0;          // percent; 100: it can't move
+    int                 damage[3] = {};     // health, action, mind; never fatal
+    double              seconds = 0;
+    double              radius = 0;         // metres around the target; 0: only this one
+    std::string         effect;             // the client's effect
+    std::string         text;               // what the thrower is told ("trap_webber_effect")
+};
+
+// In percent: that it works. Those above the skill's reach never fall for one.
+inline double TrapChance(const ScoutSettings& rules, double skill, int level)
+{
+    const double below = rules["trap_level"] + skill - level;
+    return below < 0 ? 0 : std::min(rules["trap_chance"] + below * rules["trap_chance_level"], rules["trap_most"]);
+}
+
+// Whom a trap holds breaks free after any time up to the longest, the sooner the better it withstands.
+// roll: 0 to 1.
+inline double TrapHolds(const ScoutSettings& rules, const TrapType& trap, double chance, double roll)
+{
+    const double most = rules["trap_most"];
+    return most > 0 ? std::max(trap.seconds * roll * chance / most, 1.0) : 1;
+}
+
+// "Traps cannot kill": a point is left.
+inline int TrapDamage(int damage, int left)
+{
+    return std::max(std::min(damage, left - 1), 0);
+}
+
 // What a creature is worth to a scout who harvests or traps it. ------------------------------
 
 // Up to level 57 what players measured, in a straight line from one level to the next; above it

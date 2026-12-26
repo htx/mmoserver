@@ -54,6 +54,12 @@ class CreatureObject;
 class CMWeaponGroup;
 class ObjectControllerCmdProperties;
 class PlayerObject;
+class AttackableCreature;
+class Scout;
+
+namespace common {
+struct TrapType;
+}
 
 typedef	std::vector<CMWeaponGroup*>	WeaponGroups;
 
@@ -91,6 +97,10 @@ public:
     // A ranger's Rescue: the creatures that fight a player he doesn't fight himself turn on
     // the ranger, if one roll for all of them succeeds (rules.MOVES).
     bool					handleRescue(PlayerObject* ranger, uint64 targetId, ObjectControllerCmdProperties* cmdProperties);
+    // Throws a trap at an animal (docs/SCOUT.md). False if it wasn't thrown.
+    bool					handleTrap(PlayerObject* player, uint64 targetId, Scout* trap, ObjectControllerCmdProperties* cmdProperties);
+    // How fast it still is: 1, less in a trap's poison, 0 when a trap holds it.
+    float					speedLeft(CreatureObject* creature) const;
     // Berserk and Center of Being: the rules decide (rules.selfBuff).
     bool					handleSelfBuff(PlayerObject* player, ObjectControllerCmdProperties* cmdProperties);
     // Aim: the next ranged attack hits more easily. Takes delayMs, an attack's time.
@@ -224,6 +234,10 @@ private:
     static bool				_takePosture(CreatureObject* creature, uint32 posture);
     void					_setBuff(uint64 creatureId, const std::string& name, float strength, float seconds, uint64 weaponId = 0);
     void					_dropBuff(uint64 creatureId, const std::string& name);
+    // Its strength, 0 if it hasn't got it.
+    float					_buff(uint64 creatureId, const std::string& name) const;
+    // What a trap that works does to this one animal; false if it had all of that already.
+    bool					_trap(PlayerObject* player, AttackableCreature* creature, const common::TrapType& trap, double chance);
     // A ranged attack has used up its aim.
     void					_endAim(CreatureObject* attacker, Weapon* weapon);
     void					_leaveCover(CreatureObject* creature);

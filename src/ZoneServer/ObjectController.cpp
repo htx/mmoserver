@@ -986,6 +986,29 @@ void ObjectController::enqueueAutoAttack(uint64 targetId)
 
 
 //=============================================================================
+
+void ObjectController::enqueueOwnCommand(uint32 opcode, uint64 targetId, const std::string& parameters)
+{
+    if (std::any_of(mCommandQueue.begin(), mCommandQueue.end(),
+        [opcode] (ObjControllerCommandMessage* waiting) { return waiting->getOpcode() == opcode; }))
+    {
+        return;
+    }
+    BString text(parameters.c_str());
+    text.convert(BSTRType_Unicode16);
+
+    gMessageFactory->StartMessage();
+    gMessageFactory->addUint32(0);		// tick count
+    gMessageFactory->addUint32(0);		// no sequence: it isn't acknowledged
+    gMessageFactory->addUint32(opcode);
+    gMessageFactory->addUint64(targetId);
+    gMessageFactory->addString(text);
+    Message* message = gMessageFactory->EndMessage();
+    enqueueCommandMessage(message);		// makes a copy
+    message->setPendingDelete(true);
+}
+
+//=============================================================================
 //
 // add an event
 //

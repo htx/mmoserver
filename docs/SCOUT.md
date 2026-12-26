@@ -46,3 +46,31 @@ challenge" (a ranger FAQ).
 
 For a player within 32 m (*reconstructed*): the creatures that fight him turn on the ranger, all or none, with a chance of 15% and the `rescue` skill, 25 to
 65%. Not the one he attacks himself, and never players (notes of 4 September 2003). It costs what Taunt costs.
+
+## Traps
+
+`/throwTrap`, or use the trap: it goes into the combat queue for the current target, 5 s each, 80 action less what Quickness saves. Up to 50 m, only animals.
+
+**The chance:** the trap reaches creatures up to level 20 + `trapping`. On the highest of them 50%, 2 more for each level below, at most 95
+(*reconstructed*: a master ranger's 100 points trap "with almost no problem" what is below 120 and nothing above). One that a trap fails on doesn't
+fight back for it (notes of 13 November 2003).
+
+| Trap | `trapping` | Uses | Does, for 30 s |
+|---|---|---|---|
+| Lecepanine Dart | 5 | 5 | dizzy; 50 action, 50 mind |
+| Wire Mesh Trap | 5 | 5 | melee defence -25 |
+| Glow-Juice Trap | 5 | 5 | ranged defence -25 |
+| Sharp Bone Spur | 5 | 6 | blind; 300 mind |
+| Noise Maker | 10 | 8 | stunned; 900 mind |
+| Stink Bomb | 10 | 5 | defence against states -50: they land half as often again |
+| Glow-Wire Trap | 15 | 5 | melee and ranged defence -50 |
+| Phecnacine Dart | 15 | 5 | half as fast |
+| Adhesive Mesh | 20 | 2 | can't move, for 1 to 30 s; 500 action |
+| Flash Bomb | 40 | 5 | blind, all within 10 m |
+| Sonic Pulse | 50 | 5 | stunned and dizzy, all within 10 m |
+
+- **What it has already** doesn't come again before it is over, and brings no experience. The damage comes each time, and never kills.
+- **Different ones add up:** Wire Mesh and Glow-Wire are 75 points less.
+- **Trapping experience** for each one it works on: what the creature is worth, below.
+- The states are those of the combat rules (`docs/COMBAT.md`); the uses are from players' pictures of the crafting window. The -50 of three of them and
+  the half speed are guesses of the wiki, the 10 m from a later time.

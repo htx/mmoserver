@@ -277,6 +277,9 @@ public:
 
     // Auto attack
     void					enqueueAutoAttack(uint64 targetId);
+    // A command the server gives for the player, as his client would have sent it (using a trap
+    // throws it); not while the same one waits in the queue.
+    void					enqueueOwnCommand(uint32 opcode, uint64 targetId, const std::string& parameters);
 
     ObjectSet*				getInRangeObjects() {
         return(&mInRangeObjects);

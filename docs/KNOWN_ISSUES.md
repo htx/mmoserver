@@ -4033,6 +4033,18 @@ windows of a novice, with Tracking II and of a master; moving while tracking; fo
 
 Not tested: the original client; two rangers, hiding from the other side of the civil war, mounts; other planets than Tatooine and their kits.
 
+### 173. Traps couldn't be thrown — they can, to test in play
+
+`docs/SCOUT.md`, "Traps". Eleven kinds, by `/throwTrap` or by using the trap, through the combat queue and with its states. Migration 205 (`trap_types`)
+gives those that are there already their uses too; without it a trap does nothing, as before.
+
+New in the combat rules: a defence against states can be below 0 (the Stink Bomb), and then they land more often.
+
+Tested: unit tests; the migration twice. On a server of its own: each of the eleven kinds on an animal with its state, its effect, text and experience; 5 s between two
+throws, the last use takes it away; half speed with the dart, none in the net; too far, too little skill, on people; the two bombs on two creatures at once.
+
+Not tested: the original client; creatures above level 20.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create

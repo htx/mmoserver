@@ -35,12 +35,16 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
 #include "PlayerObject.h"
+#include "CraftingSession.h"
+#include "Scout.h"
+#include "ScoutManager.h"
 #include "Sight.h"
 #include "SkillManager.h"
 #include "SkillEnums.h"
 #include "GroupManager.h"
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
+#include "Trade.h"
 #include "Weapon.h"
 #include "VehicleController.h"
 #include "WeaponLastingManager.h"
@@ -49,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Common/WornArmor.h"
 #include "Common/MovementSkills.h"
+#include "Common/ScoutRules.h"
 #include "MessageLib/MessageLib.h"
 
 #include "DatabaseManager/Database.h"
@@ -60,6 +65,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
+#include <sstream>
 #include <vector>
 //=========================================================================================
 
@@ -811,6 +818,15 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
     {
         side.skillMods[gSkillManager->getSkillModById(it->first).getAnsi()] = it->second;
     }
+    // Traps that took hold: a buff for each kind of defence, "trap_melee_def_1:melee_defense".
+    for (const TimedBuff& buff : mBuffs)
+    {
+        const size_t mod = buff.name.find(':');
+        if (buff.creatureId == creature->getId() && mod != std::string::npos)
+        {
+            side.skillMods[buff.name.substr(mod + 1)] -= static_cast<int>(buff.strength);
+        }
+    }
 
     // A creature's base chance to hit, from the guides' creature tables
     // (migration 011); it replaces the rules' base to-hit.
@@ -923,7 +939,13 @@ const TimedState kTimedStates[] = {
     { CreatureState_Dizzy, "dizzy", "dizzy", true },
     { CreatureState_Blinded, "blind", "blind", true },
     { CreatureState_Intimidated, "intimidate", "intimidated", false },
+    { CreatureState_Immobilized, "root", "rooted", false },
 };
+
+// What traps leave in a creature for a time that is no state: the buff and the client's texts
+// over its head. "trap_" and TrapType::weakens for its defences.
+const char* const kSnared = "snared";
+const char* const kTrapBuff = "trap_";
 
 void tell(CreatureObject* creature, const char* file, const char* text, bool logOnly = false)
 {
@@ -982,6 +1004,11 @@ const StateBuff* stateBuff(const std::string& name)
         }
     }
     return NULL;
+}
+
+bool isTrapBuff(const std::string& name)
+{
+    return name == kSnared || name.compare(0, strlen(kTrapBuff), kTrapBuff) == 0;
 }
 
 bool isRanged(Weapon* weapon)
@@ -1355,6 +1382,170 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
     return true;
 }
 
+bool CombatManager::handleTrap(PlayerObject* player, uint64 targetId, Scout* trap, ObjectControllerCmdProperties* cmdProperties)
+{
+    const ::common::TrapType* kind = trap ? gScoutManager->trapType(trap->getItemType()) : NULL;
+    const int32 skill = player->getSkillModValue(SMod_trapping);
+    const auto refuse = [player] (const char* text) {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("trap/trap", text), player);
+        return false;
+    };
+    if (!kind || !CraftingSession::isCarried(player, trap) || player->getTrade()->isOffered(trap) || player->isIncapacitated()
+        || player->isDead() || player->checkIfMounted())
+    {
+        return refuse("sys_cannot_throw");
+    }
+    if (skill < kind->trapping)
+    {
+        return refuse(skill > 0 ? "trap_no_skill_this" : "trap_no_skill");
+    }
+    AttackableCreature* target = dynamic_cast<AttackableCreature*>(gWorldManager->getObjectById(targetId));
+    const auto catches = [this, player] (AttackableCreature* creature) {
+        return ScoutManager::isAnimal(creature) && creature->getCreoGroup() != CreoGroup_AttackableObject && _canFight(player, creature);
+    };
+    if (!target || !ScoutManager::isAnimal(target) || target->getCreoGroup() == CreoGroup_AttackableObject)
+    {
+        return refuse("sys_creatures_only");
+    }
+    if (!catches(target))
+    {
+        return refuse(target->isDead() ? "sys_cannot_throw" : "sys_no_pets");
+    }
+    if (betweenBodies(player, target) > gScoutManager->rules()["trap_range"])
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), player);
+        return false;
+    }
+    if (!_seesTarget(player, target, cmdProperties) || !_payFlatCosts(player, cmdProperties))
+    {
+        return false;
+    }
+
+    std::vector<AttackableCreature*> targets(1, target);
+    if (kind->radius > 0)
+    {
+        ObjectSet around;
+        gSpatialIndexManager->getObjectsInRange(target, &around, ObjType_Creature | ObjType_NPC, static_cast<float>(kind->radius), true);
+        for (Object* object : around)
+        {
+            AttackableCreature* other = dynamic_cast<AttackableCreature*>(object);
+            if (other && other != target && other->isSpawned() && catches(other))
+            {
+                targets.push_back(other);
+            }
+        }
+    }
+    gMessageLib->sendCreatureAnimation(player, BString("throw"));
+    gMessageLib->sendPlayClientEffectObjectMessage(kind->effect, "", target);
+    // the last one is gone after this; its kind stays
+    trap->use(player);
+
+    int32 experience = 0;
+    bool worked = false, nothingNew = false;
+    for (AttackableCreature* creature : targets)
+    {
+        const double chance = ::common::TrapChance(gScoutManager->rules(), skill, creature->getCL());
+        const bool lands = gRandom->getRand() % 10000 < chance * 100;
+        LOG(INFO) << "Trap " << kind->text << " by " << player->getId() << " on " << creature->getId() << " (level " << creature->getCL()
+                  << "): " << chance << "% " << (lands ? "works" : "fails");
+        // One it fails on doesn't mind it (notes, 13 November 2003).
+        if (!lands || !_verifyCombatState(player, creature->getId()))
+        {
+            continue;
+        }
+        if (_trap(player, creature, *kind, chance))
+        {
+            worked = true;
+            experience += ::common::CreatureExperience(gScoutManager->rules(), creature->getCL());
+        }
+        else
+        {
+            nothingNew = true;
+        }
+    }
+    // The client has a text for some that hit in vain ("trap_webber_effect_no").
+    const bool vain = !worked && nothingNew && !kind->radius && (!kind->state.empty() || kind->slows);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("trap/trap", worked ? kind->text : vain ? kind->text + "_no" : "sys_miss",
+        0, target->getId(), 0), player);
+    if (experience > 0)
+    {
+        gSkillManager->addExperience(XpType_trapping, experience, player);
+    }
+    return true;
+}
+
+bool CombatManager::_trap(PlayerObject* player, AttackableCreature* creature, const ::common::TrapType& trap, double chance)
+{
+    const uint64 id = creature->getId();
+    bool something = false;
+    CombatOutcome outcome;
+    const std::vector<std::string> futile = futileEffects(creature);
+    const auto affects = [&] (const std::string& effect, double seconds) {
+        if (std::find(futile.begin(), futile.end(), effect) == futile.end())
+        {
+            outcome.effects.push_back(std::make_pair(effect, static_cast<float>(seconds)));
+        }
+    };
+    std::istringstream states(trap.state);
+    for (std::string state; std::getline(states, state, ','); )
+    {
+        affects(state, trap.seconds);
+    }
+    if (trap.slows >= 100)
+    {
+        affects("root", ::common::TrapHolds(gScoutManager->rules(), trap, chance, (gRandom->getRand() % 1001) / 1000.0));
+    }
+    else if (trap.slows > 0 && !_buff(id, kSnared))
+    {
+        _setBuff(id, kSnared, static_cast<float>(trap.slows), static_cast<float>(trap.seconds));
+        flyText(creature, "go_snare", true);
+        something = true;
+    }
+    if (!outcome.effects.empty())
+    {
+        applyEffects(player, creature, outcome);
+        something = true;
+    }
+
+    const std::string weakens = kTrapBuff + trap.weakens;
+    if (!trap.weakens.empty() && !_buff(id, weakens))
+    {
+        const float seconds = static_cast<float>(trap.seconds);
+        _setBuff(id, weakens, 1, seconds);
+        struct { const char* mod; int points; } const kMods[] = {
+            { "melee_defense", trap.meleeDefense }, { "ranged_defense", trap.rangedDefense }, { "stun_defense", trap.stateDefense },
+            { "dizzy_defense", trap.stateDefense }, { "blind_defense", trap.stateDefense }, { "intimidate_defense", trap.stateDefense },
+        };
+        for (const auto& entry : kMods)
+        {
+            if (entry.points)
+            {
+                _setBuff(id, weakens + ":" + entry.mod, static_cast<float>(entry.points), seconds);
+            }
+        }
+        gMessageLib->sendFlyText(creature, "trap", trap.weakens + "_on", 255, 255, 0);
+        something = true;
+    }
+
+    // Damage comes each time, but never kills.
+    MainPools damage = {};
+    const uint8 bars[] = { HamBar_Health, HamBar_Action, HamBar_Mind };
+    for (size_t i = 0; i < damage.size(); ++i)
+    {
+        damage[i] = ::common::TrapDamage(trap.damage[i], creature->getHam()->getPropertyValue(bars[i], HamProperty_CurrentHitpoints));
+    }
+    if (damage[0] + damage[1] + damage[2] > 0)
+    {
+        _damagePools(creature, damage, player->getId(), XpType_combat_general);
+    }
+    return something;
+}
+
+float CombatManager::speedLeft(CreatureObject* creature) const
+{
+    return creature->states.checkState(CreatureState_Immobilized) ? 0 : std::max(1 - _buff(creature->getId(), kSnared) / 100, 0.0f);
+}
+
 bool CombatManager::handleRescue(PlayerObject* ranger, uint64 targetId, ObjectControllerCmdProperties* cmdProperties)
 {
     std::string kind;
@@ -1444,7 +1635,7 @@ void CombatManager::statesCleared(uint64 creatureId)
 {
     mTimedStates.Drop(creatureId);
     mBuffs.erase(std::remove_if(mBuffs.begin(), mBuffs.end(),
-        [creatureId] (const TimedBuff& buff) { return buff.creatureId == creatureId && stateBuff(buff.name); }), mBuffs.end());
+        [creatureId] (const TimedBuff& buff) { return buff.creatureId == creatureId && (stateBuff(buff.name) || isTrapBuff(buff.name)); }), mBuffs.end());
     mCoverSpots.erase(creatureId);
 }
 
@@ -1461,6 +1652,7 @@ void CombatManager::flatCosts(CreatureObject* creature, const ObjectControllerCm
     case opOCwarcry2:
     case opOCtaunt:
     case opOCrescue:
+    case opOCthrowtrap:
     case opOCberserk1:
     case opOCberserk2:
     case opOCcenterofbeing:
@@ -1616,6 +1808,18 @@ void CombatManager::_dropBuff(uint64 creatureId, const std::string& name)
 {
     mBuffs.erase(std::remove_if(mBuffs.begin(), mBuffs.end(),
         [&] (const TimedBuff& buff) { return buff.creatureId == creatureId && buff.name == name; }), mBuffs.end());
+}
+
+float CombatManager::_buff(uint64 creatureId, const std::string& name) const
+{
+    for (const TimedBuff& buff : mBuffs)
+    {
+        if (buff.creatureId == creatureId && buff.name == name)
+        {
+            return buff.strength;
+        }
+    }
+    return 0;
 }
 
 bool CombatManager::handleAim(PlayerObject* player, uint64 targetId, ObjectControllerCmdProperties* cmdProperties, uint64* delayMs)
@@ -2643,7 +2847,18 @@ bool CombatManager::_expireStates(uint64 callTime, void* ref)
 			continue;
 		}
 		CreatureObject* creature = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(mBuffs[i].creatureId));
-		if (creature)
+		if (creature && isTrapBuff(mBuffs[i].name))
+		{
+			if (mBuffs[i].name == kSnared)
+			{
+				flyText(creature, "no_snare", false);
+			}
+			else if (mBuffs[i].name.find(':') == std::string::npos)
+			{
+				gMessageLib->sendFlyText(creature, "trap", mBuffs[i].name.substr(strlen(kTrapBuff)) + "_off", 255, 255, 255);
+			}
+		}
+		else if (creature)
 		{
 			const StateBuff* ended = stateBuff(mBuffs[i].name);
 			if (ended && creature->states.checkState(ended->state))

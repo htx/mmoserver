@@ -97,6 +97,8 @@ public:
     static bool		isAnimal(AttackableCreature* creature);
     // As its client's text says it: "a flesh eating chuba".
     std::string		nameOf(CreatureObject* creature) const;
+    // NULL: it is no trap (or migration 205 is missing).
+    const common::TrapType*	trapType(uint32 itemType) const;
     // Once a second.
     void			process();
     // The first one that will do of what the player carries, also in a bag, and doesn't offer in a trade.
@@ -121,6 +123,7 @@ private:
     static ScoutManager*	mSingleton;
 
     common::ScoutSettings	mRules;
+    std::map<uint32, common::TrapType>	mTraps;	// by the item's type
     std::map<std::string, std::string>	mNames;	// of creatures whose key isn't their name
     HiddenPlayers			mHidden;
     AreaTrack				mAreaTrack;

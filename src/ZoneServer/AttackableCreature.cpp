@@ -974,7 +974,7 @@ void AttackableCreature::_mend(void)
     const float distance = glm::length(way);
     if (distance > besideIt)
     {
-        const float step = std::min(kChaseSpeed * activeDefaultPeriodTime / 1000.0f, distance - besideIt + 0.1f);
+        const float step = std::min(kChaseSpeed * gCombatManager->speedLeft(this) * activeDefaultPeriodTime / 1000.0f, distance - besideIt + 0.1f);
         setDirection(way.x, way.z);
         glm::vec3 position = mPosition + way * (step / distance);
         position.y = getHeightAt2DPosition(position.x, position.z, true);
@@ -1154,7 +1154,7 @@ void AttackableCreature::_chaseIndoors(CreatureObject* target)
     {
         return;  // no way known: it stays where it is
     }
-    float speed = getStalkerSpeed() > 0 ? getStalkerSpeed() : kChaseSpeed;
+    float speed = (getStalkerSpeed() > 0 ? getStalkerSpeed() : kChaseSpeed) * gCombatManager->speedLeft(this);
     float step = speed * activeDefaultPeriodTime / 1000.0f;
     int portal = -1, next = -1;
     bool door = common::FirstDoor(*layout, a, Point(me), b, Point(him), &portal, &next);
@@ -1377,6 +1377,11 @@ void AttackableCreature::_chase(void)
         }
         return;
     }
+    // A trap holds it: it only strikes what comes into its reach.
+    if (gCombatManager->speedLeft(this) <= 0)
+    {
+        return;
+    }
     // Either indoors: by the building's doorways.
     if (getParentId() != 0 || target->getParentId() != 0)
     {
@@ -1402,7 +1407,7 @@ void AttackableCreature::_chase(void)
         _makeRoom(target, reach);
         return;
     }
-    float speed = getStalkerSpeed() > 0 ? getStalkerSpeed() : kChaseSpeed;
+    float speed = (getStalkerSpeed() > 0 ? getStalkerSpeed() : kChaseSpeed) * gCombatManager->speedLeft(this);
     float step = speed * activeDefaultPeriodTime / 1000.0f;
     // Its front before the target's body, not its middle.
     const float front = getBodyFront() + target->getBodySide() + 0.4f;
@@ -1595,7 +1600,7 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
         this->showWarningInRange();
 
         // Are we supposed to do any roaming? Not on the ground.
-        if (this->isRoaming() && !gCombatManager->waitsToStand(this))
+        if (this->isRoaming() && !gCombatManager->waitsToStand(this) && gCombatManager->speedLeft(this) > 0)
         {
             // Yes, continue roaming
             int32 movementCounter = this->getRoamingSteps();
@@ -1680,9 +1685,9 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
             this->makePeaceWithDefender(untargetId);
         }
 
-        if (gCombatManager->waitsToStand(this))
+        if (gCombatManager->waitsToStand(this) || gCombatManager->speedLeft(this) <= 0)
         {
-            // It goes on when it is up again.
+            // It goes on when it is up again, or free.
         }
         else if (this->isHoming())
         {

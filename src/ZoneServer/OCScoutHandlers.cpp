@@ -40,6 +40,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ForageManager.h"
 #include "WorldManager.h"
 #include "PlayerObject.h"
+#include "CombatManager.h"
+#include "Scout.h"
 
 
 
@@ -120,5 +122,21 @@ void ObjectController::_handleForage(uint64 targetId,Message* message,ObjectCont
 
 void ObjectController::_handleThrowTrap(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!player || !gScoutManager->hasRules())
+        return;
+
+    BString parameters;
+    message->getStringUnicode16(parameters);
+    parameters.convert(BSTRType_ANSI);
+    const uint64 trapId = strtoull(parameters.getAnsi(), NULL, 10);
+    // The one he names, else the first he is good enough for.
+    Scout* trap = trapId ? dynamic_cast<Scout*>(gWorldManager->getObjectById(trapId)) : gScoutManager->findItem(player, [player] (const Scout* item) {
+        const ::common::TrapType* type = gScoutManager->trapType(item->getItemType());
+        return type && type->trapping <= player->getSkillModValue(SMod_trapping); });
+
+    // One that wasn't thrown takes no time.
+    if(!gCombatManager->handleTrap(player, targetId, trap, cmdProperties))
+        mCommandDelay = 1;
 
 }
