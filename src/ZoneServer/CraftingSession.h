@@ -239,6 +239,7 @@ public:
     void					_addFoodAdditives();
     // What the components in a medicine have adds to it (docs/MEDICINE.md, "Crafting").
     void					_addMedicineComponents();
+    void					_addWeaponParts();
     void					_applyCraftedArmor();
 
     //the percentage modifying our attribute based on the roll

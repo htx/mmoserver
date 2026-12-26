@@ -1036,6 +1036,7 @@ void CraftingSession::assemble(uint32 counter)
     addComponentAttribute();
     _addFoodAdditives();
     _addMedicineComponents();
+    _addWeaponParts();
     gAttachmentManager->giveSockets(mItem, mOwnerAssSkillMod);
 
     mOwner->setCraftingStage(mStage);

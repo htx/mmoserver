@@ -48,6 +48,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ResourceContainer.h"
 #include "ResourceManager.h"
 #include "SchematicManager.h"
+#include "Weapon.h"
 #include "WorldManager.h"
 #include "ContainerManager.h"
 
@@ -61,6 +62,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DataBinding.h"
 
 #include "Common/MedicineCrafting.h"
+#include "Common/WeaponParts.h"
 #include "Utils/clock.h"
 
 #include <boost/lexical_cast.hpp>
@@ -1738,6 +1740,43 @@ void CraftingSession::_addMedicineComponents()
             {
                 mMedicineAdds[name] += component->getAttribute<float>(name);
             }
+        }
+    }
+}
+
+//===============================================================
+// What the parts of a weapon add to it: their lines, as they are, once for each slot, to those the schematic
+// works on. A part that is made with another one gets that one's the same way.
+
+void CraftingSession::_addWeaponParts()
+{
+    if(!dynamic_cast<Weapon*>(mItem) && !common::IsWeaponPart(mItem->getModelString().getAnsi()))
+    {
+        return;
+    }
+    for(ManufactureSlot* slot : *mManufacturingSchematic->getManufactureSlots())
+    {
+        if((slot->getFilledType() != DST_IdentComponent && slot->getFilledType() != DST_SimiliarComponent) || slot->mFilledResources.empty())
+        {
+            continue;
+        }
+        Item* part = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
+        if(!part || !common::IsWeaponPart(part->getModelString().getAnsi()))
+        {
+            continue;
+        }
+        for(const std::string& line : common::WeaponPartLines())
+        {
+            const float adds = part->hasAttribute(line.c_str()) ? static_cast<float>(atof(part->getAttribute<std::string>(line.c_str()).c_str())) : 0.0f;
+            if(adds == 0.0f)
+            {
+                continue;
+            }
+            const BString name = line.c_str();
+            if(mManufacturingSchematic->hasPPAttribute(name))
+                mManufacturingSchematic->setPPAttribute(name,std::to_string(adds + mManufacturingSchematic->getPPAttribute<float>(name)));
+            else
+                mManufacturingSchematic->addPPAttribute(name,std::to_string(adds));
         }
     }
 }
