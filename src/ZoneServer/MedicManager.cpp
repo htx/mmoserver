@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
 #include "PlayerObject.h"
+#include "ScoutManager.h"
 #include "PlayerStructure.h"
 #include "QuickHealInjuryTreatmentEvent.h"
 #include "RadialMenu.h"
@@ -722,6 +723,7 @@ uint64 MedicManager::healDamage(PlayerObject* medic, Treatment treatment, const 
     for (const Healed& healed : patients)
     {
         const int32 points = _healDamageOf(medic, healed.who, treatment, healed.health, healed.action);
+        gScoutManager->healedInCamp(healed.who, points);
         others += healed.who == medic ? 0 : points;
     }
     _experience(medic, treatment, others);
@@ -943,6 +945,7 @@ uint64 MedicManager::healWound(PlayerObject* medic, Treatment treatment, const O
 
     const int32 healed = std::min(heals, woundsOf(patient, wound->bar));
     patient->getHam()->updatePropertyValue(wound->bar, HamProperty_Wounds, -healed);
+    gScoutManager->healedInCamp(patient, healed);
     LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << healed << " wounds of " << wound->name
               << ", place " << place << (pack ? ", pack " : "") << (pack ? std::to_string(pack->getId()) : "");
 

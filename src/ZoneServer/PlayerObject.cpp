@@ -94,7 +94,6 @@ using ::common::EventListenerType;
 
 PlayerObject::PlayerObject()
     : CreatureObject()
-    , mHasCamp(false)
     , mDataPad(nullptr)
     , mBazaarPoint(nullptr)
     , mClient(nullptr)

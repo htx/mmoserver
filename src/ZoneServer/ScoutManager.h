@@ -60,6 +60,7 @@ enum HarvestSelection
 };
 
 
+class CampRegion;
 class Scout;
 
 class ScoutManager
@@ -104,7 +105,14 @@ public:
     // The first one that will do of what the player carries, also in a bag, and doesn't offer in a trade.
     Scout*			findItem(PlayerObject* player, const std::function<bool(const Scout*)>& willDo) const;
 
-    //camps
+    // Camps (docs/SCOUT.md). createCamp tells the player why he can't; it says nothing about the kit.
+    CampRegion*		campOf(uint64 playerId) const;		// one he hasn't abandoned, or NULL
+    CampRegion*		campById(uint64 regionId) const;	// NULL: it is gone
+    void			healedInCamp(PlayerObject* patient, int32 points);
+    // The client's text (camp.stf) that says why he can't have one here, or NULL.
+    const char*		whyNoCamp(PlayerObject* player, uint32 typeId) const;
+    // Whether he is good enough for this kind of camp.
+    bool			mayCamp(PlayerObject* player, uint32 typeId) const;
     bool createCamp(uint32 typeId,uint64 parentId, const glm::vec3& position, const BString& customName, PlayerObject* player);
 
     //foraging
@@ -125,6 +133,14 @@ private:
     common::ScoutSettings	mRules;
     std::map<uint32, common::TrapType>	mTraps;	// by the item's type
     std::map<std::string, std::string>	mNames;	// of creatures whose key isn't their name
+    struct CampType
+    {
+        int32	camping;			// the camping skill mod it needs
+        double	maxExperience;
+    };
+    std::map<uint32, CampType>				mCampTypes;	// by the kit's type
+    std::vector<std::shared_ptr<CampRegion>>	mCamps;
+    uint32					mTicks = 0;
     HiddenPlayers			mHidden;
     AreaTrack				mAreaTrack;
 

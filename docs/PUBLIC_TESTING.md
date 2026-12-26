@@ -148,6 +148,11 @@ The full rules are in `docs/FACTIONS.md`.
 
 ### Camps
 
+- **What they do (new):** in a camp you recover faster, and after every five
+  minutes some wounds are gone; medics and entertainers can treat you there. It
+  brings its owner experience when it ends: for each visitor and all that is
+  healed. It ends when he fights, stays away too long, takes it down or after 55
+  minutes; "Abandoned Camp" can be taken over at its panel.
 - **The basic and improved camps** should look as they did: a fire among
   the camp's pieces, chairs you can sit in (you sit in the chair, facing
   the fire), and a control panel by the tent with Status (and Disband for

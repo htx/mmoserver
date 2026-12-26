@@ -186,6 +186,18 @@ std::shared_ptr<RegionObject> zmap::findRegionAt(float x, float z, uint32 region
     return nullptr;
 }
 
+std::shared_ptr<RegionObject> zmap::findRegionNear(float x, float z, uint32 region_type, float metres) {
+    for (const SubCellMap::value_type& entry : subCells) {
+        const std::shared_ptr<RegionObject>& region = entry.second;
+        if (static_cast<uint32>(region->getRegionType()) == region_type
+                && IsPointInRegion(glm::vec2(x, z), glm::vec2(region->mPosition.x, region->mPosition.z),
+                                   region->getWidth() + 2 * metres, region->getHeight() + 2 * metres)) {
+            return region;
+        }
+    }
+    return nullptr;
+}
+
 bool zmap::isObjectInRegion(Object* object, uint64 region_id) {
     auto it = find_if(subCells.begin(), subCells.end(), [this, object, region_id] (const SubCellMap::value_type& map_entry) {
         return isObjectInRegionBoundary_(object, map_entry.second);
@@ -659,8 +671,14 @@ void zmap::UpdateObject(Object *updateObject)
         return;
     }
 
+    // Which regions it has left, updateRegions finds out: taking it out of its bucket would end
+    // them all, and a player who walks about in his camp would leave and enter it.
+    Uint64Set regions;
+    regions.swap(updateObject->zmapSubCells);
+
     //get out of old bucket
     RemoveObject(updateObject);
+    regions.swap(updateObject->zmapSubCells);
 
     //put into new bucket
     updateObject->setGridBucket(newBucket);

@@ -451,14 +451,12 @@ TEST_F(MedicineRulesTest, PlacesForWounds) {
     EXPECT_EQ(0, rules_.placeRating(HealingSite::Building, "object/building/tatooine/shared_cantina_tatooine.iff"));
     EXPECT_EQ(1, rules_.placeRating(HealingSite::PlayerBuilding, "object/building/player/shared_player_house_tatooine_small_style_01.iff"));
     EXPECT_EQ(0, rules_.placeRating(HealingSite::Outdoors, ""));
-    double before = .6;
-    for (char grade = '0'; grade < '6'; ++grade) {
-        const double rating = rules_.placeRating(HealingSite::Camp, std::string("object/building/poi/shared_scout_camp_s") + grade + ".iff");
-        EXPECT_GT(rating, before);
-        before = rating;
+    const double ratings[] = {.65, .65, .75, .85, .95, 1};
+    for (int grade = 0; grade < 6; ++grade) {
+        EXPECT_NEAR(ratings[grade], rules_.placeRating(HealingSite::Camp,
+            "object/building/poi/shared_scout_camp_s" + std::to_string(grade) + ".iff"), .001);
     }
-    EXPECT_NEAR(.9, before, .001);
-    EXPECT_NEAR(.65, rules_.placeRating(HealingSite::Camp, "object/building/poi/shared_scout_camp_s0.iff"), .001);
+    EXPECT_NEAR(.65, rules_.placeRating(HealingSite::Camp, "object/building/poi/shared_scout_camp_s9.iff"), .001);
 }
 
 }

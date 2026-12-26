@@ -69,12 +69,17 @@ public:
     uint64					getCampRegion() {
         return mCampRegionId;
     }
+    // The type of the kit the camp was made of.
+    void					setKit(uint32 typeId) {
+        mKit = typeId;
+    }
 
 private:
     uint64					mCampId;	//id of the tent - has the object list
     uint64					mOwnerId;
     BStringVector			mAttributesMenu;
-    uint64					mCampRegionId;
+    uint64					mCampRegionId = 0;
+    uint32					mKit = 0;
 
 
 };

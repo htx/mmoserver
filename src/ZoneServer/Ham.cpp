@@ -986,7 +986,7 @@ bool Ham::updateMaxForce(int32 forceDelta,bool sendUpdate)
 
 
 
-int32 Ham::campPoints(size_t pool, float modifier)
+int32 Ham::campPoints(size_t pool, float part)
 {
-    return common::CampPoints(mRegenRates[pool], modifier, mCampRests[pool]);
+    return common::CampPoints(mRegenRates[pool], part, mCampRests[pool]);
 }

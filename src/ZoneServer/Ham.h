@@ -162,7 +162,7 @@ public:
     void			recover();
 
     // a player's main pool, 0 to 2: what a camp with this modifier gives it at a time
-    int32			campPoints(size_t pool, float modifier);
+    int32			campPoints(size_t pool, float part);
 
     uint64			getTaskId() {
         return mTaskId;

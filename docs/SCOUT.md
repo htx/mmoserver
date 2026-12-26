@@ -74,3 +74,28 @@ fight back for it (notes of 13 November 2003).
 - **Trapping experience** for each one it works on: what the creature is worth, below.
 - The states are those of the combat rules (`docs/COMBAT.md`); the uses are from players' pictures of the crafting window. The -50 of three of them and
   the half speed are guesses of the wiki, the 10 m from a later time.
+
+## Camps
+
+Set up with the kit's Use: standing, outdoors, not in a fight, not in water, not in or 5 m beside a town, in no no-build region, 25 m from
+another camp, not in a lair's no-build circle nor on a structure. Each reason has the client's own text.
+
+| Camp | `camping` | Heals | At most |
+|---|---|---|---|
+| Basic | 5 | 0.65 | 360 |
+| Multiperson | 10 | 0.65 | 640 |
+| Improved | 30 | 0.75 | 800 |
+| High Quality | 50 | 0.85 | 1000 |
+| Field Base | 65 | 0.95 | 1100 |
+| High Tech Field Base | 85 | 1.00 | 1250 |
+
+- **Healing:** health, action and mind come back that much faster (65% to 100%) for everybody in it who doesn't fight. After every five minutes there 10
+  wounds of each kind are gone; battle fatigue isn't. Medics and entertainers can treat wounds, times the same number (`docs/MEDICINE.md`).
+- **Wilderness Survival experience:** a point every 2 s for each player in it, its owner too, and one for each point of damage or wounds healed in it, by the
+  camp or by somebody. Better camps count up to 35% faster (notes of 13 August 2003; how much is *reconstructed*). He gets it when the camp ends, at most the
+  number in the table, and nothing if it stood less than a minute.
+- **It ends** when he takes it down at its control panel; when he fights; when he has been away for as long as he was there, two minutes at the most;
+  or after 55 minutes. Then it is called "Abandoned Camp", does nothing more, and is gone after two minutes. Whoever has the skill and no camp of his own
+  can take it over meanwhile (the client's "Assume Ownership"; that its time begins anew is *ours*).
+- **Crafting stations** for everybody: food and chemicals in both field bases, weapons and general items in the high tech one as well.
+- **Creatures** aren't kept away: the client's texts promise it, but "this feature was never implemented" (wiki, Camp Repellant).

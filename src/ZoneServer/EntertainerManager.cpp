@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MissionManager.h"
 #include "nonPersistantObjectFactory.h"
 #include "PlayerObject.h"
+#include "ScoutManager.h"
 #include "PlayerEnums.h"
 #include "StateManager.h"
 #include "UIManager.h"
@@ -1295,6 +1296,8 @@ EntertainerManager::HealedAmounts EntertainerManager::healMind(CreatureObject *c
             ham->updatePropertyValue(HamBar_Willpower, HamProperty_Wounds, -willpower);
         healed.mind = std::max(mind, 0);
         healed.secondary = std::max(focus, 0) + std::max(willpower, 0);
+        if (PlayerObject *player = dynamic_cast<PlayerObject *>(creature))
+            gScoutManager->healedInCamp(player, healed.mind + healed.secondary);
     }
     if (fatigue > 0)
     {

@@ -3712,7 +3712,7 @@ an artisan's mod (of the others only a master droid engineer has some). For the 
 `schematic_assembly_mods` has the right one (#123). Whether the others should have their profession's own is a question for all
 crafters, so nothing was changed.
 
-### 131. Open: camps heal nobody and never end by themselves
+### 131. Camps heal nobody and never end by themselves — fixed with #174
 
 Nothing calls `CampRegion::update`, since regions got their visitors from the grid. So a camp heals neither pools nor wounds, brings its scout no
 experience for it, and stays until he disbands it: not after 55 minutes, not when he has left, not when he fights. Found while #124 was
@@ -3724,8 +3724,8 @@ tested, with and without armor. Two more things to know before it is switched on
   (`common::CampPoints`, unit test only). It was 0 before.
 
 A camp is a place for treating wounds since #108 (docs/MEDICINE.md). For entertainers it isn't, though docs and code mean it to be:
-`StructureManager::checkinCamp` looks for the camp's region among the things in the grid, where regions aren't. Left as it is until
-camps are looked at; `SpatialIndexManager::findRegionAt` finds it. `checkCityRadius` and `checkNoBuildRegion(PlayerObject*)` look in the same way.
+`StructureManager::checkinCamp` looks for the camp's region among the things in the grid, where regions aren't. `SpatialIndexManager::findRegionAt`
+finds it. `checkCityRadius` and `checkNoBuildRegion(PlayerObject*)` look in the same way.
 
 ### 132. Open: in a house a container goes into another one of its size
 
@@ -4044,6 +4044,27 @@ Tested: unit tests; the migration twice. On a server of its own: each of the ele
 throws, the last use takes it away; half speed with the dart, none in the net; too far, too little skill, on people; the two bombs on two creatures at once.
 
 Not tested: the original client; creatures above level 20.
+
+### 174. Camps healed nobody and never ended — they do, to test in play
+
+`docs/SCOUT.md`, "Camps"; what was wrong is in #131. Migration 206 (`camp_types`); without it a camp stands until its owner takes it down, as before.
+
+- **A second camp** could be set up: he was told that he has one already, and got another.
+- **In and beside towns** the zone looked for the town where none is ever found; so a camp could stand in one, and foraging there was as good as anywhere. The
+  same way it looked for other camps (they could stand in each other), and for the camp that an entertainer is in: he can heal mind wounds there now.
+- **How good a kit he can use** goes by the `camping` skill mod, one box below the kit's schematic, no longer by one skill.
+- **The ratings** of the better camps are 0.65, 0.75, 0.85, 0.95 and 1 (they were 0.70 to 0.90, a guess), also for medics (`docs/MEDICINE.md`).
+- The control panel's window says the camp's own numbers and counts the visitors.
+- **Field bases** have crafting stations now, the high tech one two.
+- **The fires, chairs and panels of four camps** (all but the basic and the improved one) were each other's: the zone took the number of the deed's line for the
+  structure's. The high tech field base has its eight white chairs now, the high quality camp its six folding ones; the field base's fire stays where the tester put it (#43).
+- **Every 40 m,** where the zone's grid has its lines, a player who walked left all regions he was in and entered them again. Not any more.
+
+Tested: unit tests; the migration twice. On a server of its own: a basic camp with a visitor from beginning to end, its panel, a second one, one beside it; its owner
+walks away, somebody else takes it over; he fights in it; it ends by itself (with a shorter time); hurt and wounded in it for five minutes with a medic; its experience; where
+none can be, a town too; what stands in both field bases; the zone without the tables.
+
+Not tested: the original client; how the bigger camps look now; crafting at their stations; whole 55 minutes; the healing of the better camps; entertainers in one.
 
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 

@@ -30,6 +30,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <algorithm>
 
 #include "Camp.h"
+#include "CraftingSession.h"
+#include "Trade.h"
 #include "Inventory.h"
 #include "Item_Enums.h"
 #include "nonPersistantObjectFactory.h"
@@ -62,6 +64,11 @@ Scout::~Scout()
 }
 
 //=============================================================================
+
+bool Scout::isCamp() const
+{
+    return mItemType >= ItemType_Camp_basic && mItemType <= ItemType_Camp_quality;
+}
 
 int32 Scout::uses() const
 {
@@ -97,20 +104,17 @@ void Scout::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
                 player->getController()->enqueueOwnCommand(opOCthrowtrap, player->getTargetId(), std::to_string(getId()));
                 break;
             }
-            //make sure it is a camp
-            if(this->getItemType() >= ItemType_Camp_basic && this->getItemType() <= ItemType_Camp_quality)
+            if(isCamp())
             {
-                //place camp TODO check whether camp can be placed ie whether we are in an urban area
-                //ie create in the world for all known players
-                //Camps use BUIO 3 and 6
-
-                if(gScoutManager->createCamp(this->getItemType(),0,player->mPosition,"",player))
+                if(!CraftingSession::isCarried(player, this) || player->getTrade()->isOffered(this))
                 {
-                    TangibleObject* parentContainer = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(this->getParentId()));
-                    gContainerManager->deleteObject(this, parentContainer);
+                    gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "sys_not_in_inv"), player);
+                }
+                else if(gScoutManager->createCamp(this->getItemType(),0,player->mPosition,"",player))
+                {
+                    gContainerManager->deleteObject(this, gWorldManager->getObjectById(this->getParentId()));
                 }
             }
-
         }
         }
     }

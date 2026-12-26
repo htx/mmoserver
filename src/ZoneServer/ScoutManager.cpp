@@ -104,6 +104,15 @@ ScoutManager::ScoutManager() : mHidden(mRules), mAreaTrack(mRules)
         }
         database->destroyResult(result);
     }
+    if (DatabaseResult* result = database->executeSynchSql("SELECT item_type, camping, max_experience FROM %s.camp_types", database->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            sql::ResultSet& row = *result->getResultSet();
+            mCampTypes[row.getUInt(1)] = CampType{row.getInt(2), row.getDouble(3)};
+        }
+        database->destroyResult(result);
+    }
     if (DatabaseResult* result = database->executeSynchSql("SELECT stf_name, name FROM %s.creature_names", database->galaxy()))
     {
         while (result->getResultSet() && result->getResultSet()->next())
@@ -141,6 +150,24 @@ void ScoutManager::process()
 {
     mHidden.process();
     mAreaTrack.process();
+
+    // Every camp_tick seconds.
+    if (++mTicks % std::max(static_cast<uint32>(mRules["camp_tick"]), 1u))
+    {
+        return;
+    }
+    for (size_t i = 0; i < mCamps.size(); )
+    {
+        const std::shared_ptr<CampRegion> camp = mCamps[i];
+        camp->update();
+        if (!camp->isGone())
+        {
+            ++i;
+            continue;
+        }
+        gSpatialIndexManager->RemoveRegion(camp);
+        mCamps.erase(mCamps.begin() + i);
+    }
 }
 
 Scout* ScoutManager::findItem(PlayerObject* player, const std::function<bool(const Scout*)>& willDo) const
@@ -173,38 +200,136 @@ ScoutManager::~ScoutManager(void)
 //================================================================================
 //CAMPS!
 //================================================================================
+namespace {
+// How long a camp's sides are, in metres: its pieces and 2 on each side.
+void campSize(uint32 typeId, float& width, float& height)
+{
+	switch(typeId)
+	{
+	case ItemType_Camp_basic:		width = 15.0f; height = 15.0f; break;
+	case ItemType_Camp_elite:		width = 18.0f; height = 26.0f; break;
+	case ItemType_Camp_improved:	width = 21.0f; height = 18.0f; break;
+	case ItemType_Camp_luxury:		width = 46.0f; height = 45.0f; break;
+	case ItemType_Camp_multi:		width = 32.0f; height = 34.0f; break;
+	case ItemType_Camp_quality:		width = 24.0f; height = 25.0f; break;
+	default:						width = 5.0f; height = 5.0f; break;
+	}
+}
+}
+
+CampRegion* ScoutManager::campOf(uint64 playerId) const
+{
+    for (const std::shared_ptr<CampRegion>& camp : mCamps)
+    {
+        if (camp->getOwner() == playerId && !camp->isAbandoned())
+        {
+            return camp.get();
+        }
+    }
+    return NULL;
+}
+
+CampRegion* ScoutManager::campById(uint64 regionId) const
+{
+    for (const std::shared_ptr<CampRegion>& camp : mCamps)
+    {
+        if (camp->getId() == regionId)
+        {
+            return camp.get();
+        }
+    }
+    return NULL;
+}
+
+bool ScoutManager::mayCamp(PlayerObject* player, uint32 typeId) const
+{
+    const auto type = mCampTypes.find(typeId);
+    if (type != mCampTypes.end())
+    {
+        return player->getSkillModValue(SMod_camp) >= type->second.camping;
+    }
+    // without migration 206
+    const StructureDeedLink* deedData = gStructureManager->getDeedData(typeId);
+    return deedData && player->checkSkill(deedData->skill_Requirement);
+}
+
+void ScoutManager::healedInCamp(PlayerObject* patient, int32 points)
+{
+    for (const std::shared_ptr<CampRegion>& camp : mCamps)
+    {
+        if (points > 0 && camp->checkVisitor(patient))
+        {
+            camp->healed(points);
+        }
+    }
+}
+
+const char* ScoutManager::whyNoCamp(PlayerObject* player, uint32 typeId) const
+{
+    if (!gStructureManager->getDeedData(typeId))
+    {
+        return "sys_cant_camp";
+    }
+    if (player->states.checkState(CreatureState_Combat))
+    {
+        return "sys_not_in_combat";
+    }
+    if (player->getParentId())
+    {
+        return "error_inside";
+    }
+    if (!player->states.checkPosture(CreaturePosture_Upright) || player->checkIfMounted() || player->states.checkState(CreatureState_Crafting))
+    {
+        return "sys_cant_camp";
+    }
+    if (!mayCamp(player, typeId))
+    {
+        return "sys_nsf_skill";
+    }
+    if (campOf(player->getId()))
+    {
+        return "sys_already_camping";
+    }
+    const glm::vec3 here = player->mPosition;
+    if (player->states.checkState(CreatureState_Swimming) || (gHeightmap && gHeightmap->isWater(here.x, here.z)))
+    {
+        return "error_in_water";
+    }
+    if (!gStructureManager->checkCityRadius(player))
+    {
+        return "error_muni_true";
+    }
+    if (gStructureManager->checkNoBuildRegion(here))
+    {
+        return "error_nobuild";
+    }
+    if (!gStructureManager->checkCampRadius(player))
+    {
+        return "error_camp_too_close";
+    }
+    if (gStructureManager->places().isLairNear(player))
+    {
+        return "error_lair_too_close";
+    }
+    float width, height;
+    campSize(typeId, width, height);
+    if (gStructureManager->places().isNear(here, std::max(width, height) / 2, false))
+    {
+        return "error_building_too_close";
+    }
+    return NULL;
+}
+
 bool ScoutManager::createCamp(uint32 typeId,uint64 parentId, const glm::vec3& position, const BString& customName, PlayerObject* player)
 {
+    if (const char* why = whyNoCamp(player, typeId))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("camp", why), player);
+        return false;
+    }
     //get blueprint out of the db
-    if (gStructureManager->checkNoBuildRegion(player))
-        return false;
-
     StructureDeedLink*	deedData = 	gStructureManager->getDeedData(typeId);
-    if(!deedData)
-        return false;
-
-    if(!player->checkSkill(deedData->skill_Requirement))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "sys_nsf_skill"), player);
-        return false;
-    }
-
-    if(!gStructureManager->checkCampRadius(player))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "error_camp_too_close"), player);
-        return false;
-    }
-
-    if(!gStructureManager->checkCityRadius(player))
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "error_nobuild"), player);
-        return false;
-    }
-
-    if(player->HasCamp())
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "sys_already_camping"), player);
-    }
+    gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "sys_deploy"), player);
 
 	Camp* camp = new (Camp);
 	camp->mPosition = position;
@@ -266,64 +391,33 @@ bool ScoutManager::createCamp(uint32 typeId,uint64 parentId, const glm::vec3& po
 		sILIt++;
 	}
 
-	//add a camp region
-	std::shared_ptr<CampRegion> camp_region = std::make_shared<CampRegion>();
-
-	camp_region->setId(gWorldManager->getRandomNpId());
-
+	const double rating = gMedicManager ? gMedicManager->rules().placeRating(HealingSite::Camp, camp->getModelString().getAnsi()) : 0;
+	std::shared_ptr<CampRegion> region = std::make_shared<CampRegion>(mRules, player, camp->getId(), terminal ? terminal->getId() : 0,
+		mCampTypes.count(typeId) ? mCampTypes.at(typeId).maxExperience : 0, rating);
+	region->setId(gWorldManager->getRandomNpId());
+	region->mPosition = player->mPosition;
+	float width, height;
+	campSize(typeId, width, height);
+	region->setWidth(width);
+	region->setHeight(height);
+	region->setParentId(0);
 	if(terminal)
-		terminal->setCampRegion(camp_region->getId());
-
-	camp_region->mPosition = player->mPosition;
-
-
-	//@todo need to update these sizes so they are more accurate.
-	//set the bounds of the camp (so we know when the camp is abandoned
-
-	switch(typeId)
 	{
-	case ItemType_Camp_basic: 
-		camp_region->setWidth(15.0); //11 Width + 2 buffer on each side
-		camp_region->setHeight(15.0); //11 Height + 2 buffer on each side
-		break;
-	case ItemType_Camp_elite:
-		camp_region->setWidth(18.0); //14 width + 2 buffer on each side
-		camp_region->setHeight(26.0); //22 height + 2 buffer on each side
-		break;
-	case ItemType_Camp_improved:
-		camp_region->setWidth(21.0); //17 width + 2 buffer on each side
-		camp_region->setHeight(18.0); //14 height + 2 buffer on each side
-		break;
-	case ItemType_Camp_luxury: 
-		camp_region->setWidth(46.0); //42 width + 2 buffer on each side
-		camp_region->setHeight(45.0); //41 height + 2 buffer on each side
-		break;
-	case ItemType_Camp_multi:
-		camp_region->setWidth(32.0); //28 height + 2 buffer on each side
-		camp_region->setHeight(34.0); //30 height + 2 buffer on each side
-		break;
-	case ItemType_Camp_quality:
-		camp_region->setWidth(24.0); //20 width + 2 buffer on each side
-		camp_region->setHeight(25.0); //21 height + 2 buffer on each side
-		break;
-	default:
-		camp_region->setWidth(5.0);
-		camp_region->setHeight(5.0);
+		terminal->setCampRegion(region->getId());
+		terminal->setKit(typeId);
 	}
 
-	camp_region->setOwner(player->getId());
-	camp_region->setCamp(camp->getId());
-	camp_region->setParentId(0);
-	camp_region->setHealingModifier(deedData->healing_modifier);
-	camp_region->setActive(true);
-	gWorldManager->addObject(camp_region);
+	mCamps.push_back(region);
+	gSpatialIndexManager->addRegion(region);
 
-	int8 name[64];
-	sprintf(name,"%s %s",player->getFirstName().getAnsi(),player->getLastName().getAnsi());
-	camp_region->setCampOwnerName(name);
-
-	player->setHasCamp(true);
-
+	// Those who are there already have entered it.
+	PlayerObjectSet around;
+	gSpatialIndexManager->getPlayersInRange(player, &around, false);
+	around.insert(player);
+	for (PlayerObject* visitor : around)
+	{
+		gSpatialIndexManager->getGrid()->updateRegions(visitor);
+	}
 	return true;
 }
 

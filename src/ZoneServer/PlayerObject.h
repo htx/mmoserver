@@ -478,8 +478,6 @@ class PlayerObject : public CreatureObject
         void				disableAutoAttack(void);
         bool				autoAttackEnabled(void);
 
-        bool				HasCamp(){ return mHasCamp;}
-        void				setHasCamp(bool val){mHasCamp = val;}
 
         //Foraging
         bool				isForaging(){ return mIsForaging; }
@@ -508,7 +506,6 @@ class PlayerObject : public CreatureObject
         void				_verifyBadges();
         void				_verifyExplorationBadges();
 
-        bool				mHasCamp;
 
         Datapad*			mDataPad;
 		Inventory*			mInventory;

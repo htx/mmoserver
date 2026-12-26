@@ -144,6 +144,18 @@ TEST(ScoutRulesTest, HowLongATrapHoldsAndWhatItLeaves) {
     EXPECT_EQ(0, TrapDamage(900, 0));
 }
 
+TEST(ScoutRulesTest, WhatACampBrings) {
+    const ScoutSettings r = rules();
+    EXPECT_EQ(0, CampExperience(r, .65, 0));
+    EXPECT_EQ(1, CampExperience(r, .65, 1));
+    EXPECT_EQ(4, CampExperience(r, .65, 4));
+    EXPECT_NEAR(1.35, CampExperience(r, 1, 1), .001);
+    // away for as long as he was there, two minutes at the most
+    EXPECT_EQ(0u, CampMayBeAway(r, 0));
+    EXPECT_EQ(30000u, CampMayBeAway(r, 30000));
+    EXPECT_EQ(120000u, CampMayBeAway(r, 600000));
+}
+
 TEST(ScoutRulesTest, WhatACreatureIsWorth) {
     const ScoutSettings r = rules();
     EXPECT_EQ(0, CreatureExperience(r, 0));

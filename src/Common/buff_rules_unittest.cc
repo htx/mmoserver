@@ -605,13 +605,10 @@ TEST(BuffRulesTest, CampsHealSlowPools)
         }
         return points;
     };
-    // whole points as before
-    EXPECT_EQ(3 + 3 * 2, in(1, 3.9f, 1.0f));
-    EXPECT_EQ(3 + 4 * 2, in(1, 3.9f, 1.5f));
-    EXPECT_EQ(1, in(1, 1.0f, 0.5f));
-    EXPECT_EQ(300, in(100, 1.0f, 1.0f));
-    EXPECT_NEAR(270, in(100, 0.9f, 1.0f), 1);
-    EXPECT_NEAR(90, in(100, 0.9f, 0.5f), 1);
-    EXPECT_NEAR(30, in(1000, 0.01f, 1.0f), 1);
+    // a basic camp: 65% more, two seconds at a time
+    EXPECT_NEAR(1300, in(100, 10.0f, 1.3f), 1);
+    EXPECT_NEAR(13, in(1, 10.0f, 1.3f), 1);
+    EXPECT_NEAR(65, in(100, .5f, 1.3f), 1);
+    EXPECT_NEAR(200, in(100, 1.0f, 2.0f), 1);
     EXPECT_EQ(0, in(1000, 0.0f, 2.0f));
 }

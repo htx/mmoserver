@@ -273,6 +273,19 @@ const char* StructurePlaces::describe(Room room)
 
 //=============================================================================
 
+bool StructurePlaces::isLairNear(PlayerObject* player) const
+{
+    ObjectListType seen;
+    gSpatialIndexManager->getGrid()->GetViewingRangeCellContents(player->getGridBucket(), &seen, (Bucket_Creatures|Bucket_Objects));
+    return std::any_of(seen.begin(), seen.end(), [this, player] (Object* object) {
+        LairObject* lair = dynamic_cast<LairObject*>(object);
+        const Kind* kind = lair && !lair->isInvisible() ? _kind(lair->getModelString().getAnsi()) : NULL;
+        return kind && glm::distance(glm::vec2(lair->mPosition.x, lair->mPosition.z), glm::vec2(player->mPosition.x, player->mPosition.z)) < kind->noBuildRadius;
+    });
+}
+
+//=============================================================================
+
 bool StructurePlaces::isNear(const glm::vec3& position, float distance, bool playersOnly) const
 {
     const glm::vec2 here(position.x, position.z);

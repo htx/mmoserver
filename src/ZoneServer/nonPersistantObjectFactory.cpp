@@ -28,11 +28,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "nonPersistantObjectFactory.h"
 #include "CampRegion.h"
 #include "CampTerminal.h"
+#include "CraftingStation.h"
 #include "DraftSchematic.h"
 #include "Instrument.h"
 #include "Heightmap.h"
 #include "PlayerStructure.h"
 #include "Item.h"
+#include "Item_Enums.h"
 #include "ItemFactory.h"
 #include "ObjectFactory.h"
 #include "ObjectFactoryCallback.h"
@@ -49,6 +51,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DataBinding.h"
 #include "Utils/utils.h"
 #include "Utils/typedefs.h"
+
+#include <cstring>
 
 //=============================================================================
 
@@ -187,7 +191,14 @@ TangibleObject* NonPersistantObjectFactory::spawnTangible(StructureItemTemplate*
 	//we dont set the types here as we are factually placing statics / and or items / terminals
 	//but we need to revisit this when dealing with high level camps
 	//in which case we have to do separate create functions for terminals crafting stations and so on
-	TangibleObject* tangible = new(TangibleObject);
+	// The better camps' crafting stations work as such.
+	CraftingStation* station = strstr(placableTemplate->structureObjectString.getAnsi(), "/crafting/station/") ? new CraftingStation() : NULL;
+	TangibleObject* tangible = station ? station : new(TangibleObject);
+	if(station)
+	{
+		station->setItemFamily(ItemFamily_CraftingStations);
+		station->setItemType(placableTemplate->item_type);
+	}
 	
 	tangible->mPosition = position;
 	tangible->mPosition.x += placableTemplate->mPosition.x;

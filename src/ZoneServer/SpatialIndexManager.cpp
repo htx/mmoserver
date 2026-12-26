@@ -251,6 +251,10 @@ std::shared_ptr<RegionObject> SpatialIndexManager::findRegionAt(const glm::vec3&
     return getGrid()->findRegionAt(position.x, position.z, region_type);
 }
 
+std::shared_ptr<RegionObject> SpatialIndexManager::findRegionNear(const glm::vec3& position, uint32 region_type, float metres) {
+    return getGrid()->findRegionNear(position.x, position.z, region_type, metres);
+}
+
 //*********************************************************************
 //a simple Object can only be in the grid *or* in the cell
 //it can be equipped however by a creature / player

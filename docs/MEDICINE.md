@@ -85,11 +85,11 @@ Damage and everything that hurts over time can be treated everywhere. Wounds nee
 | Place | Rating |
 |---|---|
 | hospitals (the buildings whose template says so), any building of a player | 1 |
-| camps: basic, multiperson, improved, high quality, elite, luxury | 0.65, 0.70, 0.75, 0.80, 0.85, 0.90 |
+| camps: basic, multiperson, improved, high quality, elite, luxury | 0.65, 0.65, 0.75, 0.85, 0.95, 1 |
 | cantinas, all other buildings, outdoors | none: "You must be in a hospital or at a campsite to do that." |
 
-The healer has to be there. A camp counts from the moment it stands, in the whole of its area. What camps should do by
-themselves is another matter (KNOWN_ISSUES #131). Entertainers have places of their own (`PlayerObject::getPlayerLocation`).
+The healer has to be there. A camp counts from the moment it stands, in the whole of its area. What camps do by
+themselves: `docs/SCOUT.md`. Entertainers have places of their own (`PlayerObject::getPlayerLocation`).
 
 ## Damage over time
 
@@ -229,7 +229,7 @@ For creatures, cures and resisting: the wiki's Mild, Medium and Strong Poison (A
 Dot Damage Absorption, Heal Enhance, Food and Skill Buff Effects, and the crafting of cures (all read December 2026); the client's texts and its
 `radial_menu.iff`.
 
-Reconstructed: the ratings of the camps above the basic one ("very close to" a hospital, a guide says); 0.4 for the wound treatment speed,
+Reconstructed: 0.4 for the wound treatment speed,
 which makes the "about 6 seconds" of the wiki (another of its pages guesses 0.5); 75 to 100 of Tend Damage ("on par to Stim A's"); what Heal
 Mind heals (the wiki's estimate from two reports of 1000 and more; whether chance had a part isn't known, here it has none); Ranged Stimpack D
 and the schematics that had to be filled (migration 183 says which); the 2 in the chance that it takes hold (the wiki's formula has 1.75,

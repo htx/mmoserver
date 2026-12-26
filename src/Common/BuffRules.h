@@ -183,17 +183,11 @@ inline int32_t RegeneratedPoints(float rate, float& rest)
     return 1;
 }
 
-// What a scouts' camp gives a pool at a time: the regeneration and twice the camp's part of it.
-// Below a whole point a second it is as much less than at one, and adds up too.
-inline int32_t CampPoints(float rate, float modifier, float& rest)
+// What a scouts' camp gives a pool besides its regeneration, at a time: `part` seconds of it.
+// What isn't a whole point adds up.
+inline int32_t CampPoints(float rate, float part, float& rest)
 {
-    const int32_t whole = std::max(static_cast<int32_t>(rate), 1);
-    const int32_t points = whole + static_cast<int32_t>(whole * modifier) * 2;
-    if (rate >= 1.0f)
-    {
-        return points;
-    }
-    rest += points * std::max(rate, 0.0f);
+    rest += std::max(rate, 0.0f) * part;
     const int32_t full = static_cast<int32_t>(rest);
     rest -= full;
     return full;

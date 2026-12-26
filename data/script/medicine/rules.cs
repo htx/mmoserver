@@ -425,16 +425,17 @@ public sealed class Rules : MedicineRules
     };
 
     // "All player structures ... have a 1.0 rating, as do NPC med centers", "a basic camp has a
-    // rating of .65" (wiki, Medical Rating); better camps are "very close" to a hospital
-    // (players' guide). How close each of them is: reconstructed.
+    // rating of .65" (wiki, Medical Rating); the others: Camp Healing Rates, oldid 60713, and the
+    // posts it quotes ("I am in a Improved Camp at the moment, and I get .75", "My field bases give
+    // a .95"). The same rating is how much faster damage regenerates in the camp (CampRegion).
     private static readonly (string Template, double Rating)[] Camps =
     [
         ("scout_camp_s0", 0.65),    // basic
-        ("scout_camp_s1", 0.70),    // multiperson
+        ("scout_camp_s1", 0.65),    // multiperson
         ("scout_camp_s2", 0.75),    // improved
-        ("scout_camp_s3", 0.80),    // high quality
-        ("scout_camp_s4", 0.85),    // field base
-        ("scout_camp_s5", 0.90)     // high tech field base
+        ("scout_camp_s3", 0.85),    // high quality
+        ("scout_camp_s4", 0.95),    // field base
+        ("scout_camp_s5", 1.00)     // high tech field base
     ];
 
     public override double PlaceRating(HealingSite site, string template) => site switch

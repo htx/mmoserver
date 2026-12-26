@@ -105,6 +105,8 @@ class SpatialIndexManager : public DatabaseCallback, public TimerCallback
 		std::shared_ptr<RegionObject> findRegion(uint64_t id);
     // The region of this kind around a place outdoors, if there is one.
     std::shared_ptr<RegionObject> findRegionAt(const glm::vec3& position, uint32 region_type);
+    // The same, but it may be up to `metres` away. Looks through all regions: for what is asked now and then.
+    std::shared_ptr<RegionObject> findRegionNear(const glm::vec3& position, uint32 region_type, float metres);
 
 
 		//place Objects in the spatialIndex / cells 

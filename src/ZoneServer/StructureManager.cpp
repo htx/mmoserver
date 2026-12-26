@@ -107,7 +107,7 @@ StructureManager::StructureManager(Database* database,MessageDispatch* dispatch)
     //todo load buildings from building table and use appropriate stfs there
     //are harvesters on there too
     asyncContainer = new StructureManagerAsyncContainer(Structure_Query_LoadDeedData, 0);
-    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT sdd.id, sdd.DeedType, sdd.SkillRequirement, s_td.object_string, s_td.lots_used, s_td.stf_name, s_td.stf_file, s_td.healing_modifier, s_td.repair_cost, s_td.fp_length, s_td.fp_width, s_td.planetMask from %s.structure_deed_data sdd INNER JOIN %s.structure_type_data s_td ON sdd.StructureType = s_td.type",mDatabase->galaxy(),mDatabase->galaxy());
+    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT sdd.StructureType, sdd.DeedType, sdd.SkillRequirement, s_td.object_string, s_td.lots_used, s_td.stf_name, s_td.stf_file, s_td.healing_modifier, s_td.repair_cost, s_td.fp_length, s_td.fp_width, s_td.planetMask from %s.structure_deed_data sdd INNER JOIN %s.structure_type_data s_td ON sdd.StructureType = s_td.type",mDatabase->galaxy(),mDatabase->galaxy());
 
     //items
     asyncContainer = new StructureManagerAsyncContainer(Structure_Query_LoadstructureItem, 0);
@@ -458,31 +458,7 @@ bool StructureManager::isForThisPlanet(const StructureDeedLink* data) const
 
 bool StructureManager::checkCampRadius(PlayerObject* player)
 {
-	float				range  = 25.0;
-
-	//search the grids subcells
-	RegionObject*	object;
-	ObjectSet		objList;
-
-	gSpatialIndexManager->getObjectsInRange(player,&objList,ObjType_Region,range*2, false);
-
-	
-	ObjectSet::iterator objIt = objList.begin();
-
-    while(objIt != objList.end())
-    {
-        object = (RegionObject*)(*objIt);
-
-        if(object->getRegionType() == Region_Camp)
-        {
-            return false;
-        }
-
-        ++objIt;
-    }
-
-    return true;
-
+    return !gSpatialIndexManager->findRegionNear(player->getWorldPosition(), Region_Camp, 25.0f);
 }
 
 //======================================================================================================================
@@ -491,30 +467,7 @@ bool StructureManager::checkCampRadius(PlayerObject* player)
 
 bool StructureManager::checkCityRadius(PlayerObject* player)
 {
-	float				range  = 5.0;
-
-	//search the grids subcells
-	RegionObject*	object;
-	ObjectSet		objList;
-
-	gSpatialIndexManager->getObjectsInRange(player,&objList,ObjType_Region,range*2, false);
-
-    ObjectSet::iterator objIt = objList.begin();
-
-    while(objIt != objList.end())
-    {
-        object = (RegionObject*)(*objIt);
-
-        if(object->getRegionType() == Region_City)
-        {
-            return false;
-        }
-
-        ++objIt;
-    }
-
-    return true;
-
+    return !gSpatialIndexManager->findRegionNear(player->getWorldPosition(), Region_City, 5.0f);
 }
 
 //======================================================================================================================
@@ -523,30 +476,7 @@ bool StructureManager::checkCityRadius(PlayerObject* player)
 
 bool StructureManager::checkinCamp(PlayerObject* player)
 {
-	float				range  = 1.0;
-
-	//search the grids subcells
-	RegionObject*	object;
-	ObjectSet		objList;
-
-	gSpatialIndexManager->getObjectsInRange(player,&objList,ObjType_Region,range*2, false);
-
-    ObjectSet::iterator objIt = objList.begin();
-
-    while(objIt != objList.end())
-    {
-        object = (RegionObject*)(*objIt);
-
-        if(object->getRegionType() == Region_Camp)
-        {
-            return true;
-        }
-
-        ++objIt;
-    }
-
-    return false;
-
+    return gSpatialIndexManager->findRegionAt(player->getWorldPosition(), Region_Camp) != nullptr;
 }
 //======================================================================================================================
 //override

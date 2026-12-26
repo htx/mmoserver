@@ -151,6 +151,21 @@ inline int TrapDamage(int damage, int left)
     return std::max(std::min(damage, left - 1), 0);
 }
 
+// Camps. -----------------------------------------------------------------------------------
+
+// Every camp_tick seconds: points for each visitor there, the owner is one. Better camps are a
+// little faster.
+inline double CampExperience(const ScoutSettings& rules, double rating, size_t visitors)
+{
+    return visitors * rules["camp_visitor"] * (1 + std::max(rating - rules["camp_basic_rating"], 0.0) * rules["camp_faster"]);
+}
+
+// For how long the owner may be away who had been there for `stayed`, both in ms.
+inline uint64_t CampMayBeAway(const ScoutSettings& rules, uint64_t stayed)
+{
+    return std::min(stayed, static_cast<uint64_t>(rules["camp_away"] * 1000));
+}
+
 // What a creature is worth to a scout who harvests or traps it. ------------------------------
 
 // Up to level 57 what players measured, in a straight line from one level to the next; above it

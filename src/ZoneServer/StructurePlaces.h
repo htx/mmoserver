@@ -88,6 +88,9 @@ public:
     // the towns' buildings.
     bool	isNear(const glm::vec3& position, float distance, bool playersOnly) const;
 
+    // Whether the player stands in the no-build circle of a lair he can see.
+    bool	isLairNear(PlayerObject* player) const;
+
 private:
     // What the client's template of a thing says about building.
     struct Kind

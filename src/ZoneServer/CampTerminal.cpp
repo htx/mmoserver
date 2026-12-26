@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Camp.h"
 #include "CampRegion.h"
 #include "PlayerObject.h"
+#include "ScoutManager.h"
 #include "UIManager.h"
 #include "ZoneServer/WorldManager.h"
 #include "MessageLib/MessageLib.h"
@@ -56,51 +57,63 @@ void CampTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 	{
 		return;
 	}
+	CampRegion* region = gScoutManager->campById(mCampRegionId);
+	if(!region)
+	{
+		return;
+	}
 
-    if(messageType == radId_serverTerminalManagementDestroy)
-    {
-        CampRegion* region = dynamic_cast<CampRegion*>(gWorldManager->getObjectById(this->mCampRegionId));
-        region->despawnCamp();
-        return;
-    }
+	switch(messageType)
+	{
+	case radId_serverTerminalManagementDestroy:
+		if(region->getOwner() == playerObject->getId())
+		{
+			region->disband();
+		}
+		break;
 
-    if(messageType == radId_serverTerminalManagementStatus)
-    {
-        mAttributesMenu.clear();
-        //Camp* camp = dynamic_cast<Camp*>(gWorldManager->getObjectById(this->mCampId));
-        CampRegion* region = dynamic_cast<CampRegion*>(gWorldManager->getObjectById(this->mCampRegionId));
+	case radId_serverCampAssumeOwnership:
+		if(!region->isAbandoned())
+		{
+			break;
+		}
+		if(gScoutManager->campOf(playerObject->getId()))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "sys_already_camping"), playerObject);
+		}
+		else if(!gScoutManager->mayCamp(playerObject, mKit))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("camp", "error_too_big"), playerObject);
+		}
+		else
+		{
+			region->assume(playerObject);
+		}
+		break;
 
-        int8 text[64];
-        sprintf(text,"Owner: %s",region->getCampOwnerName().c_str());
-        mAttributesMenu.push_back(text);
+	case radId_serverTerminalManagementStatus:
+	{
+		mAttributesMenu.clear();
+		mAttributesMenu.push_back(("Owner: " + region->getOwnerName()).c_str());
 
-        uint32 time = static_cast<uint32>(region->getUpTime());
-        uint32 hours = (uint32)time/3600;
+		const uint32 time = static_cast<uint32>(region->getUpTime());
+		int8 text[96];
+		sprintf(text,"Up-Time: %u hours, %u minutes, and %u seconds", time / 3600, time / 60 % 60, time % 60);
+		mAttributesMenu.push_back(text);
+		sprintf(text,"Total Visitors: %u", static_cast<uint32>(region->getVisitors()));
+		mAttributesMenu.push_back(text);
+		sprintf(text,"Current Visitors: %u", static_cast<uint32>(region->getCurrentVisitors()));
+		mAttributesMenu.push_back(text);
+		sprintf(text,"Heal Modifier: %.2f", region->getRating());
+		mAttributesMenu.push_back(text);
 
-        time -=(hours*3600);
-        uint32 minutes = (uint32)(time)/60;
+		gUIManager->createNewListBox(this,"handleMainMenu","@camp:mnu_status","Below is a summary of the status of this camp.", mAttributesMenu,playerObject,SUI_Window_ListBox);
+	}
+	break;
 
-        time -=(minutes*60);
-        uint32 seconds = (uint32)time;
-
-        sprintf(text,"Up-Time: %u hours, %u minutes and %u seconds",hours, minutes, seconds);
-        mAttributesMenu.push_back(text);
-
-        sprintf(text,"Total Visitors: %u ", region->getVisitors());
-        mAttributesMenu.push_back(text);
-
-        sprintf(text,"Current Visitors: %u ", region->getCurrentVisitors());
-        mAttributesMenu.push_back(text);
-
-        //sprintf(text,"Healing Modifier: %f ", camp->getHealingModifier());
-        sprintf(text,"Healing Modifier: 0.65 ");
-        mAttributesMenu.push_back(text);
-
-        gUIManager->createNewListBox(this,"handleMainMenu","Camp status","Below is a summary of the status of the camp.", mAttributesMenu,playerObject,SUI_Window_ListBox);
-
-        return;
-    }
-
+	default:
+		break;
+	}
 }
 
 //=============================================================================
@@ -109,20 +122,20 @@ void CampTerminal::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8
 {
     RadialMenu* radial = new RadialMenu();
 
-
     radial->addItem(1,0,radId_examine,radAction_Default);
-    radial->addItem(2,0,radId_serverTerminalManagementStatus,radAction_ObjCallback,"Status");
+    radial->addItem(2,0,radId_serverTerminalManagementStatus,radAction_ObjCallback,"@camp:mnu_status");
 
-    Camp* camp = (Camp*) gWorldManager->getObjectById(this->mCampId);
-
-    if(creatureObject->getId() == camp->getOwner())
+    const CampRegion* region = gScoutManager->campById(mCampRegionId);
+    if(region && region->isAbandoned())
     {
-        radial->addItem(3,0,radId_serverTerminalManagementDestroy,radAction_ObjCallback,"Disband");
+        radial->addItem(3,0,radId_serverCampAssumeOwnership,radAction_ObjCallback,"@camp:mnu_assume_ownership");
+    }
+    else if(region && region->getOwner() == creatureObject->getId())
+    {
+        radial->addItem(3,0,radId_serverTerminalManagementDestroy,radAction_ObjCallback,"@camp:mnu_disband");
     }
 
     mRadialMenu = RadialMenuPtr(radial);
-
 }
 
 //=============================================================================
-

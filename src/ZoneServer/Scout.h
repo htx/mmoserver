@@ -46,6 +46,7 @@ public:
     virtual void	handleObjectMenuSelect(uint8 messageType,Object* srcObject);
     void			sendAttributes(PlayerObject* playerObject);
 
+    bool			isCamp() const;
     // A trap or a camouflage kit: how often it can still be used ("quantity"), at least once.
     int32			uses() const;
     // One use less; with the last one it is gone.

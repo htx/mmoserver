@@ -28,316 +28,309 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CampRegion.h"
 
 #include <algorithm>
-#include <list>
 
+#include "Common/OutOfBand.h"
+#include "Common/ScoutRules.h"
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/Camp.h"
+#include "ZoneServer/Ham.h"
 #include "ZoneServer/PlayerObject.h"
+#include "ZoneServer/SkillEnums.h"
+#include "ZoneServer/SkillManager.h"
+#include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/WorldManager.h"
 
+using ::common::OutOfBand;
 
-//=============================================================================
-struct CampRegion::campLink
+namespace
 {
-    uint64 objectID;
-    uint32 tickCount;
-    uint64 lastSeenTime;
-};
-
-//=============================================================================
-
-CampRegion::CampRegion() : RegionObject()
+void tell(PlayerObject* player, const char* text)
 {
-    mActive			= true;
-    mDestroyed		= false;
-
-    mRegionType		= Region_Camp;
-
-    mAbandoned		= false;
-    mXp				= 0;
-    mHealingDone	= 0;
-
-
-    mSetUpTime = gWorldManager->GetCurrentGlobalTick();
+    if (player)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("camp", text), player);
+    }
 }
 
+PlayerObject* playerOf(uint64 id)
+{
+    return dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(id));
+}
+} // namespace
+
+//=============================================================================
+
+CampRegion::CampRegion(const ::common::ScoutSettings& rules, PlayerObject* owner, uint64 campId, uint64 terminalId, double maxExperience, double rating)
+    : RegionObject()
+    , mRules(rules)
+    , mCampId(campId)
+    , mTerminalId(terminalId)
+    , mMaxExperience(maxExperience)
+    , mRating(rating)
+    , mSetUpAt(gWorldManager->GetCurrentGlobalTick())
+{
+    mActive = true;
+    mRegionType = Region_Camp;
+    _setOwner(owner);
+}
 
 CampRegion::~CampRegion() {}
 
+void CampRegion::_setOwner(PlayerObject* player)
+{
+    const std::string last = player->getLastName().getLength() ? player->getLastName().getAnsi() : "";
+    mOwnerId = player->getId();
+    mOwnerFirstName = player->getFirstName().getAnsi();
+    mOwnerName = last.empty() ? mOwnerFirstName : mOwnerFirstName + " " + last;
+    TangibleObject* terminal = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(mTerminalId));
+    if (terminal)
+    {
+        terminal->setCustomName((mOwnerFirstName + "'s Camp").c_str());
+        gSpatialIndexManager->sendToPlayersInRange(terminal, false, [terminal] (PlayerObject* watcher) {
+            gMessageLib->sendUpdateCustomName(terminal, watcher);
+        });
+    }
+}
 
-void CampRegion::update() {
-    //Camps have a max timer of 55 minutes
-    if (gWorldManager->GetCurrentGlobalTick() - mSetUpTime > 3300000) {
-        despawnCamp();
+std::wstring CampRegion::_name() const
+{
+    return std::wstring(mOwnerFirstName.begin(), mOwnerFirstName.end()) + L"'s Camp";
+}
+
+uint64 CampRegion::getUpTime() const
+{
+    return (gWorldManager->GetCurrentGlobalTick() - mSetUpAt) / 1000;
+}
+
+//=============================================================================
+
+void CampRegion::update()
+{
+    const uint64 now = gWorldManager->GetCurrentGlobalTick();
+    if (mAbandonedAt)
+    {
+        if (now >= mAbandonedAt + static_cast<uint64>(mRules["camp_stays"] * 1000))
+        {
+            _remove();
+        }
         return;
     }
 
-    if(mAbandoned && (gWorldManager->GetCurrentGlobalTick() >= mExpiresTime) && (!mDestroyed)) {
-        despawnCamp();
+    // Without migration 206 a camp stands until its owner takes it down.
+    if (mRules["camp_seconds"] <= 0)
+    {
         return;
     }
 
-    PlayerObject* owner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mOwnerId));
-    if (!owner)	{
-        despawnCamp();
-        return;
+    // Who has left the zone leaves no word.
+    for (auto next = mVisitingPlayers.begin(); next != mVisitingPlayers.end(); )
+    {
+        const auto visitor = next++;
+        if (!playerOf(*visitor))
+        {
+            mInsideSince.erase(*visitor);
+            mVisitingPlayers.erase(visitor);
+        }
     }
 
-    if(owner->states.checkState(CreatureState_Combat)) {
-        //abandon
-        mAbandoned = true;
-        mExpiresTime = gWorldManager->GetCurrentGlobalTick(); //There is no grace period for combat.
+    PlayerObject* owner = playerOf(mOwnerId);
+    if (now - mSetUpAt >= static_cast<uint64>(mRules["camp_seconds"] * 1000))
+    {
+        _abandon("sys_abandoned_camp");
         return;
     }
-
-    std::for_each(mVisitingPlayers.begin(), mVisitingPlayers.end(), [=] (uint64_t player_id) {
-        Object* visitor = gWorldManager->getObjectById(player_id);
-        if (!visitor) {
-            assert(false && "The camp is holding a reference to a player that doesn't exist");
+    if (owner && owner->states.checkState(CreatureState_Combat))
+    {
+        _abandon("sys_combat_abandoned");
+        return;
+    }
+    // He may be away for as long as he was here, but not for longer than this.
+    if (mVisitingPlayers.count(mOwnerId))
+    {
+        mAwaySince = 0;
+    }
+    else
+    {
+        mAwaySince = mAwaySince ? mAwaySince : now;
+        if (now - mAwaySince >= ::common::CampMayBeAway(mRules, mAwaySince - mSetUpAt))
+        {
+            _abandon("sys_abandoned_camp");
             return;
         }
+    }
 
-        if (!mAbandoned) {
-            applyHAMHealing(visitor);
-            mXp++;
-        }
-
-        auto it = std::find_if(links.begin(), links.end(), [=] (campLink* link) {
-            return link->objectID == visitor->getId();
-        });
-
-        if (it != links.end()) {
-            (*it)->lastSeenTime = gWorldManager->GetCurrentGlobalTick();
-
-            if ((*it)->tickCount == 15) {
-                applyWoundHealing(visitor);
-                (*it)->tickCount = 0;
-            } else {
-                (*it)->tickCount++;
-            }
-        }
-    });
+    mExperience += ::common::CampExperience(mRules, mRating, mVisitingPlayers.size());
+    for (uint64 id : mVisitingPlayers)
+    {
+        _heal(playerOf(id));
+    }
 }
 
 //=============================================================================
 
-void CampRegion::onObjectEnter(Object* object) {
-    if (object->getType() != ObjType_Player) {
-        return;
-    }
-
+void CampRegion::onObjectEnter(Object* object)
+{
     PlayerObject* visitor = dynamic_cast<PlayerObject*>(object);
-    if (!visitor) {
+    if (!visitor || !addVisitor(visitor))
+    {
         return;
     }
-
-    if (!addVisitor(visitor)) {
+    if (mAbandonedAt)
+    {
+        tell(visitor, "camp_enter");
         return;
     }
+    mVisitors.insert(visitor->getId());
+    mInsideSince[visitor->getId()] = gWorldManager->GetCurrentGlobalTick();
+    gMessageLib->SendSystemMessage(OutOfBand("camp", "prose_camp_enter", L"", L"", _name()), visitor);
+    tell(visitor, "sys_camp_heal");
+}
 
-    auto it = std::find_if(links.begin(), links.end(), [=] (campLink* link) {
-        return link->objectID == visitor->getId();
-    });
-
-    if (it != links.end()) {
-        campLink* temp = new campLink;
-        temp->objectID = visitor->getId();
-        temp->lastSeenTime = gWorldManager->GetCurrentGlobalTick();
-        temp->tickCount = 0;
-
-        links.push_back(temp);
+void CampRegion::onObjectLeave(Object* object)
+{
+    PlayerObject* visitor = dynamic_cast<PlayerObject*>(object);
+    if (!visitor || !checkVisitor(visitor))
+    {
+        return;
     }
-
-    PlayerObject* owner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mOwnerId));
-
-    if (owner && (owner->getId() != visitor->getId())) {
-        std::string text = "You have entered " + this->getCampOwnerName() + "'s camp.";
-        gMessageLib->SendSystemMessage(std::wstring(text.begin(), text.end()).c_str(), visitor);
-    } else {
-        //ensure it's not time to destroy the camp
-        mAbandoned = false;
+    removeVisitor(visitor);
+    mInsideSince.erase(visitor->getId());
+    if (mAbandonedAt)
+    {
+        tell(visitor, "camp_exit");
+        return;
     }
+    gMessageLib->SendSystemMessage(OutOfBand("camp", "prose_camp_exit", L"", L"", _name()), visitor);
 }
 
 //=============================================================================
+//
+// healing: pools by the camp's rating of what they regenerate anyway, all wounds a few at a
+// time after some minutes, no battle fatigue
+//
 
-void CampRegion::onObjectLeave(Object* object) {
-    if (object->getType() != ObjType_Player) {
+void CampRegion::_heal(PlayerObject* visitor)
+{
+    if (!visitor || visitor->isDead() || visitor->isIncapacitated() || visitor->states.checkState(CreatureState_Combat))
+    {
         return;
     }
-
-    if(object->getId() == mOwnerId)	{
-        mAbandoned	= true;
-
-        //We want to have this camp die after the owner has been gone longer
-        //than he stayed in the camp, with a max of two minutes.
-        uint64 mTempCurrentTime = gWorldManager->GetCurrentGlobalTick();
-
-        if((mTempCurrentTime - mSetUpTime) > 120000) {
-            mExpiresTime = mTempCurrentTime + 120000;
-        } else {
-            mExpiresTime = mTempCurrentTime + (mTempCurrentTime - mSetUpTime);
+    Ham* ham = visitor->getHam();
+    const struct { uint8 bar; HamProperty* pool; } kPools[] = {
+        { HamBar_Health, &ham->mHealth }, { HamBar_Action, &ham->mAction }, { HamBar_Mind, &ham->mMind }
+    };
+    for (size_t i = 0; i < 3; ++i)
+    {
+        const int32 missing = kPools[i].pool->getModifiedHitPoints() - kPools[i].pool->getCurrentHitPoints();
+        const int32 points = missing > 0 ? std::min(ham->campPoints(i, static_cast<float>(mRating * mRules["camp_tick"])), missing) : 0;
+        if (points > 0)
+        {
+            ham->updatePropertyValue(kPools[i].bar, HamProperty_CurrentHitpoints, points);
+            healed(points);
         }
-    } else {
-        PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-        std::string text = "You have left " + this->getCampOwnerName() + "'s camp.";
-        gMessageLib->SendSystemMessage(std::wstring(text.begin(), text.end()).c_str(), player);
     }
 
-    removeVisitor(object);
+    uint64& since = mInsideSince[visitor->getId()];
+    const uint64 now = gWorldManager->GetCurrentGlobalTick();
+    if (now - since < static_cast<uint64>(mRules["camp_wound_seconds"] * 1000))
+    {
+        return;
+    }
+    since = now;
+    const struct { uint8 bar; HamProperty* stat; } kStats[] = {
+        { HamBar_Health, &ham->mHealth }, { HamBar_Strength, &ham->mStrength }, { HamBar_Constitution, &ham->mConstitution },
+        { HamBar_Action, &ham->mAction }, { HamBar_Quickness, &ham->mQuickness }, { HamBar_Stamina, &ham->mStamina },
+        { HamBar_Mind, &ham->mMind }, { HamBar_Focus, &ham->mFocus }, { HamBar_Willpower, &ham->mWillpower }
+    };
+    for (const auto& entry : kStats)
+    {
+        const int32 wounds = std::min<int32>(entry.stat->getWounds(), static_cast<int32>(mRules["camp_wounds"]));
+        if (wounds > 0)
+        {
+            ham->updatePropertyValue(entry.bar, HamProperty_Wounds, -wounds);
+            healed(wounds);
+        }
+    }
+}
+
+void CampRegion::healed(int32 points)
+{
+    if (!mAbandonedAt)
+    {
+        mExperience += points * mRules["camp_healed"];
+    }
 }
 
 //=============================================================================
+//
+// the end
+//
 
-
-void	CampRegion::despawnCamp()
+void CampRegion::_abandon(const char* text)
 {
-    mDestroyed	= true;
-    mActive		= false;
-
-    PlayerObject* owner = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mOwnerId));
-
-    if(owner)
-        owner->setHasCamp(false);
-
-    //we need to destroy our camp!!
-    Camp* camp = dynamic_cast<Camp*>(gWorldManager->getObjectById(mCampId));
-    ItemList* iL = camp->getItemList();
-
-    ItemList::iterator iLiT = iL->begin();
-    while(iLiT != iL->end())
+    const double seconds = static_cast<double>(getUpTime());
+    mAbandonedAt = gWorldManager->GetCurrentGlobalTick();
+    PlayerObject* owner = playerOf(mOwnerId);
+    tell(owner, text);
+    const int32 experience = seconds < mRules["camp_least"] ? 0 : static_cast<int32>(std::min(mExperience, mMaxExperience));
+    if (owner && experience > 0)
     {
-        TangibleObject* tangible = (*iLiT);
-        gMessageLib->sendDestroyObject_InRangeofObject(tangible);
-        gWorldManager->destroyObject(tangible);
-        iLiT++;
+        gSkillManager->addExperience(XpType_camp, experience, owner);
     }
+    LOG(INFO) << "Camp " << mCampId << " of " << mOwnerId << " abandoned after " << seconds << " s (" << text << "), " << mVisitors.size()
+              << " visitors, " << mExperience << " points, " << experience << " experience";
 
-    gMessageLib->sendDestroyObject_InRangeofObject(camp);
-	gSpatialIndexManager->RemoveRegion(getSharedFromThis());
-
-    //now grant xp
-    applyXp();
-    if(mXp)
+    TangibleObject* terminal = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(mTerminalId));
+    if (terminal)
     {
-        if(mXp > mXpMax)
-            mXp = mXpMax;
-
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mOwnerId));
-        if(player)
-            gSkillManager->addExperience(XpType_camp,mXp,player);
-        //still get db side in
+        terminal->setCustomName("Abandoned Camp");
+        gSpatialIndexManager->sendToPlayersInRange(terminal, false, [terminal] (PlayerObject* watcher) {
+            gMessageLib->sendUpdateCustomName(terminal, watcher);
+        });
     }
-
-	gWorldManager->destroyObject(camp);
 }
 
-void	CampRegion::applyWoundHealing(Object* object)
+void CampRegion::disband()
 {
-    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-
-    //Make sure it's a player.
-    if(player == NULL)
-        return;
-
-    Ham* hamz = player->getHam();
-
-    if(hamz->mHealth.getWounds() > 0)
+    if (!mAbandonedAt)
     {
-        hamz->updatePropertyValue(HamBar_Health ,HamProperty_Wounds, -1);
-        mHealingDone++;
+        _abandon("error_camp_disband");
+        // Not at once: the terminal he uses goes too.
+        mAbandonedAt = 1;
     }
-
-    if(hamz->mStrength.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Strength ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
-    if(hamz->mConstitution.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Constitution ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
-    if(hamz->mAction.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Action ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
-    if(hamz->mQuickness.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Quickness ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
-    if(hamz->mStamina.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Stamina ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
-    if(hamz->mMind.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Mind ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
-    if(hamz->mFocus.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Focus ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
-    if(hamz->mWillpower.getWounds() > 0)
-    {
-        hamz->updatePropertyValue(HamBar_Willpower ,HamProperty_Wounds, -1);
-        mHealingDone++;
-    }
-
 }
 
-void	CampRegion::applyHAMHealing(Object* object)
+void CampRegion::assume(PlayerObject* player)
 {
-    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-
-    //Make sure it's a player.
-    if(player == NULL)
-        return;
-
-    Ham* hamz = player->getHam();
-
-    //Heal the Ham
-    if(hamz->mHealth.getModifiedHitPoints() - hamz->mHealth.getCurrentHitPoints() > 0)
+    mAbandonedAt = 0;
+    mAwaySince = 0;
+    mSetUpAt = gWorldManager->GetCurrentGlobalTick();
+    mExperience = 0;
+    mVisitors.clear();
+    mInsideSince.clear();
+    for (uint64 id : mVisitingPlayers)
     {
-        //Regen Health
-        int32 oldVal = hamz->mHealth.getCurrentHitPoints();
-        hamz->updatePropertyValue(HamBar_Health,HamProperty_CurrentHitpoints, hamz->campPoints(0, mHealingModifier));
-        mHealingDone += hamz->mHealth.getCurrentHitPoints() - oldVal;
+        mVisitors.insert(id);
+        mInsideSince[id] = mSetUpAt;
     }
-
-    if(hamz->mAction.getModifiedHitPoints() - hamz->mAction.getCurrentHitPoints() > 0)
-    {
-        //Regen Action
-        int32 oldVal = hamz->mAction.getCurrentHitPoints();
-        hamz->updatePropertyValue(HamBar_Action,HamProperty_CurrentHitpoints, hamz->campPoints(1, mHealingModifier));
-        mHealingDone += hamz->mAction.getCurrentHitPoints() - oldVal;
-    }
-
-    if(hamz->mMind.getModifiedHitPoints() - hamz->mMind.getCurrentHitPoints() > 0)
-    {
-        //Regen Mind
-        int32 oldVal = hamz->mMind.getCurrentHitPoints();
-        hamz->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, hamz->campPoints(2, mHealingModifier));
-        mHealingDone += hamz->mMind.getCurrentHitPoints() - oldVal;
-    }
-
+    _setOwner(player);
+    tell(player, "assuming_ownership");
 }
 
-void	CampRegion::applyXp()
+void CampRegion::_remove()
 {
-    //mXP = The amount of XP accumulated via vistors in the camp
-    mXp += mHealingDone; //The Amount of Healing Done
+    mGone = true;
+    mActive = false;
+    if (Camp* camp = dynamic_cast<Camp*>(gWorldManager->getObjectById(mCampId)))
+    {
+        const ItemList items = *camp->getItemList();
+        for (TangibleObject* item : items)
+        {
+            gMessageLib->sendDestroyObject_InRangeofObject(item);
+            gWorldManager->destroyObject(item);
+        }
+        gMessageLib->sendDestroyObject_InRangeofObject(camp);
+        gWorldManager->destroyObject(camp);
+    }
 }
