@@ -46,6 +46,8 @@ then, wherever it is. Members of the group who have the same job and are within 
 Of several things chance gives one. The schematics can be used three times (`docs/SCHEMATICS.md`); of the four aprons chance picks one when it is learned. The parts for
 weapons add their values to what is made with them.
 
+The seven givers have the client's sign for people with a quest (`docs/QUESTS.md`).
+
 8-LOM, outside by the door, lets a player begin anew: all jobs can be done and are paid again, the standing stays.
 
 ## Settings

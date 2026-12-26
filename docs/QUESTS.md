@@ -153,6 +153,19 @@ Player object, package 8, after the maximum of the force, as the original client
 
 A delta has the whole field, also of 6: a quest that isn't in it is gone from the journal.
 
+## The sign over people with a quest
+
+The client shows a blue sign over an NPC whose options (creature object, package 3, field 6) have the bit 0x800. All players see the same, whether they can take the quest
+or have done it. The sign was there from August 2003 on (patch notes); a player of 2004 tells of it over the pirate leader of `docs/HERO_OF_TATOOINE.md`. Who else had it
+isn't known: nothing in the client says it.
+
+- In the tables: the attribute `quest_sign` in `persistent_npc_attributes` or `non_persistent_npc_attributes`. A theme park's givers get it like the seven of
+  Jabba's palace (migration 245), with their `base_conversation`.
+- In a script: `npc.HasQuest = true`, and false when there is nothing to be had any more. Who sees him is told at once.
+
+Who has it: the theater managers, the givers in Jabba's palace (not 8-LOM, who only lets somebody begin anew), the hermit, the moisture farmer until somebody helps him, the
+bounty hunter, the pirate leader when he has given up, the farmer's wife in the cave and the rancher's wife while she is free.
+
 ## Trying things out
 
 `script/dev/quest_tool.cs` (`config_zone_scripts`, not for live servers) does by chat what scripts do: "quest start NAME",
