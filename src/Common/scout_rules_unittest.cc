@@ -220,6 +220,19 @@ TEST(ScoutRulesTest, HarvestByLevel) {
     EXPECT_EQ(1, HarvestOf(harvest(1), place).amount);
 }
 
+TEST(ScoutRulesTest, HarvestWhatIsMore) {
+    // a herd animal is worth what its table says, a predator with little in it what its level says
+    HarvestPlace place;
+    place.richness = .525;
+    place.level = 5;
+    place.quantity = 120;
+    EXPECT_EQ(120, HarvestOf(harvest(2), place).amount);
+    place.level = 30;
+    place.quantity = 4;
+    EXPECT_EQ(HarvestOf(harvest(1), place).amount, HarvestOf(harvest(2), place).amount);
+    EXPECT_LT(30, HarvestOf(harvest(2), place).amount);
+}
+
 TEST(ScoutRulesTest, Foraging) {
     EXPECT_NEAR(26.2, ForageChance(5, false), .1);
     EXPECT_NEAR(13.1, ForageChance(5, true), .1);

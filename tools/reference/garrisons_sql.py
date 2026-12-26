@@ -2,6 +2,7 @@
 """Writes migration 107: the city garrisons, the Imperial Crackdown's troops.
 
     python3 tools/reference/garrisons_sql.py > mmoserverdb/migrations/107_garrisons.sql
+    python3 tools/reference/garrisons_sql.py --facing > mmoserverdb/migrations/208_garrison_facing.sql
 
 The base data places 510 "crackdown" NPCs in the towns of Tatooine, Naboo
 and Corellia (persistent_npcs, stf keys crackdown_*), each on its side, but
@@ -115,6 +116,22 @@ def posts():
             continue
         out.append((int(npc_id), key, model, float(x), float(y), float(z), int(planet)))
     return out
+
+
+def facing():
+    """Migration 208: each post looks where its NPC did (oY, oW of its row)."""
+    text = open(os.path.join(SCRIPTS, "persistent_npcs.sql")).read()
+    row = re.compile(r"\((\d+),\d+,\d+,'[^']*',(?:'[^']*'|NULL),(?:'[^']*'|NULL),\d+,\d+,\d+,\d+,\d+,"
+                     r"[-\d.]+,([-\d.]+),[-\d.]+,([-\d.]+),")
+    turned = {int(m[1]): (m[2], m[3]) for m in row.finditer(text)}
+    rows = ["SELECT %d%s, %s%s, %s%s" % (LAIR_FIRST + n, " AS id" if n == 0 else "", turned[p[0]][0], " AS dir_y" if n == 0 else "",
+                                         turned[p[0]][1], " AS dir_w" if n == 0 else "") for n, p in enumerate(posts())]
+    sys.stdout.write("-- Where the city garrisons look (docs/FACTIONS.md): migration 107 had all of them look south. Written by\n"
+                     "-- tools/reference/garrisons_sql.py --facing from the base data's own directions; edit that, not this.\n"
+                     "--\n-- Safe to run twice. Zones that run have to be restarted.\nUSE swganh;\n\n"
+                     "UPDATE lairs l INNER JOIN (\n  " + "\n  UNION ALL ".join(rows)
+                     + "\n) v ON (v.id = l.id) SET l.spawn_dir_Y = v.dir_y, l.spawn_dir_W = v.dir_w\n"
+                     "  WHERE l.lair_template = %d;\n" % LAIR_TEMPLATE)
 
 
 def guide_rows():
@@ -240,4 +257,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    facing() if "--facing" in sys.argv else main()

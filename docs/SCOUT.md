@@ -132,8 +132,9 @@ Every scout who may loot a corpse harvests it once, also several of a group. `/h
 - **Scouting experience** is what the creature is worth, whatever the skill: 7 for level 1, 34 for 5, 79 for 10, 206 for 20, 371 for 30, 956 for 57, at most
   2000 (measured by players; between them and above in a line or curve). It was one point for each unit, 900 for a pudgy nudfuh of level 9.
 
-The 2004 guide's own quantity of each creature is far more for the large herbivores (a kaadu: 120 units, 7 by the formula) and less for many small predators.
-`harvest_by_level` = 0 in `scout_settings` takes these, from half to one and a half times by the place, as the server did before.
+- **Herd animals:** the 2004 guide's own quantity of a creature is far more for the large herbivores (a kaadu: 120 units, 7 by the formula) and less for many
+  small predators. What is more counts, the guide's from half to one and a half times by the place (*ours*: what players measured were predators and roba).
+  `harvest_by_level` in `scout_settings`: 0 takes the guide's alone, as the server did before, 1 the formula alone.
 
 ## Foraging
 

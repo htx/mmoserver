@@ -7,7 +7,7 @@ USE swganh;
 INSERT IGNORE INTO scout_settings (name, value, source) VALUES
   -- A post by Lunariel, who measured it, on the swganh wiki (Creature Harvesting 1 and 2 (Source), oldid 15229): units =
   -- (100 + skill) / 100 * what a creature of the level is worth * the richness of the place.
-  ('harvest_by_level', 1, '1: units by that formula alone (also on the wiki, Player - Adult Creature Harvesting); 0: by the creature''s own quantity from the 2004 guide, more or less by the place'),
+  ('harvest_by_level', 2, '1: units by that formula alone (also on the wiki, Player - Adult Creature Harvesting); 0: by the creature''s own quantity from the 2004 guide, more or less by the place; 2: what is more; our own choice'),
   ('harvest_least', 6, 'percent: richness of the poorest place; reconstructed ("a lower cap")'),
   ('harvest_best', 16, 'percent: of the richest; "the highest I''ve seen is above 15%"'),
   ('harvest_scrawny', 9, 'percent: below it the creature was scrawny; Lunariel'),

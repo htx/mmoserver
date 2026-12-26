@@ -221,8 +221,10 @@ inline HarvestYield HarvestOf(const ScoutSettings& rules, const HarvestPlace& pl
     HarvestYield yield;
     yield.quality = percent < rules["harvest_scrawny"] ? BodyQuality::Scrawny : percent > rules["harvest_fat"] ? BodyQuality::Fat : BodyQuality::Medium;
     const double average = (rules["harvest_scrawny"] + rules["harvest_fat"]) / 2;
-    const double base = rules["harvest_by_level"] > 0 ? CreatureExperience(rules, place.level) * percent / 100
-        : average > 0 ? place.quantity * percent / average : place.quantity;
+    // harvest_by_level: 0 by the creature's own quantity, 1 by its level, 2 what is more
+    const double byQuantity = average > 0 ? place.quantity * percent / average : place.quantity;
+    const double byLevel = CreatureExperience(rules, place.level) * percent / 100;
+    const double base = rules["harvest_by_level"] <= 0 ? byQuantity : rules["harvest_by_level"] < 2 ? byLevel : std::max(byLevel, byQuantity);
     yield.amount = std::max(static_cast<int>(base * (100 + place.skill) / 100 * (100 + place.groupBonus) / 100 + 1e-6), 1);
     yield.amount = place.indoors ? 1 : yield.amount;
     return yield;

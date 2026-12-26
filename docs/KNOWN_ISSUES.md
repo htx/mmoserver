@@ -4073,8 +4073,8 @@ Not tested: the original client; how the bigger camps look now; crafting at thei
 - **`/forage` and `/medicalforage`** always ended with "There is nothing in this area to forage.": the test for the place he searched could never be true.
   Once it found something, two things at the same moment could end the zone: the procedure that makes them left its connection to the database unusable.
 - **Scouting experience** was the number of units: 900 for one harvest of a pudgy nudfuh, level 9. It is what players measured for each level now (69).
-- **How many units** goes by the creature's level, his skill and the place now, as players measured it, no longer by the guide's quantity: large herbivores give
-  a tenth, small predators more. `harvest_by_level` = 0 in `scout_settings` goes back to the guide.
+- **How many units** goes by the creature's level, his skill and the place now, as players measured it, or by the guide's quantity where that is more, as for the
+  large herbivores; many predators give more than before. `harvest_by_level` = 0 in `scout_settings` goes back to the guide alone.
 - **Every scout of a group** harvests a corpse once, with the group's bonus.
 - **`/harvestCorpse`** couldn't read what comes after it and only ever said that there is no such thing; the radial menu worked.
 - **Without `creature_knowledge`** an examined creature shows its armour only.
@@ -4701,3 +4701,8 @@ Tested with scripted players on a server of its own:
 - Packs: not in the street; poison, disease, then renewed; after the next login; a weaker one refused, a stronger one in its place; oneself.
 
 Not tested: the original client, camps and houses for the packs (the place is asked as for wounds), pets, a real hour.
+
+### 177. The garrisons in the towns all looked south — fixed
+
+Migration 107 made guard posts of the towns' soldiers (`docs/FACTIONS.md`) and gave all of them the same direction. Migration 208 takes the one each had
+in the base data.
