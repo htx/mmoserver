@@ -123,8 +123,11 @@ protected:
         if (asked().find("quest_definitions") != std::string::npos) {
             answer({{"10", "hunt", "0", "0", "33", "quest/lf_safety1"}, {"11", "broken", "0", "0", "NULL", "NULL"}});
             ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
-            answer({{"hunt", "1", "credits", "", "0", "0", "500", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401"}, {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8"},
-                    {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL"}});
+            answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0"},
+                    {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0"},
+                    // one of three by chance, one of two by choice, one always
+                    {"hunt", "4", "item", "", "9", "1", "1", "1", "1", "0"}, {"hunt", "4", "item", "", "9", "2", "1", "2", "1", "0"}, {"hunt", "4", "item", "", "9", "3", "1", "3", "1", "0"},
+                    {"hunt", "5", "credits", "", "0", "0", "11", "0", "1", "1"}, {"hunt", "5", "credits", "", "0", "0", "22", "0", "1", "1"}, {"hunt", "5", "credits", "", "0", "0", "5", "0", "0", "0"}});
             EXPECT_EQ(1u, dotnet_test::errors.size());      // broken
             dotnet_test::errors.clear();
         }
@@ -322,6 +325,54 @@ TEST_F(QuestsTest, AFailedOneWaits) {
     tell("start");
     EXPECT_EQ(0, did());
     EXPECT_TRUE(queries.empty());
+}
+
+// The one that chance gives stays the same, however often it is asked for: after a full
+// inventory, and in a zone that has just come up again.
+TEST_F(QuestsTest, ChanceDrawsOnce) {
+    std::map<std::string, int> drawn;
+    for (int taken = 1; taken <= 60; ++taken) {
+        std::string first;
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            enter({{"10", "active", "4", "0", "5", "0", std::to_string(taken), "0", "3"}});
+            room = attempt > 0;
+            tell("finish");
+            if (!room) {
+                EXPECT_EQ(0, did());
+                EXPECT_TRUE(queries.empty());
+                room = true;
+                tell("finish");
+            }
+            const std::string sql = asked();
+            EXPECT_EQ(1, std::count(sql.begin(), sql.end(), '{')) << sql;
+            if (first.empty()) {
+                first = sql;
+            }
+            EXPECT_EQ(first, sql);
+            answer({{"1 5"}});
+            scripts().event(ScriptEvent("player_left_zone", kPlayer));
+            tick();
+        }
+        ++drawn[first.substr(first.find("[{"))];
+    }
+    ASSERT_EQ(3u, drawn.size());
+    for (const auto& each : drawn) EXPECT_GT(each.second, 8) << each.first;
+}
+
+TEST_F(QuestsTest, ThePlayerChooses) {
+    enter({{"10", "active", "5", "0", "5", "0", "1", "0", "4"}});
+    tell("finish");                                     // without a choice
+    EXPECT_EQ(0, did());
+    EXPECT_TRUE(queries.empty());
+    EXPECT_EQ("Active", state().strings["state"]);
+    EXPECT_EQ(1u, dotnet_test::errors.size());
+    dotnet_test::errors.clear();
+    tell("choose", 22);
+    EXPECT_NE(std::string::npos, asked().find("\\\"amount\\\":22")) << asked();
+    EXPECT_NE(std::string::npos, asked().find("\\\"amount\\\":5}")) << asked();
+    EXPECT_EQ(std::string::npos, asked().find("\\\"amount\\\":11")) << asked();
+    answer({{"1"}});
+    EXPECT_EQ(1, did());
 }
 
 }

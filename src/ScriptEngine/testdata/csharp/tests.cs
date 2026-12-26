@@ -104,6 +104,7 @@ public sealed class QuestTest : Script
                 "start" => mQuest.Start(player),
                 "advance" => mQuest.Advance(player, number),
                 "finish" => mQuest.Finish(player),
+                "choose" => mQuest.Finish(player, mQuest.Rewards(mQuest.StepOf(player)).Where(r => r.Chosen && r.Amount == number).ToArray()),
                 "fail" => mQuest.Fail(player, TimeSpan.FromSeconds(number)),
                 "count" => Task.FromResult(mQuest.Count(player, (ulong)number) > 0),
                 "once" => Task.FromResult(mQuest.CountOnce(player, (ulong)number)),

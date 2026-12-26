@@ -69,7 +69,7 @@ public sealed class WompRats : Script, IConversation
 | `Count`, `CountOnce` | counts something for this step; `what` is the script's own number for it: a kind of creature, or somebody's id, so that each counts once |
 | `Of` | state, step, counters, when it was taken and finished, how often it was done; null if he never took it |
 | `StepOf` | the step, 0 if he isn't on it |
-| `Rewards` | what leaving a step brings |
+| `Rewards` | what leaving a step can bring |
 | `QuestBook.Of`, `QuestBook.IsReady` | all quests of a player; whether they are loaded |
 
 Steps are the script's own numbers, from 1. Every step begins with nothing counted
@@ -100,6 +100,29 @@ bring him further behind the back of the next one.
   (`paid_step`), until he has done it to the end.
 - Experience and standing stop at the player's limit.
 - All credits go into the inventory. Who can't carry them stays at his step.
+
+## One of several
+
+Rewards of a step with the same `one_of` (not 0) are a group, of which one is given (migration 240):
+
+```sql
+INSERT IGNORE INTO quest_rewards (quest_id, step, place, kind, what, item_family, item_type, amount, one_of, chosen) VALUES
+  (20, 2, 3, 'item', '', 9, 3402, 1, 1, 0),        -- chance: one of these two
+  (20, 2, 4, 'item', '', 9, 3403, 2, 1, 0),
+  (20, 2, 5, 'credits', '', 0, 0, 1000, 2, 1),     -- the player: one of these two
+  (20, 2, 6, 'faction', 'jabba', 0, 0, 50, 2, 1);
+```
+
+Chance gives each of a group as often as the others. It is drawn from the character, the quest, how often he has taken it and the
+step: whoever had no room, or whose zone went down, gets the same one at the next try.
+
+Where the player chooses, the script asks him and says it: `Finish(player, chosen)`, `Advance(player, step, chosen)`. Without a
+choice he stays at his step.
+
+```csharp
+Reward[] offered = [.. mQuest.Rewards(Return).Where(r => r.Chosen)];
+await mQuest.Finish(player, offered[1]);
+```
 
 ## Kinds of rewards
 

@@ -27,6 +27,12 @@ public enum RewardKind
 public sealed record Reward(RewardKind Kind, string What, int Family, int Type, int Amount)
 {
     internal ulong Id { get; init; }                // in its own table, of an item its type
+
+    /// <summary>Of the rewards of a step with the same number only one is given; 0: always given.</summary>
+    public int OneOf { get; init; }
+
+    /// <summary>The player says which one; otherwise chance does.</summary>
+    public bool Chosen { get; init; }
 }
 
 /// <summary>How far a character is with a quest.</summary>
@@ -71,7 +77,7 @@ public sealed class Quest(string name)
 {
     public string Name { get; } = name;
 
-    /// <summary>What leaving this step brings.</summary>
+    /// <summary>What leaving this step can bring (<see cref="Reward.OneOf"/>).</summary>
     public IReadOnlyList<Reward> Rewards(int step) =>
         QuestBook.Find(Name)?.Rewards.GetValueOrDefault(step) ?? (IReadOnlyList<Reward>)[];
 
@@ -87,15 +93,19 @@ public sealed class Quest(string name)
 
     public Task<bool> Start(Player player, int step = 1) => QuestBook.Start(player, this, step);
 
-    /// <summary>On to another step, with nothing counted. A later one pays for the step that is left.</summary>
-    public Task<bool> Advance(Player player, int step) => QuestBook.Change(player, this, QuestState.Active, step, default);
+    /// <summary>
+    /// On to another step, with nothing counted. A later one pays for the step that is left.
+    /// Where the player chooses between rewards, <paramref name="chosen"/> has them, one of each
+    /// group: without it he stays at his step.
+    /// </summary>
+    public Task<bool> Advance(Player player, int step, params Reward[] chosen) => QuestBook.Change(player, this, QuestState.Active, step, default, chosen);
 
     /// <summary>Done: pays for the last step.</summary>
-    public Task<bool> Finish(Player player) => QuestBook.Change(player, this, QuestState.Done, StepOf(player), default);
+    public Task<bool> Finish(Player player, params Reward[] chosen) => QuestBook.Change(player, this, QuestState.Done, StepOf(player), default, chosen);
 
     /// <summary>Failed; it can be taken again after a time.</summary>
-    public Task<bool> Fail(Player player, TimeSpan wait = default) => QuestBook.Change(player, this, QuestState.Failed, StepOf(player), wait);
-    public Task<bool> Abandon(Player player) => QuestBook.Change(player, this, QuestState.Abandoned, StepOf(player), default);
+    public Task<bool> Fail(Player player, TimeSpan wait = default) => QuestBook.Change(player, this, QuestState.Failed, StepOf(player), wait, []);
+    public Task<bool> Abandon(Player player) => QuestBook.Change(player, this, QuestState.Abandoned, StepOf(player), default, []);
 
     /// <summary>
     /// The step they are at waits for a time (<see cref="QuestProgress.Waiting"/>);
@@ -173,10 +183,13 @@ public static class QuestBook
             mDefining = null;
             return;
         }
+        // Without migration 240 the last two are those of `without`: 0.
         foreach (Row row in await Db.Query($"""
             SELECT d.name, r.step, r.kind, r.what, r.item_family, r.item_type, r.amount,
-                   CASE r.kind WHEN 'credits' THEN 0 WHEN 'item' THEN i.item_type_id WHEN 'experience' THEN x.id WHEN 'faction' THEN f.id WHEN 'badge' THEN b.Id ELSE c.id END
-              FROM {Db.Table("quest_rewards")} r INNER JOIN {Db.Table("quest_definitions")} d ON (d.quest_id = r.quest_id)
+                   CASE r.kind WHEN 'credits' THEN 0 WHEN 'item' THEN i.item_type_id WHEN 'experience' THEN x.id WHEN 'faction' THEN f.id WHEN 'badge' THEN b.Id ELSE c.id END,
+                   (SELECT one_of FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place),
+                   (SELECT chosen FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place)
+              FROM (SELECT 0 AS one_of, 0 AS chosen) without INNER JOIN {Db.Table("quest_rewards")} r INNER JOIN {Db.Table("quest_definitions")} d ON (d.quest_id = r.quest_id)
               LEFT JOIN {Db.Table("item_family_attribute_defaults")} i ON (r.kind = 'item' AND i.family_id = r.item_family AND i.item_type_id = r.item_type)
               LEFT JOIN {Db.Table("xp_types")} x ON (r.kind = 'experience' AND x.xp_type = r.what)
               LEFT JOIN {Db.Table("faction")} f ON (r.kind = 'faction' AND f.name = r.what)
@@ -199,7 +212,7 @@ public static class QuestBook
             {
                 quest.Rewards[row.Int(1)] = rewards = [];
             }
-            rewards.Add(new Reward(kind, row.Text(3), row.Int(4), row.Int(5), row.Int(6)) { Id = row.Id(7) });
+            rewards.Add(new Reward(kind, row.Text(3), row.Int(4), row.Int(5), row.Int(6)) { Id = row.Id(7), OneOf = row.Int(8), Chosen = row.Int(9) != 0 });
         }
         mQuests = quests;
     }
@@ -284,7 +297,7 @@ public static class QuestBook
         return true;
     }
 
-    internal static async Task<bool> Change(Player player, Quest quest, QuestState state, int step, TimeSpan wait)
+    internal static async Task<bool> Change(Player player, Quest quest, QuestState state, int step, TimeSpan wait, Reward[] chosen)
     {
         if (Find(quest.Name) is not { } definition || !mPlayers.TryGetValue(player.Id, out var mine)
             || mine.GetValueOrDefault(quest.Name) is not { State: QuestState.Active } before || step < 1)
@@ -294,7 +307,21 @@ public static class QuestBook
 
         int from = before.Step;
         bool onward = state == QuestState.Done || (state == QuestState.Active && step > from);
-        List<Reward> rewards = onward && from > before.Paid ? [.. quest.Rewards(from).Select(r => Fitting(player, r)).Where(r => r.Amount != 0)] : [];
+        List<Reward> rewards = [];
+        if (onward && from > before.Paid)
+        {
+            foreach (IGrouping<int, Reward> group in quest.Rewards(from).GroupBy(r => r.OneOf))
+            {
+                List<Reward> given = group.Key == 0 ? [.. group] : group.First().Chosen ? [.. group.Intersect(chosen).Take(1)]
+                    : [group.ElementAt((int)(Draw(player, definition, before, group.Key) % (uint)group.Count()))];
+                if (given.Count == 0)
+                {
+                    Error($"Quest {quest}: player {player.Id} has chosen none of the rewards {group.Key} for step {from}");
+                    return false;
+                }
+                rewards.AddRange(given.Select(r => Fitting(player, r)).Where(r => r.Amount != 0));
+            }
+        }
         if (rewards.Where(r => r.Kind == RewardKind.Item).Sum(r => r.Amount) is > 0 and int things && !player.HasRoomFor(things))
         {
             player.Tell(new Message("error_message", "inv_full"));
@@ -458,6 +485,21 @@ public static class QuestBook
     //=========================
     // rewards
     //=========================
+
+    // What chance gives. The same each time it is asked for the same step: who had no room, or
+    // whose zone went down meanwhile, doesn't get another one.
+    private static uint Draw(Player player, Definition quest, QuestProgress at, int group)
+    {
+        ulong mixed = 0;
+        foreach (ulong part in (ulong[])[player.Id, quest.Id, (ulong)at.TimesTaken, (ulong)at.Step, (ulong)group])
+        {
+            mixed = (mixed ^ part) + 0x9E3779B97F4A7C15;
+            mixed = (mixed ^ (mixed >> 30)) * 0xBF58476D1CE4E5B9;
+            mixed = (mixed ^ (mixed >> 27)) * 0x94D049BB133111EB;
+            mixed ^= mixed >> 31;
+        }
+        return (uint)(mixed >> 32);
+    }
 
     // Experience and standing have a limit.
     private static Reward Fitting(Player player, Reward reward) => reward.Kind switch

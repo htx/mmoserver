@@ -3,7 +3,7 @@ namespace Scripts.Dev;
 /// <summary>
 /// Quests by chat, to test them and what the client's journal shows:
 /// "quest start NAME", "quest step NAME 2", "quest count NAME", "quest once NAME 7",
-/// "quest wait NAME 60", "quest finish NAME", "quest fail NAME 60", "quest abandon NAME"
+/// "quest wait NAME 60", "quest finish NAME" ("... 2": with the second of the rewards one can choose from), "quest fail NAME 60", "quest abandon NAME"
 /// and "quest list". Whoever says it does it, so not for live servers.
 /// </summary>
 [Script]
@@ -35,7 +35,7 @@ public sealed class QuestTool : Script
                 done = await quest.Advance(player, number);
                 break;
             case "finish":
-                done = await quest.Finish(player);
+                done = await quest.Finish(player, [.. quest.Rewards(quest.StepOf(player)).Where(r => r.Chosen).Skip(number - 1).Take(number > 0 ? 1 : 0)]);
                 break;
             case "fail":
                 done = await quest.Fail(player, TimeSpan.FromSeconds(number));

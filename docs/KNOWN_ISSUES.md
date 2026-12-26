@@ -4185,6 +4185,16 @@ out, whoever went from such a room crashed the zone. A script that put a player 
 
 Not tested: how it looks in the original client, a real elevator, pets and droids (there are none yet), many followers at once.
 
+### 211. A step of a quest gave all its rewards — one of several, by chance or by choice, to test in play
+
+New (Dec 2026), `docs/QUESTS.md`, "One of several", migration 240. Without the migration every reward is given, as before.
+
+Rewards of a step can be a group, of which chance or the player picks one. What chance picks is the same however often it is asked for: a full inventory, a zone that goes
+down or a lost answer gives no second draw. The payment itself is as before, in one transaction with the step.
+
+Tested: unit tests; with a scripted player on a server of its own: twelve quests with a drawn pay, a full inventory first, choosing, choosing nothing; the zone killed
+three times and its connections cut while quests were done as fast as they can be asked for: always exactly what was drawn, once for each.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create
