@@ -489,7 +489,7 @@ public sealed class Jobs : Script
         // a client that has gone in all the same
         if (RoomsWhere(r => r.Cell == cell).FirstOrDefault(r => !IsOpen(player, r.Item1, r.Item2)) is ({ } series, { } room))
         {
-            player.Move(0, series.Jobs.Select(j => j.Home).Prepend(series.Home).First(h => h.Building == building).Position);
+            player.Move(0, (series.Jobs.Select(j => j.Home).FirstOrDefault(h => h.Building == building) ?? series.Home).Position);
             player.Tell(room.Warning);
         }
     }
@@ -814,6 +814,10 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
     // He can't keep up: he stands there until he is fetched.
     private void Waits()
     {
+        if (mDone != null)
+        {
+            return;                             // he has arrived already
+        }
         mTarget!.Shout("Wait! Not so fast!");
         owner.AddWaypoint(WaitsHere, mTarget.WorldPosition, World.Planet);
     }
