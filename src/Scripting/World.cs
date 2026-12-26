@@ -34,10 +34,10 @@ public static class World
 
     /// <summary>
     /// A place in the open some way off where nothing stands and nobody lives, on dry and even
-    /// ground; null if there is none.
+    /// ground; null if there is none. Beside towns: also where nobody may build because of a town.
     /// </summary>
-    public static Vector3? ClearGround(Vector3 around, float nearest, float furthest) =>
-        Zone.Call("clear_ground", around.X, around.Z, nearest, furthest).Text.Split(' ') is [var x, var y, var z]
+    public static Vector3? ClearGround(Vector3 around, float nearest, float furthest, bool besideTowns = false) =>
+        Zone.Call("clear_ground", around.X, around.Z, nearest, furthest, besideTowns).Text.Split(' ') is [var x, var y, var z]
             ? new Vector3(Number(x), Number(y), Number(z)) : null;
 
     /// <summary>No creatures' lairs come near this place, until it is said that they may again.</summary>

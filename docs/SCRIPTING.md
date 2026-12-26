@@ -103,7 +103,7 @@ false (`IsDead` true), telling it does nothing.
 | creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |
 | followers | `Npc.Follow(player, until)`, `Stay`, `ComeAlong`, `PartWays` ([Followers](#followers)) |
-| places | `World.ClearGround` finds one where nothing stands, `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used, opened (a container) or spoken to (an intercom); `FreeWay`: whether one can walk there straight |
+| places | `World.ClearGround` finds one where nothing stands (`besideTowns`: also in the open ground that belongs to a town), `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used, opened (a container) or spoken to (an intercom); `FreeWay`: whether one can walk there straight |
 | speaking to an NPC | `OnTalk` for one of its own |
 | conversations | `Converse(number, IConversation)`, see below |
 | using an item | `OnUse(item type, ...)`; with an entry of its own in the menu also for clothes and jewelry, and for a dead player |

@@ -247,13 +247,13 @@ const WildLairs::Kind* WildLairs::missionKind(bool camp, int32 minLevel, int32 m
 
 //=============================================================================
 
-bool WildLairs::isClear(const glm::vec3& position, const glm::vec3* own) const
+bool WildLairs::isClear(const glm::vec3& position, const glm::vec3* own, bool besideTowns) const
 {
     if(std::fabs(position.x) > kMapEdge || std::fabs(position.z) > kMapEdge)
     {
         return false;
     }
-    if(gStructureManager && gStructureManager->nearNoBuildRegion(position, kFromAreas))
+    if(!besideTowns && gStructureManager && gStructureManager->nearNoBuildRegion(position, kFromAreas))
     {
         return false;
     }

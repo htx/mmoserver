@@ -87,7 +87,8 @@ public:
     // (cities, named places, badges), the no-spawn areas (lava), the client's
     // placed objects (ruins, fences, huts), structures and the other lairs.
     // own: where the lair to be placed was so far, which doesn't count.
-    bool	isClear(const glm::vec3& position, const glm::vec3* own = NULL) const;
+    // besideTowns: the no-build areas don't count, for what isn't a lair (scripts).
+    bool	isClear(const glm::vec3& position, const glm::vec3* own = NULL, bool besideTowns = false) const;
     // No lair comes near this place any more, or it may again (scripts).
     void	keepClear(const glm::vec3& place, bool clear);
 

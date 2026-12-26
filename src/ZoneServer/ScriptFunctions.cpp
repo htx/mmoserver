@@ -325,7 +325,7 @@ const Named kFunctions[] = {
             const float angle = gRandom->getRand() % 3600 / 1800.0f * 3.1415927f;
             const float distance = in.number(2) + (in.number(3) - in.number(2)) * (gRandom->getRand() % 1000) / 1000.0f;
             const glm::vec3 spot(in.number(0) + std::cos(angle) * distance, 0.0f, in.number(1) + std::sin(angle) * distance);
-            if(NpcManager::Instance()->wildLairs().isClear(spot))
+            if(NpcManager::Instance()->wildLairs().isClear(spot, NULL, in.yes(4)))
             {
                 std::ostringstream text;
                 text << spot.x << ' ' << gHeightmap->getHeight(spot.x, spot.z) << ' ' << spot.z;
