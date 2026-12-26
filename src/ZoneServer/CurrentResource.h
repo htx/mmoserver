@@ -51,6 +51,8 @@ public:
 
     // The part of the ground at a place in the world that is this resource, 0 to 1.
     float	getDistribution(float x,float z) const;
+    // How well fed the animals there are, 0 to 1 (ResourceSpread::richness).
+    float	getRichness(float x,float z) const;
 
 private:
 

@@ -90,8 +90,8 @@ the boxes give is below.
 | Entertainer, dancer, musician | Tested | Including healing mind and battle fatigue |
 | Image designer | Code | `ImageDesignManager.cpp` (937 lines) |
 | Artisan and the crafting professions | Code | Crafting, experimentation and schematics are the largest system |
-| Scout | Partial | Harvesting corpses and foraging; camps and traps not checked |
-| Ranger | Stub | 3 handlers (72 lines) |
+| Scout | Code | Hiding, traps, camps, harvesting, foraging, creature knowledge (`SCOUT.md`, KNOWN_ISSUES #172 to #176) |
+| Ranger | Partial | Camouflage, area track, rescue, traps, camps (`SCOUT.md`); no sense for stalkers, no faction goods in field bases (#176) |
 | Creature handler | Missing | Taming, pets and their commands; handler file is empty |
 | Bio-engineer | Stub | 53 lines |
 | Bounty hunter | Stub | No bounty missions or player bounties |

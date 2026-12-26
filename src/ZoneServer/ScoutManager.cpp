@@ -424,207 +424,53 @@ bool ScoutManager::createCamp(uint32 typeId,uint64 parentId, const glm::vec3& po
 //================================================================================
 //FORAGING!
 //================================================================================
-void ScoutManager::successForage(PlayerObject* player)
-{
-    //gLogger->log(LogManager::DEBUG,"FORAGING ATTEMPT SUCCESS!", FOREGROUND_RED);
-    //Chance of success = sqrt(skill)/20 + 0.15
-    //Chance in down = chance/2
-
-    //First lets calc our chance to 'win'
-    //This is the magic formula!
-    double chance = std::sqrt((double)player->getSkillModValue(9))/20 + 0.15;
-
-    if(!gStructureManager->checkCityRadius(player))
-        chance = chance*50;
-    else
-        chance = chance*100;
-
-    if((gRandom->getRand() % 100) <= chance)
-    {
-        // YOU WIN!
-
-        //There are two types of item to get. Bait (not rare) and Items (rare)
-
-        //Determine Bait or Item
-
-        uint32 itemType = 0;
-        uint32 itemFamily = 0;
-
-        uint itemCount = 0;
-
-        if(gRandom->getRand() % 4 == 1) //Item
-        {
-            itemFamily = ItemFamily_Foods;
-
-            //uint MaxItemCount = 0;
-            ////Determine #
-            //uint32 skillModValue = player->getSkillModValue(9);
-            //
-            //if(skillModValue < 25)
-            //    MaxItemCount = 1;
-            //else if(skillModValue < 50)
-            //    MaxItemCount = 2;
-            //else
-            //    MaxItemCount = 3;
-
-            //Determine Type
-
-            uint32 temp = gRandom->getRand() % 13;
-
-            switch(gWorldManager->getZoneId())
-            {
-            case 0://Corellia
-            case 5://Naboo
-            case 6://Rori
-            case 7://Talus
-            case 8://Tatooine
-            {
-                //Starter Planets (11 possible items)
-                switch(temp)
-                {
-                case 0:
-                    itemType = ItemType_Foraged_Berries;
-                    break;
-                case 1:
-                    itemType = ItemType_Foraged_Bugs;
-                    break;
-                case 2:
-                    itemType = ItemType_Sijjo_Sewi;
-                    break;
-                case 3:
-                    itemType = ItemType_Flurr_Cle_Onion;
-                    break;
-                case 4:
-                    itemType = ItemType_Schule_Nef;
-                    break;
-                case 5:
-                    itemType = ItemType_Alever_Twethpek;
-                    break;
-                case 6:
-                    itemType = ItemType_Jar_Foraged_Fungus;
-                    break;
-                case 7:
-                    itemType = ItemType_Jar_Foraged_Grubs;
-                    break;
-                case 8:
-                case 12:
-                    itemType = ItemType_Ko_Do_Fruit;
-                    break;
-                case 9:
-                case 11:
-                    itemType = ItemType_Maroj_Melon;
-                    break;
-                case 10:
-                    itemType = ItemType_Sosi_Hodor;
-                    break;
-                }
-                break;
-            }
-            default:
-            {
-                //Adventure Planets (8 possible items)
-                switch(temp)
-                {
-                case 5:
-                case 0:
-                    itemType = ItemType_Alever_Twethpek;
-                    break;
-                case 6:
-                case 1:
-                    itemType = ItemType_Jar_Foraged_Fungus;
-                    break;
-                case 7:
-                case 2:
-                    itemType = ItemType_Jar_Foraged_Grubs;
-                    break;
-                case 8:
-                case 3:
-                    itemType = ItemType_Ko_Do_Fruit;
-                    break;
-                case 9:
-                case 4:
-                    itemType = ItemType_Maroj_Melon;
-                    break;
-                case 10:
-                    itemType = ItemType_Sosi_Hodor;
-                    break;
-                case 11:
-                    itemType = ItemType_EsostEw_Zann;
-                    break;
-                case 12:
-                    itemType = ItemType_Wild_Snaff;
-                    break;
-                }
-                break;
-            }
-            }
-        }
-        else //Bait
-        {
-            itemFamily = ItemFamily_BugJar;
-            uint MaxItemCount = 0;
-            //Determine #
-            uint32 skillModValue = player->getSkillModValue(9);
-
-            if(skillModValue <= 25)
-                MaxItemCount = 2;
-            else if(skillModValue <= 50)
-                MaxItemCount = 3;
-            else if(skillModValue <= 75)
-                MaxItemCount = 4;
-            else
-                MaxItemCount = 5;
-
-            itemCount = gRandom->getRand() & 1; //Faster than rand % 2 but means same thing.
-            if(itemCount == 0)
-                itemCount = MaxItemCount - 1;//Lower
-            if(itemCount == 1)
-                itemCount = MaxItemCount; //Upper
-
-            //Determine Type
-
-            switch(gRandom->getRand() % 3)
-            {
-            case 0:
-                itemType = ItemType_Insect_Bait;
-                break;
-            case 1:
-                itemType = ItemType_Worm_Bait;
-                break;
-            case 2:
-                itemType = ItemType_Grub_Bait;
-                break;
-            }
-        }
-
-        //gMessageLib->sendSystemMessage(player, L"", "skl_use","sys_forage_success");
-        //gMessageLib->sendSystemMessage(player, L"", "skl_use","sys_forage_noroom");
-
-        Inventory* inventory = dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
-        if(!inventory)
-            return;
-
-        if(!inventory->checkCapacity(1, player, false))
-            gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", "sys_forage_noroom"), player);
-        else
-            gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", "sys_forage_success"), player);
-
-        gObjectFactory->requestNewDefaultItemWithUses(inventory, itemFamily, itemType, inventory->getId(),99, glm::vec3(),"",itemCount);
-    }
-    else
-    {
-        //YOU LOSE! GOOD DAY SIR!
-        gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", "sys_forage_fail"), player);
-    }
-
-    player->setForaging(false);
+namespace {
+// What there is to find besides bait: more kinds on the five planets where players begin.
+const uint32 kStarterFinds[] = {
+    ItemType_Foraged_Berries, ItemType_Foraged_Bugs, ItemType_Sijjo_Sewi, ItemType_Flurr_Cle_Onion, ItemType_Schule_Nef,
+    ItemType_Alever_Twethpek, ItemType_Jar_Foraged_Fungus, ItemType_Jar_Foraged_Grubs, ItemType_Ko_Do_Fruit, ItemType_Maroj_Melon,
+    ItemType_Sosi_Hodor, ItemType_Maroj_Melon, ItemType_Ko_Do_Fruit
+};
+const uint32 kAdventureFinds[] = {
+    ItemType_Alever_Twethpek, ItemType_Jar_Foraged_Fungus, ItemType_Jar_Foraged_Grubs, ItemType_Ko_Do_Fruit, ItemType_Maroj_Melon,
+    ItemType_Alever_Twethpek, ItemType_Jar_Foraged_Fungus, ItemType_Jar_Foraged_Grubs, ItemType_Ko_Do_Fruit, ItemType_Maroj_Melon,
+    ItemType_Sosi_Hodor, ItemType_EsostEw_Zann, ItemType_Wild_Snaff
+};
+const uint32 kBaits[] = { ItemType_Insect_Bait, ItemType_Worm_Bait, ItemType_Grub_Bait };
 }
 
+bool ScoutManager::forage(PlayerObject* player)
+{
+    const int32 skill = player->getSkillModValue(SMod_foraging);
+    const bool builtUp = !gStructureManager->checkCityRadius(player) || gStructureManager->places().isNear(player->mPosition, 5.0f, false);
+    Inventory* inventory = player->getInventory();
+    if (!inventory || gRandom->getRand() % 10000 >= common::ForageChance(skill, builtUp) * 100)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", "sys_forage_fail"), player);
+        return false;
+    }
 
-
-
-
+    const uint32 zone = gWorldManager->getZoneId();
+    const bool starter = zone == 0 || (zone >= 5 && zone <= 8);		// Corellia, Naboo, Rori, Talus, Tatooine
+    const int things = common::ForagedThings(mRules, skill, !starter, (gRandom->getRand() % 10000) / 100.0);
+    int found = 0;
+    for (; found < things && inventory->checkCapacity(found + 1, player, false); ++found)
+    {
+        if (gRandom->getRand() % 4 == 1)
+        {
+            const uint32 type = starter ? kStarterFinds[gRandom->getRand() % 13] : kAdventureFinds[gRandom->getRand() % 13];
+            gObjectFactory->requestNewDefaultItemWithUses(inventory, ItemFamily_Foods, type, inventory->getId(), 99, glm::vec3(), "", 0);
+            continue;
+        }
+        // "1-2 with Scout w/Survival I, 4-5 with Master Ranger"
+        const int32 most = skill <= 25 ? 2 : skill <= 50 ? 3 : skill <= 75 ? 4 : 5;
+        gObjectFactory->requestNewDefaultItemWithUses(inventory, ItemFamily_BugJar, kBaits[gRandom->getRand() % 3], inventory->getId(), 99,
+                                                      glm::vec3(), "", most - (gRandom->getRand() & 1));
+    }
+    gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", found < things ? "sys_forage_noroom" : "sys_forage_success"), player);
+    LOG(INFO) << "Forage by " << player->getId() << ": " << found << " of " << things << (builtUp ? ", built up" : "");
+    return true;
+}
 
 //================================================================================
 //Harvesting!
@@ -632,6 +478,9 @@ void ScoutManager::successForage(PlayerObject* player)
 namespace {
 // How close a scout must stand to harvest a corpse, in metres.
 const float kHarvestRange = 10.0f;
+// skills.skill_id
+const uint32 kNoviceRanger = 319;
+const uint32 kMasterRanger = 320;
 
 // "Wild Meat" -> "meat_wild_tatooine": the planet's resource type of a
 // creature's meat, hide or bone (resource_template.type_swg).
@@ -708,29 +557,82 @@ void addToInventory(PlayerObject* player, Resource* resource, uint32 amount)
 }
 }
 
-// A scout harvests a corpse's meat, hide or bone (or whichever it has, for
-// "harvest corpse"): the creature table's quantity (creature_meat_qty...)
-// plus the creature_harvesting skill mod (rules.harvest), as the planet's
-// current spawn of that resource type. Once per corpse.
+bool ScoutManager::giveFlora(PlayerObject* player)
+{
+    static const char* const kPlants[] = { "wheat_", "corn_", "oats_", "rice_", "vegetable_", "fruit_" };
+    std::vector<Resource*> plants;
+    for (const auto& entry : *gResourceManager->getResourceIdMap())
+    {
+        Resource* resource = entry.second;
+        const std::string type = resource && resource->getCurrent() && resource->getType() ? resource->getType()->getDescriptor().getAnsi() : "";
+        if (std::any_of(std::begin(kPlants), std::end(kPlants), [&type] (const char* plant) { return type.compare(0, strlen(plant), plant) == 0; }))
+        {
+            plants.push_back(resource);
+        }
+    }
+    if (plants.empty())
+    {
+        return false;
+    }
+    Resource* resource = plants[gRandom->getRand() % plants.size()];
+    if (!fitsInExistingContainers(player, resource, 1) && !player->getInventory()->checkCapacity(1, player))
+    {
+        return false;
+    }
+    addToInventory(player, resource, 1);
+    return true;
+}
+
+namespace {
+// The bonus of a group in percent, and the text that goes with it: more with a ranger in it, most
+// with a master. Himself he doesn't count, nor who is too far away.
+double groupHarvestBonus(PlayerObject* player, const common::ScoutSettings& rules, const char*& text)
+{
+    double bonus = 0;
+    for (PlayerObject* member : gGroupManager->getZoneMembers(player->getGroupId()))
+    {
+        if (member == player || glm::distance(member->getWorldPosition(), player->getWorldPosition()) > rules["harvest_group_range"])
+        {
+            continue;
+        }
+        const bool master = member->checkSkill(kMasterRanger);
+        const bool ranger = master || member->checkSkill(kNoviceRanger);
+        const double his = rules[master ? "harvest_master_ranger" : ranger ? "harvest_ranger" : "harvest_group"];
+        if (his > bonus)
+        {
+            bonus = his;
+            text = master ? "group_harvest_bonus_masterranger" : ranger ? "group_harvest_bonus_ranger" : "group_harvest_bonus";
+        }
+    }
+    return bonus;
+}
+}
+
+bool ScoutManager::isHarvestedFor(const AttackableCreature* creature, uint64 playerId) const
+{
+    return creature->isHarvestedBy(playerId) || (mRules["harvest_best"] <= 0 && creature->isHarvested());
+}
+
+// A scout harvests a corpse's meat, hide or bone (or whichever it has, for "harvest corpse") as the
+// planet's current spawn of that resource type (docs/SCOUT.md). Each scout of the group once.
 void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* target, HarvestSelection harvest)
 {
     AttackableCreature* creature = dynamic_cast<AttackableCreature*>(target);
-    if (!player || !creature || player->isDead() || player->isIncapacitated())
+    if (!player || !creature || player->isDead() || player->isIncapacitated() || !creature->isDead() || !player->checkSkill(31))
     {
         return;
     }
-    if (!creature->isDead() || !player->checkSkill(31) || !creature->allowedToLoot(player->getId(), player->getGroupId()))
+    const auto refuse = [player] (const char* file, const char* text) {
+        gMessageLib->SendSystemMessage(::common::OutOfBand(file, text), player);
+    };
+    if (!creature->allowedToLoot(player->getId(), player->getGroupId()))
     {
+        refuse("error_message", "no_corpse_permission");
         return;
     }
-    if (glm::distance(player->mPosition, creature->mPosition) > kHarvestRange)
+    if (glm::distance(player->getWorldPosition(), creature->getWorldPosition()) > kHarvestRange)
     {
-        gMessageLib->SendSystemMessage(L"You are too far away to harvest that corpse.", player);
-        return;
-    }
-    if (creature->isHarvested())
-    {
-        gMessageLib->SendSystemMessage(L"That corpse has already been harvested.", player);
+        refuse("error_message", "target_out_of_range");
         return;
     }
 
@@ -741,20 +643,29 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         { HARVEST_BONE, "bone", "res_bone", "creature_bone_qty" },
     };
     std::vector<const Part*> available;
+    bool hasAny = false;
     for (const Part& part : parts)
     {
-        if ((harvest == HARVEST_ANY || harvest == part.selection) && creature->hasAttribute(part.attribute)
-                && creature->hasInternalAttribute(part.quantity) && creature->getInternalAttribute<int32>(part.quantity) > 0)
+        if (creature->hasAttribute(part.attribute) && creature->hasInternalAttribute(part.quantity)
+                && creature->getInternalAttribute<int32>(part.quantity) > 0)
         {
-            available.push_back(&part);
+            hasAny = true;
+            if (harvest == HARVEST_ANY || harvest == part.selection)
+            {
+                available.push_back(&part);
+            }
         }
     }
-    if (available.empty())
+    if (isHarvestedFor(creature, player->getId()) || available.empty())
     {
-        gMessageLib->SendSystemMessage(L"There is nothing of that kind to harvest from this corpse.", player);
+        const bool other = hasAny && !isHarvestedFor(creature, player->getId());
+        refuse(other ? "error_message" : "skl_use", other ? "no_resource" : "nothing_to_harvest");
         return;
     }
-    const Part* part = available[gRandom->getRand() % available.size()];
+    // Without a kind: what he took the last time, else any ("Harvest Corpse", swganh wiki).
+    HarvestSelection& last = mLastHarvest[player->getId()];
+    const auto same = std::find_if(available.begin(), available.end(), [last] (const Part* p) { return p->selection == last; });
+    const Part* part = same != available.end() ? *same : available[gRandom->getRand() % available.size()];
 
     std::string typeKey = resourceTypeKey(part->kind, creature->getAttribute<std::string>(part->attribute),
                                           gWorldManager->getPlanetNameThis());
@@ -762,20 +673,38 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
     if (!resource)
     {
         LOG(WARNING) << "Harvest: no current spawn of " << typeKey;
-        gMessageLib->SendSystemMessage(L"There is nothing of that kind to harvest from this corpse.", player);
+        refuse("skl_use", "nothing_to_harvest");
         return;
     }
 
-    int32 quantity = creature->getInternalAttribute<int32>(part->quantity);
-    int32 skill = player->getSkillModValue(SMod_creature_harvesting);
+    const int32 quantity = creature->getInternalAttribute<int32>(part->quantity);
+    const int32 skill = player->getSkillModValue(SMod_creature_harvesting);
     int amount = quantity, xp = quantity;
-    if (gCombatManager)
+    const char* bonusText = NULL;
+    common::HarvestYield yield;
+    if (mRules["harvest_best"] > 0)
     {
+        const glm::vec3 where = creature->getWorldPosition();
+        const CurrentResource* spread = resource->getCurrent() ? static_cast<CurrentResource*>(resource) : NULL;
+        common::HarvestPlace place;
+        place.quantity = quantity;
+        place.level = creature->getCL();
+        place.skill = skill;
+        place.richness = spread ? spread->getRichness(where.x, where.z) : 0.5;
+        place.groupBonus = groupHarvestBonus(player, mRules, bonusText);
+        place.indoors = creature->getParentId() != 0;
+        yield = common::HarvestOf(mRules, place);
+        amount = yield.amount;
+        xp = common::CreatureExperience(mRules, creature->getCL());
+    }
+    else if (gCombatManager)
+    {
+        // without migration 207
         gCombatManager->rules().harvest(quantity, skill, amount, xp);
     }
     if (amount <= 0)
     {
-        gMessageLib->SendSystemMessage(L"There is nothing of that kind to harvest from this corpse.", player);
+        refuse("skl_use", "nothing_to_harvest");
         return;
     }
 
@@ -787,65 +716,22 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         return;
     }
 
-    creature->setHarvested();
+    last = part->selection;
+    creature->setHarvestedBy(player->getId());
     addToInventory(player, resource, static_cast<uint32>(amount));
+    static const char* const kTexts[] = {"creature_quality_scrawny", "creature_quality_medium", "creature_quality_fat"};
+    const std::string name = resource->getType() ? resource->getType()->getName().getAnsi() : resource->getName().getAnsi();
+    gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", kTexts[static_cast<int>(yield.quality)],
+        std::wstring(name.begin(), name.end()), L"", L"", amount), player);
+    if (bonusText)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", bonusText), player);
+    }
     if (xp > 0)
     {
         gSkillManager->addExperience(XpType_scout, xp, player);
     }
-    std::string name = resource->getName().getAnsi();
-    gMessageLib->SendSystemMessage(L"You harvest " + std::to_wstring(amount) + L" units of "
-        + std::wstring(name.begin(), name.end()) + L".", player);
-    LOG(INFO) << "Harvest by " << player->getId() << " from " << creature->getId() << ": " << amount
-              << " " << typeKey << " (" << resource->getName().getAnsi() << "), " << xp << " scout XP";
+    LOG(INFO) << "Harvest by " << player->getId() << " from " << creature->getId() << " (level " << creature->getCL() << "): " << amount
+              << " " << typeKey << " (" << resource->getName().getAnsi() << "), table " << quantity << ", skill " << skill << ", quality "
+              << static_cast<int>(yield.quality) << ", " << xp << " scout XP";
 }
-
-uint32 ScoutManager::getHarvestSkillFactor(CreatureObject* object)
-{
-    return 0;
-}
-
-
-uint32 ScoutManager::getCreatureFactor(CreatureObject* object)
-{
-    if(!object)
-        return 0;
-
-    uint16 CL = object->getCL();
-
-    if(CL < 9)
-    {
-        //Equation Adjustments
-        switch(CL)
-        {
-        case 1:
-            return 7;
-        case 2:
-            return 16;
-        case 3:
-            return 23;
-        case 4:
-            return 27;
-        case 5:
-            return 34;
-        case 6:
-            return 42;
-        case 7:
-            return 50;
-        case 8:
-            return 59;
-        default:
-        {   //Actual Equation:
-            // Creature Factor = 0.1322(Challenge Level)^2 + 9.6078(Challenge Level) - 28.103
-            double temp = (0.1322*(CL*CL)) + 9.6078*CL - 28.103;
-
-            if(temp > 2000)
-                return 2000;
-            else
-                return (uint32)temp;
-        }
-        }
-    }
-    return 0;
-}
-

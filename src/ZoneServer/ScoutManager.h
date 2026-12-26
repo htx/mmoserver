@@ -115,13 +115,15 @@ public:
     bool			mayCamp(PlayerObject* player, uint32 typeId) const;
     bool createCamp(uint32 typeId,uint64 parentId, const glm::vec3& position, const BString& customName, PlayerObject* player);
 
-    //foraging
-    static void successForage(PlayerObject* player);
+    // The end of a search: what he has found, if anything (then true).
+    bool forage(PlayerObject* player);
+    // One unit of some edible plant that grows on the planet now; false if he has no room.
+    bool giveFlora(PlayerObject* player);
 
     //harvesting
+    // Whether he has had his share; without migration 207 there is one for all.
+    bool isHarvestedFor(const AttackableCreature* creature, uint64 playerId) const;
     void handleHarvestCorpse(PlayerObject* player, CreatureObject* target, HarvestSelection harvest);
-    uint32 getHarvestSkillFactor(CreatureObject* object);
-    uint32 getCreatureFactor(CreatureObject* object);
 
 protected:
     ScoutManager();
@@ -141,6 +143,7 @@ private:
     std::map<uint32, CampType>				mCampTypes;	// by the kit's type
     std::vector<std::shared_ptr<CampRegion>>	mCamps;
     uint32					mTicks = 0;
+    std::map<uint64, HarvestSelection>	mLastHarvest;	// by the player's id
     HiddenPlayers			mHidden;
     AreaTrack				mAreaTrack;
 

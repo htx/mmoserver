@@ -126,7 +126,9 @@ The full rules are in `docs/FACTIONS.md`.
   Use one: 10 more in that skill for 5 minutes, five uses. Each fills half
   of your drink bar, and only one for the same skill works at a time.
 - **Harvesting:** only a creature with meat, hide or bone offers Harvest,
-  and only once.
+  and each scout who may loot it does it once. With another scout nearby in
+  your group there is more, with a ranger more still. How much goes by the
+  creature's level, your skill and the place.
 - **A looted corpse** goes away soon after it's empty.
 
 ### Scouts and rangers (new)
@@ -145,6 +147,10 @@ The full rules are in `docs/FACTIONS.md`.
 - **Traps:** target an animal and use the trap, up to 50 m. Watch what is over
   its head: a net holds it, a dart slows it down, a noise maker stuns it.
   Not for people. Ones above your skill's reach never fall for it.
+- **Foraging** (`/forage`) finds something again: four times in one place, then
+  go on 20 metres.
+- **Examining a creature** tells a scout more with each box, others only its
+  armour.
 
 ### Camps
 

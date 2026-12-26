@@ -57,6 +57,11 @@ float CurrentResource::getDistribution(float x,float z) const
     return mSpread.concentration(_noiseAt(mSpread.noiseX(x),mSpread.noiseY(z)));
 }
 
+float CurrentResource::getRichness(float x,float z) const
+{
+    return mSpread.richness(_noiseAt(mSpread.noiseX(x),mSpread.noiseY(z)));
+}
+
 //=============================================================================
 
 double CurrentResource::_noiseAt(double x,double y) const

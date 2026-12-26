@@ -128,9 +128,9 @@ void AttackableCreature::prepareCustomRadialMenu(CreatureObject* creatureObject,
 
             //Harvesting of Corpse :D
             // Only a body with something to harvest (an animal's meat, hide or
-            // bone; not a trooper), and only once.
+            // bone; not a trooper), and each scout only once.
             const bool harvestable = (this->hasAttribute("res_meat") || this->hasAttribute("res_hide") || this->hasAttribute("res_bone"))
-                && !this->isHarvested();
+                && !gScoutManager->isHarvestedFor(this, creatureObject->getId());
             if(harvestable && creatureObject->checkSkill(31) && this->allowedToLoot(creatureObject->getId(), creatureObject->getGroupId()))
             {
                 mRadialMenu->addItem(4,0,radId_serverHarvestCorpse, radAction_ObjCallback, "@sui:harvest_corpse");
@@ -2253,7 +2253,7 @@ void AttackableCreature::killEvent(void)
 void AttackableCreature::respawn(void)
 {
     // A new body: nothing harvested from it yet.
-    mHarvested = false;
+    mHarvestedBy.clear();
     // gCreatureCounter++;
 
     // The data used below ARE taken from DB, not hard coded as the script version above.
@@ -3007,8 +3007,8 @@ const AttackableCreature::SpecialAttackName* AttackableCreature::specialAttackNa
 // Examine (KNOWN_ISSUES #49). Pre-CU, a creature's examine window showed its
 // armour, Aggressive, Stalker, Tamable, hide and meat types, Deathblows,
 // Ferocity, Difficulty Level and two special attacks (a live-game screenshot
-// of an ancient reptilian flier), not its HAM, to-hit or the server's own
-// values. The keys are the client's attribute names; a value the template
+// of an ancient reptilian flier), for a master ranger also its to-hit and damage (another one
+// of an enhanced kwi), not its HAM or the server's own values. The keys are the client's attribute names; a value the template
 // lacks is left out, except the yes/no fields and the special attacks
 // ("---" for none), which the window always showed.
 //
@@ -3054,32 +3054,43 @@ void AttackableCreature::sendAttributes(PlayerObject* playerObject)
         }
     }
 
+    // The rest only a scout can tell, the more of it the better he knows creatures.
+    const common::ScoutSettings& rules = gScoutManager->rules();
+    const int32 knowledge = playerObject->getSkillModValue(SMod_creature_knowledge);
+    const auto knows = [&rules, knowledge] (const char* setting) { return knowledge >= rules[setting]; };
+
     std::string tamable = text("tamable");
-    rows.push_back(std::make_pair(std::string("aggro"), yesNo(mIsAgressive)));
-    rows.push_back(std::make_pair(std::string("stalking"), yesNo(mIsStalker)));
-    rows.push_back(std::make_pair(std::string("tamable"), yesNo(!tamable.empty() && tamable != "0")));
-
-    std::string hide = text("res_hide");
-    if (!hide.empty())
+    if (knows("know_aggressive"))
     {
-        rows.push_back(std::make_pair(std::string("res_hide"), hide));
+        rows.push_back(std::make_pair(std::string("aggro"), yesNo(mIsAgressive)));
+        rows.push_back(std::make_pair(std::string("stalking"), yesNo(mIsStalker)));
     }
-    std::string meat = text("res_meat");
-    if (!meat.empty())
+    if (knows("know_tamable"))
     {
-        rows.push_back(std::make_pair(std::string("res_meat"), meat));
+        rows.push_back(std::make_pair(std::string("tamable"), yesNo(!tamable.empty() && tamable != "0")));
     }
 
-    rows.push_back(std::make_pair(std::string("killer"), yesNo(mIsKiller)));
-
+    for (const char* key : { "res_hide", "res_meat" })
+    {
+        const std::string resource = text(key);
+        if (!resource.empty() && knows("know_resources"))
+        {
+            rows.push_back(std::make_pair(std::string(key), resource));
+        }
+    }
+    if (knows("know_deathblow"))
+    {
+        rows.push_back(std::make_pair(std::string("killer"), yesNo(mIsKiller)));
+    }
     std::string ferocity = text("ferocity");
-    if (!ferocity.empty())
+    if (!ferocity.empty() && knows("know_ferocity"))
     {
         rows.push_back(std::make_pair(std::string("ferocity"), ferocity));
     }
-
-    rows.push_back(std::make_pair(std::string("challenge_level"), std::to_string(getCL())));
-
+    if (knows("know_level"))
+    {
+        rows.push_back(std::make_pair(std::string("challenge_level"), std::to_string(getCL())));
+    }
     for (const char* key : { "spec_atk_1", "spec_atk_2" })
     {
         std::string attack = text(key);
@@ -3087,7 +3098,20 @@ void AttackableCreature::sendAttributes(PlayerObject* playerObject)
         {
             attack = name->name;
         }
-        rows.push_back(std::make_pair(std::string(key), attack.empty() ? std::string("---") : attack));
+        if (knows(strcmp(key, "spec_atk_1") == 0 ? "know_attack_1" : "know_attack_2"))
+        {
+            rows.push_back(std::make_pair(std::string(key), attack.empty() ? std::string("---") : attack));
+        }
+    }
+    // Only where these are known at all: without migration 207 nobody has seen them.
+    const std::string toHit = text("creature_tohit");
+    if (rules["know_tohit"] > 0 && knows("know_tohit") && !toHit.empty())
+    {
+        rows.push_back(std::make_pair(std::string("basetohit"), toHit));
+    }
+    if (rules["know_damage"] > 0 && knows("know_damage") && mMaxDamage > 0)
+    {
+        rows.push_back(std::make_pair(std::string("creature_damage"), std::to_string(mMinDamage) + "-" + std::to_string(mMaxDamage)));
     }
 
     gMessageFactory->StartMessage();

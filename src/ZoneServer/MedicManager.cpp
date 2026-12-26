@@ -1298,31 +1298,12 @@ bool MedicManager::diagnose(PlayerObject* medic, PlayerObject* patient)
 }
 
 //=============================================================================
-//Foraging
-void MedicManager::successForage(PlayerObject* player)
+// /medicalforage: "one unit of a randomly chosen flora food found on a planet" (swganh wiki). By the
+// scouts' chance: reconstructed.
+bool MedicManager::forage(PlayerObject* player)
 {
-    //Chance of success = sqrt(skill)/20 + 0.15
-    //Chance in down = chance/2
-
-    //First lets calc our chance to 'win'
-    //This is the magic formula!
-    double chance = std::sqrt((double)player->getSkillModValue(20))/20 + 0.15;
-
-    if(!gStructureManager->checkCityRadius(player))
-        chance = chance*50;
-    else
-        chance = chance*100;
-
-    if((gRandom->getRand() % 100) <= chance)
-    {
-        // YOU WIN!
-        gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", "sys_forage_success"), player);
-    }
-    else
-    {
-        //YOU LOSE! GOOD DAY SIR!
-        gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", "sys_forage_fail"), player);
-    }
-
-    player->setForaging(false);
+    const bool success = gRandom->getRand() % 10000 < ::common::ForageChance(player->getSkillModValue(SMod_medical_foraging),
+        !gStructureManager->checkCityRadius(player)) * 100 && gScoutManager->giveFlora(player);
+    gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", success ? "sys_forage_success" : "sys_forage_fail"), player);
+    return success;
 }

@@ -88,7 +88,8 @@ public:
     // One of these was chosen; false if it is something else.
     bool treat(PlayerObject* medic, PlayerObject* patient, uint8 entry);
 
-    void successForage(PlayerObject* player);
+    // The end of a search: whether he has found something.
+    bool forage(PlayerObject* player);
 
 private:
     static MedicManager*	mSingleton;

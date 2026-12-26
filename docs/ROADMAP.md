@@ -115,7 +115,7 @@ and friends (#21).
 5. **Finish the combat professions**: the remaining states, poison and disease, the
    medics (`KNOWN_ISSUES.md` #109), the elites and cones;
    then the professions with commands but no effects (squad leader,
-   commando, bounty hunter with bounty missions, ranger, the smuggler's Dirty Fighting
+   commando, bounty hunter with bounty missions, the smuggler's Dirty Fighting
    and Underworld; his slicing is done, `SLICING.md`).
 6. **Pets**: creature handler (taming, commands), droids, creature mounts,
    bio-engineer.

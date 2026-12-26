@@ -59,36 +59,29 @@ void ObjectController::_handleHarvestCorpse(uint64 targetId,Message* message,Obj
         return;
 
     if(!target)
-        gMessageLib->SendSystemMessage(::common::OutOfBand("internal_command_string", "target_not_creature"), playerObject);
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_not_creature"), playerObject);
+        return;
+    }
 
     BString cmdString;
-    message->getStringAnsi(cmdString);
+    message->getStringUnicode16(cmdString);
+    cmdString.convert(BSTRType_ANSI);
+    int8 rawData[128] = {};
+    const int32 elementCount = sscanf(cmdString.getAnsi(), "%80s", rawData);
+    BString data(rawData);
+    data.toLower();
 
-    int8 rawData[128];
-
-    int32 elementCount = sscanf(cmdString.getAnsi(), "%80s", rawData);
-
-    if(elementCount == 0)
-    {
+    if(elementCount <= 0)
         gScoutManager->handleHarvestCorpse(playerObject, target, HARVEST_ANY);
-    }
-    else if(elementCount == 1)
-    {
-        BString data(rawData);
-        data.toLower();
-
-        if(data == "meat")
-            gScoutManager->handleHarvestCorpse(playerObject, target, HARVEST_MEAT);
-        else if(data == "bone")
-            gScoutManager->handleHarvestCorpse(playerObject, target, HARVEST_BONE);
-        else if(data == "hide")
-            gScoutManager->handleHarvestCorpse(playerObject, target, HARVEST_HIDE);
-    }
+    else if(data == "meat")
+        gScoutManager->handleHarvestCorpse(playerObject, target, HARVEST_MEAT);
+    else if(data == "bone")
+        gScoutManager->handleHarvestCorpse(playerObject, target, HARVEST_BONE);
+    else if(data == "hide")
+        gScoutManager->handleHarvestCorpse(playerObject, target, HARVEST_HIDE);
     else
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("internal_command_string", "no_resource"), playerObject);
-    }
-
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "no_resource"), playerObject);
 }
 
 //=============================================================================================================================

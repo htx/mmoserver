@@ -28,15 +28,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #pragma once
 
 #include <vector>
+#include <glm/glm.hpp>
 #include "Utils/typedefs.h"
 
-#define gForageManager ForageManager::getSingletonPtr()
+#define gForageManager	ForageManager::getSingletonPtr()
 
-class Database;
-class Message;
-class MessageDispatch;
 class PlayerObject;
-class ObjectControllerCommandMap;
 
 enum forageClasses
 {
@@ -56,11 +53,8 @@ enum forageFails
     ALREADY_FORAGING
 };
 
-class ForageAttempt;
-class ForagePocket;
-
-#define gForageManager	ForageManager::getSingletonPtr()
-
+// /forage and /medicalforage: a player searches the ground for some seconds without moving. A spot
+// has only so much to give; what was found there grows again one by one (docs/SCOUT.md).
 class ForageManager
 {
 public:
@@ -87,19 +81,31 @@ public:
         }
     }
 
-    //foraging
+    // Once a second.
     void forageUpdate();
     void startForage(PlayerObject* player, forageClasses);
-    static void failForage(PlayerObject* player, forageFails fail);
-    static void successForage(PlayerObject* player, forageClasses forageClass);
-
-protected:
-    ForageManager();
-    ~ForageManager(void);
 
 private:
-    static ForageManager*	mSingleton;
-    
-    ForagePocket*			pHead;
+    ForageManager() {}
 
+    struct Attempt
+    {
+        uint64			player;
+        forageClasses	forageClass;
+        glm::vec3		where;
+        uint64			ends;
+    };
+    struct Spot
+    {
+        glm::vec3			where;
+        std::vector<uint64>	found;		// when something was found there
+    };
+
+    static void				_fail(PlayerObject* player, forageFails fail);
+    // The spot he stands in, or a new one with him in its middle.
+    Spot&					_spot(const glm::vec3& where);
+
+    static ForageManager*	mSingleton;
+    std::vector<Attempt>	mAttempts;
+    std::vector<Spot>		mSpots;
 };

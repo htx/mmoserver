@@ -6,6 +6,25 @@ don't say it outright, *ours* is our own choice because none says anything. Near
 
 "Wiki" is the swganh wiki with the posts of the official forums it quotes, most of them of 2003 to 2005.
 
+## The skill boxes
+
+From the client's `skills.iff` (Publish 14). Experience: hunting and exploration cost Scouting, trapping Trapping, survival and frontiering
+Wilderness Survival; trainers for both professions stand in the towns.
+
+| Box | Gives | Here |
+|---|---|---|
+| Novice Scout | harvesting, traps, basic camp, creature knowledge | yes |
+| Exploration I-IV | terrain negotiation, burst run (`docs/COMBAT.md`), `/maskscent` from II | yes |
+| Trapping I-IV | seven more traps, better chances | yes |
+| Hunting I-IV | more units, creature knowledge, +10 to hit creatures | yes |
+| Survival I-IV | `/forage`, better camps | yes |
+| Novice Ranger | `/areatrack` for animals, high quality camp; knows when something stalks him | without the last one (#176) |
+| Wayfaring I-IV | `/conceal` and its kits, terrain negotiation, burst run | yes |
+| Tracking I-IV | direction, people, distance, players; harvesting | yes |
+| Advanced Trapping I-IV | `/rescue`, Flash Bomb (II), Sonic Pulse (III) | yes |
+| Frontiering I-IV | foraging, field base (II), high tech field base (IV) | without the planet map and faction goods (#176) |
+| Master Ranger | Dathomir's camouflage kit, defences | yes |
+
 ## Hiding: `/maskscent` and `/conceal`
 
 A creature that would attack a player looks for him once when he comes within 64 m. Either it doesn't notice him and leaves him alone as long as he
@@ -99,3 +118,30 @@ another camp, not in a lair's no-build circle nor on a structure. Each reason ha
   can take it over meanwhile (the client's "Assume Ownership"; that its time begins anew is *ours*).
 - **Crafting stations** for everybody: food and chemicals in both field bases, weapons and general items in the high tech one as well.
 - **Creatures** aren't kept away: the client's texts promise it, but "this feature was never implemented" (wiki, Camp Repellant).
+
+## Harvesting
+
+Every scout who may loot a corpse harvests it once, also several of a group. `/harvestCorpse` without meat, hide or bone takes what he took the last time, else any.
+
+- **Units:** what the creature is worth (the experience below), plus 1% for each point of `creature_harvesting`, times the place's 6 to 16% (measured by players;
+  wiki, Player - Adult Creature Harvesting): 48 to 72 from a medium one of level 30 with 45 points.
+- **The place:** meat, hide and bone are richer in some places than in others, like all resources: the creature "was scrawny and unhealthy" below 9%, "of medium
+  size", or "fat and healthy" above 13.5%.
+- **In a group** 20% more, 30% with a ranger in it and 40% with a master ranger, others than oneself, within 64 m (players' tests, February and March 2005).
+- **In caves** always one unit.
+- **Scouting experience** is what the creature is worth, whatever the skill: 7 for level 1, 34 for 5, 79 for 10, 206 for 20, 371 for 30, 956 for 57, at most
+  2000 (measured by players; between them and above in a line or curve). It was one point for each unit, 900 for a pudgy nudfuh of level 9.
+
+The 2004 guide's own quantity of each creature is far more for the large herbivores (a kaadu: 120 units, 7 by the formula) and less for many small predators.
+`harvest_by_level` = 0 in `scout_settings` takes these, from half to one and a half times by the place, as the server did before.
+
+## Foraging
+
+`/forage`: ten seconds without moving, 100 action. Chance: (square root of the skill) / 20 + 15%, half of it in and beside towns and structures. Bait or
+something to eat; from 25 points on now and then two things, from 50 on three. A place of 20 m around has four finds, and one grows again every five
+minutes (all of it from the wiki, Using Forage). `/medicalforage` works the same way and finds one unit of an edible plant's resource.
+
+## What a scout sees
+
+Examining a creature shows everybody its armour. The rest takes `creature_knowledge` (a player's list on the wiki): aggressive and stalker 5, tamable 10, hide
+and meat 20, deathblows 30, ferocity 40, difficulty level 50, special attacks 70 and 80, base to-hit 90, damage 100.

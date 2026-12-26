@@ -51,6 +51,12 @@ public:
         }
     }
 
+    // How rich a place is compared to the planet's others, 0 to 1 and about a half in the middle, also
+    // where the ground has none: animals live there too.
+    float richness(double value) const {
+        return highest_ <= lowest_ ? 0.5f : static_cast<float>(std::clamp((value - lowest_) / (highest_ - lowest_), 0.0, 1.0));
+    }
+
     // The part of the ground that is the resource, 0 to 1, for the noise there.
     float concentration(double value) const {
         if (highest_ <= lowest_) {

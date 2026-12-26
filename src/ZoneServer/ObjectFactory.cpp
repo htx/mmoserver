@@ -316,10 +316,7 @@ void ObjectFactory::requestNewDefaultItemWithUses(ObjectFactoryCallback* ofCallb
                  << position.y << "," << position.z << ",'" << name 
                  << "'," << useCount <<")";
 
-
-
-
-    mDatabase->executeAsyncSql(query_stream, [=] (DatabaseResult* result) {
+    mDatabase->executeAsyncProcedure(query_stream, [=] (DatabaseResult* result) {
         if (!result) {
             return;
         }

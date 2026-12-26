@@ -194,6 +194,58 @@ inline int CreatureExperience(const ScoutSettings& rules, int level)
     return static_cast<int>(std::min(points, rules["creature_experience_most"]));
 }
 
+// Harvesting. ------------------------------------------------------------------------------
+
+enum class BodyQuality { Scrawny, Medium, Fat };
+
+struct HarvestPlace
+{
+    int     quantity = 0;       // of the creature's own table: what an average one has
+    int     level = 0;
+    double  skill = 0;          // creature_harvesting
+    double  richness = 0;       // 0 to 1: how much of the resource there is at the place
+    double  groupBonus = 0;     // percent
+    bool    indoors = false;    // caves: always one unit
+};
+
+struct HarvestYield
+{
+    int         amount = 0;
+    BodyQuality quality = BodyQuality::Medium;
+};
+
+// How good the bodies are at a place, in percent of what a creature of this level is worth.
+inline HarvestYield HarvestOf(const ScoutSettings& rules, const HarvestPlace& place)
+{
+    const double percent = rules["harvest_least"] + (rules["harvest_best"] - rules["harvest_least"]) * std::min(std::max(place.richness, 0.0), 1.0);
+    HarvestYield yield;
+    yield.quality = percent < rules["harvest_scrawny"] ? BodyQuality::Scrawny : percent > rules["harvest_fat"] ? BodyQuality::Fat : BodyQuality::Medium;
+    const double average = (rules["harvest_scrawny"] + rules["harvest_fat"]) / 2;
+    const double base = rules["harvest_by_level"] > 0 ? CreatureExperience(rules, place.level) * percent / 100
+        : average > 0 ? place.quantity * percent / average : place.quantity;
+    yield.amount = std::max(static_cast<int>(base * (100 + place.skill) / 100 * (100 + place.groupBonus) / 100 + 1e-6), 1);
+    yield.amount = place.indoors ? 1 : yield.amount;
+    return yield;
+}
+
+// Foraging. --------------------------------------------------------------------------------
+
+// In percent. Half of it in and beside towns and structures.
+inline double ForageChance(double skill, bool builtUp)
+{
+    const double chance = 100 * (std::sqrt(std::max(skill, 0.0)) / 20 + 0.15);
+    return builtUp ? chance / 2 : chance;
+}
+
+// How many things one search finds. roll: 0 to 100.
+inline int ForagedThings(const ScoutSettings& rules, double skill, bool richPlanet, double roll)
+{
+    const int most = skill >= rules["forage_three"] ? 3 : skill >= rules["forage_two"] ? 2 : 1;
+    const double three = most > 2 ? rules[richPlanet ? "forage_three_rich" : "forage_three_poor"] : 0;
+    const double two = most > 1 ? rules[richPlanet ? "forage_two_rich" : "forage_two_poor"] : 0;
+    return roll < three ? 3 : roll < three + two ? 2 : 1;
+}
+
 }  // namespace common
 
 #endif  // SRC_COMMON_SCOUT_RULES_H_

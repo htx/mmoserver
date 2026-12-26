@@ -30,6 +30,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "NPCObject.h"
 
+#include <set>
+
 // #include "SpawnData.h"
 
 /*
@@ -236,9 +238,11 @@ public:
     // fight unless already fighting.
     void	assistPack(uint64 targetId);
     const std::string&	getSocialGroup(void) const { return mSocialGroup; }
-    // A corpse is harvested once (Scout, ScoutManager::handleHarvestCorpse).
-    bool	isHarvested(void) const { return mHarvested; }
-    void	setHarvested(void) { mHarvested = true; }
+    // Each scout harvests a corpse once (ScoutManager::handleHarvestCorpse).
+    bool	isHarvestedBy(uint64 playerId) const { return mHarvestedBy.count(playerId) != 0; }
+    bool	isHarvested() const { return !mHarvestedBy.empty(); }
+    void	setHarvestedBy(uint64 playerId) { mHarvestedBy.insert(playerId); }
+
 
 private:
     // Default constructor, should not be used.
@@ -507,7 +511,7 @@ public:
     bool mIsGroupAssist = false;
     std::string mSocialGroup;
     std::vector<std::string> mEnemySocialGroups;	// lair_enemies: a battle
-    bool mHarvested = false;
+    std::set<uint64> mHarvestedBy;
 
 
 private:

@@ -172,4 +172,72 @@ TEST(ScoutRulesTest, WhatACreatureIsWorth) {
     }
 }
 
+ScoutSettings harvest(double byLevel)
+{
+    ScoutSettings all = rules();
+    all.set("harvest_least", 6);
+    all.set("harvest_best", 16);
+    all.set("harvest_scrawny", 9);
+    all.set("harvest_fat", 13.5);
+    all.set("harvest_by_level", byLevel);
+    return all;
+}
+
+TEST(ScoutRulesTest, HarvestByTheCreaturesTable) {
+    HarvestPlace place;
+    place.quantity = 100;
+    place.richness = .525;      // 11.25 percent: the middle
+    EXPECT_EQ(100, HarvestOf(harvest(0), place).amount);
+    EXPECT_EQ(BodyQuality::Medium, HarvestOf(harvest(0), place).quality);
+    place.skill = 50;
+    place.groupBonus = 20;
+    EXPECT_EQ(180, HarvestOf(harvest(0), place).amount);
+    place.richness = 0;
+    EXPECT_EQ(96, HarvestOf(harvest(0), place).amount);
+    EXPECT_EQ(BodyQuality::Scrawny, HarvestOf(harvest(0), place).quality);
+    place.richness = 1;
+    EXPECT_EQ(BodyQuality::Fat, HarvestOf(harvest(0), place).quality);
+    place.indoors = true;
+    EXPECT_EQ(1, HarvestOf(harvest(0), place).amount);
+    // without the numbers for the place: the table's
+    HarvestPlace plain;
+    plain.quantity = 40;
+    plain.skill = 25;
+    EXPECT_EQ(50, HarvestOf(rules(), plain).amount);
+}
+
+TEST(ScoutRulesTest, HarvestByLevel) {
+    // players' example: level 30 and 45 points are 48 units at 9 percent and 72 at 13.5
+    HarvestPlace place;
+    place.level = 30;
+    place.skill = 45;
+    place.richness = .3;
+    EXPECT_EQ(48, HarvestOf(harvest(1), place).amount);
+    place.richness = .75;
+    EXPECT_EQ(72, HarvestOf(harvest(1), place).amount);
+    place.level = 1;
+    place.richness = 0;
+    EXPECT_EQ(1, HarvestOf(harvest(1), place).amount);
+}
+
+TEST(ScoutRulesTest, Foraging) {
+    EXPECT_NEAR(26.2, ForageChance(5, false), .1);
+    EXPECT_NEAR(13.1, ForageChance(5, true), .1);
+    EXPECT_NEAR(65, ForageChance(100, false), .1);
+    ScoutSettings r;
+    for (const auto& value : std::map<std::string, double>({{"forage_two", 25}, {"forage_three", 50}, {"forage_two_poor", 1},
+             {"forage_three_poor", 1}, {"forage_two_rich", 4}, {"forage_three_rich", 3}}))
+    {
+        r.set(value.first, value.second);
+    }
+    EXPECT_EQ(1, ForagedThings(r, 24, true, 0));
+    EXPECT_EQ(2, ForagedThings(r, 25, true, 0));
+    EXPECT_EQ(1, ForagedThings(r, 25, true, 4));
+    EXPECT_EQ(3, ForagedThings(r, 50, true, 2.9));
+    EXPECT_EQ(2, ForagedThings(r, 50, true, 3));
+    EXPECT_EQ(1, ForagedThings(r, 50, true, 7));
+    EXPECT_EQ(3, ForagedThings(r, 100, false, .5));
+    EXPECT_EQ(1, ForagedThings(r, 100, false, 2));
+}
+
 }  // namespace
