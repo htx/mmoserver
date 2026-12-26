@@ -162,7 +162,10 @@ void ActiveConversation::prepareFilteredOptions()
 {
     mSelectOptionMap.clear();
 
-    (mNpc->filterConversationOptions(mCurrentPage,&mSelectOptionMap,mPlayer));
+    if (mCurrentPage)
+    {
+        mNpc->filterConversationOptions(mCurrentPage,&mSelectOptionMap,mPlayer);
+    }
 }
 
 //=============================================================================

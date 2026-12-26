@@ -126,10 +126,12 @@ and friends (#21).
    The **quest manager** is done (Dec 2026, `docs/QUESTS.md`): one place that
    keeps each player's quests, steps and counters, pays rewards exactly once
    and fills the client's quest journal; the theater managers' quest is on it.
-   Next: what quests need in the world (deliver, fetch, destroy, escort, talk
-   to somebody, with targets of the player's own), then Jabba's Palace as the
-   first theme park, Hero of Tatooine, the Rebel and Imperial parks and the
-   named quest givers.
+   So is what quests need in the world: kill, fetch, deliver, destroy, steal,
+   and **escort**, with NPCs that follow a player (pets and droids will use the
+   same). **Jabba's palace**, 27 jobs, is the first theme park (Dec 2026,
+   `docs/JABBA.md`), as rows for a script that serves the others, too.
+   Next: Hero of Tatooine, the Rebel and Imperial parks and the named quest
+   givers.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi

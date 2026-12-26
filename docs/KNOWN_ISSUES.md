@@ -4195,6 +4195,29 @@ down or a lost answer gives no second draw. The payment itself is as before, in 
 Tested: unit tests; with a scripted player on a server of its own: twelve quests with a drawn pay, a full inventory first, choosing, choosing nothing; the zone killed
 three times and its connections cut while quests were done as fast as they can be asked for: always exactly what was drawn, once for each.
 
+### 212. No theme park — the 27 jobs in Jabba's palace, to test in play
+
+New (Dec 2026), `docs/JABBA.md`, migrations 241 and 242. Reelo Baruk, Barada, G-5PO and 8-LOM are new; Ree-Yees, Ephant Mon, Porcellus and Bib Fortuna stood
+there and had nothing to say.
+
+With it: a conversation that was sent to a page it doesn't have crashed the zone; it ends now.
+
+Without the migrations the palace is as it was.
+
+Played through on a server of its own by scripted players, from the offer to the reward, all 27: the pay, the standing, the things and the badge, the waypoints, the givers'
+order. Their way to the places and back was a jump, but for the three escorts, which were walked. The four Jawas of the fifth job were fought, the other enemies
+killed by a word. Besides: too little standing; declining, giving up, taking it again; an escorted man who dies;
+a job's thing hidden in the bank; closed rooms after 0, 6, 12, 15 and 27 jobs, the warning, and who walks in all the same; 8-LOM; two of a group near and far; the warehouse
+with somebody inside; the zone killed while somebody comes along: he is where he was fetched, and the waypoint too. The migrations twice, and a server without them.
+
+Not tested: with the original client; the strong enemies in a real fight; a whole series by one person at a player's speed.
+
+### 213. Open: what the jobs in Jabba's palace can't do yet
+
+- **Schematics** are given, but can't be learned (#169). **The weapon parts** add nothing in crafting.
+- **The original client's behaviour** at a closed door of the palace is only known from its messages: it should stop there.
+- **The journal** doesn't show the jobs: the client's own has no place for them.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create

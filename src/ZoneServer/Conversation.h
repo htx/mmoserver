@@ -69,7 +69,7 @@ public:
         return(mPages[0]);
     }
     ConversationPage*	getPage(uint32 pageNr) {
-        return(mPages[pageNr - 1]);
+        return pageNr && pageNr <= mPages.size() ? mPages[pageNr - 1] : NULL;
     }
 
 private:

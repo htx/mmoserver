@@ -31,7 +31,7 @@ it would put the project and everyone who hosts it at legal risk.
 |---|---|---|
 | `world/common/` | every planet: weather, login messages | `config_zone_scripts` |
 | `tutorial/` | the new-player tutorial: one `TutorialRun` for each player | `config_zone_scripts` |
-| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`) | `config_zone_scripts` |
+| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of a theme park (`docs/JABBA.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
 | `medicine/` | the medicine rules: what food does, how healers heal | asked for every bite and heal |
@@ -286,7 +286,7 @@ place).
 | Quest givers | `QuestGiver.cpp` checks NPC ids per conversation outcome | `quests/`, with `Converse` |
 | NPC spawns and patrols | `NpcManager`, spawn regions | `spawns/`, `ai/` |
 | Creature behaviour, lairs | `AttackableCreature`, `LairObject` (largely stripped) | `ai/`, with C++ keeping the primitives (move, attack, aggro events) |
-| Theme parks | not implemented | `themeparks/`, on the quest manager |
+| Theme parks | Jabba's palace is a script and tables (`docs/JABBA.md`) | the others: rows for `quests/jobs.cs` |
 | Mission targets | `MissionManager` | `missions/` templates; the terminal stays C++ |
 | Badges by region | `BadgeRegion` | `world/` or an event hook |
 | Trainers, loot | C++ and tables | stay data in the database |

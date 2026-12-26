@@ -65,6 +65,7 @@ public sealed class WompRats : Script, IConversation
 | `Advance` | to another step; a later one pays for the step he leaves |
 | `Finish` | done; pays for the last step |
 | `Fail`, `Abandon` | over without pay; it can be taken again, after `Fail` when a time has passed |
+| `Forget` | as if he had never done it: it can be taken and pays once more |
 | `Wait` | the step waits for a time: `Of(player).Waiting`, and the event `quest_wait_over` |
 | `Count`, `CountOnce` | counts something for this step; `what` is the script's own number for it: a kind of creature, or somebody's id, so that each counts once |
 | `Of` | state, step, counters, when it was taken and finished, how often it was done; null if he never took it |

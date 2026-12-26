@@ -208,6 +208,16 @@ The full rules are in `docs/FACTIONS.md`.
   another way since December 2026. Nothing should be different: where you were, whom you have entertained, how long
   you have to wait. Tell us if a manager has forgotten something, or if a pay or a scroll is missing or came twice.
 
+### Jabba's palace
+
+- **27 jobs in Jabba's palace** on Tatooine (`docs/JABBA.md`), one giver after the other. Begin with Reelo Baruk in the entrance hall. It takes a
+  few hours and a fighter who can beat a single enemy with 10,000 health.
+- **Three of them are escorts.** Whoever you fetch walks where you walked. Go round rocks and through buildings, stop, run, fight, get on a
+  speeder and come back for him, log out on the way. Tell us where he stood still, went through a wall, sank into the ground or got in your way.
+- **In a group** those who have the same job and are near have done it, too.
+- **8-LOM**, outside by the door, lets you begin anew.
+- Tell us if a pay or a thing is missing or came twice, if somebody isn't where the waypoint is, and what you remember differently.
+
 ### Anything else
 
 Play your profession and report what's wrong: crafting, entertaining,

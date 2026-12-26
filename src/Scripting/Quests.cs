@@ -107,6 +107,9 @@ public sealed class Quest(string name)
     public Task<bool> Fail(Player player, TimeSpan wait = default) => QuestBook.Change(player, this, QuestState.Failed, StepOf(player), wait, []);
     public Task<bool> Abandon(Player player) => QuestBook.Change(player, this, QuestState.Abandoned, StepOf(player), default, []);
 
+    /// <summary>As if they had never done it: it can be taken, and pays, once more. Not while they are on it.</summary>
+    public Task<bool> Forget(Player player) => QuestBook.Forget(player, this);
+
     /// <summary>
     /// The step they are at waits for a time (<see cref="QuestProgress.Waiting"/>);
     /// then the event quest_wait_over is raised, or when they are back.
@@ -361,6 +364,22 @@ public static class QuestBook
             QuestState.Failed => "quest_failed",
             _ => "quest_abandoned"
         }, from, step);
+        return true;
+    }
+
+    internal static async Task<bool> Forget(Player player, Quest quest)
+    {
+        if (Find(quest.Name) is not { } definition || quest.Of(player) is not { State: not QuestState.Active } before)
+        {
+            return false;
+        }
+        mPlayers[player.Id][quest.Name] = new QuestProgress { Quest = quest, State = QuestState.Abandoned, Step = before.Step, TimesTaken = before.TimesTaken };
+        // how often it was taken stays: chance draws anew by it
+        await InTurn(player.Id, () => Db.Query($"""
+            UPDATE {Db.Table("character_quests")} SET state = 'abandoned', wait_until = 0, times_done = 0, paid_step = 0
+             WHERE character_id = {player.Id} AND quest_id = {definition.Id} AND state != 'active'
+            """));
+        ShowJournal(player);
         return true;
     }
 

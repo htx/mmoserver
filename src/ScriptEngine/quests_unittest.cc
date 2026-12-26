@@ -121,7 +121,8 @@ protected:
         scripts().event(ScriptEvent("player_entered_zone", kPlayer));
         // the quests themselves are read once
         if (asked().find("quest_definitions") != std::string::npos) {
-            answer({{"10", "hunt", "0", "0", "33", "quest/lf_safety1"}, {"11", "broken", "0", "0", "NULL", "NULL"}});
+            answer({{"10", "hunt", "0", "0", "33", "quest/lf_safety1"}, {"11", "broken", "0", "0", "NULL", "NULL"},
+                    {"12", "job_1", "0", "0", "NULL", "NULL"}, {"13", "job_2", "0", "0", "NULL", "NULL"}, {"14", "job_3", "0", "0", "NULL", "NULL"}});
             ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
             answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0"},
                     {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0"},
@@ -373,6 +374,93 @@ TEST_F(QuestsTest, ThePlayerChooses) {
     EXPECT_EQ(std::string::npos, asked().find("\\\"amount\\\":11")) << asked();
     answer({{"1"}});
     EXPECT_EQ(1, did());
+}
+
+// A series of jobs (data/script/quests/jobs.cs): the first giver has two, the second one.
+class JobsTest : public QuestsTest {
+protected:
+    void SetUp() override {
+        QuestsTest::SetUp();
+        const auto quests = dotnet_test::called;
+        dotnet_test::called = [this, quests] (const std::string& function, const DotNetValue* values, int32_t count, DotNetValue* answer) {
+            quests(function, values, count, answer);
+            if (function == "player_standing") {
+                answer->integer = static_cast<uint64_t>(static_cast<int64_t>(standing));
+            } else if (function == "object_parent") {
+                answer->integer = values[0].integer == 777 ? kPlayer + 1 : 0;       // the thing, in his inventory
+            } else if (function == "players") {
+                answer->kind = DotNetValue::Text;
+                answer->text = "";
+            }
+        };
+        static const bool running = scripts().run("script/quests/jobs.cs");
+        ASSERT_TRUE(running);
+        tick();
+        if (asked().find("quest_series") != std::string::npos) {
+            answer({{"test", "jabba", "-1000", "500", "0", "0", "0", "home", "900", "done"}});
+            answer({{"1", "test", "1", "901", "texts/one"}, {"2", "test", "2", "902", "texts/two"}});
+            answer({{"job_1", "1", "1", "kill", "5", "", "0", "0", "0", "0", "", "0", "0", "0", "0", "there", "0"},
+                    {"job_2", "1", "2", "take", "5", "", "0", "0", "0", "0", "", "9", "3015", "0", "0", "there", "0"},
+                    {"job_3", "2", "1", "kill", "5", "", "0", "0", "0", "0", "", "0", "0", "0", "0", "there", "0"}});
+            answer({{"test", "501", "1", "@warning", "0", "0", "0"}});
+        }
+    }
+
+    int64_t greeting(uint64_t conversation) {
+        int64_t page = -1;
+        scripts().ask(ScriptQuestion::Greeting, {4711, kPlayer, conversation}, page);
+        return page;
+    }
+
+    void TearDown() override {
+        EXPECT_TRUE(dotnet_test::errors.empty()) << dotnet_test::errors.front();
+        QuestsTest::TearDown();
+    }
+
+    static std::vector<std::string> quest(const char* id, const char* state, const char* step) {
+        const std::string done = std::string(state) == "done" ? "1" : "0";
+        return {id, state, step, "0", "5", "0", "1", done, "0"};
+    }
+
+    int standing = 0;
+};
+
+TEST_F(JobsTest, OneGiverAfterTheOther) {
+    enter();
+    EXPECT_EQ(1, greeting(901));            // the first job's offer
+    EXPECT_EQ(7 + 1, greeting(902));        // not yet
+    EXPECT_EQ(1, greeting(900));            // the record keeper: nothing done
+    standing = -1001;
+    EXPECT_EQ(14 + 3, greeting(901));       // he doesn't deal with him
+    standing = -1000;
+
+    enter({quest("12", "done", "2"), quest("13", "active", "1")});
+    EXPECT_EQ(7 + 5, greeting(901));        // still at it
+    EXPECT_EQ(7 + 1, greeting(902));
+    EXPECT_EQ(2, greeting(900));
+
+    enter({quest("12", "done", "2"), quest("13", "done", "2")});
+    EXPECT_EQ(14 + 2, greeting(901));       // go and see the next
+    EXPECT_EQ(1, greeting(902));
+
+    enter({quest("12", "done", "2"), quest("13", "done", "2"), quest("14", "done", "2")});
+    EXPECT_EQ(7 + 2, greeting(902));
+}
+
+TEST_F(JobsTest, HasToBringWhatItWasAbout) {
+    enter({quest("12", "done", "2"), quest("13", "active", "2")});
+    EXPECT_EQ(14 + 6, greeting(901));       // where is it?
+    EXPECT_TRUE(queries.empty());
+    enter({quest("12", "done", "2"), quest("13", "active", "2")}, {{"13", "4294967999", "1"}});
+    EXPECT_EQ(14 + 6, greeting(901));       // somewhere else
+}
+
+TEST_F(JobsTest, AFailureIsHeardOfOnce) {
+    enter({quest("12", "active", "3")});
+    EXPECT_EQ(6, greeting(901));
+    EXPECT_NE(std::string::npos, asked().find("'failed'")) << asked();
+    answer({{"1"}});
+    EXPECT_EQ(1, greeting(901));            // and he offers it again
 }
 
 }
