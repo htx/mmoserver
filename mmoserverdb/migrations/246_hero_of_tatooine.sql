@@ -7,7 +7,8 @@
 USE swganh;
 
 INSERT IGNORE INTO attributes (name, internal, attribute_internal_description) VALUES
-  ('no_trade', 1, 'It can''t be given away: not traded, sold or put anywhere but into his own inventory and bank'),
+  ('no_trade', 1, 'It can''t be given away: not traded or sold, and nobody else takes it out of a bag or house'),
+  ('no_trade_owner', 1, 'Whose it is (character id), for what can''t be given away: set when he moves it first'),
   ('no_wear', 1, 'Clothes and jewelry that last for ever: no wear from dying, nothing to insure'),
   ('lair_replaces_at_once', 1, 'A lair''s creature is replaced as soon as it dies, not when its corpse has gone'),
   ('restore_ready', 1, 'The Mark of the Hero: before this time (seconds since 1970) it restores nobody');

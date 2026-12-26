@@ -78,7 +78,7 @@ needs no insurance.
 - Our own: how long everybody stays and is away; 32 m for the family; 400 points at most from the bang, which kills nobody; the smugglers' names; a tenth of life from
   the ring; that a player who is cloned while he leads the family begins again without having failed; that the skull can be found again if it was thrown away; the places in
   the rancher's house; that he gives up a second time.
-- Marks, skull, explosives and ring can't be traded. Of the marks no source says whether they could; here everybody earns his own.
+- Marks, skull, explosives and ring can't be traded, but kept in bags and houses, where nobody else can take them. Of the marks no source says whether they could; here everybody earns his own.
 
 Contradictory in the sources: the pirate leader gives up after 3,000 points (two statements) or a third of his health (one); the ring's wait is 23 hours in the client and
 24 on the wikis.

@@ -761,6 +761,55 @@ bool ObjectController::removeFromContainer(uint64 targetContainerId, uint64 targ
 	return false;
 }
 
+// What can't be given away (no_trade) belongs to the player who moves it first: that is always
+// the one who has got it. His id is kept with the thing (no_trade_owner).
+namespace {
+
+template<typename Action>
+bool everyNoTradeIn(Object* object, Action action, int depth = 0)
+{
+	if(!object || depth > 8)
+	{
+		return true;
+	}
+	if(object->hasInternalAttribute("no_trade") && !action(object))
+	{
+		return false;
+	}
+	TangibleObject* tangible = dynamic_cast<TangibleObject*>(object);
+	if(tangible)
+	{
+		for(uint64 id : *tangible->getObjects())
+		{
+			if(!everyNoTradeIn(gWorldManager->getObjectById(id), action, depth + 1))
+			{
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+// neither it nor anything in it is somebody else's
+bool noTradeAllows(Object* object, uint64 playerId)
+{
+	return everyNoTradeIn(object, [playerId] (Object* thing) {
+		return !thing->hasInternalAttribute("no_trade_owner") || thing->getInternalAttribute<uint64>("no_trade_owner") == playerId;
+	});
+}
+
+void noTradeBind(Object* object, uint64 playerId)
+{
+	everyNoTradeIn(object, [playerId] (Object* thing) {
+		if(!thing->hasInternalAttribute("no_trade_owner") && dynamic_cast<Item*>(thing))
+		{
+			thing->setInternalAttributeIncDB("no_trade_owner", std::to_string(playerId));
+		}
+		return true;
+	});
+}
+}
+
 //	Transfer items between player inventories, containers and cells. Also handles transfer from  creature inventories (looting).
 //	Also handles trandfer between player inventory and player (equipping items).
 //	We don't handle transfer to the world outside.
@@ -944,16 +993,13 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 		}
 	}
 
-	// What can't be given away stays in his own hands: he wears it, or has it in his inventory or his bank.
-	if (item && item->hasInternalAttribute("no_trade"))
+	// What can't be given away goes where its owner likes, a bag or a house, but nobody else takes it
+	// from there, nor the bag it is in.
+	if (!noTradeAllows(itemObject, playerObject->getId()))
 	{
-		Bank* bank = dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-		if (targetContainerId != playerObject->getId() && !(inventory && targetContainerId == inventory->getId()) && !(bank && targetContainerId == bank->getId()))
-		{
-			LOG(INFO) << "Transfer of " << targetId << " refused: it can't be given away";
-			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container28"), playerObject);
-			return;
-		}
+		LOG(INFO) << "Transfer of " << targetId << " refused: somebody else's, and can't be given away";
+		gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container17"), playerObject);
+		return;
 	}
 
 	if(!checkTargetContainer(targetContainerId,itemObject))
@@ -975,6 +1021,9 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 		LOG(INFO) << "Transfer of " << targetId << " handled by its container (corpse loot) or refused by it";
 		return;
 	}
+
+	// from here on it may lie where others can reach it
+	noTradeBind(itemObject, playerObject->getId());
 
 	
 	//we need to destroy the old radial ... our item now gets a new one

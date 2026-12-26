@@ -4291,8 +4291,9 @@ New (Dec 2026), `docs/HERO_OF_TATOOINE.md`, migration 246. The Squill Cave and t
 **ZoneServer, scripts and migration 246 belong together.** Without the migration there is no hermit, and nothing else changes.
 
 With it, for all scripts: NPCs that walk, that have a conversation with gaps filled in, that give up in a fight; containers, an intercom, things on a corpse that a script gives; a list window; an entry of its
-own in the menu of worn things (`docs/SCRIPTING.md`). **Things that can't be given away** (`no_trade`: the skull, the explosives, the ring) can't be traded, sold or put anywhere but into one's own inventory
-and bank.
+own in the menu of worn things (`docs/SCRIPTING.md`). **Things that can't be given away** (`no_trade`: skull, explosives, marks, ring) can't be traded or sold.
+Their owner puts them where he likes, into a bag or a house, but nobody else can take them from there, nor a bag with one in it: `no_trade_owner` has his id from the first time he moves them.
+Tested with two players in a house: its other administrator gets neither a mark, nor the one in a backpack, nor the backpack; the owner gets all three back, also after a login.
 
 Tested on a server of its own with scripted players (their ways between the places were jumps, but for the way out of the cave):
 
@@ -4303,7 +4304,7 @@ Tested on a server of its own with scripted players (their ways between the plac
 - Logged out with the family for 50 seconds (they wait) and for three minutes (all is new); dead and brought back beside them (on they go).
 - **The zone killed (`kill -9`)** with the skull in the inventory, with the explosives, on the way out, while the prisoners are led away. And 11 times right while the hermit pays out: every mark, the ring and
   all badges were there once.
-- **The ring:** alive, in the inventory, worn, twice at once (one use), too early, after a login, the last use and none left. It can't be traded or put into a backpack.
+- **The ring:** alive, in the inventory, worn, twice at once (one use), too early, after a login, the last use and none left. It can't be traded.
 - 2000 puzzles with every thief and every pair of liars tried (`hero_of_tatooine_unittest.cc`). The migration twice on a fresh database, and that each of its 2269 rows is there (`mmoserverdb/tests/hero_test.py`).
 
 Not tested: the original client and our own. The caves' inhabitants in a real fight: they strike who comes near and are back in time, but nobody fought his way through. The boar was beaten with a fraction of its
