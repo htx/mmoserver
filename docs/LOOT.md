@@ -279,7 +279,7 @@ hunters' droids, heavy weapons and one-hand, two-hand and polearm damage (nothin
 the skill could use medicine.
 
 **Things that always have one** (swganh wiki, their pages; "Loot List", February 2004): CorSec's carbine and boots carbine speed 3; their pistol, scout blaster and gloves pistol speed 3; the Aa'kuans'
-ring ranged defense 5 (two could be worn; here one ring takes both hands' places), belt disease resistance 10, shirt bleeding resistance 10, robe poison resistance 10. Better ones get others besides, never the same. Those that people had already got them too.
+ring ranged defense 5 (two could be worn; here one ring takes both hands' places), belt disease resistance 10, shirt bleeding resistance 10, robe poison resistance 10. Better ones get others besides, never the same. Those that people had already got them too. The Mabari armor, a reward of Jabba's jobs, has two on each piece: ranged defense 3 and stun defense 5 ([JABBA.md](JABBA.md)).
 
 **The clothes of Nightsisters and the Singing Mountain clan** always have at least one.
 

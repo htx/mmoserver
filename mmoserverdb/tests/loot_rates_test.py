@@ -56,8 +56,10 @@ STIM_WEAPONS = {"stims": "pistol carbine rifle onehandmelee twohandmelee polearm
 # the usual highest skill mod by level, how many a better, exceptional and legendary thing has, and how likely
 MODS = {5: 2, 10: 3, 20: 5, 30: 7, 40: 8, 50: 10, 75: 11, 85: 12, 107: 15, 131: 18, 180: 25}
 HOW_MANY = {"better": (25, 1, 1), "exceptional": (100, 1, 3), "legendary": (100, 2, 3)}
-ALWAYS = {2745: ("carbine_speed", 3), 616: ("carbine_speed", 3), 2754: ("pistol_speed", 3), 2761: ("pistol_speed", 3), 937: ("pistol_speed", 3),
-          640: ("ranged_defense", 5), 789: ("resistance_disease", 10), 812: ("resistance_bleeding", 10), 550: ("resistance_poison", 10)}
+MABARI = {"ranged_defense": 3, "stun_defense": 5}       # a reward of Jabba's jobs (docs/JABBA.md)
+ALWAYS = {2745: {"carbine_speed": 3}, 616: {"carbine_speed": 3}, 2754: {"pistol_speed": 3}, 2761: {"pistol_speed": 3}, 937: {"pistol_speed": 3},
+          640: {"ranged_defense": 5}, 789: {"resistance_disease": 10}, 812: {"resistance_bleeding": 10}, 550: {"resistance_poison": 10},
+          917: MABARI, 964: MABARI, 1104: MABARI}
 
 # name: one of the band's levels (None: no general roll), credits on average, its own junk and percent of it, percent of its own things
 NPCS = {
@@ -171,7 +173,9 @@ def check_mods(cursor):
     expect("their numbers have no gap", len(set(cursor.fetchone())) == 1)
     cursor.execute("SELECT d.item_type_id, SUBSTRING_INDEX(a.name, ':', -1), d.attribute_value FROM item_family_attribute_defaults d"
                    " JOIN attributes a ON a.id = d.attribute_id WHERE a.name LIKE 'cat\\_skill\\_mod\\_bonus.%'")
-    got = {kind: (mod, int(value)) for kind, mod, value in cursor.fetchall()}
+    got = {}
+    for kind, mod, value in cursor.fetchall():
+        got.setdefault(kind, {})[mod] = int(value)
     expect("the kinds that always have one", got == ALWAYS, "" if got == ALWAYS else str(got))
     cursor.execute("SELECT social_group FROM loot_rules WHERE mods = 1 AND pool = 'finery' ORDER BY social_group")
     expect("whose clothes always have one", [group for group, in cursor.fetchall()] == ["Nightsister", "Singing Mountain clan"])

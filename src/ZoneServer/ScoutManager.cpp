@@ -109,7 +109,7 @@ ScoutManager::ScoutManager() : mHidden(mRules), mAreaTrack(mRules)
         while (result->getResultSet() && result->getResultSet()->next())
         {
             sql::ResultSet& row = *result->getResultSet();
-            mCampTypes[row.getUInt(1)] = CampType{row.getInt(2), row.getDouble(3)};
+            mCampTypes[row.getUInt(1)] = CampType{row.getInt(2), static_cast<double>(row.getDouble(3))};
         }
         database->destroyResult(result);
     }
