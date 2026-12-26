@@ -4217,6 +4217,38 @@ Not tested: with the original client; the strong enemies in a real fight; a whol
 - **The original client's behaviour** at a closed door of the palace is only known from its messages: it should stop there.
 - **The journal** doesn't show the jobs: the client's own has no place for them.
 
+### 226. No Rebel and no Imperial theme park — 48 and 38 jobs, to test in play
+
+New (Dec 2026), `docs/FACTION_PARKS.md`, migrations 250 to 253. The Rebels' hideout on Corellia was empty, the Emperor's Retreat had three pilots' trainers in it; Han Solo and Nien Nunb sat in
+the cantina on Lok and had nothing to say. Now 17 givers have work for the members of their side, and there are guards, doors that open one after the other, and two record keepers.
+
+**ZoneServer, scripts and migration 250 belong together:** without it no theme park has any jobs, Jabba's neither (the log says that a column is missing). Without the other three all is as it was.
+The Rebels' jobs need the zones Lok, Dantooine and Yavin IV after the first eighteen.
+
+With it: who had been brought to the palace and was left standing at once added his waypoint to the datapad again, where it stayed.
+
+Tested on a server of its own with scripted players:
+
+- **All 48 and all 38 jobs from the offer to the pay:** talk, waypoint, who is there, his words, the thing, credits, standing, things and badge exactly as listed and once, no waypoint left. The ways out were jumps; the
+  23 escorts were walked, 850 to 1250 m each, on all five planets. Most enemies died by a word; an Imperial sergeant and his stormtrooper, three bandits, Borvo, his thugs and his mercenary
+  were weakened and then beaten in a fight.
+- **Who gets in:** neutral, the other side, on leave, covert, overt; all doors of the retreat at each of its stages, the temple's two; the warning, and who walks in all the same is put out.
+- Declining, giving up (the thing is taken back), again at another place; the second giver too early; a contact and escorts who die, the thing thrown away; a group of two; the record keepers in every state, and all from
+  the start again.
+- The zone killed (`kill -9`) while a prisoner comes along: he, his guards and the waypoint are where they were.
+- What is worn is worn, and its skill mods count.
+- The migrations twice, on a fresh database too, and that each of their rows is there (`mmoserverdb/tests/faction_parks_test.py`); pairs of rewards, members and givers on other planets in the unit tests.
+- Jabba's palace as before: jobs, two escorts, failing, giving up, 8-LOM, rooms.
+
+Not tested: the original client; the stormtroopers and other strong enemies in a real fight; a whole park by one person at a player's speed.
+
+### 227. Open: what the two sides' theme parks can't do yet
+
+- **"You must be a declared member"** say the reinforced stormtrooper armor and the pilots' suits, but anybody can put them on: nothing on this server asks for it yet (`docs/FACTIONS.md`, `must_be_declared`).
+- **The two pilots' trainers** behind the retreat's doors are out of reach for who hasn't come so far. In November 2004 a job in space let pilots in.
+- **Jeremes Kelton** (the Rebels' 31st) should be attacked himself; here the stormtroopers go for the player.
+- **Skill mods of the AT-AT and TIE pilots' suits** and the values of the rifle barrel, sword core and dispersal mechanism are guesses: no source has them.
+
 ### 225. Any language could be spoken, and most species didn't understand Basic — fixed, to test in play
 
 Fixed (Dec 2026, migration 247). The zone took whatever language the client named (a text that is no number even ended the command with an

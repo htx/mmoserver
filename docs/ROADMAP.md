@@ -131,11 +131,12 @@ and friends (#21).
    same). **Jabba's palace**, 27 jobs, is the first theme park (Dec 2026,
    `docs/JABBA.md`), as rows for a script that serves the others, too. The
    **schematics** that quests give and people loot can be learned
-   (`docs/SCHEMATICS.md`); those of the other parks are ready.
+   (`docs/SCHEMATICS.md`).
    **Hero of Tatooine** with its four marks and the ring is in the game (Dec
    2026, `docs/HERO_OF_TATOOINE.md`); its people who are met now here, now
    there, its puzzle, its scene in a house and its explosives are there for others.
-   Next: the Rebel and Imperial parks and the named quest givers.
+   **The parks of the two sides**, the Rebels' hideout with 48 jobs on four planets and the Emperor's Retreat with 38, came with
+   it in Dec 2026 (`docs/FACTION_PARKS.md`), as rows for the same script. Next: the named quest givers.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi

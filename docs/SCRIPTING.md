@@ -31,7 +31,7 @@ it would put the project and everyone who hosts it at legal risk.
 |---|---|---|
 | `world/common/` | every planet: weather, login messages | `config_zone_scripts` |
 | `tutorial/` | the new-player tutorial: one `TutorialRun` for each player | `config_zone_scripts` |
-| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of a theme park (`docs/JABBA.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`) | `config_zone_scripts` |
+| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
 | `medicine/` | the medicine rules: what food does, how healers heal | asked for every bite and heal |
@@ -98,7 +98,7 @@ false (`IsDead` true), telling it does nothing.
 |---|---|
 | listen, wait | `On`, `WaitEvent`, `Raise` ([Events](#events)); `On(AnyEvent, ...)` |
 | the zone | `World`: players, weather, system messages, the time |
-| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into |
+| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into |
 | quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
 | creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |
@@ -292,7 +292,7 @@ place).
 | Quest givers | `QuestGiver.cpp` checks NPC ids per conversation outcome | `quests/`, with `Converse` |
 | NPC spawns and patrols | `NpcManager`, spawn regions | `spawns/`, `ai/` |
 | Creature behaviour, lairs | `AttackableCreature`, `LairObject` (largely stripped) | `ai/`, with C++ keeping the primitives (move, attack, aggro events) |
-| Theme parks | Jabba's palace is a script and tables (`docs/JABBA.md`) | the others: rows for `quests/jobs.cs` |
+| Theme parks | Jabba's palace, the Rebels' and the Emperor's are a script and tables (`docs/JABBA.md`, `docs/FACTION_PARKS.md`) | Nym's: rows for `quests/jobs.cs` |
 | Mission targets | `MissionManager` | `missions/` templates; the terminal stays C++ |
 | Badges by region | `BadgeRegion` | `world/` or an event hook |
 | Trainers, loot | C++ and tables | stay data in the database |

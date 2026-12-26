@@ -219,6 +219,16 @@ The full rules are in `docs/FACTIONS.md`.
 - **8-LOM**, outside by the door, lets you begin anew.
 - Tell us if a pay or a thing is missing or came twice, if somebody isn't where the waypoint is, and what you remember differently.
 
+### The Rebels' hideout and the Emperor's Retreat
+
+- **48 jobs for Rebels, 38 for Imperials** (`docs/FACTION_PARKS.md`). You have to be a member of the side and not on leave: talk to a recruiter first. Rebels begin with C-3PO in the
+  hideout on Corellia (-6508 5985) and go on to Lok, Dantooine and Yavin IV, Imperials with Kaja Or'Zee on Naboo (2407 -3945).
+- The enemies are soldiers, most of them stormtroopers with 8000 health for the Rebels: bring somebody.
+- **Doors** open as you go. Tell us where you could go too early, or not when it was time.
+- **What you get** should be useful: put it on, use it, learn it, and tell us what doesn't do what it says, or what you remember differently.
+- **Prisoners** come along when you talk to them, best after their guards are dead.
+- Falton Molard and Wurson Harro let you begin anew.
+
 ### Hero of Tatooine
 
 - **The hermit in the Squill Cave** (10 -218 on Tatooine) and the four marks (`docs/HERO_OF_TATOOINE.md`). Bring friends: the caves are full. The marks can be earned in any

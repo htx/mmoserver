@@ -117,6 +117,8 @@ INSERT IGNORE INTO quest_rewards (quest_id, step, place, kind, what, item_family
 Chance gives each of a group as often as the others. It is drawn from the character, the quest, how often he has taken it and the
 step: whoever had no room, or whose zone went down, gets the same one at the next try.
 
+**Things that belong together** have the same `bundle` (not 0) and count as one (migration 250): a helmet with its suit, or the other two.
+
 Where the player chooses, the script asks him and says it: `Finish(player, chosen)`, `Advance(player, step, chosen)`. Without a
 choice he stays at his step.
 
@@ -160,10 +162,10 @@ or have done it. The sign was there from August 2003 on (patch notes); a player 
 isn't known: nothing in the client says it.
 
 - In the tables: the attribute `quest_sign` in `persistent_npc_attributes` or `non_persistent_npc_attributes`. A theme park's givers get it like the seven of
-  Jabba's palace (migration 245), with their `base_conversation`.
+  Jabba's palace (migration 245) and those of the two sides (252, 253), with their `base_conversation`.
 - In a script: `npc.HasQuest = true`, and false when there is nothing to be had any more. Who sees him is told at once.
 
-Who has it: the theater managers, the givers in Jabba's palace (not 8-LOM, who only lets somebody begin anew), the hermit, the moisture farmer until somebody helps him, the
+Who has it: the theater managers, the givers in Jabba's palace (not 8-LOM, who only lets somebody begin anew), in the Rebels' and the Emperor's theme parks, the hermit, the moisture farmer until somebody helps him, the
 bounty hunter, the pirate leader when he has given up, the farmer's wife in the cave and the rancher's wife while she is free.
 
 ## Trying things out

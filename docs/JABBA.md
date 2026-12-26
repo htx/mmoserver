@@ -4,7 +4,7 @@
 room (Tatooine, 5.9 km west and 6.2 km south of the middle). It was in the game from the start; this is how it was in
 early 2005.
 
-`data/script/quests/jobs.cs` does the work, for any series of such jobs; migration 241 has the
+`data/script/quests/jobs.cs` does the work, for any series of such jobs, as the two sides' (`docs/FACTION_PARKS.md`); migrations 241 and 250 have the
 tables, 242 what is Jabba's, written by `tools/reference/jabba_sql.py` (edit that, not the migration).
 
 ## What the sources say
