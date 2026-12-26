@@ -594,6 +594,11 @@ const Named kFunctions[] = {
         }
         out = value;
     }},
+    {"player_has_skill", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        Skill* skill = gSkillManager->getSkillByName(in.text(1).c_str());
+        out = player && skill && player->checkSkill(skill->mId);
+    }},
     {"player_skill_points", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player ? static_cast<int32>(player->getSkillPointsLeft()) : 0;

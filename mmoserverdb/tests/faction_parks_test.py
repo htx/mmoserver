@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of the two sides' theme parks (migrations 251 to 253) is in the database: INSERT IGNORE leaves out
+"""Tests that everything of the two sides' theme parks (migrations 251 to 255) is in the database: INSERT IGNORE leaves out
 a row whose number is taken, or that names something that isn't there, without a word. Reads only.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -42,6 +42,10 @@ QUESTIONS = {
     "answers that lead somewhere": "SELECT COUNT(*) = 0 FROM conversation_pages p INNER JOIN conversation_option_batches b ON (b.id = p.option_batch) INNER JOIN conversation_options o ON (o.id = b.option_id)"
                                    " WHERE p.conversation_id BETWEEN 301 AND 328 AND p.option_batch > 0 AND NOT EXISTS (SELECT 1 FROM conversation_pages t WHERE t.conversation_id = p.conversation_id AND t.page = o.pageLink)",
     "doors of rooms that exist": "SELECT COUNT(*) = 0 FROM quest_series_rooms r WHERE NOT EXISTS (SELECT 1 FROM cells c WHERE c.id = r.cell_id)",
+    "things that only members may wear": "SELECT COUNT(*) = 25 AND SUM(w.status = 'special_forces') = 7 AND SUM(w.stays_on) = 1 FROM wear_rules w INNER JOIN item_types t ON (t.id = w.item_type)"
+                                         " WHERE t.stf_name REGEXP 'armor_(stormtrooper|marine)|_quest$|hat_imp_s01'",
+    "pilots' doors": "SELECT COUNT(*) = 4 FROM quest_series_rooms r INNER JOIN skills s ON (s.skill_name = r.skill) WHERE r.series = 'emperors_retreat'",
+    "the ruins' doors": "SELECT COUNT(*) = 2 FROM quest_series_rooms r INNER JOIN cells c ON (c.id = r.cell_id) WHERE c.parent_id = 6555558 AND r.members_only = 1 AND r.outside = 1",
     "guards": "SELECT COUNT(*) = 12 FROM lairs l INNER JOIN creature_groups g ON (g.creature_group_id = l.creature_group) INNER JOIN non_persistent_npcs n ON (n.id = g.creature_id) WHERE l.id BETWEEN 9001 AND 9200",
     "the script on their planets": "SELECT COUNT(*) = 6 FROM config_zone_scripts WHERE file = 'script/quests/jobs.cs'",
 }
@@ -59,6 +63,8 @@ def main():
         parks.things()
         parks.write(parks.REBELS)
         parks.write(parks.IMPERIALS)
+        parks.wear()
+        parks.doors()
     db = pymysql.connect(host=args.host, port=args.port, user=args.user, password=args.password, database="swganh").cursor()
     missing, rows = [], 0
 

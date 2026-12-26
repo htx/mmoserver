@@ -4,6 +4,8 @@
     python3 tools/reference/faction_parks_sql.py things    > mmoserverdb/migrations/251_faction_park_things.sql
     python3 tools/reference/faction_parks_sql.py rebels    > mmoserverdb/migrations/252_rebel_hideout.sql
     python3 tools/reference/faction_parks_sql.py imperials > mmoserverdb/migrations/253_emperors_retreat.sql
+    python3 tools/reference/faction_parks_sql.py wear      > mmoserverdb/migrations/254_wear_rules.sql
+    python3 tools/reference/faction_parks_sql.py doors     > mmoserverdb/migrations/255_pilots_and_ruins.sql
 
 What people say is the client's (keys only), and so are the waypoints' names. Pay, standing, things and how strong the
 enemies are: players' reports of February 2004 to January 2005, in databases of the time.
@@ -680,5 +682,59 @@ def write(park):
     quests(park, ids, not_it)
 
 
+# =========================
+# since migration 254: what only members may wear, and doors
+# =========================
+
+CLIENT, PUBLISH_14 = "the client: a declared member; a player's report of 2004", "Publish 14 (9 March 2005): coverts can wear armor"
+# item type: side, least status, stays on when that is over, source
+WEAR = {
+    **{THINGS[k][1]: ("imperial", "special_forces", 0, CLIENT) for k in ("storm_helmet", "storm_chest", "storm_leggings", "atat_suit", "tie_suit")},
+    THINGS["bwing_suit"][1]: ("rebel", "special_forces", 0, CLIENT),
+    786: ("imperial", "special_forces", 0, "2004 guide p. 167: uniforms only while Special Forces"),                                  # Imperial Command Hat
+    **{i: ("imperial", "combatant", 0, PUBLISH_14) for i in (531, 658, 714, 717, 829, 853, 963, 1117, 1228, 1266)},                 # Stormtrooper armor
+    **{i: ("rebel", "combatant", 0, PUBLISH_14) for i in (525, 532, 795, 969, 995, 1148, 1273)},                                    # Marine armor
+    774: ("rebel", "combatant", 1, "swganh wiki: Combatant or Special Forces; Publish 12: backpacks stay on"),                      # Marine Armor Backpack
+}
+WEAR_HEAD = """-- Things that only members of a side may put on (docs/FACTIONS.md, "What only members may wear"), written by
+-- tools/reference/faction_parks_sql.py: edit that, not this. A zone reads them when it starts.
+-- Safe to run twice; without it everybody may wear everything.
+USE swganh;
+
+CREATE TABLE IF NOT EXISTS wear_rules (
+  item_type INT(10) UNSIGNED NOT NULL PRIMARY KEY COMMENT 'item_types',
+  side ENUM('rebel', 'imperial') NOT NULL,
+  status ENUM('combatant', 'special_forces') NOT NULL COMMENT 'combatant: Special Forces too',
+  stays_on TINYINT(1) UNSIGNED NOT NULL DEFAULT 0 COMMENT '0: comes off when the status is over; 1: only can''t be put on again',
+  source VARCHAR(128) NOT NULL DEFAULT ''
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+"""
+DOORS_HEAD = """-- Doors of the two sides' theme parks (docs/FACTION_PARKS.md), written by tools/reference/faction_parks_sql.py: edit
+-- that, not this. Imperial pilots get to the two trainers behind the doors of the Emperor's Retreat, whatever jobs
+-- they have done there; the ruins on Dantooine let in Rebels only, as the hideout does.
+--
+-- Needs migration 252 and 253. Safe to run twice; without it the doors are as they were.
+USE swganh;
+
+ALTER TABLE quest_series_rooms
+  ADD COLUMN IF NOT EXISTS skill VARCHAR(64) NOT NULL DEFAULT '' COMMENT 'members with this skill get in, whatever they have done';
+"""
+PILOT = "pilot_imperial_navy_novice"
+PILOTS_ROOMS = (3, 7, 9, 13)        # the hall with the first trainer beside it, the corridors, the balcony's door, the second trainer
+MORE_ROOMS = [(RUIN, 1, "", R + "warning:foyer1", (0, .9, 20.5), 1), (RUIN, 12, "", R + "warning:foyer1", (10.6, 6.9, 16), 1)]
+
+
+def wear():
+    print(WEAR_HEAD)
+    insert("wear_rules", "item_type, side, status, stays_on, source", [(i, q(side), q(status), stays, q(source)) for i, (side, status, stays, source) in sorted(WEAR.items())])
+
+
+def doors():
+    print(DOORS_HEAD)
+    print(f"UPDATE quest_series_rooms SET skill = {q(PILOT)} WHERE series = {q(IMPERIALS.series)} AND cell_id IN ({', '.join(str(RETREAT.room(n)) for n in PILOTS_ROOMS)});\n")
+    insert("quest_series_rooms", "series, cell_id, giver_id, warning, door_x, door_y, door_z, members_only, outside",
+           [(q(REBELS.series), b.room(room), 0, q("@" + warning), *b.world(*door), 1, out) for b, room, _, warning, door, out in MORE_ROOMS])
+
+
 if __name__ == "__main__":
-    {"things": things, "rebels": lambda: write(REBELS), "imperials": lambda: write(IMPERIALS)}[sys.argv[1]]()
+    {"things": things, "rebels": lambda: write(REBELS), "imperials": lambda: write(IMPERIALS), "wear": wear, "doors": doors}[sys.argv[1]]()

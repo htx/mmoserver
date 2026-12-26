@@ -145,6 +145,8 @@ public sealed class Player(ulong id) : Creature(id)
     public int SchematicUses(string draft) => Zone.Call("player_schematic_uses", Id, draft).Int;
 
     public int SkillMod(string name) => Zone.Call("player_skill_mod", Id, name).Int;
+    /// <summary>Whether the player has learned a skill ("pilot_imperial_navy_novice").</summary>
+    public bool HasSkill(string name) => Zone.Call("player_has_skill", Id, name).Yes;
     public int SkillPointsLeft => Zone.Call("player_skill_points", Id).Int;
 
     public Performance? Performing => Zone.Call("player_performing", Id).Text is { Length: > 0 } what

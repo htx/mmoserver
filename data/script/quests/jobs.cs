@@ -72,9 +72,9 @@ public sealed class Jobs : Script
 
     /// <summary>
     /// Closed until a giver's jobs are done, or all (giver 0); where only members of a side get work, to all others,
-    /// too, and some only to them. Its door by the building's own measure, or in the world if one comes through it from outside.
+    /// too, and some only to them. Members with the skill get in whatever they have done. Its door by the building's own measure, or in the world if one comes through it from outside.
     /// </summary>
-    internal sealed record Room(ulong Cell, ulong Building, int Giver, bool MembersOnly, string Warning, Vector3 Door, bool Outside);
+    internal sealed record Room(ulong Cell, ulong Building, int Giver, bool MembersOnly, string Warning, Vector3 Door, bool Outside, string Skill);
 
     internal sealed record Job(Quest Quest, Giver Giver, int Number, JobKind Kind)
     {
@@ -160,12 +160,14 @@ public sealed class Jobs : Script
                 });
             }
         }
+        // Without migration 255 the last one is that of `without`: nobody's.
         foreach (Row row in await Db.Query($"""
-            SELECT r.series, r.cell_id, r.giver_id, r.warning, r.door_x, r.door_y, r.door_z, c.parent_id, r.members_only, r.outside
-              FROM {rooms} r INNER JOIN {Db.Table("cells")} c ON (c.id = r.cell_id) INNER JOIN {Db.Table("buildings")} b ON (b.id = c.parent_id) WHERE b.planet_id = {World.PlanetId}
+            SELECT r.series, r.cell_id, r.giver_id, r.warning, r.door_x, r.door_y, r.door_z, c.parent_id, r.members_only, r.outside,
+                   (SELECT skill FROM {rooms} k WHERE k.series = r.series AND k.cell_id = r.cell_id AND k.door_x = r.door_x AND k.door_z = r.door_z)
+              FROM (SELECT '' AS skill) without INNER JOIN {rooms} r INNER JOIN {Db.Table("cells")} c ON (c.id = r.cell_id) INNER JOIN {Db.Table("buildings")} b ON (b.id = c.parent_id) WHERE b.planet_id = {World.PlanetId}
             """))
         {
-            mSeries.GetValueOrDefault(row.Text(0))?.Rooms.Add(new Room(row.Id(1), row.Id(7), row.Int(2), row.Int(8) != 0, row.Text(3), Vector(row, 4), row.Int(9) != 0));
+            mSeries.GetValueOrDefault(row.Text(0))?.Rooms.Add(new Room(row.Id(1), row.Id(7), row.Int(2), row.Int(8) != 0, row.Text(3), Vector(row, 4), row.Int(9) != 0, row.Text(10)));
         }
 
         On("cell_entered", e => Entered(new Player(e.Source), e.Subject, (ulong)e.Number("building"), (ulong)e.Number("previous_cell")));
@@ -438,7 +440,7 @@ public sealed class Jobs : Script
     //=========================
 
     private static bool IsOpen(Player player, Series series, Room room) => IsMember(player, series)
-        && (room.MembersOnly || (room.Giver == 0 ? Next(player, series) == null
+        && (room.MembersOnly || (room.Skill != "" && player.HasSkill(room.Skill)) || (room.Giver == 0 ? Next(player, series) == null
             : series.Jobs.Where(j => j.Giver.Id == room.Giver).All(j => j.Quest.Of(player) is { State: QuestState.Done })));
 
     private void ShowRooms(Player player)

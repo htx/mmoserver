@@ -23,7 +23,7 @@ inline std::vector<std::string> messages, errors;
 inline const std::string functions[] = {
     "tell_all", "database", "query", "object_exists", "player_room", "player_pay", "player_experience", "player_experience_room", "player_standing_add", "player_standing_room",
     "player_badge", "player_learn", "player_item_ready", "player_journal", "player_tell_message",
-    "player_standing", "player_side", "player_on_leave", "player_waypoint_remove", "players", "object_parent", "object_place", "object_world", "item_vanish", "keep_clear", "ground_height", "player_waypoint"
+    "player_standing", "player_side", "player_has_skill", "player_on_leave", "player_waypoint_remove", "players", "object_parent", "object_place", "object_world", "item_vanish", "keep_clear", "ground_height", "player_waypoint"
 };
 inline std::function<void(const std::string& function, const DotNetValue* values, int32_t count, DotNetValue* answer)> called;
 
