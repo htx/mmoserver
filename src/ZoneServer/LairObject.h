@@ -135,7 +135,8 @@ public:
     glm::vec3	slotPosition(int32 slot);
     std::vector<glm::vec3>	mSlotPositions;	// lair_slot_positions
 
-    void	creatureDied(uint64 creatureId) { if (!mStageEnd.empty()) { reportedDead(creatureId); } }
+    // Others replace it when its corpse has gone, or at once (lair_replaces_at_once).
+    void	creatureDied(uint64 creatureId) { if (!mStageEnd.empty() || hasInternalAttribute("lair_replaces_at_once")) { reportedDead(creatureId); } }
     bool	requestAssistance(uint64 targetId, uint64 sourceId) const;
     void	requestLairAssistance(void) const;
 

@@ -565,6 +565,8 @@ and bunkers on the planets). A lair can stand in one:
   coordinates and height (`lairs.spawn_y` is read for it).
 - `lair_keep_height`: outdoors at the stored height, not the terrain's (a
   catwalk, a tower).
+- `lair_replaces_at_once`: a new creature is on its way as soon as one dies, within `lair_creatures_respawn_delay`; without it only
+  when the corpse has gone (three to five minutes, looted 30 s). The Sennex' cave (`docs/HERO_OF_TATOOINE.md`).
 - `lair_slot_positions`: `x,y,z;x,y,z;...`, a spot for each wave slot
   (the Tusken bunker's King and his five guards).
 

@@ -432,7 +432,8 @@ def caves(ids):
         seconds = int(spot["seconds"])
         for name, value in (("lair_cell", spot["cell"]), ("lair_fix_position", 1), ("lair_invisible", 1), ("lair_wave_size", spot["size"]), ("lair_passive_waves", 3),
                             ("lair_respawn_delay", seconds * 1000), ("lair_creatures_max_spawn_distance", 0), ("lair_creatures_respawn_delay", seconds * 1000),
-                            ("lair_slot_positions", ";".join(places)), ("creature_xp", 0), ("creature_health", 1000), ("creature_strength", 1000), ("creature_constitution", 1000)):
+                            ("lair_slot_positions", ";".join(places)), ("creature_xp", 0), ("creature_health", 1000), ("creature_strength", 1000), ("creature_constitution", 1000),
+                            *([("lair_replaces_at_once", 1)] if spot["cave"] == "sennex" else [])):
             values.append((FIRST_LAIR_ATTRIBUTE + len(values), lair, name, value))
     rows = [(group, ids[kind]) for who, group in groups.items() for kind in dict.fromkeys(who.split())]
     print("-- the old keys of these tables point to tables that nothing fills any more")
@@ -507,6 +508,7 @@ def main():
     print("""INSERT IGNORE INTO attributes (name, internal, attribute_internal_description) VALUES
   ('no_trade', 1, 'It can''t be given away: not traded, sold or put anywhere but into his own inventory and bank'),
   ('no_wear', 1, 'Clothes and jewelry that last for ever: no wear from dying, nothing to insure'),
+  ('lair_replaces_at_once', 1, 'A lair''s creature is replaced as soon as it dies, not when its corpse has gone'),
   ('restore_ready', 1, 'The Mark of the Hero: before this time (seconds since 1970) it restores nobody');
 """)
     ids = npcs()
