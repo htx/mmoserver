@@ -20,6 +20,7 @@ internal sealed class Wanderer(string name, IReadOnlyList<Vector3> places, TimeS
             Vector3[] others = [.. places.Where(p => p != last)];
             Vector3 place = others.Length > 0 ? others[Random.Shared.Next(others.Length)] : places[0];
             last = place;
+            place = Even(place);
             Visit now = visit(place);
             Start(now);
             Log($"{name} at {place.X:0} {place.Z:0}");
@@ -30,6 +31,35 @@ internal sealed class Wanderer(string name, IReadOnlyList<Vector3> places, TimeS
             End(now);
             await Delay(Between(from, to));
         }
+    }
+
+    // Players told where they stood themselves: on the hill beside, or at the edge of a rock. The most
+    // even spot around, rather a near one.
+    private static Vector3 Even(Vector3 place)
+    {
+        (Vector3 Spot, float Bad) best = (place, Slope(place));
+        for (int i = 0; i < 48; i++)
+        {
+            float angle = MathF.Tau * i / 8, away = 5 * (1 + i / 8);
+            float x = place.X + MathF.Sin(angle) * away, z = place.Z + MathF.Cos(angle) * away;
+            Vector3 spot = new(x, World.GroundHeight(x, z), z);
+            if (Slope(spot) + away / 100 is var bad && bad < best.Bad)
+            {
+                best = (spot, bad);
+            }
+        }
+        return best.Spot;
+    }
+
+    private static float Slope(Vector3 spot)
+    {
+        float most = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = MathF.Tau * i / 8;
+            most = MathF.Max(most, MathF.Abs(World.GroundHeight(spot.X + MathF.Sin(angle) * 4, spot.Z + MathF.Cos(angle) * 4) - spot.Y) / 4);
+        }
+        return most;
     }
 
     private static TimeSpan Between(TimeSpan least, TimeSpan most) => least + (most - least) * Random.Shared.NextDouble();
