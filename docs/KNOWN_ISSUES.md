@@ -4292,7 +4292,7 @@ New (Dec 2026), `docs/HERO_OF_TATOOINE.md`, migration 246. The Squill Cave and t
 
 With it, for all scripts: NPCs that walk, that have a conversation with gaps filled in, that give up in a fight; containers, an intercom, things on a corpse that a script gives; a list window; an entry of its
 own in the menu of worn things (`docs/SCRIPTING.md`). **Things that can't be given away** (`no_trade`: skull, explosives, marks, ring) can't be traded or sold.
-Their owner puts them where he likes, into a bag or a house, but nobody else can take them from there, nor a bag with one in it: `no_trade_owner` has his id from the first time he moves them.
+Their owner puts them where he likes, into a bag or a house, but nobody else can take them from there, nor a bag with one in it: `no_trade_owner` has his id from the first time he moves them (migration 249).
 Tested with two players in a house: its other administrator gets neither a mark, nor the one in a backpack, nor the backpack; the owner gets all three back, also after a login.
 
 Tested on a server of its own with scripted players (their ways between the places were jumps, but for the way out of the cave):
