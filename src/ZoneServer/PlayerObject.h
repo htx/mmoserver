@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Trade.h"
 #include "MountObject.h"
 #include "PlayerEnums.h"
+#include "QuestJournal.h"
 #include "SurveyEvent.h"
 #include "SampleEvent.h"
 #include "LogOutEvent.h"
@@ -465,6 +466,7 @@ class PlayerObject : public CreatureObject
 
 
         uint32				mXpUpdateCounter;
+        QuestJournal		mQuestJournal;
 
         //Player Specific Buffs
 

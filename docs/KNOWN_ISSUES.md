@@ -4104,6 +4104,9 @@ finish it. No new quest comes with it.
 - **What is kept:** the step, counters, a time to wait for, when it was taken and finished, how often it was done. Loaded when a player comes into a zone, saved with each change.
 - **Rewards** (credits, things, experience, standing, a badge, a command) are paid with the step in one transaction, once.
 - **New for scripts:** experience, standing with any faction, badges, waypoints for a player.
+- **The client's quest journal** (player object, package 8) was always empty, and its fields had a wrong length and 22 bytes too many. It shows the
+  quests now that the client's own files describe. Which field is which was tried with the original client: 4 the completed rows, 5 the active ones, 6 the
+  quests of `datatables/questlist`.
 - **Standing** was written as the new amount; it is the change now, as with experience, so that two that change it at once don't undo each other.
 
 **Migration 230 and the ZoneServer with its scripts belong together.** Without the migration there are no quests, nothing else changes.
@@ -4117,6 +4120,7 @@ On a server of its own with scripted players:
 - Quests taken and finished as fast as they can be asked for while the zone was killed (`kill -9`) five times and its connections to the database were cut, 54 of them
   while they waited in the middle of a payment: always one credit for each quest done, and he sees them all.
 - Begun on Tatooine, finished on Naboo, known on Tatooine again. New scripts taken over by the running zone.
+- The original client (April 2005): its journal at login, after a reconnect and while quests change: taken, next task, done, gone.
 - Without the migration: login and everything else as before.
 
 Not tested: a real day's wait, a full server.

@@ -176,6 +176,7 @@ TEST_F(QuestsTest, AStepIsPaidWhenTheDatabaseHasIt) {
     EXPECT_EQ(-1, did());
     answer({{"1"}});
     EXPECT_EQ(1, did());
+    EXPECT_TRUE(paid("player_journal 33  quest/lf_safety1 1 0 0 1")) << done.back();
 
     tell("advance", 2);
     EXPECT_NE(std::string::npos, asked().find("sf_QuestStep(8589934593, 10, 1, 1, 'active', 2, 0, '[{")) << asked();

@@ -124,6 +124,8 @@ public static class QuestBook
         public readonly Quest Quest = new(row.Text(1));
         public readonly bool Repeatable = row.Int(2) != 0;
         public readonly TimeSpan Wait = TimeSpan.FromSeconds(row.Number(3));
+        public readonly string Row = row.Text(4);               // in the client's journal, "" for none
+        public readonly string List = row.Text(5);
         public readonly Dictionary<int, List<Reward>> Rewards = [];
     }
 
@@ -217,6 +219,7 @@ public static class QuestBook
             return;                                             // gone again
         }
         mPlayers[player] = mine;
+        ShowJournal(new Player(player));
         ScriptHost.Raise(new ScriptEvent("quests_loaded", player).With("active", mine.Values.Count(q => q.State == QuestState.Active)));
     }
 
@@ -419,12 +422,14 @@ public static class QuestBook
                 {
                     mine.Remove(quest.Quest.Name);
                 }
+                ShowJournal(player);
             }
             return null;
         });
 
     private static void Tell(Player player, Quest quest, string what, int from, int step)
     {
+        ShowJournal(player);
         ScriptHost.Raise(new ScriptEvent(what, player.Id).With("quest", quest.Name).With("from_step", from).With("step", step));
     }
 
@@ -498,6 +503,31 @@ public static class QuestBook
     }
 
     //=========================
+
+    // The client's quest journal has only the quests its own tables describe.
+    private static void ShowJournal(Player player)
+    {
+        List<string> active = [], completed = [], lists = [];
+        foreach (QuestProgress quest in Of(player).OrderBy(q => q.TakenAt))
+        {
+            bool on = quest.State == QuestState.Active;
+            if (Find(quest.Quest.Name) is not { } definition || !(on || quest.TimesDone > 0))
+            {
+                continue;
+            }
+            if (definition.Row != "")
+            {
+                (on ? active : completed).Add(definition.Row);
+            }
+            if (definition.List != "")
+            {
+                // its tasks are the steps; the ones before the current are done
+                int task = Math.Clamp(quest.Step - 1, 0, 15), before = (1 << task) - 1;
+                lists.Add($"{definition.List} {(on ? 1 << task : 0)} {(on ? before : before | 1 << task)} {(on ? 0 : 1)} {lists.Count + 1}");
+            }
+        }
+        Zone.Call("player_journal", player.Id, string.Join(' ', active), string.Join(' ', completed), string.Join(' ', lists));
+    }
 
     private static void Error(string text) => ScriptHost.Log(LogLevel.Error, text);
 }

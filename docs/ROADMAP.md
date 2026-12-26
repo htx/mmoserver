@@ -124,8 +124,8 @@ and friends (#21).
 8. **Content** (phase 4, on the script API from phase 3): quests, theme
    parks, points of interest, dungeons.
    The **quest manager** is done (Dec 2026, `docs/QUESTS.md`): one place that
-   keeps each player's quests, steps and counters and pays rewards
-   exactly once.
+   keeps each player's quests, steps and counters, pays rewards exactly once
+   and fills the client's quest journal.
    The theater managers' quest moves onto it next.
    Next: what quests need in the world (deliver, fetch, destroy, escort, talk
    to somebody, with targets of the player's own), then Jabba's Palace as the

@@ -542,6 +542,32 @@ const Named kFunctions[] = {
             gMessageLib->sendUpdateTransformMessage(player->getMount());
         }
     }},
+    // What the client's quest journal shows: rows that are on, rows that are done, and
+    // quests of the client's lists, each "name active completed done number".
+    {"player_journal", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(!player)
+        {
+            return;
+        }
+        QuestJournal journal;
+        std::istringstream active(in.text(1)), completed(in.text(2)), quests(in.text(3));
+        for(uint32 row; active >> row;)
+        {
+            QuestJournal::setRow(journal.active, row);
+        }
+        for(uint32 row; completed >> row;)
+        {
+            QuestJournal::setRow(journal.completed, row);
+        }
+        std::string name;
+        for(QuestJournal::Quest quest; quests >> name >> quest.active >> quest.completed >> quest.done >> quest.number;)
+        {
+            quest.crc = BString(name.c_str()).getCrc();
+            journal.quests.push_back(quest);
+        }
+        gMessageLib->sendQuestJournalUpdate(player, journal);
+    }},
     {"player_hud", [] (const Values& in, Answer&) {
         if(PlayerObject* player = in.as<PlayerObject>(0))
         {

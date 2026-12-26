@@ -62,6 +62,7 @@ class HouseObject;
 class FactoryObject;
 class ManufacturingSchematic;
 class PlayerObject;
+struct QuestJournal;
 class MovingObject;
 class MountObject;
 class MissionObject;
@@ -494,6 +495,7 @@ public:
 	bool				sendSchematicDeltasPLAY_9(PlayerObject* playerObject);
 	bool				sendUpdateXpTypes(SkillXpTypesList newXpTypes,uint8 remove,PlayerObject* playerObject);
 	bool				sendXpUpdate(uint32 xpType,PlayerObject* playerObject);
+	bool				sendQuestJournalUpdate(PlayerObject* playerObject,const QuestJournal& journal);
 	bool				sendFriendListPlay9(PlayerObject* playerObject);
 	bool				sendIgnoreListPlay9(PlayerObject* playerObject);
 	bool				sendUpdateCraftingStage(PlayerObject* playerObject);

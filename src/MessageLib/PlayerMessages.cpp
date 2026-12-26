@@ -147,6 +147,41 @@ bool MessageLib::sendBaselinesPLAY_6(PlayerObject* playerObject,PlayerObject* ta
 }
 
 //======================================================================================================================
+
+namespace
+{
+
+// A bit for each row of the client's quest table: the bytes, the bits, then themselves.
+void addQuestRows(MessageFactory* factory, const std::vector<uint8>& bits)
+{
+    factory->addUint32(bits.size());
+    factory->addUint32(bits.size() * 8);
+    for(uint8 byte : bits)
+    {
+        factory->addUint8(byte);
+    }
+}
+
+// All of them, in a delta too: the client forgets what isn't in it.
+void addJournalQuests(MessageFactory* factory, const QuestJournal& journal)
+{
+    factory->addUint32(journal.quests.size());
+    factory->addUint32(journal.updates);
+    for(const QuestJournal::Quest& quest : journal.quests)
+    {
+        factory->addUint8(0);
+        factory->addUint32(quest.crc);
+        factory->addUint64(0);
+        factory->addUint16(quest.active);
+        factory->addUint16(quest.completed);
+        factory->addUint8(quest.done ? 1 : 0);
+        factory->addUint32(quest.number);
+    }
+}
+
+}
+
+//======================================================================================================================
 //
 // Player Baselines Type 8
 // contain: xp, waypoints, forcebar, quests
@@ -203,7 +238,8 @@ bool MessageLib::sendBaselinesPLAY_8(PlayerObject* playerObject,PlayerObject* ta
         ++waypointIt;
     }
 
-    mMessageFactory->addUint32(76 + xpByteCount + waypointsByteCount);
+    const QuestJournal& journal = playerObject->mQuestJournal;
+    mMessageFactory->addUint32(50 + xpByteCount + waypointsByteCount + journal.active.size() + journal.completed.size() + journal.quests.size() * 22);
     mMessageFactory->addUint16(7);
 
     // xp list
@@ -260,21 +296,10 @@ bool MessageLib::sendBaselinesPLAY_8(PlayerObject* playerObject,PlayerObject* ta
     // max force
     mMessageFactory->addUint32(playerObject->getHam()->getMaxForce());
 
-    // unknown
-    mMessageFactory->addUint32(5);
-    mMessageFactory->addUint64(20);
-    mMessageFactory->addUint8(0);
-    mMessageFactory->addUint32(5);
-    mMessageFactory->addUint64(14);
-    mMessageFactory->addUint8(0);
-
-    // quest list
-    mMessageFactory->addUint64(0);
-
-    mMessageFactory->addUint32(0);
-    mMessageFactory->addUint64(0);
-    mMessageFactory->addUint32(0);
-    mMessageFactory->addUint16(0);
+    // the quest journal
+    addQuestRows(mMessageFactory, journal.completed);
+    addQuestRows(mMessageFactory, journal.active);
+    addJournalQuests(mMessageFactory, journal);
 
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetObject->getAccountId(), CR_Client, 5);
 
@@ -781,6 +806,56 @@ bool MessageLib::sendXpUpdate(uint32 xpType,PlayerObject* playerObject)
     mMessageFactory->addUint8(2);
     mMessageFactory->addString(xpTypeName);
     mMessageFactory->addInt32(playerObject->getXpAmount(xpType));
+
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
+
+    return(true);
+}
+
+//======================================================================================================================
+//
+// Player Deltas Type 8
+// update: the quest journal
+//
+
+bool MessageLib::sendQuestJournalUpdate(PlayerObject* playerObject,const QuestJournal& journal)
+{
+    QuestJournal& shown = playerObject->mQuestJournal;
+    const bool completed = shown.completed != journal.completed;
+    const bool active = shown.active != journal.active;
+    const bool quests = shown.quests != journal.quests;
+    const uint32 updates = shown.updates + (quests ? 1 : 0);
+    shown = journal;
+    shown.updates = updates;
+
+    if(!(playerObject->isConnected()) || !(completed || active || quests))
+        return(false);
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDeltasMessage);
+    mMessageFactory->addUint64(playerObject->getPlayerObjId());
+    mMessageFactory->addUint32(opPLAY);
+    mMessageFactory->addUint8(8);
+
+    mMessageFactory->addUint32(2 + (completed ? 10 + shown.completed.size() : 0) + (active ? 10 + shown.active.size() : 0)
+        + (quests ? 10 + shown.quests.size() * 22 : 0));
+    mMessageFactory->addUint16(completed + active + quests);
+
+    if(completed)
+    {
+        mMessageFactory->addUint16(4);
+        addQuestRows(mMessageFactory, shown.completed);
+    }
+    if(active)
+    {
+        mMessageFactory->addUint16(5);
+        addQuestRows(mMessageFactory, shown.active);
+    }
+    if(quests)
+    {
+        mMessageFactory->addUint16(6);
+        addJournalQuests(mMessageFactory, shown);
+    }
 
     (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
 

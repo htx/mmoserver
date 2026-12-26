@@ -110,6 +110,25 @@ can't be taken, and the zone's log has the name.
 
 Changed definitions and rewards are read when a zone starts, or when it takes over new scripts.
 
+## The client's journal
+
+The original client (April 2005) shows two kinds of quests, and only those in its own files. Others have
+messages, waypoints and mails, as the theater managers' had.
+
+- `journal_row`: a row of `datatables/player/quests` (188, nearly all of them the Force-sensitive village's).
+- `journal_list`: a quest of `datatables/questlist` (`quest/lf_safety1`), with its tasks from
+  `datatables/questtask`: step 1 is the first task, step 2 the second, up to 16.
+
+Player object, package 8, after the maximum of the force, as the original client reads it:
+
+| Field | | |
+|---|---|---|
+| 4 | rows that are **completed** | int32 bytes, int32 bits, the bytes; the lowest bit of a byte first |
+| 5 | rows that are **on** | the same |
+| 6 | quests of the lists | int32 how many, int32 changes, for each: a byte 0, uint32 crc of the name, int64 (0), uint16 tasks that are on, uint16 tasks that are completed (a bit each), a byte 1 when it is done, int32 a number that rises with each quest |
+
+A delta has the whole field, also of 6: a quest that isn't in it is gone from the journal.
+
 ## Trying things out
 
 `script/dev/quest_tool.cs` (`config_zone_scripts`, not for live servers) does by chat what scripts do: "quest start NAME",
