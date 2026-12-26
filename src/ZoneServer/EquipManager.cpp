@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ZoneServer/AttachmentManager.h"
 #include "ZoneServer/CombatManager.h"
+#include "ZoneServer/FactionManager.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/Inventory.h"
@@ -402,13 +403,9 @@ bool EquipManager::CheckEquipable(Object* object)
         return(false);
     }
 
-    // then faction
-    filter1 = item->getEquipRestrictions() & 0xF0000;
-
-    if((filter1 == 0x10000 && strcmp(owner->getFaction().getAnsi(),"rebel") != 0)
-            || (filter1 == 0x20000 && strcmp(owner->getFaction().getAnsi(),"imperial") != 0))
+    // then the side they are on
+    if(!gFactionManager->mayWear(owner, item->getItemType()))
     {
-        gMessageLib->SendSystemMessage(L"You can't equip this item.", owner);
         return(false);
     }
 

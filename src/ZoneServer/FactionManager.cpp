@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <cwctype>
 #include <cwchar>
 #include <memory>
+#include <set>
 
 #include "Utils/logger.h"
 
@@ -43,7 +44,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "ZoneServer/CharSheetManager.h"
+#include "ZoneServer/ContainerManager.h"
 #include "ZoneServer/CreatureObject.h"
+#include "ZoneServer/EquipManager.h"
+#include "ZoneServer/Faction.h"
+#include "ZoneServer/Item.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/Inventory.h"
@@ -129,6 +134,18 @@ FactionManager::FactionManager(Database* database, const Settings& settings)
         mDatabase->destroyResult(result);
     }
     LOG(INFO) << "FactionManager: " << mPerkItems.size() << " requisition items";
+    // without migration 254 everybody may wear everything
+    if (DatabaseResult* result = mDatabase->executeSynchSql("SELECT item_type, side, status, stays_on FROM %s.wear_rules", mDatabase->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            std::unique_ptr<sql::ResultSet>& rows = result->getResultSet();
+            mWearRules[rows->getUInt(1)] = ::common::WearRule{std::string(rows->getString(2).c_str()),
+                rows->getString(3) == "special_forces" ? ::common::kFactionOvert : ::common::kFactionCovert, rows->getInt(4) != 0};
+        }
+        mDatabase->destroyResult(result);
+    }
+    LOG(INFO) << "FactionManager: " << mWearRules.size() << " kinds of things only members may wear";
     if (DatabaseResult* result = mDatabase->executeSynchSql(
             "SELECT imperial, rebel FROM %s.gcw_score WHERE planet_id = %u", mDatabase->galaxy(), gWorldManager->getZoneId()))
     {
@@ -592,7 +609,71 @@ void FactionManager::process()
         if (PlayerObject* player = const_cast<PlayerObject*>(it->second))
         {
             applyDue(player);
+            _takeOff(player);
         }
+    }
+}
+
+// "You must be an Overt or Covert member ...", or that they have to be declared.
+void FactionManager::_tellWearRule(PlayerObject* player, const ::common::WearRule& rule)
+{
+    const bool member = rule.side == player->getFaction().getAnsi();
+    if (member && rule.least == ::common::kFactionOvert)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("faction_recruiter", "must_be_declared"), player);
+        return;
+    }
+    gMessageLib->SendSystemMessage(::common::OutOfBand("faction_recruiter", "must_be_faction_member", L"", L"", factionName(rule.side)), player);
+}
+
+bool FactionManager::mayWear(PlayerObject* player, uint32 itemType)
+{
+    const auto rule = mWearRules.find(itemType);
+    if (rule == mWearRules.end() || ::common::MayWear(rule->second, factionSideOf(player)))
+    {
+        return true;
+    }
+    _tellWearRule(player, rule->second);
+    return false;
+}
+
+// The status can change in many ways, and before a login: so it is looked at here and not where it changes. The things are saved
+// as lying in the inventory one by one; if the zone goes down before that, they come off at the next login.
+void FactionManager::_takeOff(PlayerObject* player)
+{
+    Inventory* inventory = player->getInventory();
+    if (mWearRules.empty() || !inventory || !player->isConnected() || !player->getReady())
+    {
+        return;
+    }
+    const ::common::FactionSide wearer = factionSideOf(player);
+    const std::unique_ptr<ObjectList> worn(player->getEquipManager()->getEquippedObjects());
+    std::set<Object*> forbidden;            // one that takes several slots is in the list more than once
+    const ::common::WearRule* broken = nullptr;
+    for (Object* object : *worn)
+    {
+        Item* item = dynamic_cast<Item*>(object);
+        const auto rule = item ? mWearRules.find(item->getItemType()) : mWearRules.end();
+        if (rule != mWearRules.end() && !rule->second.stays && !::common::MayWear(rule->second, wearer))
+        {
+            forbidden.insert(object);
+            broken = &rule->second;
+        }
+    }
+    for (Object* object : forbidden)
+    {
+        if (!player->getEquipManager()->unEquipItem(object))
+        {
+            continue;
+        }
+        object->setParentIdIncDB(inventory->getId());
+        inventory->addObjectSecure(object);
+        gContainerManager->updateObjectPlayerRegistrations(inventory, player, object, 0xffffffff);
+        LOG(INFO) << "Player " << player->getId() << " may not wear " << object->getId() << " any more: into the inventory";
+    }
+    if (broken)
+    {
+        _tellWearRule(player, *broken);
     }
 }
 

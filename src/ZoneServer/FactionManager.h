@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <map>
 #include <vector>
 
+#include "Common/FactionRules.h"
 #include "Utils/typedefs.h"
 #include "ZoneServer/UICallback.h"
 
@@ -154,7 +155,11 @@ public:
     // How much of that the cap or the floor leaves.
     int32 standingRoom(PlayerObject* player, uint32 factionId, int32 points);
 
-    // Applies timed changes that are due, for the players in the zone
+    // Whether the player's side and status let them put this kind of thing on (wear_rules); tells them if not.
+    bool mayWear(PlayerObject* player, uint32 itemType);
+
+    // Applies timed changes that are due, for the players in the zone, and
+    // takes off what they may not wear any more
     // (from the world's 1 s update; every second).
     void process();
     // Applies a player's due change (also on login).
@@ -178,12 +183,16 @@ private:
     void _save(PlayerObject* player);
     // Tells the player and everyone around how they now stand.
     void _refresh(PlayerObject* player);
+    void _tellWearRule(PlayerObject* player, const common::WearRule& rule);
+    // Into the inventory, even if that is full.
+    void _takeOff(PlayerObject* player);
 
     static FactionManager* mSingleton;
 
     Database*           mDatabase;
     Settings            mSettings;
     std::vector<Rank>   mRanks;
+    std::map<uint32, common::WearRule> mWearRules;      // by item type
     // Training: the experience types offered, then the one picked, by player.
     std::map<uint64, std::vector<uint32>> mTrainingChoices;
     std::map<uint64, uint32>             mTrainingType;

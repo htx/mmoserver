@@ -69,6 +69,17 @@ inline bool AreFactionEnemies(const FactionSide& a, const FactionSide& b) {
     return true;
 }
 
+// Who may put on a kind of thing (table wear_rules, docs/FACTIONS.md, "What only members may wear").
+struct WearRule {
+    std::string side;
+    uint8_t     least;      // FactionStatus: covert, or only overt
+    bool        stays;      // it stays on when that is over, but can't be put on again
+};
+
+inline bool MayWear(const WearRule& rule, const FactionSide& wearer) {
+    return wearer.faction == rule.side && wearer.status >= rule.least;
+}
+
 }  // namespace common
 
 #endif  // SRC_COMMON_FACTION_RULES_H_

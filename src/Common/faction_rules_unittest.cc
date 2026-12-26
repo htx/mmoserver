@@ -62,6 +62,18 @@ TEST(FactionRulesTest, PlayersOnlyWhenBothOvert) {
     EXPECT_TRUE(AreFactionEnemies(Player("rebel", kFactionOvert), Player("imperial", kFactionOvert)));
 }
 
+TEST(FactionRulesTest, WhatOnlyMembersMayWear) {
+    const common::WearRule armor{"imperial", kFactionCovert, false};
+    const common::WearRule suit{"imperial", kFactionOvert, false};
+    EXPECT_FALSE(MayWear(armor, Player("neutral", kFactionOnLeave)));
+    EXPECT_FALSE(MayWear(armor, Player("rebel", kFactionOvert)));
+    EXPECT_FALSE(MayWear(armor, Player("imperial", kFactionOnLeave)));
+    EXPECT_TRUE(MayWear(armor, Player("imperial", kFactionCovert)));
+    EXPECT_TRUE(MayWear(armor, Player("imperial", kFactionOvert)));
+    EXPECT_FALSE(MayWear(suit, Player("imperial", kFactionCovert)));
+    EXPECT_TRUE(MayWear(suit, Player("imperial", kFactionOvert)));
+}
+
 TEST(FactionRulesTest, NpcsOfOppositeSidesAreEnemies) {
     EXPECT_TRUE(AreFactionEnemies(Npc("imperial"), Npc("rebel")));
 }
