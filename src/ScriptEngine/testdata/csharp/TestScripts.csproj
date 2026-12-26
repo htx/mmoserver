@@ -10,6 +10,8 @@
     <Compile Include="../../../../data/script/medicine/rules.cs" />
     <Compile Include="../../../../data/script/tutorial/*.cs" />
     <Compile Include="../../../../data/script/quests/jobs.cs" />
+    <Compile Include="../../../../data/script/quests/hero_of_tatooine.cs" />
+    <Compile Include="../../../../data/script/quests/hero/*.cs" />
     <ProjectReference Include="../../../Scripting/Mmo.Scripting.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>
 </Project>

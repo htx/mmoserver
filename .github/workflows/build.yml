@@ -220,6 +220,10 @@ jobs:
         if: matrix.mariadb == '10.11'
         run: /usr/bin/python3 mmoserverdb/tests/loot_rates_test.py build/loot/bin/loot_odds --host "$DB_HOST"
 
+      - name: Check that all of Hero of Tatooine is there
+        if: matrix.mariadb == '10.11'
+        run: /usr/bin/python3 mmoserverdb/tests/hero_test.py --host "$DB_HOST" --port 3306
+
   linux-vcpkg:
     name: Linux debug (vcpkg)
     runs-on: ubuntu-24.04

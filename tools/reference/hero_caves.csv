@@ -1,0 +1,63 @@
+cave,room,cell,x,y,z,who,size,seconds
+squill,r1,7125560,1.2,-20.4,-15.1,young young,2,300
+squill,r1,7125560,-0.8,-10.3,2.9,young,1,300
+squill,r2,7125561,-23.2,-29.7,-23.1,young young squill_hunter,3,300
+squill,r2,7125561,-13.2,-30.6,-45.1,squill_hunter squill_hunter,2,300
+squill,r2,7125561,-41.2,-33.9,-13.1,young young,2,300
+squill,r3,7125562,-44.6,-30.0,-44.4,squill_hunter squill_hunter,2,300
+squill,r4,7125563,-64.4,-45.0,-20.2,squill_hunter female,2,300
+squill,r5,7125564,-77.2,-46.8,-60.9,female,1,300
+squill,r5,7125564,-67.2,-30.5,-44.9,squill_hunter,1,300
+squill,r6,7125565,-97.6,-51.7,-60.9,female mountain,2,300
+squill,r6,7125565,-139.6,-49.5,-60.9,mountain,1,300
+squill,r8,7125567,-162.8,-49.8,-44.9,female mountain,2,300
+squill,r9,7125568,-80.0,-71.9,-113.8,mountain guardian,2,300
+squill,r9,7125568,-102.0,-70.0,-113.8,mountain,1,300
+squill,r10,7125569,-167.2,-49.6,-63.7,female,1,300
+squill,r10,7125569,-169.2,-49.7,-83.7,mountain,1,300
+squill,r11,7125570,-133.4,-53.9,-84.9,mountain,1,300
+squill,r11,7125570,-111.4,-54.5,-84.9,female,1,300
+squill,r12,7125571,-171.8,-53.6,-114.6,mountain female,2,300
+squill,r14,7125573,-82.0,-57.5,-80.2,squill_hunter,1,300
+squill,r16,7125575,-115.1,-58.5,-30.5,female,1,300
+squill,r18,7125577,-134.4,-57.6,-24.9,squill_hunter,1,300
+squill,r19,7125578,17.9,-22.9,-24.9,young young,2,300
+squill,r19,7125578,15.9,-33.4,-54.9,squill_hunter,1,300
+squill,r20,7125579,7.9,-67.1,-70.5,squill_hunter female,2,300
+squill,r20,7125579,-12.1,-35.0,-70.5,squill_hunter squill_hunter,2,300
+squill,r21,7125580,-27.4,-35.8,-70.9,squill_hunter,1,300
+squill,r22,7125581,-21.1,-43.6,-92.5,female,1,300
+squill,r22,7125581,-51.1,-49.0,-102.5,mountain female,2,300
+squill,r22,7125581,-27.1,-68.1,-108.5,mountain,1,300
+squill,r23,7125582,-131.3,-54.5,-116.9,female,1,300
+squill,r24,7125583,-106.4,-67.0,-136.8,mountain,1,300
+squill,r25,7125584,-49.8,-68.3,-135.5,mountain guardian,2,300
+squill,r25,7125584,-77.8,-67.3,-135.5,guardian,1,300
+squill,r26,7125585,0.0,-71.1,-108.6,female mountain,2,300
+squill,r26,7125585,4.0,-68.0,-88.6,squill_hunter,1,300
+squill,r28,7125587,-49.2,-66.8,-181.6,guardian guardian,2,300
+squill,r28,7125587,-79.2,-66.0,-183.6,guardian mountain,2,300
+squill,r28,7125587,-65.2,-65.7,-157.6,guardian,1,300
+squill,r29,7125588,-54.0,-66.1,-210.9,guardian guardian,2,300
+squill,r29,7125588,-63.5,-66.4,-236.0,malignant,1,300
+sennex,r1,5995565,-10.1,-7.0,-7.4,lookout,1,20
+sennex,r1,5995565,21.9,-27.8,-9.4,lookout lookout,2,20
+sennex,r2,5995566,49.2,-48.0,-19.5,lookout warder guard,3,20
+sennex,r2,5995566,47.2,-48.3,-61.5,slaver warder,2,20
+sennex,r2,5995566,25.2,-42.8,-67.5,warder,1,20
+sennex,r2,5995566,53.2,-68.0,-43.5,guard,1,30
+sennex,r3,5995567,79.4,-70.3,-43.7,guard sennex_hunter,2,30
+sennex,r3,5995567,87.4,-62.3,-17.7,sennex_hunter warder,2,30
+sennex,r3,5995567,67.4,-56.7,-13.7,slaver,1,30
+sennex,r4,5995568,70.4,-75.1,-62.4,slavemaster guard,2,45
+sennex,r4,5995568,90.4,-76.7,-62.4,slaver,1,45
+sennex,r5,5995569,83.9,-78.0,-96.2,sennex_hunter,1,60
+sennex,r5,5995569,93.9,-66.2,-116.2,warder,1,60
+sennex,r6,5995570,62.8,-66.5,-133.9,slaver,1,60
+sennex,r7,5995571,86.3,-66.8,-138.0,slavemaster,1,120
+sennex,r8,5995572,138.1,-67.3,-92.3,warder,1,120
+sennex,r8,5995572,140.1,-66.5,-122.3,lookout,1,120
+sennex,r10,5995574,51.1,-48.9,-101.4,beetle beetle,2,60
+sennex,r10,5995574,51.1,-51.3,-81.4,beetle,1,60
+sennex,r5,5995569,87.9,-46.4,-112.2,beetle beetle,2,60
+sennex,r11,5995575,91.0,-46.4,-134.0,beetle,1,60
