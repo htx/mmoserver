@@ -124,7 +124,9 @@ protected:
         if (asked().find("quest_definitions") != std::string::npos) {
             answer({{"10", "hunt", "0", "0", "33", "quest/lf_safety1"}, {"11", "broken", "0", "0", "NULL", "NULL"},
                     {"12", "job_1", "0", "0", "NULL", "NULL"}, {"13", "job_2", "0", "0", "NULL", "NULL"}, {"14", "job_3", "0", "0", "NULL", "NULL"},
-                    {"15", "war_1", "0", "0", "NULL", "NULL"}, {"16", "war_2", "0", "0", "NULL", "NULL"}});
+                    {"15", "war_1", "0", "0", "NULL", "NULL"}, {"16", "war_2", "0", "0", "NULL", "NULL"},
+                    {"17", "smith_1", "0", "0", "NULL", "NULL"}, {"18", "miner_1", "0", "0", "NULL", "NULL"}, {"19", "baker_1", "0", "0", "NULL", "NULL"},
+                    {"20", "records", "0", "0", "NULL", "NULL"}});
             ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
             answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0", "0"},
                     {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0", "0"},
@@ -430,17 +432,24 @@ protected:
         ASSERT_TRUE(running);
         tick();
         if (asked().find("quest_series") != std::string::npos) {
-            answer({{"test", "jabba", "-1000", "500", "0", "0", "0", "home", "900", "done", kHere, "0", "0", "0"},
+            answer({{"test", "jabba", "-1000", "500", "0", "0", "0", "home", "900", "done", kHere, "0", "0", "0", "0", "", "850", "1250", "", "0"},
                     // only for rebels; its second giver is on another planet
-                    {"war", "rebel", "0", "600", "0", "0", "0", "@war:return", "910", "done", kHere, "1", "5", "6"}});
+                    {"war", "rebel", "0", "600", "0", "0", "0", "@war:return", "910", "done", kHere, "1", "5", "6", "0", "", "850", "1250", "", "0"},
+                    // people in a town, each by himself: the baker after the miner; their records can be cleared once
+                    {"smith", "", "0", "0", "0", "0", "0", "@smith:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9"},
+                    {"miner", "", "0", "0", "0", "0", "0", "@miner:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9"},
+                    {"baker", "", "0", "0", "0", "0", "0", "@baker:return", "0", "done", kHere, "0", "0", "0", "1", "miner", "400", "1100", "", "0"}});
             answer({{"1", "test", "1", "901", "texts/one", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"2", "test", "2", "902", "texts/two", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
-                    {"3", "war", "1", "911", "texts/three", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"4", "war", "2", "912", "texts/four", "99", "700", "0", "0", "0", "@war:return"}});
+                    {"3", "war", "1", "911", "texts/three", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"4", "war", "2", "912", "texts/four", "99", "700", "0", "0", "0", "@war:return"},
+                    {"5", "smith", "1", "921", "texts/smith", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"6", "miner", "1", "922", "texts/miner", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
+                    {"7", "baker", "1", "923", "texts/baker", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}});
             const auto job = [] (const char* name, const char* giver, const char* number, const char* kind, const char* brings, const char* page) {
                 return std::vector<std::string>{name, giver, number, kind, "5", "", "0", "0", "0", "0", "", brings[0] == '0' ? "0" : "9", brings, "0", "0", "there", "0",
-                                                "0", "0", "0", "", page, "0", ""};
+                                                "0", "0", "0", "", page, "0", "", "0", "NULL", "NULL"};
             };
             answer({job("job_1", "1", "1", "kill", "0", "0"), job("job_2", "1", "2", "take", "3015", "0"), job("job_3", "2", "1", "kill", "0", "0"),
-                    job("war_1", "3", "1", "take", "3015", "20"), job("war_2", "4", "1", "kill", "0", "0")});
+                    job("war_1", "3", "1", "take", "3015", "20"), job("war_2", "4", "1", "kill", "0", "0"),
+                    job("smith_1", "5", "1", "kill", "0", "0"), job("miner_1", "6", "1", "kill", "0", "0"), job("baker_1", "7", "1", "kill", "0", "0")});
             answer({{"test", "501", "1", "@warning", "0", "0", "0", "500", "0", "0", ""}, {"war", "601", "0", "@members", "0", "0", "0", "600", "1", "1", ""}});
         }
     }
@@ -459,6 +468,12 @@ protected:
     static std::vector<std::string> quest(const char* id, const char* state, const char* step) {
         const std::string done = std::string(state) == "done" ? "1" : "0";
         return {id, state, step, "0", "5", "0", "1", done, "0"};
+    }
+
+    int64_t answered(uint64_t conversation, int64_t what, int64_t page) {
+        int64_t next = page;
+        scripts().ask(ScriptQuestion::Answered, {4711, kPlayer, conversation, static_cast<uint64_t>(what), static_cast<uint64_t>(page)}, next);
+        return next;
     }
 
     int standing = 0;
@@ -513,6 +528,36 @@ TEST_F(JobsTest, GiversOnOtherPlanets) {
     EXPECT_EQ(5, greeting(910));
     enter({quest("15", "done", "2"), quest("16", "done", "2")});
     EXPECT_EQ(2, greeting(910));
+}
+
+// Whoever works for somebody in a town has to leave him before another one has work for him.
+TEST_F(JobsTest, OneEmployerAtATime) {
+    enter({quest("17", "active", "1")});
+    EXPECT_EQ(5, greeting(921));            // still at it
+    EXPECT_EQ(7 + 4, greeting(922));        // he works for the smith
+    EXPECT_EQ(7 + 1, greeting(923));        // first the miner's
+    EXPECT_EQ(1, greeting(901));            // a theme park doesn't mind
+    EXPECT_EQ(1, answered(922, 50, 1));     // he leaves the smith
+    EXPECT_NE(std::string::npos, asked().find("(8589934593, 17, 1")) << asked();
+    answer({{"1"}});
+    EXPECT_EQ(1, greeting(922));
+    EXPECT_EQ(1, greeting(921));
+
+    enter({quest("12", "active", "1")});
+    EXPECT_EQ(1, greeting(921));            // nor do they mind a theme park
+    enter({quest("18", "done", "2")});
+    EXPECT_EQ(1, greeting(921));
+    EXPECT_EQ(7 + 2, greeting(922));        // he has no more
+    EXPECT_EQ(1, greeting(923));
+}
+
+TEST_F(JobsTest, RecordsAreClearedOnce) {
+    enter();
+    EXPECT_EQ(1, greeting(940));            // nothing to clear
+    enter({quest("17", "done", "2")});
+    EXPECT_EQ(2, greeting(940));
+    enter({quest("17", "done", "2"), quest("20", "done", "1")});
+    EXPECT_EQ(9, greeting(940));            // he has decided
 }
 
 TEST_F(JobsTest, HasToBringWhatItWasAbout) {

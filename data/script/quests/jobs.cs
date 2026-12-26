@@ -25,8 +25,8 @@ public enum JobKind
 }
 
 /// <summary>
-/// Jobs that one giver after the other hands out, as in a theme park (docs/JABBA.md, docs/FACTION_PARKS.md):
-/// each job is a quest, the tables quest_series, quest_givers and quest_jobs say what is to be done, and
+/// Jobs that one giver after the other hands out, as in a theme park (docs/JABBA.md, docs/FACTION_PARKS.md), or that
+/// somebody in a town has all by himself, a series of his own (docs/GIVERS.md): each job is a quest, the tables quest_series, quest_givers and quest_jobs say what is to be done, and
 /// the givers and those they send to speak from the client's own texts. Givers of one series can stand on several
 /// planets; a job is done on its giver's.
 /// </summary>
@@ -42,8 +42,10 @@ public sealed class Jobs : Script
     private const ulong PlaceX = 1, PlaceZ = 2;
     private const int Offset = 10000;
 
-    // How far off a job is, from where its givers are, and how near one comes before anybody is there.
-    private const float Nearest = 850, Furthest = 1250, InSight = 120, BuildingInSight = 350;
+    // How near one comes to a job before anybody is there.
+    private const float InSight = 120, BuildingInSight = 350;
+    // Where there is no such place, not even in the open ground that belongs to a town: as much further.
+    private const float Further = 800;
     // Those of the group who are so near count too.
     private const float WithHim = 80;
     // How near he is when his client hears of a door into the open, and how far when it has forgotten it.
@@ -55,11 +57,22 @@ public sealed class Jobs : Script
     {
         Take = 47,
         GiveUp = 48,
-        Reset = 49
+        Reset = 49,
+        LeaveOther = 50,
+        KeepFile = 51
     }
 
     internal sealed record Series(string Name, string Faction, int Standing, bool Members, House Home, string Done)
     {
+        /// <summary>Whoever works for one of these works for no other of them at the same time.</summary>
+        public bool Single { get; init; }
+
+        /// <summary>The series that has to be done before; "" if none.</summary>
+        public string After { get; init; } = "";
+
+        /// <summary>How far off its jobs are, from where its givers are.</summary>
+        public float Nearest { get; init; }
+        public float Furthest { get; init; }
         public List<Job> Jobs { get; } = [];                // in their order
         public List<Room> Rooms { get; } = [];              // those here
     }
@@ -95,6 +108,8 @@ public sealed class Jobs : Script
         public (int Family, int Type) Carries { get; init; }// to the target
         public string Waypoint { get; init; } = "";
         public string Back { get; init; } = "";             // the waypoint to the giver
+        public int More { get; init; }                      // what the target says when he is asked again
+        public Vector2? At { get; init; }                   // where it is, if that is always the same place
         public int Seconds { get; init; }
         public House Home => Giver.Home;
 
@@ -112,17 +127,31 @@ public sealed class Jobs : Script
     protected override async Task Run()
     {
         Db.Name series = Db.Table("quest_series"), givers = Db.Table("quest_givers"), jobs = Db.Table("quest_jobs"), rooms = Db.Table("quest_series_rooms");
+        // Those of other planets too where nobody works for two at once. Without migration 256 the last ones are those of `without`.
+        List<(int Conversation, Keeper Keeper, Series Series)> keepers = [];
         foreach (Row row in await Db.Query($"""
-            SELECT series, faction, standing, building_id, x, y, z, home_name, keeper_conversation, done_message, planet_id, members, keeper_partly, keeper_stranger
-              FROM {series} s WHERE planet_id = {World.PlanetId} OR EXISTS (SELECT 1 FROM {givers} g WHERE g.series = s.series AND g.planet_id = {World.PlanetId})
+            SELECT s.series, s.faction, s.standing, s.building_id, s.x, s.y, s.z, s.home_name, s.keeper_conversation, s.done_message, s.planet_id, s.members, s.keeper_partly, s.keeper_stranger,
+                   (SELECT single FROM {series} k WHERE k.series = s.series), (SELECT needs FROM {series} k WHERE k.series = s.series),
+                   (SELECT nearest FROM {series} k WHERE k.series = s.series), (SELECT furthest FROM {series} k WHERE k.series = s.series),
+                   (SELECT keeper_quest FROM {series} k WHERE k.series = s.series), (SELECT keeper_over FROM {series} k WHERE k.series = s.series)
+              FROM (SELECT 0 AS single, '' AS needs, 850 AS nearest, 1250 AS furthest, '' AS keeper_quest, 0 AS keeper_over) without INNER JOIN {series} s
             """))
         {
-            Series read = mSeries[row.Text(0)] = new Series(row.Text(0), row.Text(1), row.Int(2), row.Int(11) != 0,
-                new House((uint)row.Id(10), row.Id(3), Vector(row, 4), row.Text(7)), row.Text(9));
-            if (read.Home.IsHere)
+            Series read = new(row.Text(0), row.Text(1), row.Int(2), row.Int(11) != 0, new House((uint)row.Id(10), row.Id(3), Vector(row, 4), row.Text(7)), row.Text(9))
             {
-                Converse(row.Int(8), new Keeper(this, read) { Partly = row.Int(12), Stranger = row.Int(13) });
+                Single = row.Int(14) != 0, After = row.Text(15), Nearest = (float)row.Number(16), Furthest = (float)row.Number(17)
+            };
+            mSeries[read.Name] = read;
+            if (read.Home.IsHere && row.Int(8) != 0)
+            {
+                keepers.Add((row.Int(8), new Keeper(this) { Partly = row.Int(12), Stranger = row.Int(13), Once = row.Text(18) is { Length: > 0 } once ? new Quest(once) : null, Over = row.Int(19) }, read));
             }
+        }
+        // One keeper can have the records of several series.
+        foreach (IGrouping<int, (int Conversation, Keeper Keeper, Series Series)> one in keepers.GroupBy(k => k.Conversation))
+        {
+            one.First().Keeper.Series.AddRange(one.Select(k => k.Series));
+            Converse(one.Key, one.First().Keeper);
         }
         if (mSeries.Count == 0)
         {
@@ -144,8 +173,9 @@ public sealed class Jobs : Script
         }
         foreach (Row row in await Db.Query($"""
             SELECT q.name, j.giver_id, j.number, j.kind, j.target, j.target_name, j.helper, j.helpers, j.all_die, j.speaks, j.stranger,
-                   j.brings_family, j.brings_type, j.carries_family, j.carries_type, j.waypoint, j.seconds, j.other, j.others, j.waits, j.not_it, j.not_it_page, j.says_arrived, j.back
-              FROM {jobs} j INNER JOIN {Db.Table("quest_definitions")} q ON (q.quest_id = j.quest_id)
+                   j.brings_family, j.brings_type, j.carries_family, j.carries_type, j.waypoint, j.seconds, j.other, j.others, j.waits, j.not_it, j.not_it_page, j.says_arrived, j.back,
+                   (SELECT more FROM {jobs} k WHERE k.quest_id = j.quest_id), (SELECT at_x FROM {jobs} k WHERE k.quest_id = j.quest_id), (SELECT at_z FROM {jobs} k WHERE k.quest_id = j.quest_id)
+              FROM (SELECT 0 AS more, NULL AS at_x, NULL AS at_z) without INNER JOIN {jobs} j INNER JOIN {Db.Table("quest_definitions")} q ON (q.quest_id = j.quest_id)
               INNER JOIN {givers} g ON (g.giver_id = j.giver_id) ORDER BY g.series, g.place, j.number
             """))
         {
@@ -156,7 +186,8 @@ public sealed class Jobs : Script
                     Target = row.Id(4), TargetName = row.Text(5), Helper = row.Id(6), Helpers = row.Int(7), All = row.Int(8) != 0, Speaks = row.Int(9) != 0,
                     Stranger = row.Text(10), Brings = (row.Int(11), row.Int(12)), Carries = (row.Int(13), row.Int(14)), Waypoint = row.Text(15), Seconds = row.Int(16),
                     Other = row.Id(17), Others = row.Int(18), Waits = row.Int(19) != 0, NotIt = row.Text(20), NotItPage = row.Int(21), SaysArrived = row.Int(22) != 0,
-                    Back = row.Text(23) is { Length: > 0 } back ? back : giver.Home.Name
+                    Back = row.Text(23) is { Length: > 0 } back ? back : giver.Home.Name, More = row.Int(24),
+                    At = row.IsNull(25) ? null : new Vector2((float)row.Number(25), (float)row.Number(26))
                 });
             }
         }
@@ -217,6 +248,13 @@ public sealed class Jobs : Script
     // Whom a giver talks work with.
     private static bool IsWelcome(Player player, Series series) => series.Faction == "" || player.Standing(series.Faction) >= series.Standing;
 
+    // Whether he has done what comes before.
+    private bool IsReadyFor(Player player, Series series) => series.After == "" || (mSeries.GetValueOrDefault(series.After) is { } before && Next(player, before) == null);
+
+    // Whom else he works for, wherever that is.
+    private IEnumerable<Job> ForOthers(Player player, Series series) => !series.Single ? []
+        : mSeries.Values.Where(s => s.Single && s != series).SelectMany(s => s.Jobs).Where(j => j.Quest.StepOf(player) > 0);
+
     // The jobs that he is at here.
     private IEnumerable<Job> At(Player player) => mSeries.Values.SelectMany(s => s.Jobs).Where(j => j.Home.IsHere && IsAtWork(player, j));
 
@@ -264,7 +302,11 @@ public sealed class Jobs : Script
         {
             return known;
         }
-        if (World.ClearGround(job.Home.Position, Nearest, Furthest) is not { } place)
+        Series series = job.Giver.Series;
+        Vector3 from = job.Home.Position;
+        Vector3? found = job.At is { } at ? new Vector3(at.X, 0, at.Y) : World.ClearGround(from, series.Nearest, series.Furthest)
+            ?? (series.Single ? World.ClearGround(from, series.Nearest, series.Furthest, true) ?? World.ClearGround(from, series.Furthest, series.Furthest + Further) : null);
+        if (found is not { } place)
         {
             LogError($"no place for {job.Quest}");
             return null;
@@ -532,7 +574,7 @@ public sealed class Jobs : Script
             public static int Of(Job job, int page) => (job.Number - 1) * EachJob + page;
 
             // after those of all his jobs
-            public const int NotYet = 1, Next = 2, NoStanding = 3, NotIt = 6, Stranger = 7;
+            public const int NotYet = 1, Next = 2, NoStanding = 3, Busy = 4, NotIt = 6, Stranger = 7;
             public static int Of(Giver giver, int page) => giver.Series.Jobs.Count(j => j.Giver == giver) * EachJob + page;
         }
 
@@ -556,9 +598,13 @@ public sealed class Jobs : Script
             {
                 return Page.Of(this, Page.Next);
             }
-            if (job.Giver.Place < place)
+            if (job.Giver.Place < place || !jobs.IsReadyFor(player, series))
             {
                 return Page.Of(this, Page.NotYet);
+            }
+            if (job.Quest.StepOf(player) == 0 && jobs.ForOthers(player, series).Any())
+            {
+                return Page.Of(this, Page.Busy);
             }
             switch (job.Quest.StepOf(player))
             {
@@ -592,6 +638,12 @@ public sealed class Jobs : Script
                 case Choice.GiveUp when job.Quest.StepOf(player) > 0:
                     jobs.GiveUp(player, job);
                     break;
+                case Choice.LeaveOther:
+                    foreach (Job other in jobs.ForOthers(player, series).ToArray())
+                    {
+                        jobs.GiveUp(player, other);
+                    }
+                    break;
             }
             return page;
         }
@@ -599,39 +651,53 @@ public sealed class Jobs : Script
         internal int Place => place;
     }
 
-    /// <summary>Who keeps the records: he lets somebody begin anew.</summary>
-    private sealed class Keeper(Jobs jobs, Series series) : IConversation
+    /// <summary>Who keeps the records of one or more series: he lets somebody begin anew.</summary>
+    private sealed class Keeper(Jobs jobs) : IConversation
     {
         private const int Nothing = 1, Ask = 2;
+
+        public List<Series> Series { get; } = [];
 
         /// <summary>What he says to who isn't through yet, and to who gets no work here; 0: the same as to others.</summary>
         public int Partly { get; init; }
         public int Stranger { get; init; }
 
+        /// <summary>Where one can decide only once: the quest that remembers it, and what he says from then on.</summary>
+        public Quest? Once { get; init; }
+        public int Over { get; init; }
+
         public int Greeting(Player player, Npc npc) => !QuestBook.IsReady(player) ? 0
-            : Stranger > 0 && !IsMember(player, series) ? Stranger
-            : !series.Jobs.Any(j => j.Quest.Of(player) is { } q && (q.State == QuestState.Active || q.TimesDone > 0)) ? Nothing
-            : Partly > 0 && Jobs.Next(player, series) != null ? Partly : Ask;
+            : Stranger > 0 && !Series.Any(s => IsMember(player, s)) ? Stranger
+            : Once?.Of(player) is { State: QuestState.Done } ? Over
+            : !Series.SelectMany(s => s.Jobs).Any(j => j.Quest.Of(player) is { } q && (q.State == QuestState.Active || q.TimesDone > 0)) ? Nothing
+            : Partly > 0 && Series.Any(s => Jobs.Next(player, s) != null) ? Partly : Ask;
 
         public int Answered(Player player, Npc npc, int answer, int page)
         {
-            if ((Choice)answer == Choice.Reset)
+            if ((Choice)answer is Choice.Reset or Choice.KeepFile)
             {
-                _ = Reset(player);
+                _ = Decided(player, (Choice)answer == Choice.Reset);
             }
             return page;
         }
 
-        private async Task Reset(Player player)
+        private async Task Decided(Player player, bool anew)
         {
-            foreach (Job job in series.Jobs)
+            if (Once != null && !(await Once.Start(player) && await Once.Finish(player)))
+            {
+                return;
+            }
+            foreach (Job job in anew ? Series.SelectMany(s => s.Jobs) : [])
             {
                 if (job.Quest.StepOf(player) > 0)
                 {
                     jobs.Clear(player, job);
                     await job.Quest.Abandon(player);
                 }
-                await job.Quest.Forget(player);
+                if (job.Quest.Of(player) != null)
+                {
+                    await job.Quest.Forget(player);
+                }
             }
             jobs.ShowRooms(player);
         }
@@ -643,6 +709,8 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
 {
     // Those who wait for him speak and strike at this distance.
     private const float Met = 22;
+    // Whoever comes along to somebody in a town has arrived so near to him, in his house or before it.
+    private const float There = 10;
     // Nobody is there any more when he has been so far away for so long.
     private const float Away = 200;
     private static readonly TimeSpan AwayFor = TimeSpan.FromMinutes(1), Lingers = TimeSpan.FromMinutes(4);
@@ -655,6 +723,7 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
     private Building? mBuilding;
     private DateTime? mLeft, mDone;
     private bool mMet, mFuse;
+    private int mMore;
 
     public Vector3 Place => place;
     public bool IsOver { get; private set; }
@@ -713,6 +782,11 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
         {
             await Delay(TimeSpan.FromSeconds(1));
             Meet();
+            Vector3 home = job.Home.Position;
+            if (job.Giver.Series.Single && mDone == null && mTarget?.Leader?.Id == owner.Id && Vector3.Distance(owner.WorldPosition, home) < There && Vector3.Distance(mTarget.WorldPosition, home) < There)
+            {
+                _ = Arrived();
+            }
         }
     }
 
@@ -784,7 +858,11 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
     // Whoever has the same job may do it here: the group stands around him.
     private void SpokenTo(Player who)
     {
-        if (!Jobs.IsAtWork(who, job) || (job.Kind == JobKind.Escort && who.Id != owner.Id))
+        if (who.Id == owner.Id && mMore < job.More && (mDone != null || mTarget!.Leader != null))
+        {
+            mTarget!.Say(job.Text($"npc_more_{++mMore}"), who);
+        }
+        else if (!Jobs.IsAtWork(who, job) || (job.Kind == JobKind.Escort && who.Id != owner.Id))
         {
             if (job.Stranger != "")
             {
@@ -806,7 +884,10 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
         }
         else if (mTarget!.Leader == null && mDone == null)
         {
-            mTarget.Say(job.Text("npc_takeme"));
+            if (job.Speaks)
+            {
+                mTarget.Say(job.Text("npc_takeme"));    // an animal just comes along
+            }
             owner.RemoveWaypoint(job.Waypoint);
             owner.AddWaypoint(job.Back, job.Home.Position, World.Planet, WaypointColor.Green);
             mTarget.Follow(owner, new WorldObject(job.Home.Building));
@@ -826,6 +907,10 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
 
     private async Task Arrived()
     {
+        if (mDone != null)
+        {
+            return;
+        }
         Task over = Over(true);
         if (job.SaysArrived)
         {

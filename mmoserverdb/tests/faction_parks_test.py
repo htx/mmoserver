@@ -47,7 +47,7 @@ QUESTIONS = {
     "pilots' doors": "SELECT COUNT(*) = 4 FROM quest_series_rooms r INNER JOIN skills s ON (s.skill_name = r.skill) WHERE r.series = 'emperors_retreat'",
     "the ruins' doors": "SELECT COUNT(*) = 2 FROM quest_series_rooms r INNER JOIN cells c ON (c.id = r.cell_id) WHERE c.parent_id = 6555558 AND r.members_only = 1 AND r.outside = 1",
     "guards": "SELECT COUNT(*) = 12 FROM lairs l INNER JOIN creature_groups g ON (g.creature_group_id = l.creature_group) INNER JOIN non_persistent_npcs n ON (n.id = g.creature_id) WHERE l.id BETWEEN 9001 AND 9200",
-    "the script on their planets": "SELECT COUNT(*) = 6 FROM config_zone_scripts WHERE file = 'script/quests/jobs.cs'",
+    "the script on their planets": "SELECT COUNT(*) = 6 FROM config_zone_scripts WHERE file = 'script/quests/jobs.cs' AND planet_id IN (0, 1, 4, 5, 8, 9)",
 }
 
 
