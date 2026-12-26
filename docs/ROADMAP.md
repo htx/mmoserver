@@ -125,8 +125,7 @@ and friends (#21).
    parks, points of interest, dungeons.
    The **quest manager** is done (Dec 2026, `docs/QUESTS.md`): one place that
    keeps each player's quests, steps and counters, pays rewards exactly once
-   and fills the client's quest journal.
-   The theater managers' quest moves onto it next.
+   and fills the client's quest journal; the theater managers' quest is on it.
    Next: what quests need in the world (deliver, fetch, destroy, escort, talk
    to somebody, with targets of the player's own), then Jabba's Palace as the
    first theme park, Hero of Tatooine, the Rebel and Imperial parks and the

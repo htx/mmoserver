@@ -6,7 +6,7 @@ namespace Scripts.Quests;
 /// The theater managers' quest (docs/CROWD_PLEASER.md, migration 128): an
 /// audition, then three times promotion among the players and a show in the
 /// guild theater, as a dancer or as a musician, and a scroll with a dance or a
-/// song at the end. How far a character is, is kept for each art.
+/// song at the end. In each art it is a quest of its own.
 /// </summary>
 [Script]
 public sealed class CrowdPleaser : Script, IConversation
@@ -20,8 +20,6 @@ public sealed class CrowdPleaser : Script, IConversation
 
     // A failure's wait, as the manager says.
     private static readonly TimeSpan FailureWait = TimeSpan.FromHours(24);
-
-    private static readonly DateTimeOffset NoWait = DateTimeOffset.UnixEpoch;       // 0 in the database
 
     /// <summary>The manager's pages (migration 128).</summary>
     private enum Page
@@ -65,42 +63,32 @@ public sealed class CrowdPleaser : Script, IConversation
     }
 
     /// <summary>
-    /// How far a series is. Offer to Played come again for each of the three
-    /// shows: show * 10 + the step.
+    /// The quest's steps. Offer to Played come again for each of the three
+    /// shows: show * 10 + the step. Leaving Passed and Played pays (quest_rewards).
     /// </summary>
     private static class Step
     {
-        public const int None = 0, Audition = 1, Passed = 2;
+        public const int Audition = 1, Passed = 2;
         public const int Offer = 0, Promoting = 1, Buzz = 2, Ready = 3, Played = 4;
-        public const int Done = 40;
     }
 
-    private sealed class Track
-    {
-        public int Step;
-        public DateTimeOffset WaitUntil = NoWait;
-        public readonly HashSet<ulong> Entertained = [];
-        public bool Active => Step is not (CrowdPleaser.Step.None or CrowdPleaser.Step.Done);
-    }
+    private static readonly Quest mDancer = new("crowd_pleaser_dance"), mMusician = new("crowd_pleaser_music");
+    private static Quest Of(Art art) => art == Art.Music ? mMusician : mDancer;
 
-    private sealed class Progress
-    {
-        public readonly Track[] Tracks = [new(), new()];
-        public Track this[Art art] => Tracks[(int)art];
+    /// <summary>The art of the series they are in.</summary>
+    private static Art? ActiveOf(Player player) =>
+        mDancer.StepOf(player) > 0 ? Art.Dance : mMusician.StepOf(player) > 0 ? Art.Music : null;
 
-        /// <summary>The art of the series they are in.</summary>
-        public Art? Active => Tracks[0].Active ? Art.Dance : Tracks[1].Active ? Art.Music : null;
-    }
+    private static bool IsDone(Player player, Art art) => Of(art).Of(player) is { State: QuestState.Done };
 
     /// <summary>
     /// A show (0: the audition, whose length is each step's): the people to
     /// entertain before it, the seconds until it begins and it lasts.
     /// </summary>
-    internal readonly record struct ShowData(int People, int Wait, int Length, int Audience, int Payment);
+    internal readonly record struct ShowData(int People, int Wait, int Length, int Audience);
 
     internal readonly record struct Chair(Vector3 Place, float Facing);
 
-    private readonly Dictionary<ulong, Progress> mPlayers = [];
     private readonly Dictionary<ulong, Stage> mStages = [];         // by the theater's building
     private readonly Dictionary<int, List<(string Command, int Skill)>> mScrolls = [];
 
@@ -111,11 +99,11 @@ public sealed class CrowdPleaser : Script, IConversation
 
     protected override async Task Run()
     {
-        foreach (Row row in await Db.Query($"SELECT show_number, people, wait_seconds, show_seconds, audience, payment FROM {Db.Table("crowd_pleaser_shows")}"))
+        foreach (Row row in await Db.Query($"SELECT show_number, people, wait_seconds, show_seconds, audience FROM {Db.Table("crowd_pleaser_shows")}"))
         {
             if (row.Int(0) < Shows.Length)
             {
-                Shows[row.Int(0)] = new ShowData(row.Int(1), row.Int(2), row.Int(3), row.Int(4), row.Int(5));
+                Shows[row.Int(0)] = new ShowData(row.Int(1), row.Int(2), row.Int(3), row.Int(4));
             }
         }
         foreach (Row row in await Db.Query($"SELECT npc_template, judge FROM {Db.Table("crowd_pleaser_npcs")}"))
@@ -136,46 +124,12 @@ public sealed class CrowdPleaser : Script, IConversation
         }
 
         Converse(Conversation, this);
-        On("player_entered_zone", e => Load(e.Subject));
-        On("player_left_zone", e => { mPlayers.Remove(e.Subject); });
         On("performance_started", e => mStages.Values.FirstOrDefault(s => s.IsBy(e.Subject))?.Performing(ArtOf(e), e.Text("performance").ToLowerInvariant()));
         On("flourish", e => mStages.Values.FirstOrDefault(s => s.IsBy(e.Subject))?.Flourished((int)e.Number("number")));
         On("performance_attended", Attended);
-        foreach (Player player in World.Players)
-        {
-            _ = Load(player.Id);
-        }
     }
 
     private static Art ArtOf(ScriptEvent e) => e.Number("music") != 0 ? Art.Music : Art.Dance;
-
-    //=========================
-    // what is kept
-    //=========================
-
-    private async Task Load(ulong player)
-    {
-        Progress progress = new();
-        foreach (Row row in await Db.Query($"SELECT art, step, wait_until FROM {Db.Table("crowd_pleaser_progress")} WHERE character_id = {player}"))
-        {
-            if (row.Int(0) < 2)
-            {
-                progress.Tracks[row.Int(0)].Step = row.Int(1);
-                progress.Tracks[row.Int(0)].WaitUntil = DateTimeOffset.FromUnixTimeSeconds((long)row.Id(2));
-            }
-        }
-        foreach (Row row in await Db.Query($"SELECT art, audience_id FROM {Db.Table("crowd_pleaser_audience")} WHERE character_id = {player}"))
-        {
-            if (row.Int(0) < 2)
-            {
-                progress.Tracks[row.Int(0)].Entertained.Add(row.Id(1));
-            }
-        }
-        mPlayers[player] = progress;
-    }
-
-    private static void Save(Player player, Art art, Track track) => Db.Execute(
-        $"REPLACE INTO {Db.Table("crowd_pleaser_progress")} (character_id, art, step, wait_until) VALUES ({player.Id}, {art}, {track.Step}, {track.WaitUntil.ToUnixTimeSeconds()})");
 
     //=========================
 
@@ -194,11 +148,18 @@ public sealed class CrowdPleaser : Script, IConversation
 
     internal static void Tell(Player player, string message, int number = 0) => player.Tell(new Message(Messages, message) { Number = number });
 
-    private void PayFor(Player player, int show)
+    // Leaves a step that pays.
+    private async Task Paid(Player player, Art art, int show)
     {
-        if (Shows[show].Payment > 0 && player.Pay(Shows[show].Payment))
+        Quest quest = Of(art);
+        int payment = quest.Rewards(quest.StepOf(player)).Where(r => r.Kind == RewardKind.Credits).Sum(r => r.Amount);
+        if (await (show == 3 ? quest.Finish(player) : quest.Advance(player, (show + 1) * 10 + Step.Offer)))
         {
-            Tell(player, "payout", Shows[show].Payment);
+            if (payment > 0)
+            {
+                Tell(player, "payout", payment);
+            }
+            Log($"player {player.Id} paid for show {show} ({art})");
         }
     }
 
@@ -210,7 +171,7 @@ public sealed class CrowdPleaser : Script, IConversation
 
     private Page Greet(Player player, Npc manager)
     {
-        if (!mPlayers.TryGetValue(player.Id, out Progress? progress))
+        if (!QuestBook.IsReady(player))
         {
             return Page.NoTime;
         }
@@ -224,17 +185,17 @@ public sealed class CrowdPleaser : Script, IConversation
             return Page.NoTime;
         }
 
-        if (progress.Active is not { } art)
+        if (ActiveOf(player) is not { } art)
         {
-            bool danced = progress[Art.Dance].Step == Step.Done, played = progress[Art.Music].Step == Step.Done;
+            bool danced = IsDone(player, Art.Dance), played = IsDone(player, Art.Music);
             return danced && played ? Page.AllDone
                 : danced || played ? Page.Another
                 : !Knows(player, Art.Dance) && !Knows(player, Art.Music) ? Page.NotSkilled
                 : busy ? Page.BookedUp : Page.Offer;
         }
 
-        Track track = progress[art];
-        if (track.WaitUntil > DateTimeOffset.UtcNow)
+        QuestProgress track = Of(art).Of(player)!;
+        if (track.Waiting)
         {
             return track.Step == Step.Audition ? Page.AuditionFailed : Page.ShowFailed;
         }
@@ -244,37 +205,22 @@ public sealed class CrowdPleaser : Script, IConversation
         }
         if (track.Step == Step.Passed)
         {
-            PayFor(player, 0);
-            track.Step = 10 + Step.Offer;
-            Save(player, art, track);
+            _ = Paid(player, art, 0);
             return Page.AuditionPassed;
         }
 
         int show = Math.Clamp(track.Step / 10, 1, 3), step = Math.Min(Step.Played, track.Step % 10);
         if (step == Step.Buzz)
         {
-            track.Step = show * 10 + Step.Ready;
-            Save(player, art, track);
+            _ = Of(art).Advance(player, show * 10 + Step.Ready);
         }
         else if (step == Step.Played)
         {
-            if (show == 3)
+            _ = Paid(player, art, show);
+            if (Of(art).Of(player) == track)
             {
-                // the scroll needs a place
-                if (!player.HasRoomFor(1))
-                {
-                    player.Tell(new Message("error_message", "inv_full"));
-                    return Page.NoTime;
-                }
-                if (mScrolls.FirstOrDefault(s => s.Value.Any(c => c.Command.StartsWith(Prefix(art)))) is { Key: not 0 and var scroll })
-                {
-                    player.Give(9, scroll);
-                }
+                return Page.NoTime;         // no place for the scroll
             }
-            PayFor(player, show);
-            track.Step = show == 3 ? Step.Done : (show + 1) * 10 + Step.Offer;
-            Save(player, art, track);
-            Log($"player {player.Id} paid for show {show} ({art})");
         }
         return (Page)ShowPages[show][step];
     }
@@ -288,46 +234,46 @@ public sealed class CrowdPleaser : Script, IConversation
 
     int IConversation.Answered(Player player, Npc manager, int answer, int page)
     {
-        if (!mPlayers.TryGetValue(player.Id, out Progress? progress))
+        if (!QuestBook.IsReady(player))
         {
             return (int)Page.NoTime;
         }
+        Art? active = ActiveOf(player);
+        int step = active is { } on ? Of(on).StepOf(player) : 0;
         switch ((Choice)answer)
         {
             case Choice.Music:
-                Begin(player, progress, Art.Music);
+                Begin(player, Art.Music);
                 break;
             case Choice.Dance:
-                Begin(player, progress, Art.Dance);
+                Begin(player, Art.Dance);
                 break;
             case Choice.OtherArt:
-                Begin(player, progress, Other(DoneOf(progress)));
+                Begin(player, Other(DoneOf(player)));
                 break;
             case Choice.Another:
-                return (int)(!Knows(player, Other(DoneOf(progress))) ? Page.NotSkilled
-                    : DoneOf(progress) == Art.Dance ? Page.AnotherMusic : Page.AnotherDance);
+                return (int)(!Knows(player, Other(DoneOf(player))) ? Page.NotSkilled
+                    : DoneOf(player) == Art.Dance ? Page.AnotherMusic : Page.AnotherDance);
             case Choice.Promote:
-                Promote(player, progress);
+                Promote(player);
                 break;
-            case Choice.Audition when progress.Active is { } art && progress[art].Step == Step.Audition:
+            case Choice.Audition when active is { } art && step == Step.Audition:
                 return OnStage(player, manager, art, 0, (Page)page, Page.AuditionBusy);
-            case Choice.Show when progress.Active is { } art && progress[art].Step >= 10 && progress[art].Step % 10 == Step.Ready:
-                return OnStage(player, manager, art, progress[art].Step / 10, (Page)page, Page.ShowBusy);
+            case Choice.Show when active is { } art && step >= 10 && step % 10 == Step.Ready:
+                return OnStage(player, manager, art, step / 10, (Page)page, Page.ShowBusy);
             case Choice.Audition or Choice.Show:
                 return (int)Page.NoTime;
         }
         return page;
     }
 
-    private static Art DoneOf(Progress progress) => progress[Art.Dance].Step == Step.Done ? Art.Dance : Art.Music;
+    private static Art DoneOf(Player player) => IsDone(player, Art.Dance) ? Art.Dance : Art.Music;
 
-    private static void Begin(Player player, Progress progress, Art art)
+    private static void Begin(Player player, Art art)
     {
-        if (progress.Active == null && progress[art].Step != Step.Done && Knows(player, art))
+        if (ActiveOf(player) == null && Knows(player, art))
         {
-            progress[art].Step = Step.Audition;
-            progress[art].WaitUntil = NoWait;
-            Save(player, art, progress[art]);
+            _ = Of(art).Start(player, Step.Audition);
         }
     }
 
@@ -352,47 +298,42 @@ public sealed class CrowdPleaser : Script, IConversation
     // promotion
     //=========================
 
-    private void Promote(Player player, Progress progress)
+    private void Promote(Player player)
     {
-        if (progress.Active is not { } art || progress[art].Step < 10 || progress[art].Step % 10 != Step.Offer)
+        if (ActiveOf(player) is not { } art || Of(art).StepOf(player) is not (>= 10 and var step) || step % 10 != Step.Offer)
         {
             return;
         }
-        Track track = progress[art];
-        int show = track.Step / 10;
-        track.Step += Step.Promoting;
-        track.Entertained.Clear();
-        Db.Execute($"DELETE FROM {Db.Table("crowd_pleaser_audience")} WHERE character_id = {player.Id} AND art = {art}");
-        Save(player, art, track);
+        int show = step / 10;
+        _ = Of(art).Advance(player, step + Step.Promoting);
         Tell(player, "popularity_starting_message", Shows[show].People);
     }
 
     // Somebody watches or listens from now on.
     private void Attended(ScriptEvent e)
     {
-        if (!mPlayers.TryGetValue(e.Subject, out Progress? progress) || progress.Active is not { } art || art != ArtOf(e) || e.Subject == e.Source)
-        {
-            return;
-        }
-        Track track = progress[art];
-        if (track.Step < 10 || track.Step % 10 != Step.Promoting || !track.Entertained.Add(e.Source))
-        {
-            return;
-        }
         Player player = new(e.Subject);
-        Db.Execute($"INSERT IGNORE INTO {Db.Table("crowd_pleaser_audience")} (character_id, art, audience_id) VALUES ({player.Id}, {art}, {e.Source})");
-        int show = track.Step / 10;
-        if (track.Entertained.Count < Shows[show].People)
+        if (ActiveOf(player) is not { } art || art != ArtOf(e) || e.Subject == e.Source)
+        {
+            return;
+        }
+        Quest quest = Of(art);
+        int step = quest.StepOf(player), show = step / 10;
+        if (step < 10 || step % 10 != Step.Promoting || !quest.CountOnce(player, e.Source))
+        {
+            return;
+        }
+        int entertained = quest.Of(player)!.Counts.Count;
+        if (entertained < Shows[show].People)
         {
             player.Tell(new Message(Messages, $"popularity_{show}_remaining")
             {
-                Number = Shows[show].People - track.Entertained.Count,
+                Number = Shows[show].People - entertained,
                 Other = new Player(e.Source).Name
             });
             return;
         }
-        track.Step = show * 10 + Step.Buzz;
-        Save(player, art, track);
+        _ = quest.Advance(player, show * 10 + Step.Buzz);
         Tell(player, $"popularity_{show}_complete");
     }
 
@@ -400,24 +341,10 @@ public sealed class CrowdPleaser : Script, IConversation
     // the stages' ends
     //=========================
 
-    internal void Failed(Stage stage)
-    {
-        if (mPlayers.TryGetValue(stage.Player.Id, out Progress? progress))
-        {
-            progress[stage.Art].WaitUntil = DateTimeOffset.UtcNow + FailureWait;
-            Save(stage.Player, stage.Art, progress[stage.Art]);
-        }
-    }
+    internal static void Failed(Stage stage) => Of(stage.Art).Wait(stage.Player, FailureWait);
 
-    internal void Succeeded(Stage stage, int show)
-    {
-        if (mPlayers.TryGetValue(stage.Player.Id, out Progress? progress))
-        {
-            progress[stage.Art].Step = show > 0 ? show * 10 + Step.Played : Step.Passed;
-            progress[stage.Art].WaitUntil = NoWait;
-            Save(stage.Player, stage.Art, progress[stage.Art]);
-        }
-    }
+    internal static void Succeeded(Stage stage, int show) =>
+        _ = Of(stage.Art).Advance(stage.Player, show > 0 ? show * 10 + Step.Played : Step.Passed);
 
     internal void Left(Stage stage) => mStages.Remove(stage.Theater);
 
@@ -517,7 +444,7 @@ internal abstract class Stage : Script
                 }
                 if (!Player.IsConnected)
                 {
-                    Quest.Failed(this);
+                    CrowdPleaser.Failed(this);
                     return;
                 }
                 if (!OnStage)
@@ -558,12 +485,12 @@ internal abstract class Stage : Script
         if (failure != null)
         {
             CrowdPleaser.Tell(Player, failure);
-            Quest.Failed(this);
+            CrowdPleaser.Failed(this);
             Log($"player {Player.Id} failed ({failure})");
             return;
         }
         CrowdPleaser.Tell(Player, Number > 0 ? "succeed_performance" : "succeed_audition");
-        Quest.Succeeded(this, Number);
+        CrowdPleaser.Succeeded(this, Number);
         mSeated.ForEach(npc => npc.Animate(Applause));
         Log($"player {Player.Id} succeeded");
     }

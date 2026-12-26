@@ -202,6 +202,12 @@ The full rules are in `docs/FACTIONS.md`.
 - **Combat ends** when your last opponent dies; you shouldn't need
   `/peace`.
 
+### The theater managers
+
+- **The dancers' and musicians' quest in the guild theaters** (`docs/CROWD_PLEASER.md`) keeps its progress in
+  another way since December 2026. Nothing should be different: where you were, whom you have entertained, how long
+  you have to wait. Tell us if a manager has forgotten something, or if a pay or a scroll is missing or came twice.
+
 ### Anything else
 
 Play your profession and report what's wrong: crafting, entertaining,

@@ -4096,6 +4096,11 @@ Not tested: the original client; bait; `/medicalforage` since the change; harves
 - **Experience for foraging:** the client's help says there is some, players of 2003 said there wasn't. None here.
 - **Leaving a planet** ends hiding, and a camp whose owner logs out is abandoned after a while: he gets no experience for it.
 
+### 177. The garrisons in the towns all looked south — fixed
+
+Migration 107 made guard posts of the towns' soldiers (`docs/FACTIONS.md`) and gave all of them the same direction. Migration 208 takes the one each had
+in the base data.
+
 ### 200. Every quest had to keep its own state — the quest manager does it now, to test in play
 
 New (Dec 2026), `docs/QUESTS.md`. A quest is a row in `quest_definitions` with its rewards in `quest_rewards`; the scripts take it, bring it on, count and
@@ -4107,12 +4112,16 @@ finish it. No new quest comes with it.
 - **The client's quest journal** (player object, package 8) was always empty, and its fields had a wrong length and 22 bytes too many. It shows the
   quests now that the client's own files describe. Which field is which was tried with the original client: 4 the completed rows, 5 the active ones, 6 the
   quests of `datatables/questlist`.
+- **The theater managers' quest** uses it. Its pay is in `quest_rewards` now, `crowd_pleaser_shows.payment` isn't read any more; migration 230 takes a server's own
+  values and everybody's progress over.
 - **Standing** was written as the new amount; it is the change now, as with experience, so that two that change it at once don't undo each other.
 
-**Migration 230 and the ZoneServer with its scripts belong together.** Without the migration there are no quests, nothing else changes.
+**Migration 230 and the ZoneServer with its scripts belong together.** Without the migration there are no quests: the theater managers have no time for anybody, nothing else
+changes. With the migration the ZoneServer from before works as it did, with the old tables, which stay; what is done with one isn't known to the other.
 
 Tested: unit tests (the manager with the database's answers late, missing and refusing; 11), and `mmoserverdb/tests/quest_test.py` on a database of its own: every refusal, 16 connections
-with the same call, 16 characters at once whose credits, experience and standing are changed by others meanwhile, connections cut in the middle of 80 series of steps. The migration twice.
+with the same call, 16 characters at once whose credits, experience and standing are changed by others meanwhile, connections cut in the middle of 80 series of steps. The migration twice, with progress
+in every step of the old quest, and again after the new one had gone on.
 On a server of its own with scripted players:
 
 - One step with credits, two things, experience (one of them over the limit), standing, a badge and a command: once each, in the client and in the database, also after the next login.
@@ -4120,10 +4129,12 @@ On a server of its own with scripted players:
 - Quests taken and finished as fast as they can be asked for while the zone was killed (`kill -9`) five times and its connections to the database were cut, 54 of them
   while they waited in the middle of a payment: always one credit for each quest done, and he sees them all.
 - Begun on Tatooine, finished on Naboo, known on Tatooine again. New scripts taken over by the running zone.
+- The theater managers: twenty situations with the script from before and with this one: the same pages, pay, scrolls and steps. A whole series as a dancer and one as a musician, from the
+  offer to the scroll and what it teaches (with one person to entertain and shorter shows).
 - The original client (April 2005): its journal at login, after a reconnect and while quests change: taken, next task, done, gone.
-- Without the migration: login and everything else as before.
+- Without the migration: the managers have no time, login and everything else as before.
 
-Not tested: a real day's wait, a full server.
+Not tested: a real 24 hours' wait, two performers at one theater, our own wait times under a full server.
 
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
@@ -4730,8 +4741,3 @@ Tested with scripted players on a server of its own:
 - Packs: not in the street; poison, disease, then renewed; after the next login; a weaker one refused, a stronger one in its place; oneself.
 
 Not tested: the original client, camps and houses for the packs (the place is asked as for wounds), pets, a real hour.
-
-### 177. The garrisons in the towns all looked south — fixed
-
-Migration 107 made guard posts of the towns' soldiers (`docs/FACTIONS.md`) and gave all of them the same direction. Migration 208 takes the one each had
-in the base data.

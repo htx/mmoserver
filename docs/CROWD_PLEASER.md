@@ -6,7 +6,9 @@ in the eight guild theaters (Corellia, Naboo, Talus, Tatooine, Rori).
 
 The script is `data/script/quests/crowd_pleaser.cs` (docs/SCRIPTING.md), which
 the planets with theaters start. The data is migration 128, written by
-`tools/reference/crowd_pleaser_sql.py` (edit that, not the migration).
+`tools/reference/crowd_pleaser_sql.py` (edit that, not the migration). In each art it is a
+quest of the quest manager (`docs/QUESTS.md`, migration 230): `crowd_pleaser_dance` and
+`crowd_pleaser_music`.
 
 ## What the sources say
 
@@ -61,10 +63,13 @@ the server finds a command by its place.
 
 ## Tables
 
-- `crowd_pleaser_shows`: people, waits, lengths, audience and pay. The
+- `crowd_pleaser_shows`: people, waits, lengths and audience. The
   manager's lines name the people and the waits; change both or neither.
-- `crowd_pleaser_progress`, `crowd_pleaser_audience`: each character's step
-  (`CrowdPleaser.Step`) and whom they have entertained.
+- `quest_rewards`: the pay and the scrolls, for the steps `Passed` and `Played`
+  (`CrowdPleaser.Step`).
+- `character_quests`, `character_quest_counts`: each character's step and whom they have
+  entertained. `crowd_pleaser_progress` and `crowd_pleaser_audience` kept that before
+  migration 230; nothing reads them any more.
 - `crowd_pleaser_npcs`, `crowd_pleaser_seats`, `performance_scrolls`.
 
 ## Reconstructed, to tune

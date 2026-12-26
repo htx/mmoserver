@@ -3,7 +3,10 @@
 -- in swganh/functions; they are here for databases that only get their migrations.
 --
 -- Run it together with the ZoneServer and the scripts that go with it: without it there are
--- no quests. The ones before work with it as they did.
+-- no quests, and the theater managers have no time. The ones before work with it as they did.
+--
+-- What the theater managers' quest has kept is taken over once for each character. Its old
+-- tables stay as they are, for a ZoneServer from before.
 -- Safe to run twice.
 USE swganh;
 
@@ -51,6 +54,29 @@ CREATE TABLE IF NOT EXISTS character_quest_counts (
   count INT(10) UNSIGNED NOT NULL COMMENT 'since the step he is at began',
   PRIMARY KEY (character_id, quest_id, what)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+-- The theater managers' quest (docs/CROWD_PLEASER.md), in each art a quest. A server's own
+-- pay goes with it.
+INSERT IGNORE INTO quest_definitions (quest_id, name) VALUES (1, 'crowd_pleaser_dance'), (2, 'crowd_pleaser_music');
+INSERT IGNORE INTO quest_rewards (quest_id, step, place, kind, amount)
+  SELECT d.quest_id, IF(s.show_number = 0, 2, s.show_number * 10 + 4), 0, 'credits', s.payment
+    FROM crowd_pleaser_shows s INNER JOIN quest_definitions d ON (d.quest_id IN (1, 2)) WHERE s.show_number <= 3 AND s.payment > 0;
+INSERT IGNORE INTO quest_rewards (quest_id, step, place, kind, item_family, item_type) VALUES (1, 34, 1, 'item', 9, 3401), (2, 34, 1, 'item', 9, 3402);
+ALTER TABLE crowd_pleaser_shows MODIFY COLUMN payment INT(10) UNSIGNED NOT NULL COMMENT 'not read any more: quest_rewards';
+
+START TRANSACTION;
+
+-- Whom somebody has entertained, as long as the progress isn't there yet: afterwards it is old.
+INSERT IGNORE INTO character_quest_counts (character_id, quest_id, what, count)
+  SELECT a.character_id, a.art + 1, a.audience_id, 1 FROM crowd_pleaser_audience a
+    INNER JOIN crowd_pleaser_progress p ON (p.character_id = a.character_id AND p.art = a.art AND p.step IN (11, 21, 31))
+   WHERE a.art < 2 AND NOT EXISTS (SELECT 1 FROM character_quests q WHERE q.character_id = a.character_id AND q.quest_id = a.art + 1);
+INSERT IGNORE INTO character_quests (character_id, quest_id, state, step, wait_until, times_taken, times_done, paid_step)
+  SELECT p.character_id, p.art + 1, IF(p.step = 40, 'done', 'active'), IF(p.step = 40, 34, p.step), p.wait_until, 1, p.step = 40,
+         CASE WHEN p.step < 10 OR p.step = 40 THEN 0 WHEN p.step < 20 THEN 2 ELSE (p.step DIV 10 - 1) * 10 + 4 END
+    FROM crowd_pleaser_progress p WHERE p.art < 2 AND p.step > 0;
+
+COMMIT;
 
 SET @OLD_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION';
 
