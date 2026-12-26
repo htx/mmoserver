@@ -4096,6 +4096,31 @@ Not tested: the original client; bait; `/medicalforage` since the change; harves
 - **Experience for foraging:** the client's help says there is some, players of 2003 said there wasn't. None here.
 - **Leaving a planet** ends hiding, and a camp whose owner logs out is abandoned after a while: he gets no experience for it.
 
+### 200. Every quest had to keep its own state — the quest manager does it now, to test in play
+
+New (Dec 2026), `docs/QUESTS.md`. A quest is a row in `quest_definitions` with its rewards in `quest_rewards`; the scripts take it, bring it on, count and
+finish it. No new quest comes with it.
+
+- **What is kept:** the step, counters, a time to wait for, when it was taken and finished, how often it was done. Loaded when a player comes into a zone, saved with each change.
+- **Rewards** (credits, things, experience, standing, a badge, a command) are paid with the step in one transaction, once.
+- **New for scripts:** experience, standing with any faction, badges, waypoints for a player.
+- **Standing** was written as the new amount; it is the change now, as with experience, so that two that change it at once don't undo each other.
+
+**Migration 230 and the ZoneServer with its scripts belong together.** Without the migration there are no quests, nothing else changes.
+
+Tested: unit tests (the manager with the database's answers late, missing and refusing; 11), and `mmoserverdb/tests/quest_test.py` on a database of its own: every refusal, 16 connections
+with the same call, 16 characters at once whose credits, experience and standing are changed by others meanwhile, connections cut in the middle of 80 series of steps. The migration twice.
+On a server of its own with scripted players:
+
+- One step with credits, two things, experience (one of them over the limit), standing, a badge and a command: once each, in the client and in the database, also after the next login.
+- A full inventory, more credits than can be carried, a reward that doesn't exist, a wait, one that ends while he is away, giving up and starting again, failing, a repeated quest.
+- Quests taken and finished as fast as they can be asked for while the zone was killed (`kill -9`) five times and its connections to the database were cut, 54 of them
+  while they waited in the middle of a payment: always one credit for each quest done, and he sees them all.
+- Begun on Tatooine, finished on Naboo, known on Tatooine again. New scripts taken over by the running zone.
+- Without the migration: login and everything else as before.
+
+Not tested: a real day's wait, a full server.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create

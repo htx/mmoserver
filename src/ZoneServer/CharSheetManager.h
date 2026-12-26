@@ -95,6 +95,10 @@ public:
         return mvFactions[id - 1];
     }
 
+    // By their names in the tables, 0 or NULL if there is no such.
+    uint32					getFactionIdByName(const BString& name);
+    Badge*					getBadgeByName(const BString& name);
+
     BString					getBadgeCategory(uint8 id) {
         return mvBadgeCategories[id - 1];
     }

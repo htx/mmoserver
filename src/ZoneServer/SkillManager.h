@@ -140,6 +140,17 @@ public:
     BString					getXPTypeById(uint32 xpId) {
         return mXpTypeList[xpId-1];
     }
+    // 0 if there is no such type
+    uint32					getXPTypeIdByName(const std::string& name) {
+        for (size_t i = 0; i < mXpTypeList.size(); ++i)
+        {
+            if (name == mXpTypeList[i].getAnsi())
+            {
+                return static_cast<uint32>(i + 1);
+            }
+        }
+        return 0;
+    }
     BString					getXPTypeExById(uint32 xpId) {
         return mXpTypeListEx[xpId-1];
     }
@@ -153,7 +164,10 @@ public:
 
     void					initExperience(PlayerObject* playerObject);
     // earned: with the species' bonus; not for experience that was bought.
-    void					addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject,bool earned = true);
+    // saved: it is in the database already
+    void					addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject,bool earned = true,bool saved = false);
+    // How much of it there is room for below the cap.
+    int32					experienceRoom(uint32 xpType,int32 amount,PlayerObject* playerObject);
     // void					removeExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject);
 
     bool					checkRaceLearnSkill(uint32 skillId,CreatureObject* creatureObject);

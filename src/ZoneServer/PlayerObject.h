@@ -240,7 +240,8 @@ class PlayerObject : public CreatureObject
 
         BadgesList*			getBadges(){ return &mBadgeList;}
         bool				checkBadges(uint32 badgeId);
-        void				addBadge(uint32 badgeId);
+        // saved: it is in the database already
+        void				addBadge(uint32 badgeId, bool saved = false);
 
         void				setBiography(const BString bio){ mBiography = bio; }
         BString				getBiography(){ return mBiography; }

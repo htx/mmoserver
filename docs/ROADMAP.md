@@ -123,14 +123,14 @@ and friends (#21).
    and politicians.
 8. **Content** (phase 4, on the script API from phase 3): quests, theme
    parks, points of interest, dungeons.
-   First a **quest manager** (raised Dec 2026): one place that keeps what
-   each player has taken, which tasks are on or done and their counters,
-   saves it, gives scripts calls to start, advance and finish a quest and
-   pays the reward. It also fills the client's quest journal (player object,
-   package 8: a bit for each row of the client's `player/quests` table, for
-   the active and the completed ones; both are always sent empty today).
-   The theater manager's quest, a script with a table of its own, would be
-   the first to move onto it.
+   The **quest manager** is done (Dec 2026, `docs/QUESTS.md`): one place that
+   keeps each player's quests, steps and counters and pays rewards
+   exactly once.
+   The theater managers' quest moves onto it next.
+   Next: what quests need in the world (deliver, fetch, destroy, escort, talk
+   to somebody, with targets of the player's own), then Jabba's Palace as the
+   first theme park, Hero of Tatooine, the Rebel and Imperial parks and the
+   named quest givers.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi

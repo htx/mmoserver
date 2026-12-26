@@ -8,6 +8,7 @@ public sealed class Row(string?[] fields)
 {
     public string Text(int column) => fields[column] ?? "";
     public int Int(int column) => (int)Number(column);
+    public bool IsNull(int column) => fields[column] == null;
     public ulong Id(int column) => ulong.TryParse(fields[column], out ulong id) ? id : 0;
     public double Number(int column) =>
         double.TryParse(fields[column], NumberStyles.Float, CultureInfo.InvariantCulture, out double number) ? number : 0;

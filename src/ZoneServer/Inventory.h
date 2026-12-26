@@ -72,7 +72,8 @@ public:
     void			setCredits(int32 credits) {
         mCredits = credits;
     }
-    bool			updateCredits(int32 amount);
+    // saved: the database has it already
+    bool			updateCredits(int32 amount, bool saved = false);
 
     //depecrated - use check(get/set) capicity instead
     uint8			getMaxSlots() {

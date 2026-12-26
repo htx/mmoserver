@@ -4,7 +4,9 @@
 #ifndef ANH_SCRIPTENGINE_TESTDATA_DOTNET_TEST_H
 #define ANH_SCRIPTENGINE_TESTDATA_DOTNET_TEST_H
 
+#include <algorithm>
 #include <filesystem>
+#include <functional>
 #include <random>
 #include <string>
 #include <vector>
@@ -16,6 +18,13 @@ namespace dotnet_test {
 
 inline std::vector<ScriptEvent> raised;
 inline std::vector<std::string> messages, errors;
+
+// What else the zone can do, if a test takes the calls.
+inline const std::string functions[] = {
+    "tell_all", "database", "query", "object_exists", "player_room", "player_pay", "player_experience", "player_experience_room", "player_standing_add", "player_standing_room",
+    "player_badge", "player_learn", "player_item_ready", "player_journal", "player_tell_message"
+};
+inline std::function<void(const std::string& function, const DotNetValue* values, int32_t count, DotNetValue* answer)> called;
 
 inline DotNetScripts& scripts() {
     static DotNetScripts instance;
@@ -56,9 +65,16 @@ inline bool ready() {
     zone.log = [] (int32_t level, const char* text) { if (level == 2) errors.push_back(text); };
     zone.raiseEvent = [] (const DotNetEventData* event) { raised.push_back(DotNetScripts::toEvent(*event)); };
     // The zone's functions: only what the tests use.
-    zone.find = [] (const char* name) { return std::string(name) == "tell_all" ? 0 : -1; };
-    zone.call = [] (int32_t, const DotNetValue* values, int32_t count, DotNetValue*) {
-        if (count == 1 && values[0].text) messages.push_back(values[0].text);
+    zone.find = [] (const char* name) {
+        const auto at = std::find(std::begin(functions), std::end(functions), std::string(name));
+        return at == std::end(functions) ? -1 : static_cast<int32_t>(at - std::begin(functions));
+    };
+    zone.call = [] (int32_t function, const DotNetValue* values, int32_t count, DotNetValue* answer) {
+        if (function == 0) {
+            if (count == 1 && values[0].text) messages.push_back(values[0].text);
+        } else if (called) {
+            called(functions[function], values, count, answer);
+        }
         return 1;
     };
     return scripts().start(directory().string(), zone);

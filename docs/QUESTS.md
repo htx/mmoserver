@@ -1,0 +1,124 @@
+# Quests
+
+The quest manager keeps which quests a character has taken, how far he is and
+what he has been paid. A quest is a row in `quest_definitions`, its rewards are
+rows in `quest_rewards`, and what happens in it is a C# script (`docs/SCRIPTING.md`).
+
+## A quest in a script
+
+```sql
+INSERT IGNORE INTO quest_definitions (quest_id, name, repeatable, wait_seconds) VALUES (20, 'womp_rats', 1, 86400);
+INSERT IGNORE INTO quest_rewards (quest_id, step, place, kind, what, item_family, item_type, amount) VALUES
+  (20, 1, 0, 'credits', '', 0, 0, 100),
+  (20, 2, 0, 'credits', '', 0, 0, 400),
+  (20, 2, 1, 'experience', 'combat_general', 0, 0, 250),
+  (20, 2, 2, 'item', '', 9, 3401, 1);
+```
+
+```csharp
+[Script]
+public sealed class WompRats : Script, IConversation
+{
+    private const int Hunting = 1, Return = 2;
+    private readonly Quest mQuest = new("womp_rats");
+
+    protected override Task Run()
+    {
+        Converse(200, this);
+        On("creature_died", async e =>
+        {
+            Player player = new(e.Source);
+            if (mQuest.StepOf(player) == Hunting && mQuest.Count(player) >= 10
+                && await mQuest.Advance(player, Return))        // pays the 100
+            {
+                player.AddWaypoint("The farmer", new(120, 0, -4000), "tatooine");
+            }
+        });
+        On("quest_finished", e =>                               // any script hears of it
+        {
+            if (e.Text("quest") == mQuest.Name)
+            {
+                new Player(e.Subject).RemoveWaypoint("The farmer");
+            }
+        });
+        return Task.CompletedTask;
+    }
+
+    int IConversation.Greeting(Player player, Npc npc) => mQuest.StepOf(player) switch
+    {
+        Hunting => 3,                                           // "still at it?"
+        Return => 4,                                            // "well done": its answer is event 61
+        _ => mQuest.CanStart(player) ? 1 : 2
+    };
+
+    int IConversation.Answered(Player player, Npc npc, int answer, int page)
+    {
+        _ = answer == 60 ? mQuest.Start(player) : mQuest.Finish(player);        // pays the rest
+        return page;
+    }
+}
+```
+
+| | |
+|---|---|
+| `Start` | takes it, at step 1 or another one; false if he is on it, has done it for good or has to wait (`CanStart`) |
+| `Advance` | to another step; a later one pays for the step he leaves |
+| `Finish` | done; pays for the last step |
+| `Fail`, `Abandon` | over without pay; it can be taken again, after `Fail` when a time has passed |
+| `Wait` | the step waits for a time: `Of(player).Waiting`, and the event `quest_wait_over` |
+| `Count`, `CountOnce` | counts something for this step; `what` is the script's own number for it: a kind of creature, or somebody's id, so that each counts once |
+| `Of` | state, step, counters, when it was taken and finished, how often it was done; null if he never took it |
+| `StepOf` | the step, 0 if he isn't on it |
+| `Rewards` | what leaving a step brings |
+| `QuestBook.Of`, `QuestBook.IsReady` | all quests of a player; whether they are loaded |
+
+Steps are the script's own numbers, from 1. Every step begins with nothing counted
+and nothing to wait for.
+
+What a script changes, it and all others see at once. Whoever needs to know that it is
+saved waits (`await`): the answer is false if it could not be, and then the state is
+again what the database has. A step that brings things isn't left while the inventory is
+full; the player reads that, and the step stays.
+
+The events `quest_started`, `quest_advanced`, `quest_finished`, `quest_failed`,
+`quest_abandoned` (once it is saved), `quest_wait_over` and `quests_loaded` are for all
+scripts: subject the player, fields `quest`, `from_step`, `step`. Waypoints stay in the
+datapad, NPCs that a script has made don't: it makes them anew at `quests_loaded`, and in its
+`Run` for who is there already (`World.Players`), as new scripts can be taken over at any time.
+
+## Paid once
+
+`sf_QuestStep` changes the step and pays in one transaction, and only if the character is at
+the step the script thinks he is at. So a server that is killed has either done both or
+nothing, the same call a second time does nothing, and a planet he has just left can't
+bring him further behind the back of the next one.
+
+- The zone gives him the credits and things only after the database has said yes. If he is
+  gone by then, they are there at his next login; the same if the answer was lost (the zone's
+  log says so).
+- Who gives up and takes it again isn't paid again for the steps he has been paid for
+  (`paid_step`), until he has done it to the end.
+- Experience and standing stop at the player's limit.
+- All credits go into the inventory. Who can't carry them stays at his step.
+
+## Kinds of rewards
+
+`credits`; `item` (`item_family` and `item_type`, `amount` of them); `experience` (`what` is
+`xp_types.xp_type`); `faction` (`faction.name`, less than 0 takes away); `badge` (`badges.name`);
+`command` (`startdance+western`, as from a scroll). With a reward that doesn't exist a quest
+can't be taken, and the zone's log has the name.
+
+Changed definitions and rewards are read when a zone starts, or when it takes over new scripts.
+
+## Trying things out
+
+`script/dev/quest_tool.cs` (`config_zone_scripts`, not for live servers) does by chat what scripts do: "quest start NAME",
+"quest step NAME 2", "quest finish NAME", "quest list"; the file has all of them.
+
+Tests: `quests_unittest.cc` (the manager), `mmoserverdb/tests/quest_test.py` (the database, on one of its own).
+
+## Tables
+
+- `quest_definitions`, `quest_rewards`.
+- `character_quests`, `character_quest_counts`: what is kept for each character. Nothing else writes them.
+- `quests` is an old list of names, which nothing reads.

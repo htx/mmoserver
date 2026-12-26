@@ -1,0 +1,326 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+---------------------------------------------------------------------------------------
+*/
+
+// The quest manager (src/Scripting/Quests.cs) without a zone and a database: what it
+// asks the database, and what it does with the answers. What the database does itself is in
+// mmoserverdb/tests/quest_test.py.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <deque>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "ScriptEngine/DotNetScripts.h"
+#include "ScriptEngine/ScriptEvent.h"
+#include "ScriptEngine/testdata/dotnet_test.h"
+
+using dotnet_test::raised;
+using dotnet_test::scripts;
+
+namespace {
+
+const uint64_t kPlayer = 8589934593;
+
+typedef std::vector<std::vector<std::string>> Rows;
+
+class QuestsTest : public ::testing::Test {
+protected:
+    struct Query {
+        uint64_t id;
+        std::string sql;
+    };
+
+    static uint64_t& now() {
+        static uint64_t time = 500000000;       // after the other tests of this process
+        return time;
+    }
+
+    void SetUp() override {
+        if (!dotnet_test::ready()) {
+            FAIL() << "the test scripts are not there: build csharp_test_scripts";
+        }
+        raised.clear();
+        dotnet_test::errors.clear();
+        queries.clear();
+        done.clear();
+        room = true;
+        dotnet_test::called = [this] (const std::string& function, const DotNetValue* values, int32_t count, DotNetValue* answer) {
+            answer->kind = DotNetValue::Integer;
+            answer->integer = function == "player_room" ? room : 1;
+            if (function == "query") {
+                queries.push_back({values[0].integer, values[1].text});
+            } else if (function == "database") {
+                answer->kind = DotNetValue::Text;
+                answer->text = "swganh";
+            } else if (function == "player_experience_room") {
+                answer->integer = std::min<uint64_t>(values[2].integer, 70);
+            } else if (function != "object_exists" && function != "player_room") {
+                std::string text = function;
+                for (int32_t i = 1; i < count; ++i) {
+                    text += " " + (values[i].text ? values[i].text : std::to_string(values[i].integer));
+                }
+                done.push_back(text);
+            }
+        };
+        scripts().tick(now());
+        static const bool running = scripts().run("script/test/quest.cs");
+        ASSERT_TRUE(running);
+    }
+
+    void TearDown() override {
+        if (scripts().started()) {
+            scripts().event(ScriptEvent("player_left_zone", kPlayer));
+            while (!queries.empty()) answer({});
+        }
+        dotnet_test::called = nullptr;
+    }
+
+    // What the oldest query waits for.
+    std::string asked() { return queries.empty() ? "" : queries.front().sql; }
+
+    void answer(const Rows& rows) {
+        ASSERT_FALSE(queries.empty());
+        const uint64_t id = queries.front().id;
+        queries.pop_front();
+        std::vector<const char*> cells;
+        for (const auto& row : rows) {
+            for (const std::string& cell : row) cells.push_back(cell == "NULL" ? NULL : cell.c_str());
+        }
+        scripts().rows(id, rows.empty() ? 0 : static_cast<int32_t>(rows[0].size()), cells);
+        tick();
+    }
+
+    // What the scripts raised comes to them with the next tick, as in a zone.
+    void tick(uint64_t ms = 10) {
+        now() += ms;
+        std::vector<ScriptEvent> events;
+        events.swap(raised);
+        for (const ScriptEvent& event : events) {
+            if (event.name != "did" && event.name != "told") happened.push_back(event);
+            last[event.name] = event;
+            scripts().event(event);
+        }
+        scripts().tick(now());
+    }
+
+    // The player comes, with one quest's row or none.
+    void enter(const Rows& quests = {}, const Rows& counts = {}) {
+        scripts().event(ScriptEvent("player_entered_zone", kPlayer));
+        // the quests themselves are read once
+        if (asked().find("quest_definitions") != std::string::npos) {
+            answer({{"10", "hunt", "0", "0", "33", "quest/lf_safety1"}, {"11", "broken", "0", "0", "NULL", "NULL"}});
+            ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
+            answer({{"hunt", "1", "credits", "", "0", "0", "500", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401"}, {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8"},
+                    {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL"}});
+            EXPECT_EQ(1u, dotnet_test::errors.size());      // broken
+            dotnet_test::errors.clear();
+        }
+        ASSERT_NE(std::string::npos, asked().find("FROM swganh.character_quests WHERE character_id = 8589934593"));
+        answer(quests);
+        answer(counts);
+        done.clear();
+        happened.clear();
+    }
+
+    void tell(const std::string& what, double number = 0) {
+        last.erase("did");
+        scripts().event(ScriptEvent("do", kPlayer).set("what", what).set("number", number));
+        tick();
+    }
+
+    // -1 as long as it isn't over.
+    double did() { return last.count("did") ? last["did"].numbers["done"] : -1; }
+
+    ScriptEvent& state() {
+        scripts().event(ScriptEvent("ask", kPlayer));
+        tick();
+        return last["told"];
+    }
+
+    bool paid(const std::string& what) { return std::count(done.begin(), done.end(), what) == 1; }
+
+    std::deque<Query> queries;
+    std::vector<std::string> done;              // the zone's functions that were called
+    std::vector<ScriptEvent> happened;
+    std::map<std::string, ScriptEvent> last;
+    bool room = true;
+};
+
+TEST_F(QuestsTest, NothingBeforeThePlayersQuestsAreThere) {
+    tell("start");
+    EXPECT_EQ(0, did());
+    scripts().event(ScriptEvent("player_entered_zone", kPlayer));
+    tell("ready");
+    EXPECT_EQ(0, did());
+}
+
+TEST_F(QuestsTest, AStepIsPaidWhenTheDatabaseHasIt) {
+    enter();
+    EXPECT_EQ(1, state().numbers["can_start"]);
+    tell("start");
+    EXPECT_EQ("SELECT swganh.sf_QuestStart(8589934593, 10, 1)", asked());
+    EXPECT_EQ("Active", state().strings["state"]);      // seen at once
+    EXPECT_EQ(-1, did());
+    answer({{"1"}});
+    EXPECT_EQ(1, did());
+
+    tell("advance", 2);
+    EXPECT_NE(std::string::npos, asked().find("sf_QuestStep(8589934593, 10, 1, 1, 'active', 2, 0, '[{")) << asked();
+    EXPECT_LT(asked().find("credits"), asked().find("item"));
+    EXPECT_FALSE(paid("player_pay 500 1"));             // not yet
+    answer({{"1 777"}});
+    EXPECT_EQ(1, did());
+    EXPECT_TRUE(paid("player_pay 500 1"));
+    EXPECT_TRUE(paid("player_item_ready 777"));
+    ASSERT_FALSE(happened.empty());
+    EXPECT_EQ("quest_advanced", happened.back().name);
+    EXPECT_EQ("hunt", happened.back().strings["quest"]);
+    EXPECT_EQ(1, happened.back().numbers["from_step"]);
+
+    tell("finish");
+    EXPECT_NE(std::string::npos, asked().find("\\\"amount\\\":70")) << asked();     // as much as there is room for
+    answer({{"1"}});
+    EXPECT_TRUE(paid("player_experience combat_general 70 1"));
+    EXPECT_EQ("Done", state().strings["state"]);
+    EXPECT_EQ(0, state().numbers["can_start"]);
+    EXPECT_TRUE(dotnet_test::errors.empty());
+}
+
+TEST_F(QuestsTest, TwoStepsAtOnceGoInTheirOrder) {
+    enter({{"10", "active", "1", "0", "5", "0", "1", "0", "0"}});
+    tell("advance", 2);
+    tell("finish");
+    EXPECT_EQ(1u, queries.size());
+    EXPECT_NE(std::string::npos, asked().find("10, 1, 1, 'active', 2,"));
+    answer({{"1 5"}});
+    EXPECT_NE(std::string::npos, asked().find("10, 1, 2, 'done', 2,"));
+    answer({{"1"}});
+    EXPECT_EQ("Done", state().strings["state"]);
+}
+
+TEST_F(QuestsTest, WhatWasPaidBeforeIsNotHandedOut) {
+    enter({{"10", "active", "1", "0", "5", "0", "2", "0", "1"}});
+    tell("advance", 2);
+    EXPECT_NE(std::string::npos, asked().find("'[]')")) << asked();
+    answer({{"2"}});
+    EXPECT_EQ(1, did());
+    EXPECT_FALSE(paid("player_pay 500 1"));
+}
+
+TEST_F(QuestsTest, ARefusalLeavesItAsTheDatabaseHasIt) {
+    enter({{"10", "active", "1", "0", "5", "0", "1", "0", "0"}});
+    tell("advance", 2);
+    answer({{"-2"}});
+    ASSERT_NE(std::string::npos, asked().find("AND quest_id = 10"));
+    answer({{"10", "active", "3", "0", "5", "0", "1", "0", "2"}});
+    answer({});
+    EXPECT_EQ(0, did());
+    EXPECT_EQ(3, state().numbers["step"]);
+    EXPECT_TRUE(done.empty() || !paid("player_pay 500 1"));
+    EXPECT_EQ(1u, dotnet_test::errors.size());
+}
+
+TEST_F(QuestsTest, ALostAnswerIsLookedUp) {
+    enter({{"10", "active", "1", "0", "5", "0", "1", "0", "0"}});
+    tell("advance", 2);
+    const std::string first = asked();
+    answer({});                                         // a deadlock
+    EXPECT_EQ(first, asked());
+    answer({{"-2"}});                                   // it went through after all
+    answer({{"10", "active", "2", "0", "5", "0", "1", "0", "1"}});
+    answer({});
+    EXPECT_EQ(1, did());
+    EXPECT_FALSE(paid("player_pay 500 1"));             // there at the next login
+
+    // the database is gone altogether: as it was
+    tell("finish");
+    for (int i = 0; i < 5; ++i) answer({});
+    EXPECT_EQ(0, did());
+    EXPECT_EQ(2, state().numbers["step"]);
+    EXPECT_TRUE(queries.empty());
+}
+
+TEST_F(QuestsTest, TheNextStepWaitsUntilTheOneBeforeIsClear) {
+    enter({{"10", "active", "1", "0", "5", "0", "1", "0", "0"}});
+    tell("advance", 2);
+    tell("count", 7);
+    tell("finish");
+    answer({});
+    EXPECT_NE(std::string::npos, asked().find("'active', 2,")) << asked();
+    answer({{"-2"}});
+    answer({{"10", "active", "2", "0", "5", "0", "1", "0", "1"}});
+    answer({});
+    EXPECT_NE(std::string::npos, asked().find("character_quest_counts")) << asked();
+    answer({});
+    EXPECT_NE(std::string::npos, asked().find("'done', 2,")) << asked();
+    EXPECT_EQ("Done", state().strings["state"]);
+    answer({{"1"}});
+    EXPECT_EQ("Done", state().strings["state"]);
+    EXPECT_TRUE(queries.empty());
+}
+
+TEST_F(QuestsTest, AFullInventoryIsAskedForFirst) {
+    enter({{"10", "active", "1", "0", "5", "0", "1", "0", "0"}});
+    room = false;
+    tell("advance", 2);
+    EXPECT_EQ(0, did());
+    EXPECT_TRUE(queries.empty());
+    EXPECT_EQ(1, state().numbers["step"]);
+    ASSERT_FALSE(done.empty());
+    EXPECT_EQ(0u, done.back().find("player_tell_message error_message inv_full"));
+}
+
+TEST_F(QuestsTest, Counts) {
+    enter({{"10", "active", "2", "0", "5", "0", "1", "0", "1"}}, {{"10", "7", "2"}});
+    tell("count", 7);
+    EXPECT_EQ(1, did());
+    EXPECT_NE(std::string::npos, asked().find("state = 'active' AND step = 2 AND times_taken = 1"));
+    answer({});
+    tell("once", 8);
+    EXPECT_EQ(1, did());
+    answer({});
+    tell("once", 8);
+    EXPECT_EQ(0, did());
+    EXPECT_TRUE(queries.empty());
+    EXPECT_EQ(4, state().numbers["counted"]);
+    EXPECT_EQ(2, state().numbers["different"]);
+    tell("advance", 3);
+    EXPECT_EQ(0, state().numbers["counted"]);
+}
+
+TEST_F(QuestsTest, WaitsAreToldOnce) {
+    // over while the player was away
+    enter({{"10", "failed", "2", "1000", "5", "900", "1", "0", "1"}});
+    tick(1000);
+    tick(1000);
+    tick(1000);
+    EXPECT_EQ(1, std::count_if(happened.begin(), happened.end(), [] (const ScriptEvent& e) { return e.name == "quest_wait_over"; }));
+    EXPECT_EQ(1, state().numbers["can_start"]);
+}
+
+TEST_F(QuestsTest, AFailedOneWaits) {
+    enter({{"10", "active", "2", "0", "5", "0", "1", "0", "1"}});
+    tell("fail", 600);
+    answer({{"1"}});
+    EXPECT_EQ(1, did());
+    EXPECT_EQ(1, state().numbers["waiting"]);
+    EXPECT_EQ(0, state().numbers["can_start"]);
+    tell("start");
+    EXPECT_EQ(0, did());
+    EXPECT_TRUE(queries.empty());
+}
+
+}

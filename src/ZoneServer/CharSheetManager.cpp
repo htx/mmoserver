@@ -81,6 +81,34 @@ CharSheetManager* CharSheetManager::Init(Database* database,MessageDispatch* dis
         return mSingleton;
 }
 
+//======================================================================================================================
+
+uint32 CharSheetManager::getFactionIdByName(const BString& name)
+{
+    for(size_t i = 0; i < mvFactions.size(); ++i)
+    {
+        if(strcmp(mvFactions[i].getAnsi(), name.getAnsi()) == 0)
+        {
+            return static_cast<uint32>(i + 1);
+        }
+    }
+    return 0;
+}
+
+//======================================================================================================================
+
+Badge* CharSheetManager::getBadgeByName(const BString& name)
+{
+    for(Badge* badge : mvBadges)
+    {
+        if(strcmp(badge->getName().getAnsi(), name.getAnsi()) == 0)
+        {
+            return badge;
+        }
+    }
+    return NULL;
+}
+
 //=========================================================================================
 
 void CharSheetManager::_registerCallbacks()

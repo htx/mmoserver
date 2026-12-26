@@ -85,3 +85,39 @@ public sealed class StopTest : Script
         }
     }
 }
+
+// quests_unittest.cc: does what it is told to, for its subject, and tells how that ended.
+[Script("test/quest")]
+public sealed class QuestTest : Script
+{
+    private readonly Quest mQuest = new("hunt");
+
+    protected override Task Run()
+    {
+        On("do", async e =>
+        {
+            Player player = new(e.Subject);
+            int number = (int)e.Number("number");
+            string what = e.Text("what");
+            bool done = await (what switch
+            {
+                "start" => mQuest.Start(player),
+                "advance" => mQuest.Advance(player, number),
+                "finish" => mQuest.Finish(player),
+                "fail" => mQuest.Fail(player, TimeSpan.FromSeconds(number)),
+                "count" => Task.FromResult(mQuest.Count(player, (ulong)number) > 0),
+                "once" => Task.FromResult(mQuest.CountOnce(player, (ulong)number)),
+                _ => Task.FromResult(QuestBook.IsReady(player))
+            });
+            Raise(new ScriptEvent("did", player.Id).With("what", what).With("done", done ? 1 : 0));
+        });
+        On("ask", e =>
+        {
+            QuestProgress? now = mQuest.Of(new Player(e.Subject));
+            Raise(new ScriptEvent("told", e.Subject).With("state", $"{now?.State}").With("step", mQuest.StepOf(new Player(e.Subject)))
+                .With("counted", now?.Counts.Values.Sum() ?? 0).With("different", now?.Counts.Count ?? 0).With("waiting", now?.Waiting == true ? 1 : 0)
+                .With("can_start", mQuest.CanStart(new Player(e.Subject)) ? 1 : 0));
+        });
+        return Task.CompletedTask;
+    }
+}

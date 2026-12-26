@@ -29,9 +29,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "AttackableCreature.h"
 #include "AttackableStaticNpc.h"
+#include "Badge.h"
+#include "CharSheetManager.h"
 #include "Container.h"
 #include "ContainerManager.h"
+#include "Datapad.h"
 #include "EntertainerManager.h"
+#include "FactionManager.h"
 #include "Inventory.h"
 #include "Item.h"
 #include "NonPersistentItemFactory.h"
@@ -41,7 +45,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "SkillManager.h"
 #include "SpatialIndexManager.h"
+#include "TradeManager.h"
 #include "Tutorial.h"
+#include "WaypointObject.h"
 #include "WorldManager.h"
 
 #include "DatabaseManager/Database.h"
@@ -158,6 +164,17 @@ Tutorial* tutorialOf(const Values& in)
 {
     PlayerObject* player = in.as<PlayerObject>(0);
     return player ? player->getTutorial() : NULL;
+}
+
+void removeWaypoint(PlayerObject* player, const std::string& name)
+{
+    Datapad* datapad = player->getDataPad();
+    WaypointObject* waypoint = datapad ? datapad->getWaypointByName(name.c_str()) : NULL;
+    if(waypoint)
+    {
+        gObjectFactory->deleteObjectFromDB(waypoint);
+        gWorldManager->destroyObject(waypoint);
+    }
 }
 
 //=============================================================================
@@ -371,7 +388,8 @@ const Named kFunctions[] = {
         }
         out = names;
     }},
-    // For good: beside the skills' own commands (character_learned_commands).
+    // For good: beside the skills' own commands (character_learned_commands). As in
+    // everything a player is given here, the last value tells that the database has it already.
     {"player_learn", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
         const std::string command = in.text(1);
@@ -380,10 +398,13 @@ const Named kFunctions[] = {
             out = false;
             return;
         }
-        std::stringstream sql;
-        sql << "INSERT IGNORE INTO " << database()->galaxy() << ".character_learned_commands (character_id, command) VALUES ("
-            << player->getId() << ",'" << database()->escapeString(command) << "')";
-        database()->executeAsyncSql(sql);
+        if(!in.yes(2))
+        {
+            std::stringstream sql;
+            sql << "INSERT IGNORE INTO " << database()->galaxy() << ".character_learned_commands (character_id, command) VALUES ("
+                << player->getId() << ",'" << database()->escapeString(command) << "')";
+            database()->executeAsyncSql(sql);
+        }
         player->prepareSkillCommands();
         gMessageLib->sendSkillCmdDeltasPLAY_9(player);
         out = true;
@@ -417,7 +438,70 @@ const Named kFunctions[] = {
     }},
     {"player_pay", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
-        out = player && player->getInventory() && player->getInventory()->updateCredits(in.integer(1));
+        out = player && player->getInventory() && player->getInventory()->updateCredits(in.integer(1), in.yes(2));
+    }},
+    {"player_experience", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const uint32 type = gSkillManager->getXPTypeIdByName(in.text(1));
+        if(player && type)
+        {
+            gSkillManager->addExperience(type, in.integer(2), player, false, in.yes(3));
+        }
+    }},
+    {"player_experience_room", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const uint32 type = gSkillManager->getXPTypeIdByName(in.text(1));
+        out = player && type ? gSkillManager->experienceRoom(type, in.integer(2), player) : 0;
+    }},
+    {"player_standing", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const uint32 faction = gCharSheetManager->getFactionIdByName(in.text(1).c_str());
+        out = player && faction ? gFactionManager->standing(player, faction) : 0;
+    }},
+    {"player_standing_add", [] (const Values& in, Answer&) {
+        if(PlayerObject* player = in.as<PlayerObject>(0))
+        {
+            gFactionManager->adjustStanding(player, in.text(1), in.integer(2), in.yes(3));
+        }
+    }},
+    {"player_standing_room", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const uint32 faction = gCharSheetManager->getFactionIdByName(in.text(1).c_str());
+        out = player && faction ? gFactionManager->standingRoom(player, faction, in.integer(2)) : 0;
+    }},
+    {"player_badge", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        Badge* badge = gCharSheetManager->getBadgeByName(in.text(1).c_str());
+        out = player && badge && !player->checkBadges(badge->getId());
+        if(out.value.integer)
+        {
+            player->addBadge(badge->getId(), in.yes(2));
+        }
+    }},
+    // On this planet if none is named. In its place if there is one of that name.
+    {"player_waypoint", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const std::string planet = in.text(2).empty() ? gWorldManager->getPlanetNameThis() : in.text(2);
+        const int32 planetId = gWorldManager->getPlanetIdByName(planet.c_str());
+        if(player && player->getDataPad() && planetId >= 0)
+        {
+            removeWaypoint(player, in.text(1));
+            player->getDataPad()->requestNewWaypoint(BString(in.text(1).c_str()), glm::vec3(in.number(3), in.number(4), in.number(5)),
+                                                     static_cast<uint16>(planetId), static_cast<uint8>(in.integer(6)));
+        }
+    }},
+    {"player_waypoint_remove", [] (const Values& in, Answer&) {
+        if(PlayerObject* player = in.as<PlayerObject>(0))
+        {
+            removeWaypoint(player, in.text(1));
+        }
+    }},
+    // An item that is in the inventory in the database, but not here yet.
+    {"player_item_ready", [] (const Values& in, Answer&) {
+        if(in.as<PlayerObject>(0))
+        {
+            gObjectFactory->createIteminInventory(gTradeManager, in.id(1), TanGroup_Item);
+        }
     }},
     {"player_room", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);

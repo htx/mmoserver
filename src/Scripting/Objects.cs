@@ -84,6 +84,16 @@ public class Creature(ulong id) : WorldObject(id)
     public void MakeAttackable(Player by) => Zone.Call("creature_attackable", Id, by.Id);
 }
 
+public enum WaypointColor
+{
+    Blue = 1,
+    Green = 2,
+    Orange = 3,
+    Yellow = 4,
+    Purple = 5,
+    White = 6
+}
+
 /// <summary>What a player performs: a dance or a song, by its name.</summary>
 public readonly record struct Performance(bool Music, string Name);
 
@@ -119,6 +129,24 @@ public sealed class Player(ulong id) : Creature(id)
 
     /// <summary>Credits into the inventory (less than 0: out of it); false if that cannot be.</summary>
     public bool Pay(int credits) => Zone.Call("player_pay", Id, credits).Yes;
+
+    /// <summary>Experience of a type ("combat_general"), as far as the player's limit for it allows.</summary>
+    public void AddExperience(string type, int amount) => Zone.Call("player_experience", Id, type, amount);
+
+    /// <summary>The standing with a faction ("jabba"), 0 if there is none.</summary>
+    public int Standing(string faction) => Zone.Call("player_standing", Id, faction).Int;
+    public void AddStanding(string faction, int points) => Zone.Call("player_standing_add", Id, faction, points);
+
+    /// <summary>A badge by its name in the client's texts; false if the player has it, or there is none.</summary>
+    public bool GiveBadge(string badge) => Zone.Call("player_badge", Id, badge).Yes;
+
+    /// <summary>
+    /// A waypoint in the datapad, for this planet or another one. The name is also
+    /// what it is taken away by; one of that name is replaced.
+    /// </summary>
+    public void AddWaypoint(string name, Vector3 place, string planet = "", WaypointColor color = WaypointColor.Blue) =>
+        Zone.Call("player_waypoint", Id, name, planet, place.X, place.Y, place.Z, (int)color);
+    public void RemoveWaypoint(string name) => Zone.Call("player_waypoint_remove", Id, name);
 
     public bool HasRoomFor(int items) => Zone.Call("player_room", Id, items).Yes;
 

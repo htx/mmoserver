@@ -79,7 +79,7 @@ bool Inventory::checkSlots(uint8 amount)
 // is not enough, or more than can be carried.
 //
 
-bool Inventory::updateCredits(int32 amount)
+bool Inventory::updateCredits(int32 amount, bool saved)
 {
     const int64 credits = static_cast<int64>(mCredits) + amount;
     if(credits < 0 || credits > std::numeric_limits<int32>::max())
@@ -90,7 +90,8 @@ bool Inventory::updateCredits(int32 amount)
     if(mParent->getType() == ObjType_Player)
         gMessageLib->sendInventoryCreditsUpdate(dynamic_cast<PlayerObject*>(mParent));
 
-    gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.inventories set credits=credits+%i WHERE id=%" PRIu64 "",gWorldManager->getDatabase()->galaxy(),amount,mId);
+    if(!saved)
+        gWorldManager->getDatabase()->executeSqlAsync(NULL,NULL,"UPDATE %s.inventories set credits=credits+%i WHERE id=%" PRIu64 "",gWorldManager->getDatabase()->galaxy(),amount,mId);
     
 
     return(true);

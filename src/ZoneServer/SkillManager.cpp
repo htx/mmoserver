@@ -1169,7 +1169,16 @@ static int32 speciesBonus(uint8 raceId, uint32 xpType)
 
 //======================================================================================================================
 
-void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject,bool earned)
+int32 SkillManager::experienceRoom(uint32 xpType,int32 amount,PlayerObject* playerObject)
+{
+    const bool known = playerObject->checkXpType(xpType);
+    const int32 cap = known ? playerObject->getXpCapAmount(xpType) : getXpCap(playerObject, static_cast<uint8>(xpType));
+    return std::max(0, std::min(amount, cap - (known ? playerObject->getXpAmount(xpType) : 0)));
+}
+
+//======================================================================================================================
+
+void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject,bool earned,bool saved)
 {
     if (valueDiff > 0)	// Negative xp not accepted.
     {
@@ -1205,11 +1214,11 @@ void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* pla
         // gLogger->log(LogManager::DEBUG,"SkillManager::addExperience: XP cap = %u", xpCap);
         // gLogger->log(LogManager::DEBUG,"SkillManager::addExperience: Adding %u xp of type %u to database", newXpBoost, xpType);
 
-        if (newType)
+        if (!saved && newType)
         {
             mDatabase->executeSqlAsync(NULL,NULL,"INSERT INTO %s.character_xp VALUES (%" PRIu64 ",%u,%i) ON DUPLICATE KEY UPDATE value=value+%i",mDatabase->galaxy(), playerObject->getId(), xpType, newXpBoost, newXpBoost);
         }
-        else
+        else if (!saved)
         {
             mDatabase->executeSqlAsync(NULL,NULL,"UPDATE %s.character_xp SET value=value+%i WHERE character_id=%" PRIu64 " AND xp_id=%u",mDatabase->galaxy(), newXpBoost, playerObject->getId(), xpType);
         }

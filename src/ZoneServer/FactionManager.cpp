@@ -42,6 +42,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "MessageLib/MessageLib.h"
 
+#include "ZoneServer/CharSheetManager.h"
 #include "ZoneServer/CreatureObject.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
@@ -511,27 +512,18 @@ void FactionManager::awardKill(PlayerObject* player, CreatureObject* npc, float 
     addWarScore(other, points);
 }
 
-int32 FactionManager::adjustStanding(PlayerObject* player, const std::string& faction, int32 points)
+int32 FactionManager::adjustStanding(PlayerObject* player, const std::string& faction, int32 points, bool saved)
 {
-    if (!player || points == 0)
+    const uint32 id = gCharSheetManager->getFactionIdByName(faction.c_str());
+    if (!player || points == 0 || !id)
     {
         return 0;
     }
     // The client's messages (string/en/base_player.stf); at the cap or
     // the floor, its "cannot gain/lose any more" instead.
-    const int32 done = _addStanding(player, factionId(faction), points);
-    if (points > 0)
-    {
-        gMessageLib->SendSystemMessage(done > 0
-            ? ::common::OutOfBand("base_player", "prose_award_faction", L"", L"", factionName(faction), done)
-            : ::common::OutOfBand("base_player", "prose_max_faction", L"", L"", factionName(faction)), player);
-    }
-    else
-    {
-        gMessageLib->SendSystemMessage(done < 0
-            ? ::common::OutOfBand("base_player", "prose_lose_faction", L"", L"", factionName(faction), -done)
-            : ::common::OutOfBand("base_player", "prose_min_faction", L"", L"", factionName(faction)), player);
-    }
+    const int32 done = _addStanding(player, id, points, saved);
+    const char* message = points > 0 ? (done > 0 ? "prose_award_faction" : "prose_max_faction") : (done < 0 ? "prose_lose_faction" : "prose_min_faction");
+    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", message, "", "", "", "", "faction/faction_names", faction, std::abs(done)), player);
     return done;
 }
 
@@ -548,12 +540,8 @@ int32 FactionManager::_cap(PlayerObject* player, uint32 id) const
     return mSettings.standingMax;
 }
 
-int32 FactionManager::_addStanding(PlayerObject* player, uint32 id, int32 points)
+int32 FactionManager::standingRoom(PlayerObject* player, uint32 id, int32 points)
 {
-    if (player->getFactionPointsByFactionId(id) == -10000)  // no row yet
-    {
-        player->getFactionList()->push_back(std::make_pair(id, 0));
-    }
     const int32 before = standing(player, id);
     const int32 cap = _cap(player, id);
     if (cap)
@@ -561,14 +549,31 @@ int32 FactionManager::_addStanding(PlayerObject* player, uint32 id, int32 points
         const int32 floor = mSettings.standingMax ? mSettings.standingMax : cap;
         points = std::max(std::min(before + points, std::max(cap, before)), std::min(-floor, before)) - before;
     }
+    return points;
+}
+
+int32 FactionManager::_addStanding(PlayerObject* player, uint32 id, int32 points, bool saved)
+{
+    if (player->getFactionPointsByFactionId(id) == -10000)  // no row yet
+    {
+        player->getFactionList()->push_back(std::make_pair(id, 0));
+    }
+    if (!saved)
+    {
+        points = standingRoom(player, id, points);
+    }
     if (points == 0)
     {
         return 0;
     }
     player->updateFactionPoints(id, points);
-    mDatabase->executeAsyncSql("INSERT INTO " + std::string(mDatabase->galaxy()) + ".character_faction (character_id, faction_id, value) VALUES ("
-                               + std::to_string(player->getId()) + ", " + std::to_string(id) + ", " + std::to_string(standing(player, id))
-                               + ") ON DUPLICATE KEY UPDATE value = VALUES(value)");
+    if (!saved)
+    {
+        // The change, not the new amount: a quest's reward changes the same row.
+        mDatabase->executeAsyncSql("INSERT INTO " + std::string(mDatabase->galaxy()) + ".character_faction (character_id, faction_id, value) VALUES ("
+                                   + std::to_string(player->getId()) + ", " + std::to_string(id) + ", " + std::to_string(points)
+                                   + ") ON DUPLICATE KEY UPDATE value = value + VALUES(value)");
+    }
     return points;
 }
 

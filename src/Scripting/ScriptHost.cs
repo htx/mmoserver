@@ -193,6 +193,11 @@ internal static class ScriptHost
 
     internal static void Event(ScriptEvent e)
     {
+        // the scripts hear quests_loaded
+        if (e.Name == "player_entered_zone")
+        {
+            _ = QuestBook.Load(e.Subject);
+        }
         Deliver(e);
         if (e.Name == "player_left_zone")
         {
@@ -201,6 +206,7 @@ internal static class ScriptHost
             {
                 Stop(script);
             }
+            QuestBook.Left(e.Subject);
         }
     }
 
@@ -274,6 +280,7 @@ internal static class ScriptHost
                 waiter.Done.TrySetResult(null);
             }
         }
+        QuestBook.Tick(now);
         if (now >= mLookAt)
         {
             mLookAt = now + LookEvery;
@@ -546,6 +553,7 @@ internal static class ScriptHost
         mVersion?.Unload();
         mVersion = version;
         UseRules();
+        QuestBook.Reload();
         foreach (string name in mWanted)
         {
             if (version.Types.TryGetValue(name, out Type? type))

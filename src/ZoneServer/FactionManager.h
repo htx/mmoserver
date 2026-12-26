@@ -149,7 +149,10 @@ public:
     // Adds (or with negative points takes) standing with "rebel" or
     // "imperial", within the cap and floor, with the client's messages;
     // returns the points actually added (the kills, the frog).
-    int32 adjustStanding(PlayerObject* player, const std::string& faction, int32 points);
+    // saved: it is in the database already
+    int32 adjustStanding(PlayerObject* player, const std::string& faction, int32 points, bool saved = false);
+    // How much of that the cap or the floor leaves.
+    int32 standingRoom(PlayerObject* player, uint32 factionId, int32 points);
 
     // Applies timed changes that are due, for the players in the zone
     // (from the world's 1 s update; every second).
@@ -161,7 +164,7 @@ private:
     FactionManager(Database* database, const Settings& settings);
     // Adds points (negative takes), kept within the cap and floor; returns
     // the points actually added.
-    int32 _addStanding(PlayerObject* player, uint32 factionId, int32 points);
+    int32 _addStanding(PlayerObject* player, uint32 factionId, int32 points, bool saved = false);
 
     static uint32 hoursShown(float hours) { return hours > 0.0f ? static_cast<uint32>(hours + 0.999f) : 0; }
 

@@ -35,7 +35,7 @@ it would put the project and everyone who hosts it at legal risk.
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
 | `medicine/` | the medicine rules: what food does, how healers heal | asked for every bite and heal |
-| `dev/` | tests and tools, not for live servers: `event_logger` writes every event to the zone's log (`grep 'event:'`) | `config_zone_scripts` |
+| `dev/` | tests and tools, not for live servers: `event_logger` writes every event to the zone's log (`grep 'event:'`), `quest_tool` does quests by chat | `config_zone_scripts` |
 
 Which zone starts what is in the database, by the path
 (`script/world/common/weather.cs`): `config_zone_scripts` has the planet, the
@@ -98,7 +98,8 @@ false (`IsDead` true), telling it does nothing.
 |---|---|
 | listen, wait | `On`, `WaitEvent`, `Raise` ([Events](#events)); `On(AnyEvent, ...)` |
 | the zone | `World`: players, weather, system messages, the time |
-| players | `Player`: tell, sounds, fly text, credits, items, teach a command, move, the client's screen |
+| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, badges, waypoints, teach a command, move, the client's screen |
+| quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
 | creatures | `Creature`: say, shout, animate, effects, points, target, kill |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, or for one player only); what a script spawned goes when it stops |
 | speaking to an NPC | `OnTalk` for one of its own |
@@ -192,6 +193,9 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `performance_attended` | performer | who watches or listens from now on | `music` |
 | `npc_ready` | NPC | 0 | an NPC a script asked for is in the world |
 | `tutorial_started`, `tutorial_ended` | player | 0 | the login into the tutorial, the end of the connection |
+| `quests_loaded` | player | 0 | his quests are there, after `player_entered_zone`; `active`: how many he is on |
+| `quest_started`, `quest_advanced`, `quest_finished`, `quest_failed`, `quest_abandoned` | player | 0 | `quest` (its name), `from_step`, `step`: once it is saved |
+| `quest_wait_over` | player | 0 | `quest`, `step`: what it waited for is over, now or while he was away |
 | `client_report` | player | 0 | `action`: what the client reports, e.g. `zoomCamera`, `chatActive`, `openInventory`, `closeInventory`, `foodSelected`, `foodUsed`, `cloneDataSaved`, `insureItemsDone`, `closeHolocron`, `changeLookAtTarget`; `clientReady` at login |
 
 Region and cell events are raised for players only. A player placed in a
@@ -242,7 +246,7 @@ scripts. They are compiled when the server is built, not by the zones: each
 zone is a process, and the compiler would cost every one of them its memory.
 
 Tests (`src/ScriptEngine/*_unittest.cc`) run real scripts through the real
-runtime: `dotnet_scripts` the machinery (`testdata/csharp/tests.cs`),
+runtime: `dotnet_scripts` the machinery (`testdata/csharp/tests.cs`), `quests` the quest manager,
 `combat_rules` the rules, `tutorial` whole tutorials in a station that isn't
 there (`testdata/csharp/tutorial_tests.cs`; `Zone.Stand` takes the zone's
 place).
@@ -254,7 +258,7 @@ place).
 | Quest givers | `QuestGiver.cpp` checks NPC ids per conversation outcome | `quests/`, with `Converse` |
 | NPC spawns and patrols | `NpcManager`, spawn regions | `spawns/`, `ai/` |
 | Creature behaviour, lairs | `AttackableCreature`, `LairObject` (largely stripped) | `ai/`, with C++ keeping the primitives (move, attack, aggro events) |
-| Theme parks | not implemented | `themeparks/`, on the quest API |
+| Theme parks | not implemented | `themeparks/`, on the quest manager |
 | Mission targets | `MissionManager` | `missions/` templates; the terminal stays C++ |
 | Badges by region | `BadgeRegion` | `world/` or an event hook |
 | Trainers, loot | C++ and tables | stay data in the database |

@@ -894,7 +894,7 @@ bool PlayerObject::checkBadges(uint32 badgeId)
 
 //=============================================================================
 
-void PlayerObject::addBadge(uint32 badgeId)
+void PlayerObject::addBadge(uint32 badgeId, bool saved)
 {
     // Since we use recursive calls to addBadge(), I would like to have an extra check for duplicates here.
     if(!checkBadges(badgeId))
@@ -905,7 +905,10 @@ void PlayerObject::addBadge(uint32 badgeId)
         gMessageLib->sendPlayMusicMessage(badge->getSoundId(),this);
         gMessageLib->SendSystemMessage(::common::OutOfBand("badge_n", "prose_grant", "", "", "", "", "badge_n", badge->getName().getAnsi()), this);
 
-        (gWorldManager->getDatabase())->executeSqlAsync(0,0,"INSERT INTO %s.character_badges VALUES (%" PRIu64 ",%u)",gWorldManager->getDatabase()->galaxy(),mId,badgeId);
+        if(!saved)
+        {
+            (gWorldManager->getDatabase())->executeSqlAsync(0,0,"INSERT INTO %s.character_badges VALUES (%" PRIu64 ",%u)",gWorldManager->getDatabase()->galaxy(),mId,badgeId);
+        }
 
         _verifyBadges();
 
