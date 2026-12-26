@@ -47,7 +47,7 @@ Farmer, bounty hunter, boar and pirates are each at one place of the planet at a
 `quest_wanderer_places` where they can be: where players met them, and there the most even spot within 30 m, as many of them stood on a slope. The zone's log says where they are. Nothing of it outlasts the zone: after a start the first are there within a minute.
 
 - **Farmer:** who first says that he'll help has him; he goes then, and so does his sign. Anybody can speak to him before.
-- **Bounty hunter:** anybody can ask and answer; she goes 8 seconds after the right answer.
+- **Bounty hunter:** anybody can ask and answer; she goes 8 seconds after the right answer, and not while somebody who helps her is within 64 m (those 20 minutes at most).
 - **Boar:** its corpse has one mark, for one of those who may loot it.
 - **Pirates:** when he has given up, everybody can speak to him, for a minute after the first one has taken his side, or five if nobody does. Whoever refuses has to
   fight him again, and he gives up again.

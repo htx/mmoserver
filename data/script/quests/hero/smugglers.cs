@@ -111,7 +111,10 @@ internal sealed class SmugglersVisit(Vector3 place) : Visit(place), IConversatio
     private Npc? mHunter;
     private bool mSolved;
 
-    public override bool IsBusy => base.IsBusy || mChoosing.Count > 0;
+    // Whoever helps her walks about among them and thinks, too. (Once it is solved they go by themselves.)
+    private const float Near = 64;
+    public override bool IsBusy => base.IsBusy || mSolved || mChoosing.Count > 0
+        || World.Players.Any(p => mHelping.Contains(p.Id) && Vector3.Distance(p.WorldPosition, Place) < Near);
 
     protected override async Task Happen()
     {
