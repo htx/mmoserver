@@ -24,7 +24,7 @@ def main():
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--user", default="root")
-    parser.add_argument("--password", default="")
+    parser.add_argument("--password", default=os.environ.get("MYSQL_PWD", ""))
     args = parser.parse_args()
 
     with contextlib.redirect_stdout(io.StringIO()):
