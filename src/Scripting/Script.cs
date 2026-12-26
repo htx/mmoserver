@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace Mmo.Scripting;
@@ -85,7 +86,7 @@ public abstract class Script
     protected async Task<Npc?> Spawn(ulong template, Place place)
     {
         Npc npc = new(Zone.Call("npc_create", template, place.Cell, place.Position.X, place.Position.Y, place.Position.Z,
-            place.Facing, place.Seated, place.For?.Id ?? 0).Integer);
+            place.Facing, place.Seated, place.For?.Id ?? 0, place.Calm, place.Name).Integer);
         if (npc.Id == 0)
         {
             return null;
@@ -93,6 +94,28 @@ public abstract class Script
         var owned = ScriptHost.Own(this, npc);
         owned.Ready = await WaitEvent("npc_ready", npc.Id, TimeSpan.FromSeconds(10)) != null;
         return owned.Ready ? npc : null;
+    }
+
+    /// <summary>
+    /// A building of the client's ("object/building/..."), rooms and all. It goes when the script
+    /// stops; who is inside then stands in the open.
+    /// </summary>
+    protected Building Build(string template, Vector3 position, float facing = 0)
+    {
+        Building building = new(Zone.Call("building_create", template, position.X, position.Y, position.Z, facing).Integer);
+        ScriptHost.Own(this, building).Ready = true;
+        return building;
+    }
+
+    /// <summary>
+    /// A thing of the client's ("object/tangible/...") that can be used (<see cref="OnUse(WorldObject, Action{Player})"/>),
+    /// with a name from its string files. It goes when the script stops.
+    /// </summary>
+    protected WorldObject Put(string template, (string File, string Key) name, Place place)
+    {
+        WorldObject thing = new(Zone.Call("thing_create", template, name.File, name.Key, place.Cell, place.Position.X, place.Position.Y, place.Position.Z, place.Facing).Integer);
+        ScriptHost.Own(this, thing).Ready = true;
+        return thing;
     }
 
     /// <summary>Raises an event for every script; delivered with the next tick.</summary>

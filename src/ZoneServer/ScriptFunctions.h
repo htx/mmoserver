@@ -63,6 +63,8 @@ public:
         float		facing;
         bool		seated;
         uint64		owner;
+        bool		calm;		// AttackableCreature::setCalm
+        std::string	name;		// its own instead of its kind's; empty: none
     };
     uint64	createNpc(uint64 templateId, const Spawn& spawn);
     // A new item into what an NPC carries, for its corpse.

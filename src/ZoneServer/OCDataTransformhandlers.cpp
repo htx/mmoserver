@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/BuildingObject.h"
 #include "ZoneServer/CellObject.h"
 #include "ZoneServer/CombatManager.h"
+#include "ZoneServer/Followers.h"
 #include "ScriptEngine/ScriptEngine.h"
 #include "ZoneServer/ContainerManager.h"
 #include "ZoneServer/ConversationManager.h"
@@ -153,6 +154,7 @@ void ObjectController::handleDataTransform(Message* message,bool inRangeUpdate)
 
     gSpatialIndexManager->UpdateObject(player);
     gCombatManager->playerMoved(player);
+    gFollowers.playerMoved(player);
 
     // destroy the instanced instrument if out of range
     if (player->getPlacedInstrumentId())
@@ -331,6 +333,7 @@ void ObjectController::handleDataTransformWithParent(Message* message,bool inRan
 
     gSpatialIndexManager->UpdateObject(player);
     gCombatManager->playerMoved(player);
+    gFollowers.playerMoved(player);
 
     // destroy the instanced instrument if out of range
     if (player->getPlacedInstrumentId())

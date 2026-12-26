@@ -41,4 +41,15 @@ public:
     virtual void	handleObjectMenuSelect(uint8 messageType, Object* srcObject);
 };
 
+// A thing in the world that a script has put there: its use is the script's
+// (Script.OnUse).
+class ScriptedThing : public TangibleObject
+{
+public:
+    ScriptedThing();
+
+    virtual void	prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
+    virtual void	prepareCustomRadialMenuInCell(CreatureObject* creatureObject, uint8 itemCount) { prepareCustomRadialMenu(creatureObject, itemCount); }
+};
+
 #endif

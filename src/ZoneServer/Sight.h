@@ -28,7 +28,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_SIGHT_H
 #define ANH_ZONESERVER_SIGHT_H
 
+#include <cstdint>
 #include <string>
+
+#include <glm/glm.hpp>
 
 class CreatureObject;
 
@@ -47,6 +50,9 @@ public:
     // Always true for whoever the setting leaves alone. `why`, when given,
     // gets what is in the way.
     static bool canSee(const CreatureObject* viewer, const CreatureObject* target, std::string* why = nullptr);
+    // The same of a place, in the world, and its cell: whether he would see somebody
+    // who stands there. Goes by no setting.
+    static bool sees(const CreatureObject* viewer, const glm::vec3& place, uint64_t cell);
 };
 
 #endif

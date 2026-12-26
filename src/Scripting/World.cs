@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.Numerics;
+
 namespace Mmo.Scripting;
 
 public enum Weather
@@ -28,6 +31,21 @@ public static class World
     /// <summary>The weather everywhere on the planet, and the way the clouds go.</summary>
     public static void SetWeather(Weather weather, float cloudX, float cloudY, float cloudZ) =>
         Zone.Call("weather", (int)weather, cloudX, cloudY, cloudZ);
+
+    /// <summary>
+    /// A place in the open some way off where nothing stands and nobody lives, on dry and even
+    /// ground; null if there is none.
+    /// </summary>
+    public static Vector3? ClearGround(Vector3 around, float nearest, float furthest) =>
+        Zone.Call("clear_ground", around.X, around.Z, nearest, furthest).Text.Split(' ') is [var x, var y, var z]
+            ? new Vector3(Number(x), Number(y), Number(z)) : null;
+
+    /// <summary>No creatures' lairs come near this place, until it is said that they may again.</summary>
+    public static void KeepClear(Vector3 place, bool clear = true) => Zone.Call("keep_clear", place.X, place.Z, clear);
+
+    public static float GroundHeight(float x, float z) => (float)Zone.Call("ground_height", x, z).Number;
+
+    private static float Number(string text) => float.Parse(text, CultureInfo.InvariantCulture);
 
     /// <summary>A system message to every player in the zone.</summary>
     public static void SystemMessage(string text) => Zone.Call("tell_all", text);

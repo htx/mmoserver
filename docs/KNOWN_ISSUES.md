@@ -4153,6 +4153,38 @@ On a server of its own with scripted players:
 
 Not tested: a real 24 hours' wait, two performers at one theater, our own wait times under a full server.
 
+### 210. Nobody could be brought along — NPCs follow a player, to test in play
+
+New (Dec 2026), `docs/SCRIPTING.md`, "Followers": for those a player escorts, later for pets and droids. The follower walks where the player has
+walked, 3 to 6 m behind, through doors and over the floors of rooms.
+
+Measured on a server of its own with scripted players, four positions a second, distance to the player at each step of the follower:
+
+| | steps | median | 95 % | furthest | brought nearer | lost |
+|---|---|---|---|---|---|---|
+| to Jabba's palace from 1300 m north, up the rocks and into the hall | 936 | 4.4 m | 4.5 m | 5.4 m | 0 | 0 |
+| from the east | 934 | 4.4 m | 4.6 m | 5.3 m | 0 | 0 |
+| from the south | 915 | 4.4 m | 6.1 m | 8.8 m | 0 | 0 |
+| from the west | 927 | 4.4 m | 4.5 m | 5.0 m | 0 | 0 |
+| ten places in the streets of Mos Eisley | 948 | 4.4 m | 4.5 m | 5.2 m | 0 | 0 |
+| its cantina: four rooms, out, the same backwards | 340 | 4.4 m | 4.6 m | 4.9 m | 0 | 0 |
+| three escorts of Jabba's, about 1 km each, after a fight | 1944 | 4.4 m | 5.3 m | 13.3 m | 0 | 0 |
+| running in circles | 98 | 4.2 m | 4.5 m | 4.6 m | 0 | 0 |
+
+- **A speeder** at 15 m/s: lost at 57 m, it stands there; found again when he comes back on foot.
+- **A fight** with three armed thugs, twice: 10 to 12 m behind him; 9 of their 84 blows hit it, it lost 82 of its 1062 health (a second time 3 of 84). Then on as before.
+- **A connection lost** for 75 seconds: it stood where it was, and followed from there after the login. After more than
+  ten minutes it followed nobody any more.
+- **Put into another room** without a way: beside him after 20 seconds.
+
+Steps through a wall by the follower alone, and steps under the ground: none. (The scripted player of Mos Eisley cut some 35 corners of walls himself,
+and the follower went there after him.)
+
+Two crashes of the zone fixed with it. A player who was taken far away out of a building (a shuttle, a script) stayed known to its rooms, and once he had logged
+out, whoever went from such a room crashed the zone. A script that put a player out of a room left him on the room's list, and the zone crashed when he went in again.
+
+Not tested: how it looks in the original client, a real elevator, pets and droids (there are none yet), many followers at once.
+
 ### 102. Nobody could have a vendor — terminals and droids can be made, to test in play
 
 New (Dec 2026). Whoever has Artisan Business III makes one at the terminal in his house: Structure Management, Create

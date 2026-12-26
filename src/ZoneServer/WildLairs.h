@@ -88,6 +88,8 @@ public:
     // placed objects (ruins, fences, huts), structures and the other lairs.
     // own: where the lair to be placed was so far, which doesn't count.
     bool	isClear(const glm::vec3& position, const glm::vec3* own = NULL) const;
+    // No lair comes near this place any more, or it may again (scripts).
+    void	keepClear(const glm::vec3& place, bool clear);
 
     // Whether a player structure, finished or not, is too near this place for
     // anything to appear there. Never inside a no-build area: what has its

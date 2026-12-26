@@ -89,6 +89,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneOpcodes.h"
 #include "ZoneServer.h"
 #include "FactionManager.h"
+#include "Followers.h"
 
 using std::dynamic_pointer_cast;
 using std::shared_ptr;
@@ -736,6 +737,12 @@ bool WorldManager::_handleWildLairs(uint64 callTime, void* ref)
     return true;
 }
 
+bool WorldManager::_handleFollowers(uint64 callTime, void* ref)
+{
+    gFollowers.process();
+    return true;
+}
+
 //======================================================================================================================
 
 bool WorldManager::_handleGroupObjectTimers(uint64 callTime, void* ref)
@@ -904,6 +911,7 @@ void WorldManager::_handleLoadComplete()
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleReadyNpcs),5,1000,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleActiveNpcs),5,250,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleWildLairs),5,3000,NULL);
+	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleFollowers),5,Followers::kPeriod,NULL);
 
 	// Initialize static creature lairs.
 	mAdminScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleAdminRequests),5,5000,NULL);

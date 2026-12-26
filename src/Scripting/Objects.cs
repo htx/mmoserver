@@ -38,6 +38,10 @@ public class WorldObject(ulong id)
     public Vector3 Position => new((float)Zone.Call("object_place", Id, 0).Number, (float)Zone.Call("object_place", Id, 1).Number,
         (float)Zone.Call("object_place", Id, 2).Number);
 
+    /// <summary>In the world, also when it is in a room.</summary>
+    public Vector3 WorldPosition => new((float)Zone.Call("object_world", Id, 0).Number, (float)Zone.Call("object_world", Id, 1).Number,
+        (float)Zone.Call("object_world", Id, 2).Number);
+
     /// <summary>By the positions of both: they have to be in the same room, or in none.</summary>
     public float DistanceTo(WorldObject other) => Vector3.Distance(Position, other.Position);
 
@@ -81,6 +85,9 @@ public class Creature(ulong id) : WorldObject(id)
     public void Effect(string effect, Player to) => Zone.Call("creature_effect", Id, to.Id, effect);
 
     public void Kill() => Zone.Call("creature_kill", Id);
+
+    /// <summary>Fights somebody, and with it those of its kind around.</summary>
+    public void Attack(Creature target) => Zone.Call("creature_fight", Id, target.Id);
     public void MakeAttackable(Player by) => Zone.Call("creature_attackable", Id, by.Id);
 }
 
@@ -148,6 +155,32 @@ public sealed class Player(ulong id) : Creature(id)
         Zone.Call("player_waypoint", Id, name, planet, place.X, place.Y, place.Z, (int)color);
     public void RemoveWaypoint(string name) => Zone.Call("player_waypoint_remove", Id, name);
 
+    /// <summary>One of the client's effects somewhere in the world, for this player ("clienteffect/...").</summary>
+    public void EffectAt(string effect, Vector3 place) => Zone.Call("player_effect_at", Id, effect, place.X, place.Y, place.Z);
+
+    /// <summary>The players of the group who are on this planet; without a group the player alone.</summary>
+    public IReadOnlyList<Player> Group => Zone.Call("player_group", Id).Text.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 0 } members
+        ? [.. members.Select(id => new Player(ulong.Parse(id)))] : [this];
+
+    /// <summary>Whether the client lets the player into a room. All are open to begin with.</summary>
+    public void OpenRoom(ulong cell, bool open) => Zone.Call("player_room_open", Id, cell, open);
+
+    public WorldObject Inventory => new(Id + 1);
+
+    /// <summary>
+    /// A new item into the inventory; null if the database refused. It is there with the
+    /// next ticks.
+    /// </summary>
+    public async Task<Item?> Receive(int family, int type)
+    {
+        if (await Db.Query($"SELECT {Db.Table("sf_DefaultItemCreate")}({family}, {type}, {Inventory.Id}, 0, 99, 0, 0, 0, '')") is not [Row row, ..] || row.Id(0) == 0)
+        {
+            return null;
+        }
+        Zone.Call("player_item_ready", Id, row.Id(0));
+        return new Item(row.Id(0));
+    }
+
     public bool HasRoomFor(int items) => Zone.Call("player_room", Id, items).Yes;
 
     /// <summary>Whether an item of this family and type is in the inventory.</summary>
@@ -170,6 +203,23 @@ public sealed class Npc(ulong id) : Creature(id)
 {
     /// <summary>A melon for the corpse: a new item of this type into what the NPC carries.</summary>
     public void Carry(int itemType, Player owner) => Zone.Call("npc_carry", Id, itemType, owner.Id);
+
+    /// <summary>
+    /// Follows a player from here on, a few metres behind on the way the player walks (docs/SCRIPTING.md,
+    /// "Followers"). The event follower_arrived comes when it is near <paramref name="until"/>, or in it
+    /// if that is a building. False if one of them is gone.
+    /// </summary>
+    public bool Follow(Player player, WorldObject? until = null) => Zone.Call("npc_follow", Id, player.Id, until?.Id ?? 0).Yes;
+
+    /// <summary>Waits here until <see cref="ComeAlong"/>.</summary>
+    public void Stay() => Zone.Call("npc_stay", Id, true);
+    public void ComeAlong() => Zone.Call("npc_stay", Id, false);
+
+    /// <summary>Follows nobody any more.</summary>
+    public void PartWays() => Zone.Call("npc_follow_no_more", Id);
+
+    /// <summary>Whom it follows, or null.</summary>
+    public Player? Leader => Zone.Call("npc_leader", Id).Integer is var player and not 0 ? new Player(player) : null;
 }
 
 public sealed class Item(ulong id) : WorldObject(id)
@@ -178,6 +228,16 @@ public sealed class Item(ulong id) : WorldObject(id)
 
     /// <summary>Takes it out of the inventory it is in, for good.</summary>
     public void Use() => Zone.Call("item_remove", Id);
+
+    /// <summary>The same wherever it is: a bank, a house, another planet.</summary>
+    public void Vanish() => Zone.Call("item_vanish", Id);
+}
+
+/// <summary>A building that a script has put up (<see cref="Script.Build"/>).</summary>
+public sealed class Building(ulong id) : WorldObject(id)
+{
+    /// <summary>The id of a room by its number in the client's layout of the building, from 1.</summary>
+    public ulong Room(int number) => Id + (ulong)number;
 }
 
 /// <summary>Where and how an NPC appears.</summary>
@@ -188,6 +248,12 @@ public sealed record Place(ulong Cell, Vector3 Position)
 
     /// <summary>In a chair there.</summary>
     public bool Seated { get; init; }
+
+    /// <summary>It fights nobody, nobody can attack it, and it can be spoken to.</summary>
+    public bool Calm { get; init; }
+
+    /// <summary>A name of its own, instead of its kind's.</summary>
+    public string Name { get; init; } = "";
 
     /// <summary>Only this player sees it, and it goes with them.</summary>
     public Player? For { get; init; }

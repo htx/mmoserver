@@ -30,19 +30,27 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AttackableCreature.h"
 #include "AttackableStaticNpc.h"
 #include "Badge.h"
+#include "BuildingCollision.h"
+#include "BuildingObject.h"
+#include "CellObject.h"
 #include "CharSheetManager.h"
 #include "Container.h"
 #include "ContainerManager.h"
 #include "Datapad.h"
 #include "EntertainerManager.h"
 #include "FactionManager.h"
+#include "Followers.h"
+#include "GroupManager.h"
+#include "Heightmap.h"
 #include "Inventory.h"
 #include "Item.h"
 #include "NonPersistentItemFactory.h"
 #include "NonPersistentNpcFactory.h"
+#include "NpcManager.h"
 #include "NPCObject.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
+#include "ScriptedItem.h"
 #include "SkillManager.h"
 #include "SpatialIndexManager.h"
 #include "TradeManager.h"
@@ -55,6 +63,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 #include "ScriptEngine/ScriptEngine.h"
 #include "Utils/logger.h"
+#include "Utils/rand.h"
 
 #include <cmath>
 #include <cstring>
@@ -177,6 +186,65 @@ void removeWaypoint(PlayerObject* player, const std::string& name)
     }
 }
 
+glm::quat turned(float facing)
+{
+    return glm::quat(std::cos(facing / 2.0f), 0.0f, std::sin(facing / 2.0f), 0.0f);
+}
+
+// A building with its rooms, until it is destroyed; its rooms' ids follow its own.
+uint64 createBuilding(const std::string& model, const glm::vec3& position, float facing)
+{
+    BuildingObject* building = new BuildingObject();
+    building->setModelString(model.c_str());
+    building->setBuildingFamily(BuildingFamily_None);
+    building->mPosition = position;
+    building->mDirection = turned(facing);
+    const common::PortalLayout* layout = gBuildingCollision->layoutOf(building);
+    const uint64 rooms = layout && !layout->cells.empty() ? layout->cells.size() - 1 : 0;
+
+    uint64 id = 0;
+    for(bool free = false; !free;)
+    {
+        id = gWorldManager->getRandomNpId();
+        free = true;
+        for(uint64 i = 0; i <= rooms && free; ++i)
+        {
+            free = !gWorldManager->getObjectById(id + i);
+        }
+    }
+    building->setId(id);
+    building->setMinCellId(id + 1);
+    for(uint64 i = 1; i <= rooms; ++i)
+    {
+        CellObject* cell = new CellObject(id + i, id, "object/cell/shared_cell.iff");
+        gWorldManager->addObject(cell, true);
+        building->addCell(cell);
+    }
+    gWorldManager->addObject(building, true);
+    gSpatialIndexManager->createInWorld(building);
+    return id;
+}
+
+// Something that can be used (Script.OnUse), until it is destroyed.
+uint64 createThing(const std::string& model, const std::string& nameFile, const std::string& name, uint64 cellId, const glm::vec3& position, float facing)
+{
+    ScriptedThing* thing = new ScriptedThing();
+    thing->setId(gWorldManager->getRandomNpId());
+    thing->setModelString(model.c_str());
+    thing->setNameFile(nameFile.c_str());
+    thing->setName(name.c_str());
+    thing->setParentId(cellId);
+    thing->mPosition = position;
+    thing->mDirection = turned(facing);
+    gWorldManager->addObject(thing, true);
+    if(CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(cellId)))
+    {
+        cell->addObjectSecure(thing);
+    }
+    gSpatialIndexManager->createInWorld(thing);
+    return thing->getId();
+}
+
 //=============================================================================
 //
 // The functions. The first value is what it is about.
@@ -225,6 +293,34 @@ const Named kFunctions[] = {
         });
     }},
 
+    // Somewhere in the open where nothing stands: "x y z", or "" if there is no such place.
+    {"clear_ground", [] (const Values& in, Answer& out) {
+        out = std::string();
+        for(int32 tries = 0; tries < 200 && gHeightmap; ++tries)
+        {
+            const float angle = gRandom->getRand() % 3600 / 1800.0f * 3.1415927f;
+            const float distance = in.number(2) + (in.number(3) - in.number(2)) * (gRandom->getRand() % 1000) / 1000.0f;
+            const glm::vec3 spot(in.number(0) + std::cos(angle) * distance, 0.0f, in.number(1) + std::sin(angle) * distance);
+            if(NpcManager::Instance()->wildLairs().isClear(spot))
+            {
+                std::ostringstream text;
+                text << spot.x << ' ' << gHeightmap->getHeight(spot.x, spot.z) << ' ' << spot.z;
+                out = text.str();
+                return;
+            }
+        }
+    }},
+    {"keep_clear", [] (const Values& in, Answer&) {
+        NpcManager::Instance()->wildLairs().keepClear(glm::vec3(in.number(0), 0.0f, in.number(1)), in.yes(2));
+    }},
+    {"ground_height", [] (const Values& in, Answer& out) { out = gHeightmap ? gHeightmap->getHeight(in.number(0), in.number(1)) : 0.0f; }},
+    {"building_create", [] (const Values& in, Answer& out) {
+        out = createBuilding(in.text(0), glm::vec3(in.number(1), in.number(2), in.number(3)), in.number(4));
+    }},
+    {"thing_create", [] (const Values& in, Answer& out) {
+        out = createThing(in.text(0), in.text(1), in.text(2), in.id(3), glm::vec3(in.number(4), in.number(5), in.number(6)), in.number(7));
+    }},
+
     // anything
     {"object_exists", [] (const Values& in, Answer& out) { out = in.object(0) != NULL; }},
     {"object_parent", [] (const Values& in, Answer& out) { out = in.object(0) ? in.object(0)->getParentId() : uint64(0); }},
@@ -232,9 +328,18 @@ const Named kFunctions[] = {
         const Object* object = in.object(0);
         out = object ? object->mPosition[in.integer(1)] : 0.0f;
     }},
+    {"object_world", [] (const Values& in, Answer& out) {
+        const Object* object = in.object(0);
+        out = object ? object->getWorldPosition()[in.integer(1)] : 0.0f;
+    }},
     {"object_destroy", [] (const Values& in, Answer&) {
         if(Object* object = in.object(0))
         {
+            // what a script has put up; creatures see to it themselves
+            if(dynamic_cast<BuildingObject*>(object) || dynamic_cast<ScriptedThing*>(object))
+            {
+                gSpatialIndexManager->RemoveObjectFromWorld(object);
+            }
             gWorldManager->destroyObject(object);
         }
     }},
@@ -331,6 +436,14 @@ const Named kFunctions[] = {
         if(CreatureObject* creature = in.as<CreatureObject>(0))
         {
             creature->die();
+        }
+    }},
+    // Into a fight, with those of its kind around.
+    {"creature_fight", [] (const Values& in, Answer&) {
+        AttackableCreature* creature = in.as<AttackableCreature>(0);
+        if(creature && in.as<CreatureObject>(1))
+        {
+            creature->taunt(in.id(1));
         }
     }},
     {"creature_attackable", [] (const Values& in, Answer&) {
@@ -525,6 +638,12 @@ const Named kFunctions[] = {
         {
             return;
         }
+        if(player->getParentId() != in.id(1))
+        {
+            // out of the one room and into the other
+            player->updatePosition(in.id(1), glm::vec3(in.number(2), in.number(3), in.number(4)));
+            return;
+        }
         player->mPosition = glm::vec3(in.number(2), in.number(3), in.number(4));
         player->setParentId(in.id(1));
         if(in.id(1))
@@ -540,6 +659,35 @@ const Named kFunctions[] = {
             player->getMount()->mPosition = player->mPosition;
             gMessageLib->sendDataTransform053(player->getMount());
             gMessageLib->sendUpdateTransformMessage(player->getMount());
+        }
+    }},
+    // One of the client's effects somewhere, for him.
+    {"player_effect_at", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(player && player->isConnected())
+        {
+            gMessageLib->sendPlayClientEffectLocMessage(in.text(1), glm::vec3(in.number(2), in.number(3), in.number(4)), player);
+        }
+    }},
+    {"player_group", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        std::ostringstream ids;
+        if(player && player->getGroupId())
+        {
+            for(PlayerObject* member : gGroupManager->getZoneMembers(player->getGroupId()))
+            {
+                ids << member->getId() << ' ';
+            }
+        }
+        out = ids.str();
+    }},
+    // The client lets him into a room, or not.
+    {"player_room_open", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        CellObject* cell = in.as<CellObject>(1);
+        if(player && cell && player->isConnected())
+        {
+            gMessageLib->sendUpdateCellPermissionMessage(cell, in.yes(2), player);
         }
     }},
     // What the client's quest journal shows: rows that are on, rows that are done, and
@@ -596,11 +744,24 @@ const Named kFunctions[] = {
         spawn.facing = in.number(5);
         spawn.seated = in.yes(6);
         spawn.owner = in.id(7);
+        spawn.calm = in.yes(8);
+        spawn.name = in.text(9);
         out = ScriptFunctions::Instance().createNpc(in.id(0), spawn);
     }},
     {"npc_carry", [] (const Values& in, Answer&) {
         ScriptFunctions::Instance().carry(in.id(0), static_cast<uint32>(in.integer(1)), in.id(2));
     }},
+    {"npc_follow", [] (const Values& in, Answer& out) {
+        CreatureObject* npc = in.as<CreatureObject>(0);
+        out = npc && !npc->isDead() && in.as<PlayerObject>(1);
+        if(out.value.integer)
+        {
+            gFollowers.follow(npc, in.id(1), in.id(2));
+        }
+    }},
+    {"npc_stay", [] (const Values& in, Answer&) { gFollowers.stay(in.id(0), in.yes(1)); }},
+    {"npc_follow_no_more", [] (const Values& in, Answer&) { gFollowers.stop(in.id(0)); }},
+    {"npc_leader", [] (const Values& in, Answer& out) { out = gFollowers.leaderOf(in.id(0)); }},
     {"item_type", [] (const Values& in, Answer& out) {
         Item* item = in.as<Item>(0);
         out = item ? static_cast<int32>(item->getItemType()) : 0;
@@ -612,6 +773,20 @@ const Named kFunctions[] = {
         {
             gContainerManager->deleteObject(item, holder);
         }
+    }},
+
+    // Wherever it is, also in a bank or on another planet.
+    {"item_vanish", [] (const Values& in, Answer&) {
+        Item* item = in.as<Item>(0);
+        TangibleObject* holder = item ? dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(item->getParentId())) : NULL;
+        if(holder)
+        {
+            gContainerManager->deleteObject(item, holder);
+            return;
+        }
+        std::stringstream sql;
+        sql << "DELETE FROM " << database()->galaxy() << ".items WHERE id = " << in.id(0);
+        database()->executeAsyncSql(sql);
     }},
 
     // The tutorial's state, which the station's NPCs and terminals look at
@@ -704,7 +879,7 @@ uint64 ScriptFunctions::createNpc(uint64 templateId, const Spawn& spawn)
             mPrivate[id] = spawn.owner;
         }
         gNonPersistentNpcFactory->requestNpcObject(this, templateId, id, spawn.cell, spawn.position,
-                                                   glm::quat(std::cos(spawn.facing / 2.0f), 0.0f, std::sin(spawn.facing / 2.0f), 0.0f), 0);
+                                                   turned(spawn.facing), 0);
     }
     return id;
 }
@@ -761,8 +936,17 @@ void ScriptFunctions::handleObjectReady(Object* object)
     npc->mDirection = npc->getSpawnDirection();
     npc->storeDefaultDirection();
     npc->setRespawnDelay(0);
-    if(dynamic_cast<AttackableCreature*>(npc) || dynamic_cast<AttackableStaticNpc*>(npc))
+    if(!spawn.name.empty())
     {
+        npc->setFirstName(BString(spawn.name.c_str()));
+    }
+    AttackableCreature* creature = dynamic_cast<AttackableCreature*>(npc);
+    if(creature || dynamic_cast<AttackableStaticNpc*>(npc))
+    {
+        if(creature)
+        {
+            creature->setCalm(spawn.calm);
+        }
         npc->respawn();		// into the world, and to the NPCs' AI
     }
     else

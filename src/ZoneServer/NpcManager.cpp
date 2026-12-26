@@ -653,6 +653,16 @@ bool NpcManager::handleAttack(CreatureObject *attacker, uint64 targetId) // , Ob
 
 //======================================================================================================================
 
+void NpcManager::hitBy(CreatureObject* attacker, CreatureObject* bystander)
+{
+    if (Weapon* weapon = dynamic_cast<Weapon*>(attacker->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left)))
+    {
+        _executeAttack(attacker, bystander, weapon);
+    }
+}
+
+//======================================================================================================================
+
 namespace {
 // A creature's moves in the client's combat/combat_manager.iff: creature_attack,
 // creature_attack_special_1 and _2, each _light. creature_attack_medium is not used:

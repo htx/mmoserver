@@ -98,10 +98,12 @@ false (`IsDead` true), telling it does nothing.
 |---|---|
 | listen, wait | `On`, `WaitEvent`, `Raise` ([Events](#events)); `On(AnyEvent, ...)` |
 | the zone | `World`: players, weather, system messages, the time |
-| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, badges, waypoints, teach a command, move, the client's screen |
+| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, badges, waypoints, teach a command, move, the client's screen; who is in the group; which rooms the client lets him into |
 | quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
-| creatures | `Creature`: say, shout, animate, effects, points, target, kill |
-| NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, or for one player only); what a script spawned goes when it stops |
+| creatures | `Creature`: say, shout, animate, effects, points, target, kill, attack somebody |
+| NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. What a script spawned goes when it stops |
+| followers | `Npc.Follow(player, until)`, `Stay`, `ComeAlong`, `PartWays` ([Followers](#followers)) |
+| places | `World.ClearGround` finds one where nothing stands, `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used |
 | speaking to an NPC | `OnTalk` for one of its own |
 | conversations | `Converse(number, IConversation)`, see below |
 | using an item | `OnUse(item type, ...)` |
@@ -117,6 +119,31 @@ they have gaps (`%TO`, `%DI`).
 leave the rest to the script in charge of their conversation: `Greeting` gives
 the first page, `Offers` says whether an answer with an event is shown,
 `Answered` does what it does and gives the next page.
+
+### Followers
+
+An NPC that follows a player: somebody he escorts, later pets and droids. It walks where the
+player has walked, so it gets through every door and round every rock that he got through and
+round; it never goes ahead.
+
+```csharp
+Npc? guest = await Spawn(template, new Place(0, there) { Calm = true, Name = "Romo Vax" });
+OnTalk(guest, player => guest.Follow(player, palace));      // until it is in that building, or near that NPC
+On("follower_arrived", e => ..., guest.Id);
+On("follower_lost", e => player.AddWaypoint("Romo Vax", guest.WorldPosition), guest.Id);
+On("creature_died", e => ..., guest.Id);
+```
+
+- 3 to 6 m behind, at his speed, up to 8 m/s (a player runs 5.75). It takes the straight way where that is free and shorter.
+- Who rides or flies away from it (60 m; on foot 100 m) loses it: it stands still, `follower_lost`. It comes along again when he
+  is within 20 m, on foot: `follower_found`.
+- More than 60 m behind on foot, it is put on his trail nearer to him if nobody sees that. 5 s after an elevator it is beside him, too, and after 20 s
+  where no way is known.
+- In a fight of his it goes back 10 m and stays there. Enemies fight him; one in 12 of their attacks hits it. Players can't attack it.
+- When he loses his connection or leaves the planet it waits for 10 minutes, then it follows nobody any more: `follower_gone`.
+- `Stay` and `ComeAlong` are the script's. A zone that restarts, or takes over new scripts, has lost it: the script makes it anew.
+
+How: `src/ZoneServer/Followers.h`, `src/Common/FollowTrail.h`.
 
 ### The combat rules
 
@@ -196,6 +223,7 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `quests_loaded` | player | 0 | his quests are there, after `player_entered_zone`; `active`: how many he is on |
 | `quest_started`, `quest_advanced`, `quest_finished`, `quest_failed`, `quest_abandoned` | player | 0 | `quest` (its name), `from_step`, `step`: once it is saved |
 | `quest_wait_over` | player | 0 | `quest`, `step`: what it waited for is over, now or while he was away |
+| `follower_arrived`, `follower_lost`, `follower_found`, `follower_gone` | NPC | whom it follows | near the goal of `Follow`; he was too fast; he is back; he was away for 10 minutes |
 | `client_report` | player | 0 | `action`: what the client reports, e.g. `zoomCamera`, `chatActive`, `openInventory`, `closeInventory`, `foodSelected`, `foodUsed`, `cloneDataSaved`, `insureItemsDone`, `closeHolocron`, `changeLookAtTarget`; `clientReady` at login |
 
 Region and cell events are raised for players only. A player placed in a

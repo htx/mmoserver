@@ -100,6 +100,8 @@ public:
     void	handleExpiredCreature(uint64 creatureId);
     // void	removeNpc(uint64 npcId);
     bool	handleAttack(CreatureObject *attacker, uint64 targetId);
+    // A shot that was meant for somebody else: no fight begins with it.
+    void	hitBy(CreatureObject* attacker, CreatureObject* bystander);
 
     uint64	handleNpc(NPCObject* npc, uint64 timeOverdue, NPCObject::Npc_AI_State queue);	// queue: the one it is in
 

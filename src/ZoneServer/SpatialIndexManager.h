@@ -163,6 +163,7 @@ class SpatialIndexManager : public DatabaseCallback, public TimerCallback
 
 		//Update functions for spawn and despawn
 		void					_UpdateBackCells(Object* updateObject,uint32);
+		void					_leaveBuildings(PlayerObject* player, const Object* isIn);
 		void					_UpdateFrontCells(Object* updateObject, uint32);
 		void					_CheckObjectIterationForDestruction(Object* toBeTested, Object* toBeUpdated);
 		void					_ObjectCreationIteration(std::list<Object*>* FinalList, Object* updateObject);

@@ -718,6 +718,47 @@ void BuildingCollision::_wallsNear(const glm::vec3& lo, const glm::vec3& hi, std
     }
 }
 
+namespace {
+// Whether a wall stands in the straight way, at knee or at chest height.
+bool wallInWay(const std::vector<common::LayoutTriangle>& walls, const glm::vec3& from, const glm::vec3& to)
+{
+    for (float height : {0.5f, 1.5f})
+    {
+        const common::LayoutPoint p {from.x, from.y + height, from.z};
+        const common::LayoutPoint q {to.x, to.y + height, to.z};
+        for (const common::LayoutTriangle& t : walls)
+        {
+            if (common::SegmentHitsTriangle(p, q, t))
+            {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+}  // namespace
+
+bool BuildingCollision::straightWay(const glm::vec3& from, const glm::vec3& to)
+{
+    const float kShoulder = 0.4f;
+    std::vector<WallGroup> near;
+    _wallsNear(glm::min(from, to) - glm::vec3(1.0f, -0.3f, 1.0f), glm::max(from, to) + glm::vec3(1.0f, 2.0f, 1.0f), &near);
+    glm::vec3 side(to.z - from.z, 0.0f, from.x - to.x);
+    const float length = glm::length(side);
+    side = length > 0.01f ? side * (kShoulder / length) : glm::vec3();
+    for (const WallGroup& group : near)
+    {
+        for (const glm::vec3& beside : {side, -side})
+        {
+            if (wallInWay(*group.walls, from + beside, to + beside))
+            {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool BuildingCollision::nextStep(const glm::vec3& from, const glm::vec3& to, glm::vec3* next)
 {
     // The height a walker stands in, from a little above its feet to above
@@ -743,25 +784,7 @@ bool BuildingCollision::nextStep(const glm::vec3& from, const glm::vec3& to, glm
     bool clear = true;
     for (const WallGroup& group : near)
     {
-        bool hit = false;
-        for (float height : {0.5f, 1.5f})
-        {
-            common::LayoutPoint p {from.x, from.y + height, from.z};
-            common::LayoutPoint q {to.x, to.y + height, to.z};
-            for (const common::LayoutTriangle& t : *group.walls)
-            {
-                if (common::SegmentHitsTriangle(p, q, t))
-                {
-                    hit = true;
-                    break;
-                }
-            }
-            if (hit)
-            {
-                break;
-            }
-        }
-        if (hit)
+        if (wallInWay(*group.walls, from, to))
         {
             clear = false;
             lo.x = std::min(lo.x, group.lo.x - kRoundMargin);

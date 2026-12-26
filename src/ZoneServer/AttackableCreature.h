@@ -232,6 +232,10 @@ public:
     void	setLairId(uint64 lairId) {
         mLairId = lairId;
     }
+    // It decides nothing by itself: no fight, no roaming; players can't attack it, but
+    // speak to it. Who follows somebody is (Followers), or a script says so.
+    void	setCalm(bool calm);
+    bool	isCalm(void) const { return mCalm; }
     // A brawler's Taunt landed: fight the taunter.
     void	taunt(uint64 taunterId);
     // A pack member of the same social group called for help: join its
@@ -458,6 +462,7 @@ public:
     glm::vec3 mChaseCornerFor;
     uint64 mChaseCornerAt = 0;
     CreatureObject* _nearestReachable(void);
+    bool mCalm = false;
     bool mFixedInPlace = false;	// in a cell or at a lair's own height: no roaming or chasing
 
     // If the creature moves forward to the target and stalk him to his "max stalk range".

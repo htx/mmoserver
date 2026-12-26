@@ -292,6 +292,20 @@ bool WildLairs::isClear(const glm::vec3& position, const glm::vec3* own) const
     return !gStructureManager || !gStructureManager->places().isNear(position, kFromStructures, false);
 }
 
+void WildLairs::keepClear(const glm::vec3& place, bool clear)
+{
+    const glm::vec3 area(place.x, 0.0f, place.z);		// y is its radius
+    const auto known = std::find(mNoSpawn.begin(), mNoSpawn.end(), area);
+    if(clear && known == mNoSpawn.end())
+    {
+        mNoSpawn.push_back(area);
+    }
+    else if(!clear && known != mNoSpawn.end())
+    {
+        mNoSpawn.erase(known);
+    }
+}
+
 bool WildLairs::isBuiltUp(const glm::vec3& position) const
 {
     return gStructureManager && gStructureManager->places().isNear(position, kFromStructures, true)

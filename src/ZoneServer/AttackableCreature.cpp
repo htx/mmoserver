@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ZoneServer/AttackableCreature.h"
 #include "ZoneServer/Faction.h"
+#include "ZoneServer/Followers.h"
 #include "ZoneServer/BuildingCollision.h"
 #include "Common/CellRoute.h"
 #include "Common/FightingSpot.h"
@@ -607,7 +608,7 @@ void AttackableCreature::_think(void)
     {
         return;
     }
-    if (mCombatState == State_Unspawned || mCombatState == State_Halted || !isSpawned())
+    if (mCombatState == State_Unspawned || mCombatState == State_Halted || !isSpawned() || (mCalm && !isDead()))
     {
         return;
     }
@@ -834,8 +835,42 @@ bool AttackableCreature::_withinLeash(CreatureObject* target) const
     return glm::distance(getHomePosition(), target->getWorldPosition()) <= _leash() + getWeaponMaxRange();
 }
 
+void AttackableCreature::setCalm(bool calm)
+{
+    if (calm == mCalm)
+    {
+        return;
+    }
+    if (calm && mCombatState == State_Combat)
+    {
+        _endFight();
+    }
+    mCalm = calm;
+    setRoamingSteps(0);
+    disableHoming();
+    mTypeOptions = calm ? 0x108 : 0x0;
+    if (calm)
+    {
+        togglePvPStateOff(CreaturePvPStatus_Attackable);
+    }
+    else
+    {
+        // At home where it stands.
+        mHomePosition = mPosition;
+        togglePvPStateOn(CreaturePvPStatus_Attackable);
+    }
+    for (PlayerObject* player : *getRegisteredWatchers())
+    {
+        gMessageLib->sendUpdatePvpStatus(this, player);
+    }
+}
+
 void AttackableCreature::_startFight(uint64 targetId, bool callPack)
 {
+    if (mCalm)
+    {
+        return;
+    }
     // On each other's defender lists from the start: the fight is only kept
     // while the target is on the list, and a creature that joins one (pack
     // assist) or picks one (aggression) has not hit anyone yet.
@@ -1781,7 +1816,15 @@ uint64 AttackableCreature::handleState(uint64 timeOverdue)
             if (this->isTargetWithinWeaponRange())
             {
                 activation += this->getAttackSpeed();
-                NpcManager::Instance()->handleAttack(this, this->getTarget()->getId());
+                CreatureObject* beside = gFollowers.stray(this, dynamic_cast<CreatureObject*>(this->getTarget()));
+                if (beside)
+                {
+                    NpcManager::Instance()->hitBy(this, beside);
+                }
+                else
+                {
+                    NpcManager::Instance()->handleAttack(this, this->getTarget()->getId());
+                }
             }
         }
         this->setCombatTimer(activation);

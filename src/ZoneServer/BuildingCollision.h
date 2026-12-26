@@ -95,6 +95,10 @@ public:
     // straight way is clear, or there is no way round within the grid.
     bool nextStep(const glm::vec3& from, const glm::vec3& to, glm::vec3* next);
 
+    // Whether somebody can walk straight on the ground from `from` to `to`
+    // without running into a wall, shoulders and all.
+    bool straightWay(const glm::vec3& from, const glm::vec3& to);
+
     // Indoors (pathfinding, indoors). A building's portal layout (its cells,
     // their doorways), or null; its cells are its CellObjects in the order
     // of their ids, as the client's snapshot numbers them (cell k is the

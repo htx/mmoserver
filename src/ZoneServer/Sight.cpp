@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/CreatureObject.h"
 #include "ZoneServer/Heightmap.h"
 #include "ZoneServer/PlayerObject.h"
+#include "ZoneServer/WorldManager.h"
 
 namespace {
 
@@ -61,18 +62,24 @@ struct End
     float side = kShoulder;
 };
 
-End EndOf(const CreatureObject* creature)
+End EndAt(const glm::vec3& place, uint64_t cellId)
 {
     End end;
-    end.world = creature->getWorldPosition();
-    if (creature->getParentId() != 0)
+    end.world = place;
+    if (Object* cell = cellId ? gWorldManager->getObjectById(cellId) : nullptr)
     {
-        end.building = dynamic_cast<BuildingObject*>(const_cast<Object*>(creature->getRootParent()));
+        end.building = dynamic_cast<BuildingObject*>(const_cast<Object*>(cell->getRootParent()));
     }
     if (end.building)
     {
-        end.cell = BuildingCollision::cellIndex(end.building, creature->getParentId());
+        end.cell = BuildingCollision::cellIndex(end.building, cellId);
     }
+    return end;
+}
+
+End EndOf(const CreatureObject* creature)
+{
+    End end = EndAt(creature->getWorldPosition(), creature->getParentId());
     // A big one looks out over more, and is wider.
     end.reach = creature->getBodyReach();
     end.eyes = kEyes + 0.5f * std::min(end.reach, 5.0f);
@@ -205,4 +212,9 @@ bool Sight::canSee(const CreatureObject* viewer, const CreatureObject* target, s
         return true;
     }
     return Sees(EndOf(viewer), EndOf(target), why);
+}
+
+bool Sight::sees(const CreatureObject* viewer, const glm::vec3& place, uint64_t cell)
+{
+    return Sees(EndOf(viewer), EndAt(place, cell), nullptr);
 }

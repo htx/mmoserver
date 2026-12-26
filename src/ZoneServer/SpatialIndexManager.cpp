@@ -209,6 +209,10 @@ void SpatialIndexManager::UpdateObject(Object *updateObject)
             // which outlived the player after logout (the zone crashed when a creature spawned
             // near it). Take them out of the grid directly; they stay in their cell.
             ObjectType const type = updateObject->getType();
+            if (type == ObjType_Player)
+            {
+                _leaveBuildings(static_cast<PlayerObject*>(updateObject), updateObject->getRootParent());
+            }
             if (updateObject->getParentId() != 0 && (type == ObjType_Player || type == ObjType_Creature || type == ObjType_NPC))
             {
                 if (type == ObjType_Player)
@@ -297,22 +301,27 @@ void SpatialIndexManager::RemoveObjectFromWorld(Object *removeObject)
     _RemoveObjectFromGrid(removeObject);
 }
 
+// Buildings stay known to who has left them, as long as he is around. When he logs
+// out there or is taken far away, they have to forget him: the next thing moved inside
+// was told to a player who didn't exist any more, and the zone crashed.
+void SpatialIndexManager::_leaveBuildings(PlayerObject* player, const Object* isIn)
+{
+    ObjectListType around;
+    getGrid()->GetViewingRangeCellContents(player->getGridBucket(), &around, Bucket_Objects);
+    for(Object* object : around)	{
+        if(object->getType() == ObjType_Building && object != isIn)	{
+            gContainerManager->unRegisterPlayerFromBuilding(static_cast<BuildingObject*>(object), player);
+        }
+    }
+}
+
 //*********************************************************************
 //a Player or creature is ALWAYS in the grid and possibly in a cell
 void SpatialIndexManager::RemoveObjectFromWorld(PlayerObject *removePlayer)
 {
     DLOG(INFO) << "SpatialIndexManager::RemoveObjectFromWorld:: Player : " << removePlayer->getId();
 
-    // Buildings stay known to who has left them, as long as he is around. When he logs
-    // out there, they have to forget him: the next thing moved inside was told to a
-    // player who didn't exist any more, and the zone crashed.
-    ObjectListType around;
-    getGrid()->GetViewingRangeCellContents(removePlayer->getGridBucket(), &around, Bucket_Objects);
-    for(Object* object : around)	{
-        if(object->getType() == ObjType_Building)	{
-            gContainerManager->unRegisterPlayerFromBuilding(static_cast<BuildingObject*>(object), removePlayer);
-        }
-    }
+    _leaveBuildings(removePlayer, NULL);
 
     //remove us from the grid
     _RemoveObjectFromGrid(removePlayer);
