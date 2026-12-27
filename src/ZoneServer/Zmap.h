@@ -66,6 +66,9 @@ public:
 	// Add an object to zmap - returns the cell
 	uint32				AddObject(Object* newObject);
 
+	// Into a bucket from which nobody else is in range, wherever it is.
+	uint32				AddObjectAlone(Object* newObject);
+
 	// Remove object from zmap
 	void				RemoveObject(Object* removeObject);
 

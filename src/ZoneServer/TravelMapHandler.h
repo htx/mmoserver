@@ -32,7 +32,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseCallback.h"
 #include <boost/pool/pool.hpp>
 
+#include <string>
 #include <vector>
+
+#include <glm/glm.hpp>
 
 #define 	gTravelMapHandler	TravelMapHandler::getSingletonPtr()
 
@@ -143,6 +146,9 @@ public:
 
     void				getTicketInformation(BStringVector vQuery,TicketProperties* ticketProperties);
     TravelPoint*		getTravelPoint(uint16 planetId,BString name);
+    // Starports only: where ships stand.
+    const TravelPoint*	nearestStarport(uint32 planetId, const glm::vec3& place) const;
+    const TravelPoint*	starport(uint32 planetId, const std::string& name) const;
 
     virtual void		handleDatabaseJobComplete(void* ref,DatabaseResult* result);
     bool				findTicket(PlayerObject* player, BString port);

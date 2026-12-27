@@ -740,5 +740,38 @@ void TravelMapHandler::useTicket(PlayerObject* playerObject, TravelTicket* ticke
 
 //=======================================================================================================================
 
+//=======================================================================================================================
 
+const TravelPoint* TravelMapHandler::nearestStarport(uint32 planetId, const glm::vec3& place) const
+{
+    const TravelPoint* nearest = nullptr;
+    float distance = 0;
+    if(planetId < 50)
+    {
+        for(const TravelPoint* point : mTravelPoints[planetId])
+        {
+            const float to = glm::distance(glm::vec2(point->x, point->z), glm::vec2(place.x, place.z));
+            if(point->portType == 1 && (!nearest || to < distance))
+            {
+                nearest = point;
+                distance = to;
+            }
+        }
+    }
+    return nearest;
+}
 
+const TravelPoint* TravelMapHandler::starport(uint32 planetId, const std::string& name) const
+{
+    if(planetId < 50)
+    {
+        for(const TravelPoint* point : mTravelPoints[planetId])
+        {
+            if(point->portType == 1 && name == point->descriptor)
+            {
+                return point;
+            }
+        }
+    }
+    return nullptr;
+}

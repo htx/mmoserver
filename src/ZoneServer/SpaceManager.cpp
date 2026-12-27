@@ -1,0 +1,848 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+---------------------------------------------------------------------------------------
+*/
+
+#include "SpaceManager.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include <cppconn/resultset.h>
+
+#include "DatabaseManager/Database.h"
+#include "DatabaseManager/DatabaseResult.h"
+#include "MessageLib/MessageLib.h"
+#include "NetworkManager/DispatchClient.h"
+#include "NetworkManager/Message.h"
+#include "NetworkManager/MessageDispatch.h"
+#include "Utils/clock.h"
+#include "Utils/rand.h"
+
+#include "CreatureEnums.h"
+#include "Datapad.h"
+#include "ObjectControllerCommandMap.h"
+#include "ObjectControllerOpcodes.h"
+#include "ObjectFactory.h"
+#include "PlayerObject.h"
+#include "ShipObject.h"
+#include "SpatialIndexManager.h"
+#include "TravelMapHandler.h"
+#include "WorldManager.h"
+#include "ZoneOpcodes.h"
+
+using common::OutOfBand;
+using common::ShipMovement;
+
+namespace {
+
+// How far away somebody still sees a ship, and how far it has to go until he doesn't any more. Stations are seen everywhere.
+const float kSeen = 4000.0f, kUnseen = 4400.0f;
+const uint64 kLookEvery = 1000;
+
+// Who says he is further on than his engine could have brought him is put back: so much more than its
+// best is taken for the network's fault.
+const float kTooFast = 1.7f, kTooFar = 80.0f;
+// Clients of the time begin 1200 m behind the place they come out at.
+const float kArrival = 1300.0f;
+
+// How near one has to be to a starship terminal.
+const float kTerminalReach = 12.0f;
+
+OutOfBand say(const char* key) { return OutOfBand("space/space_interaction", key); }
+
+uint32 clockNow() { return static_cast<uint32>(Anh_Utils::Clock::getSingleton()->getLocalTime()); }
+
+}  // namespace
+
+//=============================================================================
+
+SpaceManager* SpaceManager::mSingleton = nullptr;
+
+SpaceManager::SpaceManager(Database* database)
+    : mDatabase(database)
+{
+}
+
+SpaceManager::~SpaceManager()
+{
+}
+
+bool SpaceManager::isSpaceZone(const std::string& zoneName)
+{
+    return zoneName.compare(0, 6, "space_") == 0;
+}
+
+void SpaceManager::Init(Database* database, MessageDispatch* dispatch, uint32 zoneId, const std::string& zoneName)
+{
+    if(mSingleton)
+    {
+        return;
+    }
+    mSingleton = new SpaceManager(database);
+    mSingleton->mZoneId = zoneId;
+    mSingleton->mInSpace = isSpaceZone(zoneName);
+    mSingleton->_loadStations();
+    if(mSingleton->mInSpace)
+    {
+        dispatch->RegisterMessageCallback(opShipUpdateTransformMessage, std::bind(&SpaceManager::_processMovement, mSingleton, std::placeholders::_1, std::placeholders::_2));
+    }
+}
+
+//=============================================================================
+
+void SpaceManager::_loadStations()
+{
+    std::stringstream sql;
+    sql << "SELECT id, zone, lands_on, name_key, model, x, y, z, arrive_x, arrive_y, arrive_z, radius FROM " << mDatabase->galaxy() << ".space_stations WHERE "
+        << (mInSpace ? "zone = " : "lands_on = ") << mZoneId << " ORDER BY id";
+    mDatabase->executeAsyncSql(sql, [this] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        while(row && row->next())
+        {
+            auto number = [&row] (int column) { return static_cast<float>(row->getDouble(column)); };
+            std::unique_ptr<Station> station(new Station());
+            station->id			= row->getUInt(1);
+            station->planet		= mInSpace ? row->getUInt(3) : row->getUInt(2);
+            station->name		= row->getString(4).c_str();
+            station->model		= row->getString(5).c_str();
+            station->place		= glm::vec3(number(6), number(7), number(8));
+            station->arrival	= glm::vec3(number(9), number(10), number(11));
+            station->radius		= number(12);
+            if(mInSpace)
+            {
+                ShipObject* ship = new ShipObject();
+                ship->setId(gWorldManager->getRandomNpId());
+                ship->setModelString(station->model.c_str());
+                ship->setNameKey("space/space_mobile_type", station->name);
+                ship->setRadius(station->radius);
+                ship->body().hull = ship->body().maxHull = 100000;
+                ship->setNumber(_newNumber());
+                ship->mPosition = ship->movement().place = station->place;
+                station->ship = ship;
+                gWorldManager->addObject(ship, true);
+            }
+            mStations.push_back(std::move(station));
+        }
+        LOG(INFO) << "Loaded " << mStations.size() << " space stations";
+    });
+}
+
+SpaceManager::Station* SpaceManager::stationById(uint64 objectId)
+{
+    for(auto& station : mStations)
+    {
+        if(station->ship && station->ship->getId() == objectId)
+        {
+            return station.get();
+        }
+    }
+    return nullptr;
+}
+
+//=============================================================================
+//
+// On a planet
+//
+
+std::string SpaceManager::_shipQuery(const std::string& where) const
+{
+    const std::string g = mDatabase->galaxy();
+    return "SELECT s.id, s.name AS custom_name, s.planet, s.port, IFNULL(s.flies, 0) AS flies, s.hull, k.hull AS max_hull, k.chassis, k.model, k.device_model, k.device_name,"
+           " k.name_file, k.name_key, k.radius, k.certificate, p.*, cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed"
+           " FROM " + g + ".ships s JOIN " + g + ".ship_kits k ON k.kit = s.kit"
+           " LEFT JOIN " + g + ".ship_parts p ON p.ship_id = s.id"
+           " LEFT JOIN " + g + ".ship_chassis_slots cs ON cs.chassis = k.chassis AND cs.slot = p.slot"
+           " LEFT JOIN " + g + ".ship_components c ON c.name = p.component"
+           " WHERE " + where + " ORDER BY s.id, p.slot";
+}
+
+void SpaceManager::loadShips(PlayerObject* player)
+{
+    const uint64 playerId = player->getId();
+    mDatabase->executeAsyncSql(_shipQuery("s.owner = " + std::to_string(playerId)), [this, playerId] (DatabaseResult* result) {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+        Datapad* datapad = player ? player->getDataPad() : nullptr;
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        if(!datapad || !row)
+        {
+            return;
+        }
+
+        // who only comes back to a character that is still here has his datapad, but not what is in it
+        for(IntangibleObject* data : *datapad->getData())
+        {
+            if(ShipDevice* device = dynamic_cast<ShipDevice*>(data))
+            {
+                showDevice(player, device);
+            }
+        }
+
+        std::map<uint64, ShipDevice*> added;
+        while(row->next())
+        {
+            const uint64 id = row->getUInt64("id");
+            ShipDevice*& device = added[id];
+            if(!device)
+            {
+                if(gWorldManager->getObjectById(id + 1))
+                {
+                    continue;	// he only came back: below
+                }
+                // The one he flies isn't in the datapad.
+                const bool flies = row->getInt("flies") != 0;
+                std::unique_ptr<ShipObject> ship;
+                if(!flies)
+                {
+                    ship.reset(new ShipObject());
+                    ship->setId(id);
+                    ship->setCustomName(row->getString("custom_name").c_str());
+                }
+                device = new ShipDevice(id + 1, std::move(ship));
+                device->setParentId(datapad->getId());
+                device->setModelString(row->getString("device_model").c_str());
+                device->setNameFile("space_item_n");
+                device->setName(row->getString("device_name").c_str());
+                device->setDetailFile("space_item_d");
+                device->setDetail("newbie_ship");
+                device->setCertificate(row->getString("certificate").c_str());
+                device->park(row->getUInt("planet"), row->getString("port").c_str());
+            }
+            if(device->ship())
+            {
+                device->ship()->addRow(row.get());
+            }
+        }
+
+        for(auto& one : added)
+        {
+            ShipDevice* device = one.second;
+            if(!device)
+            {
+                continue;
+            }
+            if(!datapad->addData(device))
+            {
+                LOG(WARNING) << "No room in the datapad of " << playerId << " for ship " << one.first;
+                delete device;
+                continue;
+            }
+            gWorldManager->addObject(device, true);
+            showDevice(player, device);
+        }
+    });
+}
+
+void SpaceManager::showDevice(PlayerObject* player, ShipDevice* device)
+{
+    gMessageLib->sendCreateInTangible(device, device->getParentId(), player);
+    if(device->ship())
+    {
+        // in the only place it has
+        gMessageLib->sendCreateShip(device->ship(), device->getId(), 4, player, true);
+    }
+}
+
+bool SpaceManager::hasShips(PlayerObject* player) const
+{
+    Datapad* datapad = player->getDataPad();
+    return datapad && std::any_of(datapad->getData()->begin(), datapad->getData()->end(), [] (IntangibleObject* data) { return dynamic_cast<ShipDevice*>(data) != nullptr; });
+}
+
+void SpaceManager::giveShip(PlayerObject* player, const std::string& kit, std::function<void (bool)> done)
+{
+    const TravelPoint* port = gTravelMapHandler->nearestStarport(mZoneId, player->getWorldPosition());
+    std::stringstream sql;
+    sql << "SELECT " << mDatabase->galaxy() << ".sf_ShipCreate(" << player->getId() << ", '" << mDatabase->escapeString(kit) << "', " << mZoneId << ", '"
+        << mDatabase->escapeString(port ? port->descriptor : "") << "')";
+    const uint64 playerId = player->getId();
+    mDatabase->executeAsyncSql(sql, [this, playerId, kit, done] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        const uint64 ship = row && row->next() ? row->getUInt64(1) : 0;
+        LOG(INFO) << "Ship " << ship << " (" << kit << ") for player " << playerId;
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+        if(player && ship)
+        {
+            loadShips(player);
+        }
+        if(done)
+        {
+            done(ship != 0);
+        }
+    });
+}
+
+//=============================================================================
+
+void SpaceManager::tellPlaces(PlayerObject* player, Object* terminal)
+{
+    if(!player->isConnected() || !dynamic_cast<SpaceTerminal*>(terminal))
+    {
+        return;
+    }
+    const TravelPoint* here = gTravelMapHandler->nearestStarport(mZoneId, terminal->getWorldPosition());
+    std::vector<std::pair<uint64, std::string>> places;
+    for(IntangibleObject* data : *player->getDataPad()->getData())
+    {
+        ShipDevice* device = dynamic_cast<ShipDevice*>(data);
+        if(device && device->ship())
+        {
+            places.push_back({device->ship()->getId(), device->port()});
+        }
+    }
+    gMessageLib->sendShipPlaces(terminal->getId(), here ? here->descriptor : "", places, player);
+}
+
+// "<control device> 0": up into space. With a planet and a place after that: a journey to another
+// starport, for ships with a hyperdrive.
+bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+    if(!player || mInSpace)
+    {
+        return false;
+    }
+    BString words;
+    message->getStringUnicode16(words);
+    words.convert(BSTRType_ANSI);
+    unsigned long long deviceId = 0;
+    char planet[64] = "";
+    sscanf(words.getAnsi(), "%llu %*s %63s", &deviceId, planet);
+
+    auto refuse = [player] (const char* key) { gMessageLib->SendSystemMessage(say(key), player); return false; };
+
+    SpaceTerminal* terminal = dynamic_cast<SpaceTerminal*>(target);
+    if(!terminal || glm::distance(terminal->getWorldPosition(), player->getWorldPosition()) > kTerminalReach)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("error_message", "target_out_of_range"), player);
+        return false;
+    }
+    if(player->isDead())
+    {
+        return refuse("no_use_terminal_dead");
+    }
+    if(player->isIncapacitated())
+    {
+        return refuse("no_use_terminal_incapacitated");
+    }
+    if(player->states.checkState(CreatureState_Combat))
+    {
+        return refuse("no_use_terminal_combat");
+    }
+
+    // The client names the control device; older notes have the ship itself.
+    Datapad* datapad = player->getDataPad();
+    ShipDevice* device = datapad ? dynamic_cast<ShipDevice*>(datapad->getDataById(deviceId)) : nullptr;
+    if(!device || !device->ship())
+    {
+        return refuse("no_ship");
+    }
+    if(!device->certificate().empty() && !player->verifyAbility(BString(device->certificate().c_str()).getCrc()))
+    {
+        return refuse("no_ship_certification");
+    }
+    const TravelPoint* here = gTravelMapHandler->nearestStarport(mZoneId, terminal->getWorldPosition());
+    if(device->planet() != mZoneId || !here || device->port() != here->descriptor)
+    {
+        return refuse("wrong_parking_location");
+    }
+    if(device->ship()->body().disabled())
+    {
+        return refuse("no_working_ship");
+    }
+    if(planet[0])
+    {
+        return refuse("no_travel_basic");
+    }
+    if(mStations.empty())
+    {
+        LOG(WARNING) << "No space above planet " << mZoneId << " (table space_stations)";
+        return false;
+    }
+
+    LOG(INFO) << "Player " << player->getId() << " launches ship " << device->ship()->getId();
+    mLaunching[player->getId()] = device->ship()->getId();
+    gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), mStations.front()->planet);
+    return true;
+}
+
+//=============================================================================
+//
+// The journey itself, up or down: his place, and that of the ship, are in the database before
+// the other zone is asked to load him. While he is in space the place he has there is that of the starport he
+// came from.
+//
+
+bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
+{
+    const uint64 id = player->getId();
+    auto launching = mLaunching.find(id);
+    auto landing = mLanding.find(id);
+    std::string shipSql, port;
+    uint32 onPlanet = planet;
+    const std::string g = mDatabase->galaxy();
+
+    if(launching != mLaunching.end())
+    {
+        const uint64 ship = launching->second;
+        mLaunching.erase(launching);
+        ShipDevice* device = dynamic_cast<ShipDevice*>(player->getDataPad()->getDataById(ship + 1));
+        if(!device || !device->ship() || device->planet() != mZoneId)
+        {
+            return true;	// it is gone meanwhile
+        }
+        onPlanet = device->planet();
+        port = device->port();
+        shipSql = "UPDATE " + g + ".ships SET flies = " + std::to_string(planet) + " WHERE id = " + std::to_string(ship);
+    }
+    else if(landing != mLanding.end() && landing->second.planet == planet)
+    {
+        port = landing->second.port;
+        mLanding.erase(landing);
+        Flyer* flyer = _flyer(player);
+        if(!flyer)
+        {
+            return true;
+        }
+        _saveShip(*flyer);
+        shipSql = "UPDATE " + g + ".ships SET flies = NULL, planet = " + std::to_string(planet) + ", port = '" + mDatabase->escapeString(port) + "' WHERE id = " + std::to_string(flyer->ship->getId());
+    }
+    else
+    {
+        return false;
+    }
+
+    const TravelPoint* point = gTravelMapHandler->starport(onPlanet, port);
+    const glm::vec3 place = point ? glm::vec3(point->spawnX, point->spawnY, point->spawnZ) : glm::vec3(0);
+    gWorldManager->savePlayerSync(player->getAccountId(), false);
+    mDatabase->destroyResult(mDatabase->executeSynchSql("%s", shipSql.c_str()));
+    mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.characters SET parent_id = 0, x = %f, y = %f, z = %f, planet_id = %u WHERE id = %" PRIu64,
+                              g.c_str(), place.x + (gRandom->getRand() % 5 - 2), place.y, place.z + (gRandom->getRand() % 5 - 2), planet, id));
+
+    LOG(INFO) << "Player " << id << (mInSpace ? " lands at " : " leaves ") << port << " of planet " << onPlanet << (mInSpace ? "" : ", to zone ") << (mInSpace ? "" : std::to_string(planet));
+    gMessageLib->sendClusterZoneTransferCharacter(player, planet);
+    player->setConnectionState(PlayerConnState_LinkDead);
+    gWorldManager->destroyObject(player);
+    return true;
+}
+
+bool SpaceManager::transferDenied(PlayerObject* player)
+{
+    if(mLaunching.erase(player->getId()))
+    {
+        LOG(WARNING) << "Player " << player->getId() << " can't launch: the space above planet " << mZoneId << " is not running";
+        gMessageLib->SendSystemMessage(L"The space above this planet is closed at this time: no ship is allowed to launch.", player);
+        return true;
+    }
+    if(mLanding.erase(player->getId()))
+    {
+        gMessageLib->SendSystemMessage(L"The starport doesn't answer. You cannot land there at this time.", player);
+        return true;
+    }
+    return false;
+}
+
+//=============================================================================
+//
+// In space
+//
+
+void SpaceManager::prepareArrival(PlayerObject* player, std::function<void (bool)> done)
+{
+    const uint64 playerId = player->getId();
+    mDatabase->executeAsyncSql(_shipQuery("s.owner = " + std::to_string(playerId) + " AND s.flies = " + std::to_string(mZoneId)), [this, playerId, done] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        Arrival arrival;
+        while(row && row->next())
+        {
+            const uint64 id = row->getUInt64("id");
+            if(!arrival.ship)
+            {
+                arrival.ship.reset(new ShipObject());
+                arrival.ship->setId(id);
+                arrival.ship->setCustomName(row->getString("custom_name").c_str());
+                arrival.planet = row->getUInt("planet");
+                arrival.port = row->getString("port").c_str();
+            }
+            if(arrival.ship->getId() == id)
+            {
+                arrival.ship->addRow(row.get());
+            }
+        }
+        const bool found = arrival.ship != nullptr;
+        if(found)
+        {
+            mArriving[playerId] = std::move(arrival);
+        }
+        done(found);
+    });
+}
+
+bool SpaceManager::isExpected(const PlayerObject* player) const
+{
+    return mArriving.count(player->getId()) != 0;
+}
+
+//=============================================================================
+
+void SpaceManager::enter(PlayerObject* player)
+{
+    auto arriving = mArriving.find(player->getId());
+    if(arriving == mArriving.end())
+    {
+        return;
+    }
+    Flyer& flyer = mFlyers[player->getId()];
+    flyer = Flyer();
+    flyer.player = player;
+    flyer.ship = arriving->second.ship.release();
+    flyer.planet = arriving->second.planet;
+    flyer.port = arriving->second.port;
+    flyer.told = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    mArriving.erase(arriving);
+
+    // Near the station of the planet he came from, his nose to it.
+    glm::vec3 place(0), way(0, 0, 1);
+    for(const auto& station : mStations)
+    {
+        if(station->planet == flyer.planet || &station == &mStations.front())
+        {
+            place = station->arrival + glm::vec3(gRandom->getRand() % 120 - 60, gRandom->getRand() % 60 - 30, gRandom->getRand() % 120 - 60);
+            way = glm::normalize(station->place - place);
+            if(station->planet == flyer.planet)
+            {
+                break;
+            }
+        }
+    }
+
+    ShipObject* ship = flyer.ship;
+    ship->setPilot(player);
+    ship->setNumber(_newNumber());
+    ship->setParentId(0);
+    ShipMovement& movement = ship->movement();
+    movement = ShipMovement();
+    movement.number = ship->number();
+    movement.place = place;
+    movement.rotation = common::turnNose(glm::quat(1, 0, 0, 0), way, 10);
+    movement.time = clockNow();
+    ship->mPosition = movement.place;
+    ship->mDirection = movement.rotation;
+    gWorldManager->addObject(ship, true);
+
+    player->setParentId(ship->getId());
+    player->mPosition = glm::vec3(0);
+    player->mDirection = glm::quat(1, 0, 0, 0);
+    player->states.toggleActionOn(CreatureState_PilotingShip);
+    LOG(INFO) << "Player " << player->getId() << " is in space with ship " << ship->getId() << ", number " << ship->number();
+}
+
+void SpaceManager::_show(ShipObject* ship, PlayerObject* player, bool owner)
+{
+    gMessageLib->sendCreateShip(ship, 0, 0, player, owner);
+}
+
+void SpaceManager::showShip(PlayerObject* player)
+{
+    if(Flyer* flyer = _flyer(player))
+    {
+        // his client starts anew, also when he comes back after his connection was lost
+        flyer->knows.clear();
+        flyer->ready = false;
+        flyer->waits = true;
+        _show(flyer->ship, player, true);
+        flyer->knows.insert(flyer->ship->getId());
+    }
+}
+
+void SpaceManager::showSurroundings(PlayerObject* player)
+{
+    if(Flyer* flyer = _flyer(player))
+    {
+        _look(*flyer);
+    }
+}
+
+void SpaceManager::sceneReady(PlayerObject* player)
+{
+    if(Flyer* flyer = _flyer(player))
+    {
+        flyer->ready = true;
+        gMessageLib->sendPlace(player->getId(), --flyer->counter, glm::quat(1, 0, 0, 0), glm::vec3(0), player);
+        _put(*flyer, flyer->ship->movement().place, flyer->ship->movement().rotation);
+    }
+}
+
+// The server moves his ship: nothing he says about it counts until he has acknowledged that.
+void SpaceManager::_put(Flyer& flyer, const glm::vec3& place, const glm::quat& rotation)
+{
+    ShipMovement& movement = flyer.ship->movement();
+    movement.place = place;
+    movement.rotation = rotation;
+    movement.velocity = movement.turning = glm::vec3(0);
+    flyer.waits = true;
+    gMessageLib->sendPlace(flyer.ship->getId(), --flyer.counter, rotation, place, flyer.player);
+}
+
+bool SpaceManager::handleShipController(PlayerObject* player, uint64 shipId, uint32 opcode, Message* message)
+{
+    Flyer* flyer = _flyer(player);
+    if(!flyer || flyer->ship->getId() != shipId)
+    {
+        return false;
+    }
+    message->getUint32();	// ticks
+    ShipObject* ship = flyer->ship;
+    switch(opcode)
+    {
+    case opTeleportAck:
+        flyer->waits = false;
+        flyer->told = Anh_Utils::Clock::getSingleton()->getLocalTime();
+        break;
+
+    case opOCCurrentTarget:
+        ship->setTarget(message->getUint64(), common::ShipSlot_None);
+        _broadcast(shipId, [ship] (PlayerObject* other) { gMessageLib->sendShipChange(ship, ShipChange_Target, other); });
+        break;
+
+    case opShipTargetSlot:
+        // one part of it, or none
+        ship->setTarget(ship->target(), message->getUint32());
+        break;
+
+    default:
+        DLOG(INFO) << "Unhandled controller message " << opcode << " of ship " << shipId;
+        break;
+    }
+    return true;
+}
+
+//=============================================================================
+
+void SpaceManager::leave(PlayerObject* player)
+{
+    mLaunching.erase(player->getId());
+    mLanding.erase(player->getId());
+    mArriving.erase(player->getId());
+    auto it = mFlyers.find(player->getId());
+    if(it == mFlyers.end())
+    {
+        return;
+    }
+    ShipObject* ship = it->second.ship;
+    _saveShip(it->second);
+    mFlyers.erase(it);
+    player->setParentId(0);
+    player->states.toggleActionOff(CreatureState_PilotingShip);
+
+    for(auto& other : mFlyers)
+    {
+        if(other.second.knows.erase(ship->getId()))
+        {
+            gMessageLib->sendDestroyObject(ship->getId(), other.second.player);
+        }
+    }
+    gWorldManager->eraseObject(ship->getId());
+}
+
+std::string SpaceManager::homeStatement(PlayerObject* player) const
+{
+    return std::string("SELECT ") + mDatabase->galaxy() + ".sf_ShipComeHome(" + std::to_string(player->getId()) + ")";
+}
+
+void SpaceManager::goHome(PlayerObject* player)
+{
+    if(Flyer* flyer = _flyer(player))
+    {
+        land(player, flyer->planet, flyer->port);
+    }
+}
+
+void SpaceManager::land(PlayerObject* player, uint32 planet, const std::string& port)
+{
+    mLanding[player->getId()] = Landing{planet, port};
+    gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), planet);
+}
+
+// What is left of it, by parts.
+void SpaceManager::_saveShip(const Flyer& flyer)
+{
+    const common::ShipBody& body = flyer.ship->body();
+    const std::string g = mDatabase->galaxy(), id = std::to_string(flyer.ship->getId());
+    std::stringstream sql;
+    sql << "UPDATE " << g << ".ships s LEFT JOIN " << g << ".ship_parts p ON p.ship_id = s.id SET s.hull = " << body.hull << ", p.armor_now = CASE p.slot";
+    for(const auto& p : body.parts) sql << " WHEN " << p.first << " THEN " << p.second.armor;
+    sql << " ELSE p.armor_now END, p.hits_now = CASE p.slot";
+    for(const auto& p : body.parts) sql << " WHEN " << p.first << " THEN " << p.second.hits;
+    sql << " ELSE p.hits_now END WHERE s.id = " << id;
+    mDatabase->executeAsyncSql(sql);
+}
+
+//=============================================================================
+
+SpaceManager::Flyer* SpaceManager::_flyer(const PlayerObject* player)
+{
+    auto it = player ? mFlyers.find(player->getId()) : mFlyers.end();
+    return it == mFlyers.end() ? nullptr : &it->second;
+}
+
+ShipObject* SpaceManager::shipOf(const PlayerObject* player) const
+{
+    auto it = player ? mFlyers.find(player->getId()) : mFlyers.end();
+    return it == mFlyers.end() ? nullptr : it->second.ship;
+}
+
+// The short messages name a ship by a number of its own in the zone; 0 is none.
+uint16 SpaceManager::_newNumber()
+{
+    for(;;)
+    {
+        const uint16 number = ++mLastNumber;
+        bool taken = number == 0;
+        _forEachShip([&] (ShipObject* ship) { taken = taken || ship->number() == number; });
+        if(!taken)
+        {
+            return number;
+        }
+    }
+}
+
+void SpaceManager::_forEachShip(const std::function<void (ShipObject*)>& what)
+{
+    for(auto& station : mStations)
+    {
+        if(station->ship) what(station->ship);
+    }
+    for(auto& flyer : mFlyers)
+    {
+        if(flyer.second.ship) what(flyer.second.ship);
+    }
+}
+
+// To everybody whose client has this ship.
+void SpaceManager::_broadcast(uint64 shipId, const std::function<void (PlayerObject*)>& what)
+{
+    for(auto& flyer : mFlyers)
+    {
+        if(flyer.second.player->isConnected() && flyer.second.knows.count(shipId))
+        {
+            what(flyer.second.player);
+        }
+    }
+}
+
+// What has come near enough to be seen, and what has gone.
+void SpaceManager::_look(Flyer& flyer)
+{
+    if(!flyer.player->isConnected())
+    {
+        return;
+    }
+    const glm::vec3 here = flyer.ship->movement().place;
+    std::set<uint64> gone = flyer.knows;
+    _forEachShip([&] (ShipObject* ship) {
+        const uint64 id = ship->getId();
+        const bool known = flyer.knows.count(id) != 0;
+        if(ship == flyer.ship || stationById(id) || glm::distance(here, ship->movement().place) < (known ? kUnseen : kSeen))
+        {
+            gone.erase(id);
+            if(!known)
+            {
+                _show(ship, flyer.player, false);
+                flyer.knows.insert(id);
+            }
+        }
+    });
+    for(uint64 id : gone)
+    {
+        flyer.knows.erase(id);
+        gMessageLib->sendDestroyObject(id, flyer.player);
+    }
+}
+
+//=============================================================================
+//
+// A client flies its ship by itself and says about five times a second where it is.
+//
+void SpaceManager::_processMovement(Message* message, DispatchClient* client)
+{
+    Flyer* flyer = _flyer(gWorldManager->getPlayerByAccId(client->getAccountId()));
+    if(!flyer || message->getSize() - message->getIndex() < ShipMovement::kSize)
+    {
+        return;
+    }
+    ShipMovement said;
+    said.read(reinterpret_cast<const uint8_t*>(message->getData() + message->getIndex()));
+    if(flyer->waits)
+    {
+        return;
+    }
+    // Clients of the time leave the number out: it can only be his own ship.
+    said.number = flyer->ship->number();
+
+    ShipMovement& movement = flyer->ship->movement();
+    const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    const float seconds = std::min(5.0f, (now - flyer->told) / 1000.0f);
+    const float far = glm::distance(said.place, movement.place);
+    const bool arrives = flyer->arrives && far < kArrival;
+    flyer->arrives = false;
+    if(!arrives && far > flyer->ship->flight().speed * kTooFast * seconds + kTooFar)
+    {
+        LOG(WARNING) << "Player " << flyer->player->getId() << " says his ship has flown " << far << " m in " << seconds << " s: put back";
+        _put(*flyer, movement.place, movement.rotation);
+        return;
+    }
+    flyer->told = now;
+    movement = said;
+    flyer->ship->mPosition = said.place;
+    flyer->ship->mDirection = said.rotation;
+
+    for(auto& other : mFlyers)
+    {
+        if(&other.second != flyer && other.second.ready && other.second.knows.count(flyer->ship->getId()))
+        {
+            gMessageLib->sendShipMovement(said, other.second.player);
+        }
+    }
+}
+
+//=============================================================================
+
+void SpaceManager::process(uint64 now)
+{
+    if(!mInSpace)
+    {
+        return;
+    }
+    mLastProcess = now;
+    if(now - mLastLook >= kLookEvery)
+    {
+        mLastLook = now;
+        for(auto& flyer : mFlyers)
+        {
+            _look(flyer.second);
+        }
+    }
+}

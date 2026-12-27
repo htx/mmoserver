@@ -484,9 +484,11 @@ bool MessageLib::sendStartScene(uint64 zoneId,PlayerObject* player)
     BString mapName = gWorldManager->getTrnFileThis();
     mMessageFactory->addString(mapName);
 
-    mMessageFactory->addFloat(player->mPosition.x);
-    mMessageFactory->addFloat(player->mPosition.y);
-    mMessageFactory->addFloat(player->mPosition.z);
+    // in space he is in the middle of his ship, wherever that is
+    const glm::vec3 place = gWorldManager->isSpace() ? player->getWorldPosition() : player->mPosition;
+    mMessageFactory->addFloat(place.x);
+    mMessageFactory->addFloat(place.y);
+    mMessageFactory->addFloat(place.z);
 
     mMessageFactory->addString(player->getModelString());
     mMessageFactory->addUint64(zoneId);

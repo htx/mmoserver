@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <vector>
 #include <list>
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "Utils/typedefs.h"
 
@@ -77,7 +78,8 @@ class CurrentResource;
 class ConversationOption;
 class CraftingTool;
 class ActiveConversation;
-namespace common { struct Encumbrance; }
+namespace common { struct Encumbrance; struct ShipMovement; struct ShipBolt; struct ShipHitEffect; }
+class ShipObject;
 struct ImageDesign;
 
 typedef struct tagResourceLocation ResourceLocation;
@@ -92,6 +94,16 @@ enum ObjectUpdate
     ObjectUpdateDelete		= 1,
     ObjectUpdateAdd			= 2,
     ObjectUpdateChange		= 3
+};
+
+// what of a ship has changed (sendShipChange)
+enum ShipChange
+{
+    ShipChange_Target,
+    ShipChange_Shields,
+    ShipChange_Flight,
+    ShipChange_Damage,
+    ShipChange_Capacitor	// only for its owner
 };
 
 //======================================================================================================================
@@ -194,6 +206,17 @@ public:
     bool				sendPostureMessage(CreatureObject* creatureObject,PlayerObject* targetObject);
     bool				sendEndBaselines(uint64 objectId,const PlayerObject* const targetObject) const;
     bool				sendDestroyObject(uint64 objectId, PlayerObject* const targetObject) const;
+
+    // ships, ShipMessages.cpp
+    void				sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, const PlayerObject* target, bool owner) const;
+    void				sendShipChange(ShipObject* ship, ShipChange what, const PlayerObject* target) const;
+    void				sendShipPlaces(uint64 terminalId, const std::string& here, const std::vector<std::pair<uint64, std::string>>& ships, const PlayerObject* target) const;
+    void				sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const;
+    void				sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const;
+    void				sendShipHit(uint64 shipId, const common::ShipHitEffect& effect, const glm::vec3& from, const PlayerObject* target) const;
+    void				sendDestroyShip(uint64 shipId, const PlayerObject* target) const;
+    void				sendPlace(uint64 objectId, uint32 counter, const glm::quat& rotation, const glm::vec3& place, const PlayerObject* target) const;
+
     bool				sendDestroyObject(uint64 objectId, CreatureObject* const owner) const;
     bool				sendDestroyObject_InRange(uint64 objectId,PlayerObject* const owner, bool self);
     bool				sendDestroyObject_InRangeofObject(Object* object);
@@ -686,6 +709,8 @@ public:
     ~MessageLib();
 
 private:
+
+    void				_sendShip(uint32 opcode, const ShipObject* ship, uint8 package, const std::string& data, const PlayerObject* target) const;
 
     MessageLib();
     

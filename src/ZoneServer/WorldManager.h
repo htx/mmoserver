@@ -189,6 +189,10 @@ public:
     uint64					getServerTime() {
         return mServerTime;
     }
+    // Neither the tutorial nor space has a heightmap, resources, missions or players' structures.
+    bool					hasGround() const { return mZoneId != 41 && !mSpace; }
+    bool					isSpace() const { return mSpace; }
+
     Database*				getDatabase() {
         return mDatabase;
     }
@@ -471,6 +475,7 @@ private:
     bool	_handleGroupObjectTimers(uint64 callTime, void* ref);
     bool	_handleWildLairs(uint64 callTime, void* ref);
     bool	_handleFollowers(uint64 callTime, void* ref);
+    bool	_handleSpace(uint64 callTime, void* ref);
 
     bool	_handleDormantNpcs(uint64 callTime, void* ref);
     bool	_handleReadyNpcs(uint64 callTime, void* ref);
@@ -570,6 +575,7 @@ private:
     ZoneServer*					mZoneServer;
     WMState						mState;
     uint64						mNonPersistantId;
+    bool						mSpace = false;
     uint64						mObjControllersProcessTimeLimit;
     uint64						mServerTime;
     uint64						mTick;

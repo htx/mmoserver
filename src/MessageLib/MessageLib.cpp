@@ -534,7 +534,9 @@ bool MessageLib::sendCreatePlayer(PlayerObject* player, PlayerObject* target) {
     sendPostureMessage(player, target);
 
     if (player->getParentId()) {
-        sendContainmentMessage(player->getId(), player->getParentId(), 4, target);
+        // in a cell, or at the controls of his ship: which of a player's places that is, see the
+        // client's abstract/slot/arrangement/player.iff (the first one, a mount's, is 4)
+        sendContainmentMessage(player->getId(), player->getParentId(), gWorldManager->isSpace() ? 5 : 4, target);
     }
 
     //===================================================================================

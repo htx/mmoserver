@@ -428,6 +428,13 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
 {
     uint64 characterId = message->getUint64();
 
+    // Out in space, but nobody runs that zone any more: back to the starport he came from.
+    const std::string g = mDatabase->galaxy();
+    mDatabase->destroyResult(mDatabase->executeSynchSql("DO IF((SELECT COUNT(*) FROM %s.characters c JOIN %s.planet p ON p.planet_id = c.planet_id"
+        " LEFT JOIN %s.config_process_list z ON z.name = p.name LEFT JOIN %s.ships s ON s.owner = c.id AND s.flies = c.planet_id"
+        " WHERE c.id = %" PRIu64 " AND p.name LIKE 'space\\_%%' AND (IFNULL(z.status, 0) <> 2 OR s.id IS NULL)) > 0, %s.sf_ShipComeHome(%" PRIu64 "), 0);",
+        g.c_str(), g.c_str(), g.c_str(), g.c_str(), characterId, g.c_str(), characterId));
+
     // Only one of the account's own. The zone loads whatever it is told: somebody else's
     // character was in the world twice, and the zone crashed when one of them left.
     DatabaseResult* result = mDatabase->executeSynchSql("SELECT planet_id FROM %s.characters WHERE id=%" PRIu64 " AND account_id=%u AND archived=0;",

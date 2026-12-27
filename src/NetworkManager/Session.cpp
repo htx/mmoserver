@@ -2105,7 +2105,9 @@ void Session::_processNetStatRequestPacket(Packet* packet)
     Packet* newPacket = mPacketFactory->CreatePacket();
     newPacket->addUint16(SESSIONOP_NetStatResponse);
     newPacket->addUint16(tick);
-    newPacket->addUint32(htonl(static_cast<uint32>(Anh_Utils::Clock::getSingleton()->getLocalTime()) + tick));
+    // The clock everything timed goes by, ships' movement in space for one: the client works out how
+    // far its own is off.
+    newPacket->addUint32(htonl(static_cast<uint32>(Anh_Utils::Clock::getSingleton()->getLocalTime())));
     newPacket->addUint64(clientSent);
     newPacket->addUint64(clientReceived);
     newPacket->addUint64(serverSent);

@@ -62,7 +62,8 @@ enum ObjectType
     ObjType_Structure			=	4096,
 
 
-    ObjType_Intangible			=	16384
+    ObjType_Intangible			=	16384,
+    ObjType_Ship				=	32768
 
     //might it make sense to put them together to object type structure ?
 };

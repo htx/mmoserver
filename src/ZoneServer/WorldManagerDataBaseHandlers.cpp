@@ -53,12 +53,13 @@ using std::stringstream;
 
 void WorldManager::_loadWorldObjects()
 {
-    if(mTotalObjectCount > 0)
+    // space has nothing to load but what all zones need
+    if(mTotalObjectCount > 0 || mSpace)
     {
         // this loads all buildings with cells and objects they contain
         _loadBuildings();	 //NOT PlayerStructures!!!!!!!!!!!!!!!!!!!!!!!!!! they are handled seperately further down
 
-        if(mZoneId!=41)
+        if(hasGround())
         {
             // load objects in world
             _loadAllObjects(0);
@@ -241,10 +242,14 @@ void WorldManager::_loadWorldObjects()
                 {
                     mWorldScripts.push_back(result_set->getString("file").c_str());
                 }
+                if(mSpace)
+                {
+                    _handleLoadComplete();
+                }
             });
         }
 
-        if(mZoneId != 41)
+        if(hasGround())
         {
             // load cities
             stringstream query_stream;
@@ -532,7 +537,7 @@ void    WorldManager::_loadPlanetNamesAndFiles()
         }
 
         //start loading heightmap
-        if(mZoneId != 41)
+        if(hasGround())
         {
             int16 resolution = 0;
             if (mHeightmapResolution)

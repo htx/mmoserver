@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ObjectControllerCommandMap.h"
+#include "SpaceManager.h"
 
 
 #include "Utils/logger.h"
@@ -565,6 +566,9 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     command_map_.insert(std::make_pair(opOCburstrun, std::bind(&HandleBurstRun, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
 
+    command_map_.insert(std::make_pair(opOCLaunchIntoSpace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleLaunch(object, target, message, properties);
+    }));
     command_map_.insert(std::make_pair(opOCPlaceStructure, std::bind(&StructureManager::HandlePlaceStructure, gStructureManager, std::placeholders::_1, std::placeholders::_2,std::placeholders::_3, std::placeholders::_4)));
 }
 

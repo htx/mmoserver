@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "RadialEnums.h"
 #include "ScriptEngine/ScriptEngine.h"
 #include "ScriptedItem.h"
+#include "SpaceManager.h"
 #include "WorldManager.h"
 #include "CraftingManager.h"
 #include "ZoneOpcodes.h"
@@ -79,6 +80,12 @@ void ObjectControllerDispatch::_dispatchMessage(Message* message, DispatchClient
     // client could name another player, or an NPC. The original client does it once,
     // with a second copy of a customer's image design accept, which isn't needed.
     PlayerObject* sender = gWorldManager->getPlayerByAccId(client->getAccountId());
+    if(sender && gWorldManager->isSpace() && gSpaceManager->handleShipController(sender, objId, subOp2, message))
+    {
+        // for his ship
+        message->setPendingDelete(true);
+        return;
+    }
     if(!sender || sender->getId() != objId)
     {
         LOG(WARNING) << "Message " << subOp2 << " of account " << client->getAccountId() << " in the name of " << objId << " dropped";
@@ -240,6 +247,13 @@ void ObjectControllerDispatch::_dispatchMessage(Message* message, DispatchClient
 
             case opMissionAbort:
                 ObjController->handleMissionAbort(message);
+                break;
+
+            case opShipPlacesRequest:
+                if(PlayerObject* player = dynamic_cast<PlayerObject*>(object))
+                {
+                    gSpaceManager->tellPlaces(player, gWorldManager->getObjectById(message->getUint64()));
+                }
                 break;
 
             case opResourceEmptyHopper:

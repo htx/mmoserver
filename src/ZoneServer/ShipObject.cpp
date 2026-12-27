@@ -1,0 +1,232 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+---------------------------------------------------------------------------------------
+*/
+
+#include "ShipObject.h"
+
+#include <cppconn/resultset.h>
+
+#include "MessageLib/MessageLib.h"
+#include "NetworkManager/MessageFactory.h"
+
+#include "PlayerObject.h"
+#include "RadialMenu.h"
+#include "SpaceManager.h"
+#include "WorldManager.h"
+#include "ZoneOpcodes.h"
+
+using common::ShipPart;
+
+//=============================================================================
+
+ShipObject::ShipObject()
+{
+    mType = ObjType_Ship;
+    mParentId = 0;
+}
+
+ShipObject::~ShipObject()
+{
+}
+
+//=============================================================================
+
+void ShipObject::addRow(sql::ResultSet* row)
+{
+    auto number = [row] (const char* column) { return static_cast<float>(row->getDouble(column)); };
+    if(mChassis.empty())
+    {
+        mChassis	= row->getString("chassis").c_str();
+        mChassisCrc	= BString(mChassis.c_str()).getCrc();
+        mNameFile	= row->getString("name_file").c_str();
+        mNameKey	= row->getString("name_key").c_str();
+        setModelString(row->getString("model").c_str());
+        mBody.maxHull = number("max_hull");
+        mBody.hull = std::min(mBody.maxHull, number("hull"));
+        mRadius = number("radius");
+    }
+    if(row->isNull("slot"))
+    {
+        return;	// a hull with nothing in it
+    }
+
+    const int slot = row->getInt("slot");
+    ShipPart part;
+    part.name		= row->getString("component").c_str();
+    part.crc		= BString(part.name.c_str()).getCrc();
+    part.maxArmor	= number("armor");
+    part.armor		= std::min(part.maxArmor, number("armor_now"));
+    part.maxHits	= number("hits");
+    part.hits		= std::min(part.maxHits, number("hits_now"));
+    part.energy		= number("energy");
+    part.mass		= number("mass");
+    part.weight		= row->isNull("hit_weight") ? 10 : row->getInt("hit_weight");
+    part.targetable	= !row->isNull("targetable") && row->getInt("targetable") != 0;
+
+    switch(slot)
+    {
+    case common::ShipSlot_Reactor:
+        mBody.reactor = number("output");
+        break;
+
+    case common::ShipSlot_Engine:
+        mFlight.speed				= number("speed");
+        mFlight.acceleration		= number("acceleration");
+        mFlight.braking				= number("braking");
+        mFlight.turn				= glm::vec3(number("yaw"), number("pitch"), number("roll"));
+        mFlight.turnAcceleration	= glm::vec3(number("yaw_acceleration"), number("pitch_acceleration"), number("roll_acceleration"));
+        break;
+
+    case common::ShipSlot_Shield:
+    case common::ShipSlot_Shield2:
+        mBody.maxShield[0]		+= number("front");
+        mBody.maxShield[1]		+= number("back");
+        mBody.shield[0]			= mBody.maxShield[0];
+        mBody.shield[1]			= mBody.maxShield[1];
+        mBody.shieldRecharge	+= number("recharge");
+        break;
+
+    case common::ShipSlot_Capacitor:
+        mBody.maxCapacitor		= mBody.capacitor = number("store");
+        mBody.capacitorRecharge	= number("recharge");
+        break;
+
+    default:
+        break;
+    }
+    if(slot >= common::ShipSlot_Weapon0 && slot <= common::ShipSlot_Weapon7)
+    {
+        part.minDamage		= number("min_damage");
+        part.maxDamage		= number("max_damage");
+        part.onShields		= number("on_shields");
+        part.onArmor		= number("on_armor");
+        part.shotEnergy		= number("shot_energy");
+        part.shotSeconds	= number("shot_seconds");
+        part.projectile		= row->isNull("projectile") ? 0 : row->getInt("projectile");
+        part.reach			= row->isNull("reach") ? 0 : number("reach");
+        part.boltSpeed		= row->isNull("bolt_speed") ? 0 : number("bolt_speed");
+    }
+    mBody.parts[slot] = part;
+}
+
+//=============================================================================
+
+ShipObject::Flight ShipObject::flight() const
+{
+    if(mBody.disabled())
+    {
+        return Flight();
+    }
+    const ShipPart* engine = mBody.part(common::ShipSlot_Engine);
+    const float health = engine->maxHits > 0 ? engine->hits / engine->maxHits : 1;
+    const float left = 0.4f + 0.6f * health;
+    Flight f = mFlight;
+    f.speed *= left;
+    f.acceleration *= left;
+    f.turn *= left;
+    return f;
+}
+
+float ShipObject::reach() const
+{
+    float furthest = 0;
+    for(const auto& part : mBody.parts)
+    {
+        if(part.second.works())
+        {
+            furthest = std::max(furthest, part.second.reach);
+        }
+    }
+    return furthest;
+}
+
+//=============================================================================
+
+ShipDevice::ShipDevice(uint64 id, std::unique_ptr<ShipObject> ship)
+    : mShip(std::move(ship))
+{
+    mType = ObjType_Intangible;
+    mItnoGroup = ItnoGroup_Ship;
+    mId = id;
+    if(mShip)
+    {
+        mShip->setParentId(id);
+    }
+}
+
+ShipDevice::~ShipDevice()
+{
+}
+
+void ShipDevice::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
+{
+    mRadialMenu = std::make_shared<RadialMenu>();
+    mRadialMenu->addItem(1, 0, radId_examine, radAction_Default);
+    mRadialMenu->addItem(2, 0, radId_itemDestroy, radAction_Default);
+}
+
+void ShipDevice::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
+{
+}
+
+// Where it stands, and what is left of it.
+void ShipDevice::sendAttributes(PlayerObject* playerObject)
+{
+    if(!playerObject->isConnected())
+    {
+        return;
+    }
+
+    std::vector<std::pair<std::string, std::string>> lines;
+    lines.push_back({"parking_spot", mPort.empty() ? "-" : mPort});
+    if(mShip)
+    {
+        const common::ShipBody& body = mShip->body();
+        char text[64];
+        snprintf(text, sizeof(text), "%.0f/%.0f", body.hull, body.maxHull);
+        lines.push_back({"condition", text});
+    }
+
+    gMessageFactory->StartMessage();
+    gMessageFactory->addUint32(opAttributeListMessage);
+    gMessageFactory->addUint64(mId);
+    gMessageFactory->addUint32(static_cast<uint32>(lines.size()));
+    for(const auto& line : lines)
+    {
+        gMessageFactory->addString(line.first);
+        gMessageFactory->addString(std::wstring(line.second.begin(), line.second.end()));
+    }
+    playerObject->getClient()->SendChannelA(gMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Client, 9);
+}
+
+//=============================================================================
+
+void SpaceTerminal::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
+{
+    mRadialMenu = std::make_shared<RadialMenu>();
+    mRadialMenu->addItem(1, 0, radId_itemUse, radAction_ObjCallback, "@space/space_terminal:launch_ship");
+    mRadialMenu->addItem(2, 0, radId_examine, radAction_Default);
+}

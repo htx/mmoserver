@@ -650,6 +650,29 @@ uint32 zmap::AddObject(Object *newObject)
     return finalBucket;
 }
 
+uint32 zmap::AddObjectAlone(Object *newObject)
+{
+    const uint32 apart = 2 * viewRange + 1;
+    for(uint32 row = viewRange; row + viewRange <= GRIDWIDTH; row += apart)
+    {
+        for(uint32 column = viewRange; column + viewRange <= GRIDHEIGHT; column += apart)
+        {
+            const uint32 bucket = zmap_lookup[row][column];
+            ObjectListType& players = ZMapCells.find(bucket)->second->Players;
+            if(players.empty() || newObject->getGridBucket() == bucket)
+            {
+                if(players.empty())
+                {
+                    newObject->setGridBucket(bucket);
+                    players.push_back(newObject);
+                }
+                return bucket;
+            }
+        }
+    }
+    return 0xffffffff;
+}
+
 void zmap::UpdateObject(Object *updateObject)
 {
     glm::vec3   position;

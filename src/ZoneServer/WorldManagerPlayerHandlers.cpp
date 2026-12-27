@@ -76,6 +76,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SchematicManager.h"
 #include "Shuttle.h"
 #include "SlicingManager.h"
+#include "SpaceManager.h"
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
 #include "TicketCollector.h"
@@ -125,6 +126,20 @@ void WorldManager::storeCharacterPosition_(PlayerObject* player_object, WMLogOut
                                            std::function<void ()> stored) {
     if(!player_object) {
         DLOG(WARNING) << "Trying to save character position with an invalid PlayerObject";
+        return;
+    }
+
+    // In space his place in the database is that of the starport he came from: he goes
+    // back there when he logs out, and nothing is to be saved before.
+    if(mSpace)
+    {
+        const bool out = logout_type == WMLogOut_LogOut || logout_type == WMLogOut_Char_Load;
+        mDatabase->executeAsyncSql(out ? gSpaceManager->homeStatement(player_object) : std::string("SELECT 1"), [=] (DatabaseResult*) {
+            if(stored)
+            {
+                stored();
+            }
+        });
         return;
     }
 
@@ -241,6 +256,7 @@ void WorldManager::savePlayerSync(uint32 accId,bool remove)
     PlayerObject* playerObject = getPlayerByAccId(accId);
     Ham* ham = playerObject->getHam();
 
+    if(!mSpace)
     mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.characters SET parent_id=%" PRIu64 ",oX=%f,oY=%f,oZ=%f,oW=%f,x=%f,y=%f,z=%f,planet_id=%u WHERE id=%" PRIu64 "",
                               mDatabase->galaxy(),playerObject->getParentId()
                              ,playerObject->mDirection.x,playerObject->mDirection.y,playerObject->mDirection.z,playerObject->mDirection.w
@@ -313,6 +329,11 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
     }
 
     uint32 timeOut = gWorldConfig->getConfiguration<uint32>("Zone_Player_Logout",300);
+    if(mSpace)
+    {
+        // nobody flies his ship
+        timeOut = std::min(timeOut, 20u);
+    }
 
     // Halt the tutorial scripts, if running.
     playerObject->stopTutorial();

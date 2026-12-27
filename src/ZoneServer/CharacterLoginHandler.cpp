@@ -58,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/StateManager.h"
 #include "ZoneServer/TradeManager.h"
+#include "ZoneServer/SpaceManager.h"
 #include "ZoneServer/TravelMapHandler.h"
 #include "ZoneServer/TravelTicket.h"
 #include "ZoneServer/CraftingSession.h"
@@ -179,7 +180,11 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
     {
         player->setReady(true);
 
-        if(player->getParentId())
+        if(gWorldManager->isSpace())
+        {
+            gSpaceManager->sceneReady(player);
+        }
+        else if(player->getParentId())
         {
             gMessageLib->sendDataTransformWithParent0B(player);
         }
@@ -223,6 +228,7 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
         {
             gDroidManager->load(player);
         }
+        gSpaceManager->loadShips(player);
 
         player->showBuffs();
 
@@ -454,6 +460,22 @@ void CharacterLoginHandler::handleObjectReady(Object* object,DispatchClient* cli
     {
         PlayerObject* player = dynamic_cast<PlayerObject*>(object);
 
+        // In space he needs his ship first; then this goes on here.
+        if(gWorldManager->isSpace() && !gSpaceManager->isExpected(player))
+        {
+            gSpaceManager->prepareArrival(player, [this, object, client] (bool found) {
+                if(found)
+                {
+                    handleObjectReady(object, client);
+                }
+                else
+                {
+                    LOG(ERR) << "Player " << object->getId() << " has no ship in this space, and can't be let in";
+                }
+            });
+            break;
+        }
+
         // his connection may be another one by now, or none
         AccountClientMap* clients = mMessageDispatch->getClientMap();
         AccountClientMap::iterator current = clients->find(client->getAccountId());
@@ -464,6 +486,7 @@ void CharacterLoginHandler::handleObjectReady(Object* object,DispatchClient* cli
 
         player->setConnectionState(PlayerConnState_Connected);
         player->setClient(client);
+        gSpaceManager->enter(player);
 
         gMessageLib->sendChatServerStatus(0x01,0x36,client);
         gMessageLib->sendParameters(900,client);
@@ -591,6 +614,12 @@ void CharacterLoginHandler::_processClusterZoneTransferApprovedByPosition(Messag
         // reset to standing: his chair stays here
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Upright);
 
+        // up into space with his ship, or down
+        if(gSpaceManager->transferApproved(playerObject, planetId))
+        {
+            return;
+        }
+
         // Save our player.
         gWorldManager->savePlayerSync(playerObject->getAccountId(),false);
 
@@ -617,6 +646,10 @@ void CharacterLoginHandler::_processClusterZoneTransferDenied(Message* message, 
     // put it to the disconnected list
     if((playerObject = gWorldManager->getPlayerByAccId(message->getAccountId())) != NULL)
     {
+        if(gSpaceManager->transferDenied(playerObject))
+        {
+            return;
+        }
         LOG(WARNING) << "Transfer denied for player " << playerObject->getId() << ": destination zone not running";
         gMessageLib->SendSystemMessage(L"The Emperor has restricted travel to this planet at this time.", playerObject);
     }

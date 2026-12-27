@@ -45,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/MissionBag.h"
 #include "ZoneServer/MountObject.h"
 #include "ZoneServer/PlayerObject.h"
+#include "SpaceManager.h"
 #include "ZoneServer/PlayerStructure.h"
 #include "ZoneServer/ResourceContainer.h"
 #include "ZoneServer/TangibleObject.h"
@@ -286,6 +287,13 @@ void SpatialIndexManager::sendCreateTangible(TangibleObject* tangibleObject, Obj
 bool SpatialIndexManager::sendCreatePlayer(PlayerObject* playerObject,PlayerObject* targetObject)
 {
 
+    // in space his ship comes first: he is in it
+    const bool inSpace = playerObject == targetObject && gWorldManager->isSpace();
+    if(inSpace)
+    {
+        gSpaceManager->showShip(playerObject);
+    }
+
     gMessageLib->sendCreatePlayer(playerObject, targetObject);
     playerObject->registerStatic(playerObject);
 
@@ -409,6 +417,11 @@ bool SpatialIndexManager::sendCreatePlayer(PlayerObject* playerObject,PlayerObje
         {
             gMessageLib->sendIsmGroupBaselineRequest(playerObject);
         }
+    }
+
+    if(inSpace)
+    {
+        gSpaceManager->showSurroundings(playerObject);
     }
 
     //Player mounts

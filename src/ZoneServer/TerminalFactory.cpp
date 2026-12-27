@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NewsnetTerminal.h"
 #include "ElevatorTerminal.h"
 #include "InsuranceTerminal.h"
+#include "ShipObject.h"
 #include "MissionTerminal.h"
 #include "ObjectFactoryCallback.h"
 #include "TravelTerminal.h"
@@ -225,7 +226,7 @@ Terminal* TerminalFactory::_createTerminal(DatabaseResult* result)
     case TanType_Light_Enc_ChallengeTerminal:
     case TanType_CampTerminal:
     {
-        terminal = new Terminal();
+        terminal = tanType == TanType_SpaceTerminal ? new SpaceTerminal() : new Terminal();
         terminal->setTangibleType(tanType);
 
         DataBinding* terminalBinding = mDatabase->createDataBinding(14);

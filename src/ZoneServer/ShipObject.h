@@ -1,0 +1,150 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+---------------------------------------------------------------------------------------
+*/
+
+#ifndef ANH_ZONESERVER_SHIP_OBJECT_H
+#define ANH_ZONESERVER_SHIP_OBJECT_H
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "Common/ShipFlight.h"
+#include "Common/ShipRules.h"
+
+#include "IntangibleObject.h"
+#include "Object.h"
+#include "Terminal.h"
+
+namespace sql { class ResultSet; }
+
+class PlayerObject;
+
+//=============================================================================
+//
+// A ship (docs/SPACE.md): in the datapad inside its control device, or out in
+// space, with its pilot in it; also NPCs' ships and stations.
+//
+class ShipObject : public Object
+{
+public:
+    // How it flies when all of it works.
+    struct Flight
+    {
+        float speed = 0, acceleration = 0, braking = 0;             // m/s, m/s2
+        glm::vec3 turn = glm::vec3(0), turnAcceleration = glm::vec3(0); // yaw, pitch, roll: rad/s, rad/s2
+    };
+
+    ShipObject();
+    ~ShipObject();
+
+    // What the database has of it (ships or ship_kits): every row has the ship, and one of its parts.
+    void                addRow(sql::ResultSet* row);
+
+    common::ShipBody&           body() { return mBody; }
+    const common::ShipBody&     body() const { return mBody; }
+    const std::string&  chassis() const { return mChassis; }
+    uint32              chassisCrc() const { return mChassisCrc; }
+    const std::string&  nameFile() const { return mNameFile; }
+    const std::string&  nameKey() const { return mNameKey; }
+    void                setNameKey(const std::string& file, const std::string& key) { mNameFile = file; mNameKey = key; }
+    const std::string&  customName() const { return mCustomName; }
+    void                setCustomName(const std::string& name) { mCustomName = name; }
+
+    // With what is left of its engine.
+    Flight              flight() const;
+    float               reach() const;          // its furthest weapon's
+    float               radius() const { return mRadius; }
+    void                setRadius(float radius) { mRadius = radius; }
+
+    // in space: its number in the zone, for the short messages
+    uint16              number() const { return mNumber; }
+    void                setNumber(uint16 number) { mNumber = number; }
+    common::ShipMovement&   movement() { return mMovement; }
+    PlayerObject*       pilot() const { return mPilot; }
+    void                setPilot(PlayerObject* pilot) { mPilot = pilot; }
+    uint64              target() const { return mTarget; }
+    void                setTarget(uint64 target, uint32 slot) { mTarget = target; mTargetSlot = slot; }
+    uint32              targetSlot() const { return mTargetSlot; }
+
+    // of a zone's own: which kind, whose ("pirate")
+    std::string         kind, side;
+
+private:
+    common::ShipBody    mBody;
+    std::string         mChassis, mNameFile, mNameKey, mCustomName;
+    uint32              mChassisCrc = 0;
+    Flight              mFlight;
+    float               mRadius = 8;
+    uint16              mNumber = 0;
+    common::ShipMovement mMovement;
+    PlayerObject*       mPilot = nullptr;
+    uint64              mTarget = 0;
+    uint32              mTargetSlot = common::ShipSlot_None;
+};
+
+//=============================================================================
+//
+// What of a ship is in the datapad: it is used at the starship terminals.
+//
+class ShipDevice : public IntangibleObject
+{
+public:
+    // 'ship' is none while it flies.
+    ShipDevice(uint64 id, std::unique_ptr<ShipObject> ship);
+    ~ShipDevice();
+
+    ShipObject*         ship() { return mShip.get(); }
+
+    // where it stands: a starport of a planet
+    uint32              planet() const { return mPlanet; }
+    const std::string&  port() const { return mPort; }
+    void                park(uint32 planet, const std::string& port) { mPlanet = planet; mPort = port; }
+    const std::string&  certificate() const { return mCertificate; }
+    void                setCertificate(const std::string& name) { mCertificate = name; }
+
+    virtual void        prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
+    virtual void        handleObjectMenuSelect(uint8 messageType, Object* srcObject);
+    virtual void        sendAttributes(PlayerObject* playerObject);
+
+private:
+    std::unique_ptr<ShipObject> mShip;
+    uint32              mPlanet = 0;
+    std::string         mPort, mCertificate;
+};
+
+//=============================================================================
+//
+// Where one chooses a ship and launches it, in the client's own windows. They want to know where the ships stand
+// (SpaceManager::tellPlaces).
+//
+class SpaceTerminal : public Terminal
+{
+public:
+    virtual void        prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
+};
+
+#endif

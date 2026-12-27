@@ -74,6 +74,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerDispatch.h"
 #include "ObjectFactory.h"
+#include "SpaceManager.h"
 #include "TravelMapHandler.h"
 #include "WorldConfig.h"
 
@@ -327,6 +328,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     LastingManager::Init(mDatabase);
     WeaponLastingManager::Init(mDatabase);
     TravelMapHandler::Init(mDatabase,mMessageDispatch,zoneId);
+    SpaceManager::Init(mDatabase,mMessageDispatch,zoneId,mZoneName);
     CharSheetManager::Init(mDatabase,mMessageDispatch);
     TradeManager::Init(mDatabase,mMessageDispatch);
     BuffManager::Init(mDatabase);
@@ -335,7 +337,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     EntertainerManager::Init(mDatabase,mMessageDispatch);
     GroupManager::Init(mDatabase,mMessageDispatch);
 
-    if(zoneId != 41)
+    if(gWorldManager->hasGround())
         StructureManager::Init(mDatabase,mMessageDispatch);
 
     // Invoked when all creature regions for spawning of lairs are loaded

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer/SpatialIndexManager.h"
+#include "SpaceManager.h"
 
 #include <cassert>
 #include <algorithm>
@@ -133,6 +134,12 @@ bool SpatialIndexManager::_AddObject(Object *newObject)
 
 bool SpatialIndexManager::_AddObject(PlayerObject *player)
 {
+    // In space everybody is in a bucket of his own, far from all others: what is meant for him alone still finds
+    // him. Who sees whom there is SpaceManager's.
+    if(gWorldManager->isSpace())
+    {
+        return getGrid()->AddObjectAlone(player) != 0xffffffff;
+    }
 
     uint32 finalBucket = getGrid()->AddObject(player);
 
@@ -178,6 +185,10 @@ bool SpatialIndexManager::_AddObject(PlayerObject *player)
 
 void SpatialIndexManager::UpdateObject(Object *updateObject)
 {
+    if(gWorldManager->isSpace())
+    {
+        return;
+    }
 
     uint32 oldBucket = updateObject->getGridBucket();
     uint32 newBucket = getGrid()->getCellId(updateObject->getWorldPosition().x, updateObject->getWorldPosition().z);
@@ -320,6 +331,13 @@ void SpatialIndexManager::_leaveBuildings(PlayerObject* player, const Object* is
 void SpatialIndexManager::RemoveObjectFromWorld(PlayerObject *removePlayer)
 {
     DLOG(INFO) << "SpatialIndexManager::RemoveObjectFromWorld:: Player : " << removePlayer->getId();
+
+    if(gWorldManager->isSpace())
+    {
+        gSpaceManager->leave(removePlayer);
+        _RemoveObjectFromGrid(removePlayer);
+        return;
+    }
 
     _leaveBuildings(removePlayer, NULL);
 
@@ -928,7 +946,7 @@ void SpatialIndexManager::createInWorld(PlayerObject* player)
     this->_AddObject(player);
 
     //are we in a cell? otherwise bail out
-    if(player->getParentId() == 0)	{
+    if(player->getParentId() == 0 || gWorldManager->isSpace())	{
         return;
     }
 

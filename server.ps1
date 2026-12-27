@@ -20,7 +20,7 @@ with this script and run that one from Visual Studio (see docs\WINDOWS.md).
 With -Solution, use the servers built by the Visual Studio solution
 (build\windows-vs\bin\Debug, or RelWithDebInfo with -Release).
 
-Zones other than tutorial need their heightmap: tools\heightmaps\download.ps1 <zone>
+Zones other than tutorial and space_* need their heightmap: tools\heightmaps\download.ps1 <zone>
 
 .EXAMPLE
 .\server.ps1 start tutorial tatooine lok
@@ -78,7 +78,7 @@ function Start-Server([string]$Name) {
         Write-Host "${Name}: already running (pid $($process.Id))"
         return
     }
-    if ($exe -eq 'ZoneServer' -and $Name -ne 'tutorial' -and -not (Test-Path (Join-Path $binDir "heightmaps\$Name.swhf"))) {
+    if ($exe -eq 'ZoneServer' -and $Name -ne 'tutorial' -and $Name -notlike 'space_*' -and -not (Test-Path (Join-Path $binDir "heightmaps\$Name.swhf"))) {
         Write-Warning "${Name}: skipped, no heightmap (tools\heightmaps\download.ps1 $Name)"
         return
     }

@@ -138,6 +138,12 @@ enum zone_opcodes
     opSCLT								=	0x53434c54,
     opRCNO								=	0x52434e4f,
     opMSCO								=	0x4d53434f,
+    opSHIP								=	0x53484950,
+
+    // ships in space
+    opShipUpdateTransformMessage		=	0x76026FB9,
+    opCreateProjectileMessage			=	0xB88AF9A5,
+    opDestroyShipMessage				=	0x5C680884,
     opMISO								=   0x4d49534f,
     opITNO								=   0x49544e4f,
     opSecureTrade						=   0x00000115,

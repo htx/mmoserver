@@ -850,6 +850,18 @@ void ObjectFactory::deleteObjectFromDB(Object* object)
 
         switch(itno->getItnoGroup())
         {
+        case ItnoGroup_Ship:
+        {
+            // the control device has the number after its ship's
+            for(const char* table : {"ship_parts WHERE ship_id", "ships WHERE id"})
+            {
+                query_stream.str(std::string());
+                query_stream << "DELETE FROM "<<mDatabase->galaxy()<<"." << table << " = " <<  object->getId() - 1;
+                mDatabase->executeAsyncSql(query_stream);
+            }
+        }
+        break;
+
         case ItnoGroup_Vehicle:
         {
             query_stream << "DELETE FROM "<<mDatabase->galaxy()<<".vehicle_cutomization WHERE vehicles_id =" <<  object->getId();

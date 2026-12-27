@@ -82,6 +82,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ResourceManager.h"
 #include "SchematicManager.h"
 #include "Shuttle.h"
+#include "SpaceManager.h"
 #include "SpatialIndexManager.h"
 #include "TicketCollector.h"
 #include "TreasuryManager.h"
@@ -112,6 +113,8 @@ WorldManager::WorldManager(uint32 zoneId,ZoneServer* zoneServer,Database* databa
 {
     DLOG(INFO) << "WorldManager initialization";
 
+    mSpace = SpaceManager::isSpaceZone(zoneName);
+
 	SpatialIndexManager::Init(mDatabase);
 
 
@@ -139,7 +142,7 @@ WorldManager::WorldManager(uint32 zoneId,ZoneServer* zoneServer,Database* databa
 
     //the resourcemanager gets accessed by lowlevel functions to check the IDs we get send by the client
     //it will have to be initialized in the tutorial, too
-    if(zoneId != 41) {
+    if(hasGround()) {
 		ResourceManager::Init(database,mZoneId, writeResourceMaps, zoneName);
     } else {
         //by not assigning a db we force the resourcemanager to not load db data
@@ -149,7 +152,7 @@ WorldManager::WorldManager(uint32 zoneId,ZoneServer* zoneServer,Database* databa
     ConversationManager::Init(database);
     CraftingSessionFactory::Init(database);
     // Missions: not in the tutorial (which has no mission terminals in use)
-    if(zoneId != 41)
+    if(hasGround())
         MissionManager::Init(database,mZoneId);
 
     // register world script hooks
@@ -848,6 +851,14 @@ bool WorldManager::_handleAdminRequests(uint64 callTime, void* ref)
 
 //======================================================================================================================
 
+bool WorldManager::_handleSpace(uint64 callTime, void*)
+{
+    gSpaceManager->process(callTime);
+    return true;
+}
+
+//======================================================================================================================
+
 void WorldManager::handleTimer(uint32 id, void* container)
 {
 
@@ -865,7 +876,7 @@ void WorldManager::_handleLoadComplete()
 	mDatabase->releaseBindingPoolMemory();
 	mWM_DB_AsyncPool.release_memory();
 	gObjectFactory->releaseAllPoolsMemory();
-	if(mZoneId != 41)
+	if(hasGround())
 		gResourceManager->releaseAllPoolsMemory();
 	gSchematicManager->releaseAllPoolsMemory();
 	gSkillManager->releaseAllPoolsMemory();
@@ -875,7 +886,7 @@ void WorldManager::_handleLoadComplete()
 
 	LOG(INFO) << "World load complete";
 			
-	if(mZoneId != 41)
+	if(hasGround())
 	{
 		while(!gHeightmap->isReady())
 			boost::this_thread::sleep(boost::posix_time::milliseconds(100));
@@ -912,6 +923,11 @@ void WorldManager::_handleLoadComplete()
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleActiveNpcs),5,250,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleWildLairs),5,3000,NULL);
 	mNpcManagerScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleFollowers),5,Followers::kPeriod,NULL);
+
+	if(mSpace)
+	{
+		mSubsystemScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleSpace),2,50,NULL);
+	}
 
 	// Initialize static creature lairs.
 	mAdminScheduler->addTask(fastdelegate::MakeDelegate(this,&WorldManager::_handleAdminRequests),5,5000,NULL);

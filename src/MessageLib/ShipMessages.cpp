@@ -1,0 +1,416 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+---------------------------------------------------------------------------------------
+*/
+
+#include "MessageLib.h"
+
+#include <cstring>
+#include <string>
+
+#include "NetworkManager/Message.h"
+#include "NetworkManager/MessageFactory.h"
+
+#include "ZoneServer/ObjectControllerOpcodes.h"
+#include "ZoneServer/PlayerObject.h"
+#include "ZoneServer/ShipObject.h"
+#include "ZoneServer/ZoneOpcodes.h"
+
+// The ship object and what is said about ships in space: docs/SPACE.md has the layouts.
+
+namespace {
+
+// A baseline's or a delta's data, which has to be complete before its size is known.
+class Body
+{
+public:
+    template <typename T> Body& add(T value)
+    {
+        mData.append(reinterpret_cast<const char*>(&value), sizeof(T));
+        return *this;
+    }
+    Body& text(const std::string& value)
+    {
+        add<uint16>(static_cast<uint16>(value.size()));
+        mData += value;
+        return *this;
+    }
+    // Pre-CU names have no letters outside of Latin 1.
+    Body& wide(const std::string& value)
+    {
+        add<uint32>(static_cast<uint32>(value.size()));
+        for (unsigned char c : value) add<uint16>(c);
+        return *this;
+    }
+    // A list by slot: how many, how often it has changed, and for each 0, slot, value.
+    template <typename Get> Body& slots(const ShipObject& ship, Get get)
+    {
+        uint32 count = 0;
+        for (const auto& p : ship.body().parts) count += get(p.first, p.second, nullptr);
+        add<uint32>(count).add<uint32>(count);
+        for (const auto& p : ship.body().parts)
+        {
+            char bytes[4];
+            if (get(p.first, p.second, bytes))
+            {
+                add<uint8>(0).add<int32>(p.first);
+                mData.append(bytes, 4);
+            }
+        }
+        return *this;
+    }
+    Body& empty() { return add<uint32>(0).add<uint32>(0); }
+
+    const std::string& data() const { return mData; }
+
+private:
+    std::string mData;
+};
+
+template <typename T> bool give(char* bytes, T value)
+{
+    static_assert(sizeof(T) == 4, "four bytes for each");
+    if (bytes) std::memcpy(bytes, &value, 4);
+    return true;
+}
+
+bool isWeapon(int slot) { return slot >= common::ShipSlot_Weapon0 && slot <= common::ShipSlot_Weapon7; }
+
+// bit 0: works not at all
+uint32 flagsOf(const common::ShipPart& part) { return part.works() || part.maxHits <= 0 ? 0 : 1; }
+
+const std::string kNoSide;
+
+}  // namespace
+
+//======================================================================================================================
+
+void MessageLib::_sendShip(uint32 opcode, const ShipObject* ship, uint8 package, const std::string& data, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opcode);
+    mMessageFactory->addUint64(ship->getId());
+    mMessageFactory->addUint32(opSHIP);
+    mMessageFactory->addUint8(package);
+    mMessageFactory->addUint32(static_cast<uint32>(data.size()));
+    mMessageFactory->addData(reinterpret_cast<const uint8_t*>(data.data()), static_cast<uint16>(data.size()));
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+//======================================================================================================================
+//
+// What everybody sees of it: 11 fields of a thing, 11 of a ship.
+//
+namespace {
+std::string shipCommon(const ShipObject& ship)
+{
+    const common::ShipBody& b = ship.body();
+    Body d;
+    d.add<uint16>(22);
+    d.add<float>(1).text(ship.nameFile()).add<uint32>(0).text(ship.nameKey()).wide(ship.customName());
+    d.add<uint32>(1).text("").empty().add<uint32>(1).add<uint32>(0).add<uint32>(0).add<uint32>(100).add<uint8>(1);
+
+    d.add<float>(1.1f);     // how much it slides in turns
+    d.add<float>(b.hull).add<float>(b.maxHull).add<uint32>(ship.chassisCrc());
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxArmor); });
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxHits); });
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+    d.add<float>(b.maxShield[0]).add<float>(b.maxShield[1]);
+    return d.data();
+}
+
+// How it moves, what is in it: 2 fields of a thing, 21 of a ship.
+std::string shipShared(const ShipObject& ship)
+{
+    const common::ShipBody& b = ship.body();
+    const ShipObject::Flight f = ship.flight();
+    Body d;
+    d.add<uint16>(23);
+    d.add<uint32>(0x6E).empty();
+    d.add<uint16>(ship.number());
+    d.add<float>(f.acceleration).add<float>(f.braking);
+    d.add<float>(f.turnAcceleration.x).add<float>(f.turnAcceleration.y).add<float>(f.turnAcceleration.z);
+    d.add<float>(f.turn.x).add<float>(f.turn.y).add<float>(f.turn.z);
+    d.add<float>(f.speed);
+    d.add<uint64>(ship.target()).add<uint32>(ship.targetSlot());
+
+    // the parts that can be aimed at: how many bytes, how many bits, the bits
+    uint32 bits = 0, count = 0;
+    for (const auto& p : b.parts)
+    {
+        if (p.second.targetable && p.second.works())
+        {
+            bits |= 1u << p.first;
+            count = p.first + 1;
+        }
+    }
+    const uint32 bytes = (count + 7) / 8;
+    d.add<uint32>(bytes).add<uint32>(count);
+    for (uint32 i = 0; i < bytes; ++i) d.add<uint8>(static_cast<uint8>(bits >> (8 * i)));
+
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.crc); });
+    d.text(kNoSide).text(ship.kind).text(kNoSide).text(ship.side);
+    d.add<float>(b.shield[0]).add<float>(b.shield[1]);
+    d.add<uint32>(0);
+    return d.data();
+}
+
+// For the owner: what the parts need and do.
+std::string shipOwner(const ShipObject& ship)
+{
+    const common::ShipBody& b = ship.body();
+    const ShipObject::Flight f = ship.flight();
+    Body d;
+    d.add<uint16>(41);
+    d.add<uint32>(0).add<uint32>(0);
+    d.slots(ship, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    d.slots(ship, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.energy); });
+    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.mass); });
+    d.slots(ship, [] (int, const common::ShipPart&, char* to) { return give(to, uint32(0)); });
+    d.empty();
+    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.maxDamage); });
+    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.minDamage); });
+    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onShields); });
+    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onArmor); });
+    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotEnergy); });
+    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotSeconds); });
+    for (int i = 0; i < 3; ++i)     // ammunition: now, most, which kind
+    {
+        d.slots(ship, [] (int s, const common::ShipPart&, char* to) { return isWeapon(s) && give(to, uint32(0)); });
+    }
+    d.add<float>(100000).add<float>(b.shieldRecharge).add<float>(b.maxCapacitor).add<float>(b.capacitorRecharge);
+    d.add<float>(f.acceleration).add<float>(f.braking);
+    d.add<float>(f.turnAcceleration.x).add<float>(f.turnAcceleration.y).add<float>(f.turnAcceleration.z);
+    d.add<float>(f.turn.x).add<float>(f.turn.y).add<float>(f.turn.z);
+    d.add<float>(f.speed);
+    d.add<float>(b.reactor);
+    // the booster, the droid interface and its droid, the cargo: 12 numbers
+    for (int i = 0; i < 12; ++i) d.add<uint32>(0);
+    return d.data();
+}
+
+// And what changes while it flies.
+std::string shipPilot(const ShipObject& ship)
+{
+    const common::ShipBody& b = ship.body();
+    Body d;
+    d.add<uint16>(6);
+    d.add<float>(b.mass()).add<float>(1).add<float>(b.capacitor).add<float>(0);
+    d.empty().empty();
+    return d.data();
+}
+}  // namespace
+
+//======================================================================================================================
+
+void MessageLib::sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, const PlayerObject* target, bool owner) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    sendCreateObjectByCRC(ship, target, false);
+    _sendShip(opBaselinesMessage, ship, 3, shipCommon(*ship), target);
+    _sendShip(opBaselinesMessage, ship, 6, shipShared(*ship), target);
+    if (owner)
+    {
+        _sendShip(opBaselinesMessage, ship, 1, shipOwner(*ship), target);
+        _sendShip(opBaselinesMessage, ship, 4, shipPilot(*ship), target);
+        const std::string nothing(2, '\0');
+        _sendShip(opBaselinesMessage, ship, 8, nothing, target);
+        _sendShip(opBaselinesMessage, ship, 9, nothing, target);
+    }
+    if (containerId)
+    {
+        sendContainmentMessage(ship->getId(), containerId, slot, target);
+    }
+    sendEndBaselines(ship->getId(), target);
+}
+
+//======================================================================================================================
+//
+// Changes. 'what' is a ShipChange.
+//
+void MessageLib::sendShipChange(ShipObject* ship, ShipChange what, const PlayerObject* target) const
+{
+    const common::ShipBody& b = ship->body();
+    Body d;
+    uint8 package = 6;
+    switch (what)
+    {
+    case ShipChange_Target:
+        d.add<uint16>(2).add<uint16>(12).add<uint64>(ship->target()).add<uint16>(13).add<uint32>(ship->targetSlot());
+        break;
+
+    case ShipChange_Shields:
+        d.add<uint16>(2).add<uint16>(20).add<float>(b.shield[0]).add<uint16>(21).add<float>(b.shield[1]);
+        break;
+
+    case ShipChange_Flight:
+    {
+        const ShipObject::Flight f = ship->flight();
+        d.add<uint16>(9);
+        const float all[] = {f.acceleration, f.braking, f.turnAcceleration.x, f.turnAcceleration.y, f.turnAcceleration.z, f.turn.x, f.turn.y, f.turn.z, f.speed};
+        for (uint16 i = 0; i < 9; ++i) d.add<uint16>(3 + i).add<float>(all[i]);
+        break;
+    }
+
+    case ShipChange_Damage:
+        package = 3;
+        d.add<uint16>(4);
+        d.add<uint16>(12).add<float>(b.hull);
+        d.add<uint16>(16).slots(*ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
+        d.add<uint16>(17).slots(*ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
+        d.add<uint16>(19).slots(*ship, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+        break;
+
+    case ShipChange_Capacitor:
+        package = 4;
+        d.add<uint16>(1).add<uint16>(2).add<float>(b.capacitor);
+        break;
+    }
+    _sendShip(opDeltasMessage, ship, package, d.data(), target);
+}
+
+//======================================================================================================================
+//
+// Where the ships stand that somebody has, for the list at a starship terminal.
+//
+void MessageLib::sendShipPlaces(uint64 terminalId, const std::string& here, const std::vector<std::pair<uint64, std::string>>& ships, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000000B);
+    mMessageFactory->addUint32(opShipPlaces);
+    mMessageFactory->addUint64(target->getId());
+    mMessageFactory->addUint32(0);
+    // a list of things and places: the terminal's own is the first
+    mMessageFactory->addUint32(static_cast<uint32>(ships.size() + 1));
+    mMessageFactory->addUint64(terminalId);
+    mMessageFactory->addString(here);
+    for (const auto& ship : ships)
+    {
+        mMessageFactory->addUint64(ship.first);
+        mMessageFactory->addString(ship.second);
+    }
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+//======================================================================================================================
+
+void MessageLib::sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    uint8 bytes[common::ShipMovement::kSize];
+    movement.write(bytes);
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opShipUpdateTransformMessage);
+    mMessageFactory->addData(bytes, sizeof(bytes));
+    target->getClient()->SendChannelAUnreliable(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 8);
+}
+
+void MessageLib::sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    uint8 bytes[common::ShipBolt::kSize];
+    bolt.write(bytes);
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opCreateProjectileMessage);
+    mMessageFactory->addData(bytes, sizeof(bytes));
+    target->getClient()->SendChannelAUnreliable(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 8);
+}
+
+// 'from' is where it came from, seen from the ship.
+void MessageLib::sendShipHit(uint64 shipId, const common::ShipHitEffect& effect, const glm::vec3& from, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000001B);
+    mMessageFactory->addUint32(opShipHit);
+    mMessageFactory->addUint64(shipId);
+    mMessageFactory->addUint32(0);
+    for (float v : {from.x, from.y, from.z, 0.0f, 0.0f, 0.0f}) mMessageFactory->addFloat(v);
+    mMessageFactory->addUint32(effect.what);
+    mMessageFactory->addFloat(effect.now);
+    mMessageFactory->addFloat(effect.before);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+void MessageLib::sendDestroyShip(uint64 shipId, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDestroyShipMessage);
+    mMessageFactory->addUint64(shipId);
+    mMessageFactory->addFloat(1);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+//======================================================================================================================
+//
+// Puts something of the player's own (himself, his ship) where the server wants it. He has to
+// acknowledge it (opTeleportAck) before his own movement counts again.
+//
+void MessageLib::sendPlace(uint64 objectId, uint32 counter, const glm::quat& rotation, const glm::vec3& place, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000000B);
+    mMessageFactory->addUint32(opDataTransform);
+    mMessageFactory->addUint64(objectId);
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint32(counter);
+    for (float v : {rotation.x, rotation.y, rotation.z, rotation.w, place.x, place.y, place.z}) mMessageFactory->addFloat(v);
+    mMessageFactory->addUint32(0);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
