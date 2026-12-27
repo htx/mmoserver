@@ -8,8 +8,8 @@ it outright, *ours* that none says anything.
 
 ## What every droid does
 
-- **From a deed:** "Use" makes the control device in the datapad (`sf_DroidCreate`: the deed goes and the droid comes, or neither). Five at most.
-- **Calling** takes 15 seconds and ends with a fight. Not in a fight nor for 30 seconds after one, not on a mount, not in somebody else's private house. One at a
+- **From a deed:** its menu makes the control device in the datapad (`sf_DroidCreate`: the deed goes and the droid comes, or neither). Five at most.
+- **Calling** takes 15 seconds and ends with a fight. Not in a fight nor for 30 seconds after one, not on a mount, not in somebody else's house. One at a
   time. It can be called anywhere else, also far from a city (see "Questions").
 - **Storing** from its menu, the device's, or by the word for it; not for 30 seconds after a fight. It is stored by itself when its master travels, logs out, or has
   been gone for two minutes after a lost connection.
@@ -21,8 +21,8 @@ it outright, *ours* that none says anything.
   astromechs and probots, repair and recharge for those that can. Patrols walk at 1.5 m/s, a column goes 2.5 m behind, a wedge 6 m (all reconstructed). Who is
   its friend can say follow, stay, attack and so on, but not store or teach it.
 - **Fighting:** DZ-70s and probots always, astromechs and LE repair droids with a combat module. Damage, speed and accuracy grow with the health and the
-  rating (table below). It fights what its master could fight, other players only in a duel or as an enemy, and stays within 64 m (ours).
-- **Out of action** it lies for two minutes before it can be called back by its master ("Reactivate" on the device); after four minutes it is stored. A deathblow
+  rating. It fights what its master could fight, other players only in a duel or as an enemy, and stays within 64 m (ours).
+- **Out of action** it lies for two minutes before it can be brought up by its master ("Incapacitation Recovery" in the device's menu); after four minutes it is stored. A deathblow
   of a creature costs two points of vitality.
 
 | | Health, action, mind | Fights |
