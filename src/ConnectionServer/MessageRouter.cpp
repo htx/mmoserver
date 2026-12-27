@@ -70,6 +70,11 @@ void MessageRouter::Process(void)
 
 }
 
+bool MessageRouter::serverIsThere(uint32 id) const
+{
+    return mServerManager->isConnected(id);
+}
+
 //======================================================================================================================
 
 void MessageRouter::RouteMessage(Message* message, ConnectionClient* client)

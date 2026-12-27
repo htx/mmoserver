@@ -528,6 +528,8 @@ bool SpaceManager::isExpected(const PlayerObject* player) const
 // Near the station of the planet he came from, his nose to it.
 void SpaceManager::_toStation(Flyer& flyer)
 {
+    flyer.arrives = true;
+    flyer.told = Anh_Utils::Clock::getSingleton()->getLocalTime();
     glm::vec3 place(0), way(0, 0, 1);
     for(const auto& station : mStations)
     {

@@ -428,13 +428,6 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
 {
     uint64 characterId = message->getUint64();
 
-    // Out in space, but nobody runs that zone any more: back to the starport he came from.
-    const std::string g = mDatabase->galaxy();
-    mDatabase->destroyResult(mDatabase->executeSynchSql("DO IF((SELECT COUNT(*) FROM %s.characters c JOIN %s.planet p ON p.planet_id = c.planet_id"
-        " LEFT JOIN %s.config_process_list z ON z.name = p.name LEFT JOIN %s.ships s ON s.owner = c.id AND s.flies = c.planet_id"
-        " WHERE c.id = %" PRIu64 " AND p.name LIKE 'space\\_%%' AND (IFNULL(z.status, 0) <> 2 OR s.id IS NULL)) > 0, %s.sf_ShipComeHome(%" PRIu64 "), 0);",
-        g.c_str(), g.c_str(), g.c_str(), g.c_str(), characterId, g.c_str(), characterId));
-
     // Only one of the account's own. The zone loads whatever it is told: somebody else's
     // character was in the world twice, and the zone crashed when one of them left.
     DatabaseResult* result = mDatabase->executeSynchSql("SELECT planet_id FROM %s.characters WHERE id=%" PRIu64 " AND account_id=%u AND archived=0;",
@@ -458,6 +451,30 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
     {
         LOG(WARNING) << "Refused character " << characterId << " to account " << client->getAccountId();
         return;
+    }
+
+    // Out in space, but nobody runs that zone any more, or no ship of his is there: back to the starport he came from.
+    // Two statements, as the function changes the table that the first one reads.
+    result = mDatabase->executeSynchSql("SELECT p.planet_id FROM %s.planet p WHERE p.planet_id = %u AND LEFT(p.name, 6) = 'space_'"
+        " AND (%u OR NOT EXISTS (SELECT 1 FROM %s.ships s WHERE s.owner = %" PRIu64 " AND s.flies = p.planet_id));",
+        mDatabase->galaxy(), serverId, mMessageRouter->serverIsThere(serverId + 8) ? 0 : 1, mDatabase->galaxy(), characterId);
+    const bool stranded = result && result->getRowCount();
+    if (result)
+    {
+        mDatabase->destroyResult(result);
+    }
+    result = stranded ? mDatabase->executeSynchSql("SELECT %s.sf_ShipComeHome(%" PRIu64 ");", mDatabase->galaxy(), characterId) : nullptr;
+    if (result && result->getRowCount())
+    {
+        LOG(WARNING) << "Character " << characterId << " comes home from space zone " << serverId;
+        DataBinding* binding = mDatabase->createDataBinding(1);
+        binding->addField(DFT_uint32, 0, 4);
+        result->getNextRow(binding, &serverId);
+        mDatabase->destroyDataBinding(binding);
+    }
+    if (result)
+    {
+        mDatabase->destroyResult(result);
     }
 
     client->setServerId(serverId + 8);  // server ids for zones are planetId + 8;

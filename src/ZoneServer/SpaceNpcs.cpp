@@ -99,7 +99,7 @@ uint64 clockMs() { return Anh_Utils::Clock::getSingleton()->getLocalTime(); }
 void SpaceManager::_loadHaunts()
 {
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         while(row && row->next())
         {
@@ -110,6 +110,7 @@ void SpaceManager::_loadHaunts()
             kind.experience = row->getInt(5);
             kind.minCredits = row->getInt(6);
             kind.maxCredits = row->getInt(7);
+            kind.type = row->getString(8).c_str();
         }
 
         mDatabase->executeAsyncSql("SELECT kit, x, y, z, radius, ships, respawn_seconds FROM " + g + ".space_spawns WHERE zone = " + std::to_string(mZoneId), [this] (DatabaseResult* result) {
@@ -177,7 +178,7 @@ void SpaceManager::_spawn(Haunt& haunt)
             }
             ship->setId(gWorldManager->getRandomNpId());
             ship->setNumber(_newNumber());
-            ship->kind = haunt.kit;
+            ship->kind = kind->second.type;
             ship->side = kind->second.side;
             ShipMovement& movement = ship->movement();
             movement.number = ship->number();
@@ -579,7 +580,7 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
     }
     if(worked && ship->body().disabled())
     {
-        LOG(INFO) << "Ship " << ship->getId() << " (" << ship->kind << ") is disabled";
+        LOG(INFO) << "Ship " << ship->getId() << " (" << ship->nameKey() << ") is disabled";
     }
 }
 
@@ -587,7 +588,7 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
 void SpaceManager::_destroyed(Npc& npc)
 {
     ShipObject* ship = npc.ship;
-    LOG(INFO) << "Ship " << ship->getId() << " (" << ship->kind << ") is destroyed";
+    LOG(INFO) << "Ship " << ship->getId() << " (" << ship->nameKey() << ") is destroyed";
     _broadcast(ship->getId(), [ship] (PlayerObject* player) { gMessageLib->sendDestroyShip(ship->getId(), player); });
     npc.goneAt = clockMs() + kWreck;
 

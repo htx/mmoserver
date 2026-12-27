@@ -70,6 +70,9 @@ public:
     void	setClientManager(ClientManager* manager) {
         mClientManager = manager;
     }
+    // whether a zone (planet id + 8) is connected to us
+    bool	serverIsThere(uint32 id) const;
+
     void	setServerManager(ServerManager* manager) {
         mServerManager = manager;
     }

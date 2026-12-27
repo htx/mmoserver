@@ -170,6 +170,7 @@ private:
     // What a kind is like besides its ship (space_npcs).
     struct Kind
     {
+        std::string			type;			// space/space_mobile_type
         std::string			side;			// space/space_faction
         std::string			enemy;			// whom it attacks at sight: "all", "rebel", "imperial" or nobody
         float				sight = 0;

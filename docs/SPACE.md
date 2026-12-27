@@ -1,0 +1,117 @@
+# Space
+
+Jump to Lightspeed as it was at Publish 14: ships, the space above the planets, stations, pirates. This page says what the server does, where
+that comes from, what the messages look like, and what is still missing. `docs/JTL.md` has the size of what the client brings.
+
+## Trying it
+
+1. `./server.sh start tutorial tatooine space_tatooine`. The space above a planet is a zone of its own, without a heightmap:
+   `space_tatooine`, `space_naboo` (Naboo and Rori), `space_corellia` (Corellia and Talus), `space_dantooine`, `space_lok`, `space_endor`, `space_dathomir`,
+   `space_yavin4`. Without it everything else is as before; who launches is told that the space above the planet is closed.
+2. Speak to one of the nine first trainers, below. He takes you in, teaches the first pilot skill and gives you a ship.
+3. In a starport, use a *Starship Terminal*: Select, Launch Ship. A ship can be launched only where it stands.
+4. Fly to the station (it is ahead after the launch), hail it (Shift+C) nearer than 1,500 m, land or have the ship mended.
+
+For tests: `SELECT sf_ShipCreate(<character>, 'basic_z95', 8, 'Mos Eisley Starport')` makes a ship in the database; the character has it at the next login.
+`basic_tiefighter` and `basic_hutt_light` are the other two. Without the database: `script/dev/ship_tool.cs`, not for live servers, started with
+`INSERT INTO config_zone_scripts (planet_id, file) VALUES (8, 'script/dev/ship_tool.cs'), (22, 'script/dev/ship_tool.cs')`. Then "ship give" in the chat gives a ship, and in space
+"ship state", "ship mend" and "ship land 8 Mos Eisley Starport" do what they say.
+
+| Side | Tatooine | Naboo | Corellia, Talus | Skill | Ship |
+|---|---|---|---|---|---|
+| Rebel | Da'la Socuna, Mos Espa | V3-FX, Moenia | Captain Kreezo, Tyrena | `pilot_rebel_navy_novice` | Z-95 |
+| Imperial | Lt. Akal Colzet, Bestine | Lt. Barn Sinkko, Kaadara | Hakasha Sireen, Talus Imperial Outpost | `pilot_imperial_navy_novice` | TIE Light Duty |
+| Freelance | Dravis, Mos Eisley cantina | Captain Dinge, Theed palace | Sergeant Rhea, Coronet | `pilot_neutral_novice` | Scyk |
+
+A pilot flies for one side only; members of the other faction are not taken. Who has destroyed his ship's control device gets another ship from his trainer.
+
+## What it does
+
+- **Ships** (`ships`, `ship_parts`) belong to a character and stand at a starport, which is where they land. In the datapad is the control device, with the ship in it.
+  Damage stays with the ship.
+- **Nobody gets lost in space.** While somebody flies, the database has the place of the starport he came from. After a logout or a lost connection he can be back in his ship for 20
+  seconds; then he is at that starport, and the ship too. So he is when the zone is not running any more: the ConnectionServer looks before it lets him in (`sf_ShipComeHome`).
+- **Flying** is the client's: it knows its ship's engine and says about five times a second where the ship is. The zone tells everybody within 4 km, and puts back who is further
+  on than his engine allows. A damaged engine is slower, a dead one stands.
+- **The starter ships** have no hyperdrive and can't be changed: the client itself says so.
+- **Stations** let people land at each starport of their planet and mend a quarter, half, three quarters or all of the damage. Dantooine's and Dathomir's say themselves that they can't do everything.
+- **`/escapePod yes`** brings the pilot home after 30 seconds.
+
+### Fighting
+
+Players of the time wrote down how a hit is worked out ("Jump to Lightspeed basics", SWG wiki); `src/Common/ShipRules.h` does it step by step:
+
+1. A number between the weapon's least and most damage; front or back, by where the shot came from.
+2. The shield of that side takes it, times what the weapon does to shields. What is left goes on.
+3. The armour of that side, times what the weapon does to armour. What is left goes on.
+4. The part that was aimed at, or any part, or the hull: first its own armour, then its hit points. A part without hit points doesn't work.
+5. Without hull the ship is destroyed.
+
+Shields come back while the generator works, the capacitor's energy while the reactor and the capacitor do. Every shot costs energy.
+
+A client says that it has fired, from where and which way; the zone lets the bolt fly at the speed of the client's own table and looks whether it meets something. Whoever has not the weapon, the energy or
+the time for it has fired nothing. Players can't shoot each other yet.
+
+When a player's ship is destroyed, he is at the station seven seconds later, as the client's text says ("towed to the nearest space station for repairs"): with a quarter of the hull, a fifth of each part and no shields.
+
+### NPCs' ships
+
+Pirates, Imperials and Rebels keep near asteroid fields, away from the stations (`space_spawns`), and roam there. Pirates attack every player within 1,100 m; Imperials attack Rebel pilots and Rebels
+Imperial ones; whoever is shot at fights, and his friends with him. They fly at their enemy, lead their shots, turn off when they are too near, and come back. They give up 2.2 km away from him or 4.5 km from home.
+Naboo, Corellia and Tatooine have the weakest, Dantooine and Lok the second of five strengths, Endor the third, Dathomir and Yavin IV the fourth. New ones come after four minutes.
+
+Experience (Starship Combat) goes to everybody by his share of the damage, the credits to whoever has done most.
+
+## Where it comes from
+
+| What | From |
+|---|---|
+| chassis, what fits into them, parts, bolts, commands | the client: `datatables/space`, `datatables/command` (migration 280, `tools/client/ships_sql.py`) |
+| stations' places, asteroid fields, names of ships | the client: `datatables/space/spacestation`, `asteroidfield`, `string/en/space` |
+| what stations and trainers say | the client: `string/en/conversation/station_*.stf`, `*_trainer_1.stf`; **who says which line when is reconstructed** (migration 282, `tools/reference/space_talks_sql.py`) |
+| starter ships for free, one for each side; the way into space and back; parked ships | the client: `string/en/kb/kb_space_d.stf`, `ui_shipchoose.stf`, `space/space_interaction.stf` |
+| who the trainers are and where | the server had them already; swganh wiki, pages of the three pilot professions |
+| how a hit is worked out | SWG wiki, "Jump to Lightspeed basics" |
+| the messages | swganh wiki (`SHIP01`, `SHIP03`, `SHIP04`, `SHIP06`, `JTLShipLocationList`), and the Publish 14 client itself: what it accepts and sends |
+
+**Our own choice**, because no source has it: every number of a ship (hull, shields, armour, damage, speed, turns, mass, energy), the share of hits on the hull (half), prices of repairs (2 credits a point), experience
+and credits for NPCs' ships, who is where and how many, how far everybody sees, the state of a rescued ship, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
+
+## The messages
+
+Client 20050408-18:00. A later client differs: the recordings on the wiki are partly from one.
+
+**The ship object** (`SHIP`), after the fields that every thing has:
+
+| Package | Fields |
+|---|---|
+| 3 | 22: 11 of a thing; 11 how much it slides, 12 hull, 13 most hull, 14 chassis (checksum of its name), by slot: 15 most armour, 16 armour, 17 hit points, 18 most hit points, 19 flags (bit 0: doesn't work); 20, 21 most shields front and back |
+| 6 | 23: 0 a number, 1 an empty list (**not** the text that later clients have there); 2 the ship's number in its zone, 3 acceleration, 4 braking, 5-7 how fast the turning changes (yaw, pitch, roll), 8-10 turning, 11 top speed, 12 target, 13 its slot (112: none), 14 which slots can be aimed at (bytes, bits, the bits), 15 parts by slot (checksums), 16-19 four texts (17 the kind, `space_mobile_type`; 19 the side, `space_faction`), 20, 21 shields now, 22 guild |
+| 1, for the owner | 41: 0, 1 unused; by slot: 2 efficiency, 3 of the energy, 4 energy needed, 5 mass, 6, 7 unused; weapons: 8 most damage, 9 least, 10 against shields, 11 against armour, 12 energy a shot, 13 seconds between shots, 14-16 ammunition; 17 most mass, 18 shields' recharge, 19 capacitor, 20 its recharge, 21-29 the nine flight numbers, 30 the reactor, 31-40 booster, droid, cargo |
+| 4, for the owner | 6: mass, a share, energy in the capacitor, in the booster, two empty lists |
+
+Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3 shields, 4, 5 armour front and back, 6 capacitor, 7 booster, 8 droid interface, 9 bridge, 10 hangar, 11 targeting station, 12-19 weapons.
+
+**The control device** is an ordinary thing of the datapad; the ship is in it at place 4. **The pilot** is in his ship at place 5 (`abstract/slot/arrangement/player.iff`: a mount's is the first, 4).
+
+| Message | What |
+|---|---|
+| controller `0x41C`, from the client | the terminal's window wants to know where the ships stand: the terminal |
+| controller `0x41D` | the answer: a list of things and places, first the terminal and its starport, then each ship and its |
+| `launchIntoSpace` | "&lt;control device&gt; 0", the terminal as target |
+| `0x76026FB9`, both ways | where a ship is: 23 bytes, `src/Common/ShipFlight.h`. The client leaves its own ship's number out (0) |
+| `0xB88AF9A5`, both ways | a shot: 21 bytes, there too |
+| controller `0x433` | a hit: where on the ship, what took it (0 shield, 1 armour, 2 part, 3 hull), its share now and before |
+| `0x5C680884` | a ship is destroyed; the client blows it up. The object goes four seconds later |
+| controller `0x71`, `0x13F` | after the scene is ready the zone puts the player and his ship in place, and the client acknowledges both, each in its own name. The client only acknowledges it for the ship: it doesn't move it |
+| controller `0x126`, `0x3FA` in the ship's name | what it aims at, and at which part |
+
+The original client begins 1,200 m behind the place its ship is created at, whatever that is, and flies on from there: the first place it names is believed.
+
+Times are the server's clock in milliseconds, which clients know from the answers to their network statistics.
+
+## Still to do
+
+Travel to other planets by one's own ship, hyperspace, shipwrights and their parts, missiles and countermeasures, boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
+ships with rooms and turrets, looted parts, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
+the wing of friends one can call. `docs/KNOWN_ISSUES.md` #251.

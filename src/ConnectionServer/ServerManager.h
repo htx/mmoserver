@@ -69,6 +69,7 @@ public:
     void                            Process(void);
 
     void                            SendMessageToServer(Message* message);
+    bool                            isConnected(uint32 id) const { return id < 256 && mServerAddressMap[id].mConnectionClient; }
     uint32							getConnectedServers() {
         return mTotalConnectedServers;
     };

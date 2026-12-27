@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Tests that everything of space (migrations 280 to 283, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+sf_ShipComeHome do. Leaves nothing behind.
+
+    mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
+    space_test.py --port 3310
+
+Needs PyMySQL (as the portal does).
+"""
+import argparse
+import os
+import sys
+
+import pymysql
+
+TALKS = "conversation_id BETWEEN 2700 AND 2799"
+# What has to come out as 1.
+QUESTIONS = {
+    "20 places for parts, weapons from 12": "SELECT COUNT(*) = 20 AND MIN(IF(name LIKE 'weapon%', slot, 99)) = 12 FROM ship_slots",
+    "kits of a chassis that exists": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE NOT EXISTS (SELECT 1 FROM ship_chassis_slots c WHERE c.chassis = k.chassis)",
+    "parts that exist, where the chassis has room": "SELECT COUNT(*) = 0 FROM ship_kit_parts p INNER JOIN ship_kits k ON (k.kit = p.kit) LEFT JOIN ship_components c ON (c.name = p.component)"
+                                                     " LEFT JOIN ship_chassis_slots s ON (s.chassis = k.chassis AND s.slot = p.slot) WHERE c.name IS NULL OR s.slot IS NULL",
+    "no parts without a ship": "SELECT COUNT(*) = 0 FROM ship_kit_parts p WHERE NOT EXISTS (SELECT 1 FROM ship_kits k WHERE k.kit = p.kit)",
+    "ships that can fly and shoot": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE (SELECT COUNT(*) FROM ship_kit_parts p WHERE p.kit = k.kit AND ((p.slot = 0 AND p.output > 0)"
+                                    " OR (p.slot = 1 AND p.speed > 0 AND p.yaw > 0) OR (p.slot = 12 AND p.max_damage >= p.min_damage AND p.min_damage > 0))) <> 3",
+    "reactors that are enough": "SELECT COUNT(*) = 0 FROM (SELECT SUM(energy) > SUM(output) AS bad FROM ship_kit_parts GROUP BY kit) v WHERE bad",
+    "certificates that a skill brings": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE k.certificate <> '' AND NOT EXISTS (SELECT 1 FROM skillcommands c INNER JOIN skills_skillcommands s ON (s.skillcommand_id = c.id) WHERE c.name = k.certificate)",
+    "ten stations in space, each above another planet": "SELECT COUNT(*) = 10 AND COUNT(DISTINCT lands_on) = 10 AND SUM(p.name LIKE 'space\\_%') = 10 AND SUM(q.planet_id < 10) = 10 FROM space_stations s"
+                                                        " INNER JOIN planet p ON (p.planet_id = s.zone) INNER JOIN planet q ON (q.planet_id = s.lands_on)",
+    "starports of theirs that exist": "SELECT COUNT(*) = 0 FROM space_station_ports t INNER JOIN space_stations s ON (s.id = t.station) WHERE NOT EXISTS"
+                                      " (SELECT 1 FROM terminals d WHERE d.terminal_type = 16 AND d.dataInt1 = 1 AND d.planet_id = s.lands_on AND d.dataStr = t.port)",
+    "every station lands somewhere": "SELECT COUNT(DISTINCT station) = 10 FROM space_station_ports",
+    "nine trainers, who stand somewhere and speak": "SELECT COUNT(*) = 9 FROM pilot_trainers t INNER JOIN persistent_npcs n ON (n.id = t.npc AND n.family = 13) INNER JOIN persistent_npc_attributes v ON (v.npc_id = t.npc AND v.value = t.conversation)"
+                                                    " INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name = 'base_conversation') INNER JOIN skills s ON (s.skill_name = t.skill) INNER JOIN ship_kits k ON (k.kit = t.kit AND k.device_model <> '')",
+    "a ship its new pilot may fly": "SELECT COUNT(*) = 9 FROM pilot_trainers t INNER JOIN ship_kits k ON (k.kit = t.kit) INNER JOIN skills s ON (s.skill_name = t.skill) INNER JOIN skills_skillcommands l ON (l.skill_id = s.skill_id)"
+                                    " INNER JOIN skillcommands c ON (c.id = l.skillcommand_id AND c.name = k.certificate)",
+    "19 talks, pages without a gap": f"SELECT COUNT(*) = 19 AND SUM(last <> n) = 0 FROM (SELECT conversation_id, MAX(page) AS last, COUNT(*) AS n FROM conversation_pages WHERE {TALKS} GROUP BY 1) v",
+    "answers that lead somewhere": "SELECT COUNT(*) = 0 FROM conversation_pages p INNER JOIN conversation_option_batches b ON (b.id = p.option_batch) INNER JOIN conversation_options o ON (o.id = b.option_id)"
+                                   f" WHERE p.{TALKS} AND p.option_batch > 0 AND o.pageLink > 0 AND NOT EXISTS (SELECT 1 FROM conversation_pages t WHERE t.conversation_id = p.conversation_id AND t.page = o.pageLink)",
+    "pages that have the answers they name": f"SELECT COUNT(*) = 0 FROM conversation_pages p WHERE p.{TALKS} AND p.option_batch > 0 AND NOT EXISTS (SELECT 1 FROM conversation_option_batches b WHERE b.id = p.option_batch)",
+    "NPCs' ships in all eight spaces": "SELECT COUNT(DISTINCT zone) = 8 AND SUM(NOT EXISTS (SELECT 1 FROM space_npcs n INNER JOIN ship_kits k ON (k.kit = n.kit) WHERE n.kit = s.kit)) = 0 FROM space_spawns s",
+    "none of them beside a station": "SELECT COUNT(*) = 0 FROM space_spawns s INNER JOIN space_stations t ON (t.zone = s.zone) WHERE POW(s.x - t.x, 2) + POW(s.y - t.y, 2) + POW(s.z - t.z, 2) < POW(1800, 2)",
+    "the scripts": "SELECT SUM(file = 'script/space/trainers.cs') = 10 AND SUM(file = 'script/space/stations.cs') = 8 FROM config_zone_scripts",
+    "the commands": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('launchIntoSpace', 'escapePod')",
+}
+NOBODY = 987654321012  # no character has this number
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--user", default="root")
+    parser.add_argument("--password", default=os.environ.get("MYSQL_PWD", ""))
+    args = parser.parse_args()
+    connection = pymysql.connect(host=args.host, port=args.port, user=args.user, password=args.password, database="swganh", autocommit=False)
+    failed = 0
+
+    def ask(sql, *values):
+        with connection.cursor() as cursor:
+            cursor.execute(sql, values or None)
+            row = cursor.fetchone()
+            return row[0] if row else None
+
+    def check(what, right):
+        nonlocal failed
+        failed += not right
+        print("%s  %s" % ("ok    " if right else "WRONG ", what))
+
+    for what, sql in QUESTIONS.items():
+        check(what, ask(sql) == 1)
+
+    # in one transaction that is taken back
+    check("no ship of a kind that isn't for players", ask("SELECT sf_ShipCreate(%s, 'blacksun_fighter_s01_tier1', 8, 'x')", NOBODY) == 0)
+    first, second = (ask("SELECT sf_ShipCreate(%s, 'basic_z95', 5, 'Keren Starport')", NOBODY) for _ in range(2))
+    check("two ships, room for their control devices", first >= 38654705664 and second == first + 2)
+    check("with all their parts, whole", ask("SELECT COUNT(*) = 9 AND SUM(armor_now = armor AND hits_now = hits) = 9 FROM ship_parts WHERE ship_id = %s", first) == 1)
+    ask("SELECT 1 FROM ships WHERE id = %s FOR UPDATE", first)
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE ships SET flies = 20 WHERE id = %s", (first,))
+    check("back to the planet he came from", ask("SELECT sf_ShipComeHome(%s)", NOBODY) == 5)
+    check("nothing of his is out any more", ask("SELECT COUNT(*) FROM ships WHERE owner = %s AND flies IS NOT NULL", NOBODY) == 0)
+    connection.rollback()
+    check("nothing is left of it", ask("SELECT COUNT(*) FROM ships WHERE owner = %s", NOBODY) == 0)
+
+    print("all right" if not failed else "%d wrong" % failed)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

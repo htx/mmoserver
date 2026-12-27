@@ -4417,6 +4417,37 @@ The conversation kept pointing to him, and to a player who had logged out: the n
 scripts do. The talk ends now when one of the two is destroyed.
 The same when a script takes the NPC away in its answer: the talk ends there, and nothing of it is used any more.
 
+### 250. Nobody could fly — ships, the space above eight planets, stations and pirates, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, migrations 280 to 283. The client has had all of it since Jump to Lightspeed; the server had a terminal without a use.
+
+**ZoneServer, ConnectionServer, scripts and migrations belong together.** The space above a planet is a zone of its own (`./server.sh start ... space_tatooine`). Without one nothing changes on the ground, and
+who wants to launch is told that the space is closed.
+
+- **A first ship** for nothing from the nine first trainers of the three pilot professions, with their first skill.
+- **Starship Terminal:** where the ships stand, launching, landing at the station's word, mending for credits.
+- **Flying and fighting** as the client does it, checked by the zone: speed, weapon, energy, pause between shots, whether a bolt meets something. Shields, armour, parts and hull by the rules that players wrote down.
+- **Pirates, Imperials and Rebels** near the asteroid fields, five strengths, with credits and Starship Combat experience.
+- Destroyed, logged out, thrown out by a lost connection or a stopped zone: back at the station, in the ship, or at the starport he came from, and the ship with him.
+
+Tested on a server of its own with scripted players: the first trainer to the landing in another town; too far from the station, nothing to mend, a quarter and all of the damage mended, not enough credits; a jump of
+3 km put back; a pirate destroyed, his shots, experience, credits, the wreck gone; destroyed oneself and back at the station; the escape pod; back in the ship at once after a lost connection, at the starport later;
+no certificate, wrong starport, no hyperdrive, the zone not running, the zone gone while somebody was in it; the ship thrown away. `ship_rules_unittest.cc`, `ship_flight_unittest.cc`, `mmoserverdb/tests/space_test.py`.
+
+Tested with the Publish 14 client, unchanged: the terminal's window and the ship's, launching, flying, targets, firing, being hit, a ship destroyed, being destroyed, hailing the station and landing.
+
+Not tested: the zones above the other planets, two players fighting side by side, somebody else's ship near by in the original client (it was a dot on the radar), a zone that crashes in the middle of a fight, hours of flying,
+the Windows start script.
+
+### 251. Open: what ships can't do yet
+
+- **No journeys to other planets by one's own ship,** no hyperspace. The starter ships have no hyperdrive, and the client says so.
+- **No shipwrights,** no parts to buy, loot or put in, so no other ships than the three first ones.
+- **No quests of the pilots,** no trainers after the first, no retiring; experience adds up and buys nothing yet.
+- No missiles, countermeasures, boosters, droids' programs, wings, group launches, ships with rooms and turrets, fights between players, nebulas, collisions, Kessel and Deep Space.
+- **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283.
+- **The window for the ship says "Systems 0%"** and the station's shields "N/A" in the original client.
+
 ### 218. No Hero of Tatooine — the hermit, the four marks and the ring, to test in play
 
 New (Dec 2026), `docs/HERO_OF_TATOOINE.md`, migration 246. The Squill Cave and the Sennex' cave were empty; they are full now.

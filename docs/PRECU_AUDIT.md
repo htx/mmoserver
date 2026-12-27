@@ -142,8 +142,8 @@ the boxes give is below.
 The expansion (October 2003) is part of the pre-CU era: the Publish 14
 client players have includes its space zones, ships and skills, and the
 database already has the pilot and shipwright skill boxes and the space
-zones in `planet`. **Nothing of space is in the server**: no ship
-objects, no space zones running, no space combat.
+zones in `planet`. **Since Dec 2026 the first of it is in the server**
+(`docs/SPACE.md`): points 1, 2, 4 and 5 below as far as starter ships need them.
 
 What it would take, roughly in order:
 

@@ -2,10 +2,8 @@
 
 What the expansion's content is in the client this server supports, from
 `tools/client/jtl_inventory.py` run on the test client's 50 Publish 14
-archives (`tools/client/publish14_archives.txt`), Nov 2026. Jump to
-Lightspeed is parked on the roadmap (`docs/ROADMAP.md`, "Parked");
-`docs/PRECU_AUDIT.md` has what the server would need. This page is the
-size of the content, so that work can be planned when it comes.
+archives (`tools/client/publish14_archives.txt`), Nov 2026. This page is the
+size of the content; what the server does of it, and how, is in `docs/SPACE.md`.
 
 Only file names, counts and column names are here: nothing of the
 client's contents. To see a file, extract it from your own client with

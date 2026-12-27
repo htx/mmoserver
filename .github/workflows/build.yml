@@ -235,6 +235,9 @@ jobs:
       - name: Check that all of the droids is there
         if: matrix.mariadb == '10.11'
         run: /usr/bin/python3 mmoserverdb/tests/droid_test.py --host "$DB_HOST" --port 3306 --data
+      - name: Check that all of space is there
+        if: matrix.mariadb == '10.11'
+        run: /usr/bin/python3 mmoserverdb/tests/space_test.py --host "$DB_HOST" --port 3306
 
   linux-vcpkg:
     name: Linux debug (vcpkg)

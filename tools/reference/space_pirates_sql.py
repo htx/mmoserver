@@ -56,11 +56,11 @@ SPACES = {
 
 # what a strength is: points, damage, speed in m/s, turn in rad/s, experience, credits
 TIERS = {
-    1: (90, (9, 16), 36, 0.75, 60, (15, 45)),
-    2: (170, (15, 26), 41, 0.85, 200, (40, 110)),
-    3: (300, (25, 42), 46, 0.95, 700, (90, 240)),
-    4: (520, (42, 68), 52, 1.05, 2200, (180, 480)),
-    5: (900, (68, 110), 58, 1.15, 6000, (350, 900)),
+    1: (90, (16, 28), 36, 0.75, 60, (15, 45)),
+    2: (170, (26, 44), 41, 0.85, 200, (40, 110)),
+    3: (300, (42, 70), 46, 0.95, 700, (90, 240)),
+    4: (520, (68, 112), 52, 1.05, 2200, (180, 480)),
+    5: (900, (110, 180), 58, 1.15, 6000, (350, 900)),
 }
 
 PART_COLUMNS = ("kit, slot, component, armor, hits, energy, mass, min_damage, max_damage, on_shields, on_armor, shot_energy, shot_seconds, front, back, store, "
@@ -138,7 +138,7 @@ def main():
                 part(kit, 6, "cap_generic", energy=1200, mass=1200, store=200, recharge=14 + tier, **small),
                 part(kit, 12, "wpn_generic", energy=900, mass=1500, min_damage=damage[0] * weight ** 0.5, max_damage=damage[1] * weight ** 0.5, on_shields=0.5, on_armor=0.5,
                      shot_energy=12, shot_seconds=0.9 - tier * 0.05, **small)]
-            npcs.append("(%s, %s, %s, 1100, %d, %d, %d)" % (text(kit), text(side), text(enemy), experience * weight, credits[0] * weight, credits[1] * weight))
+            npcs.append("(%s, %s, %s, %s, 1100, %d, %d, %d)" % (text(kit), text("%s_tier%d" % (model, tier)), text(side), text(enemy), experience * weight, credits[0] * weight, credits[1] * weight))
 
     print("""-- NPCs' ships, and where in space they are (docs/SPACE.md). Written by tools/reference/space_pirates_sql.py: edit that, not this.
 -- The kinds, their names and the asteroid fields are the client's; what they are worth and who is where is reconstructed.
@@ -148,6 +148,7 @@ USE swganh;
 
 CREATE TABLE IF NOT EXISTS space_npcs (
   kit VARCHAR(40) NOT NULL COMMENT 'ship_kits.kit',
+  type VARCHAR(40) NOT NULL COMMENT 'space/space_mobile_type: what it is besides its name',
   side VARCHAR(20) NOT NULL COMMENT 'space/space_faction',
   enemy VARCHAR(16) NOT NULL DEFAULT '' COMMENT 'whom it attacks at sight: all, rebel or imperial pilots; empty: nobody',
   sight FLOAT NOT NULL COMMENT 'metres',
@@ -171,7 +172,7 @@ CREATE TABLE IF NOT EXISTS space_spawns (
 """)
     print("REPLACE INTO ship_kits (kit, chassis, model, device_model, device_name, name_file, name_key, hull, radius, certificate, hyperdrive) VALUES\n  %s;\n" % ",\n  ".join(kits))
     print("REPLACE INTO ship_kit_parts (%s) VALUES\n  %s;\n" % (", ".join(PART_COLUMNS), ",\n  ".join(parts)))
-    print("REPLACE INTO space_npcs (kit, side, enemy, sight, experience, min_credits, max_credits) VALUES\n  %s;\n" % ",\n  ".join(npcs))
+    print("REPLACE INTO space_npcs (kit, type, side, enemy, sight, experience, min_credits, max_credits) VALUES\n  %s;\n" % ",\n  ".join(npcs))
     print("DELETE FROM space_spawns;\nINSERT INTO space_spawns (zone, kit, x, y, z, radius, ships, respawn_seconds) VALUES\n  %s;" % ",\n  ".join(spawns))
 
 
