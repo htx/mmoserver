@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CraftingSession.h"
 #include "CraftingTool.h"
 #include "Deed.h"
+#include "DroidManager.h"
 #include "FactoryCrate.h"
 #include "Inventory.h"
 #include "PlayerObject.h"
@@ -470,6 +471,22 @@ bool Trade::ItemTradeAdd(TangibleObject* addedItem)
 
 //=============================================================================
 //
+// Whether it may be given to the partner is the DroidManager's to say.
+//
+
+bool Trade::ItemTradeAdd(DroidDevice* device)
+{
+    TradeItem offered;
+    offered.mId			= device->getId();
+    offered.mGroup		= kTradeDroid;
+    offered.mTakenFrom	= 0;
+    mItemTradeList.push_back(offered);
+
+    return true;
+}
+
+//=============================================================================
+//
 // Between adding something and the end of the trade it can be eaten, split,
 // destroyed, put on, or left somewhere, also from within a bag.
 //
@@ -479,6 +496,14 @@ bool Trade::checkOffer()
     for(const TradeItem& item : mItemTradeList)
     {
         Object* object = gWorldManager->getObjectById(item.mId);
+
+        if(item.mGroup == kTradeDroid)
+        {
+            DroidDevice* device = dynamic_cast<DroidDevice*>(object);
+            if(!device || !gDroidManager->mayGive(mPlayerObject, device))
+                return false;
+            continue;
+        }
 
         if(!object || !hasWithHim(object) || stateOf(object) != item.mState || !_mayBeTraded(object))
         {
@@ -500,7 +525,10 @@ bool Trade::checkOffer()
 void Trade::takeOffered()
 {
     for(TradeItem& item : mItemTradeList)
-        _takeOut(item);
+    {
+        if(item.mGroup != kTradeDroid)
+            _takeOut(item);
+    }
 }
 
 void Trade::_takeOut(TradeItem& item)
@@ -621,18 +649,29 @@ bool Trade::checkTradeListtoInventory(Trade* partnerTrade)
 
     uint32 leaving	= 0;
     uint32 coming	= 0;
+    int droids		= 0;
 
     for(const TradeItem& item : mItemTradeList)
     {
         Object* object = gWorldManager->getObjectById(item.mId);
-        if(object && _findPlace(object) == Place_Inventory)
+        if(item.mGroup == kTradeDroid)
+            --droids;
+        else if(object && _findPlace(object) == Place_Inventory)
             leaving += sizeOf(object);
     }
 
     for(const TradeItem& item : partnerTrade->getItems())
     {
-        if(Object* object = gWorldManager->getObjectById(item.mId))
+        if(item.mGroup == kTradeDroid)
+            ++droids;
+        else if(Object* object = gWorldManager->getObjectById(item.mId))
             coming += sizeOf(object);
+    }
+
+    if(droids > 0 && !gDroidManager->hasRoom(mPlayerObject, droids))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("pet/pet_menu", "sys_too_many_stored"), mPlayerObject);
+        return false;
     }
 
     if(coming > leaving && inventory->getHeadCount() + coming > inventory->getCapacity() + leaving)
@@ -649,12 +688,20 @@ bool Trade::checkTradeListtoInventory(Trade* partnerTrade)
 // the change of the owner in the db, for what this player gives
 //
 
-void  Trade::processTradeListPreTransaction(Transaction* mTransaction, uint64 inventoryId)
+void  Trade::processTradeListPreTransaction(Transaction* mTransaction, PlayerObject* receiver)
 {
     const char* galaxy = gWorldManager->getDatabase()->galaxy();
+    const uint64 inventoryId = receiver->getId() + INVENTORY_OFFSET;
 
     for(const TradeItem& item : mItemTradeList)
     {
+        if(item.mGroup == kTradeDroid)
+        {
+            mTransaction->addQuery("UPDATE %s.droids SET parent = %" PRIu64 " WHERE nr = %" PRIu64 " AND parent = %" PRIu64 "", galaxy,
+                static_cast<uint64>(receiver->getId() + DATAPAD_OFFSET), (item.mId - kFirstDroidDevice) / 8, static_cast<uint64>(mPlayerObject->getId() + DATAPAD_OFFSET));
+            continue;
+        }
+
         const char* table = (item.mGroup == TanGroup_ResourceContainer) ? "resource_containers" : "items";
 
         mTransaction->addQuery("UPDATE %s.%s SET parent_id = %" PRIu64 " WHERE id = %" PRIu64 "", galaxy, table, inventoryId, item.mId);

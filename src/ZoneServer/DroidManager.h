@@ -33,6 +33,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 class AttackableCreature;
 class CraftingStation;
 class Item;
+class ManufacturingSchematic;
 class Medicine;
 class PlayerStructure;
 class Resource;
@@ -116,6 +117,8 @@ public:
     // Kits, packs and paint, used on a droid; true: it was one of those.
     bool			useKit(PlayerObject* player, Item* kit, uint64 targetId);
     bool			isKit(Item* item) const;
+    // A manufacturing schematic between his datapad and his droid's memory; false: it isn't about that.
+    bool			moveSchematic(PlayerObject* player, uint64 schematicId, uint64 containerId);
     // The first kit he has; false: he has none.
     bool			useFirstKit(PlayerObject* player, uint64 targetId, bool wounds);
 
@@ -125,10 +128,13 @@ public:
     // He begins or ends a song.
     void			plays(PlayerObject* player, bool begins);
 
-    // Before a device changes hands: why it can't, or empty (pet/pet_menu). `other`: who gets it.
-    std::string		whyNotTrade(DroidDevice* device, PlayerObject* other) const;
-    void			takeFrom(PlayerObject* player, DroidDevice* device);
-    void			giveTo(PlayerObject* player, DroidDevice* device);
+    // A device in the trade window: he is told why he can't offer it.
+    bool			offer(PlayerObject* player, PlayerObject* other, DroidDevice* device);
+    // It is his, and stored.
+    bool			mayGive(PlayerObject* player, DroidDevice* device) const;
+    bool			hasRoom(PlayerObject* player, int droids) const;
+    // The database has done it. Either of them may have left the zone (NULL).
+    void			handOver(PlayerObject* giver, PlayerObject* receiver, uint64 deviceId);
 
     virtual void	handleUIEvent(uint32 action, int32 element, BString inputStr = "", UIWindow* window = nullptr);
     virtual void	handleObjectReady(Object* object, DispatchClient* client);
@@ -162,6 +168,7 @@ private:
     std::string		_whyNotCall(PlayerObject* player, DroidDevice* device, int& seconds) const;
     void			_callNow(PlayerObject* player, DroidDevice* device);
     void			_askThings(DroidDevice* device);
+    void			_askItem(ManufacturingSchematic* schematic, DispatchClient* client);
     bool			_mayStore(PlayerObject* player, DroidObject* droid);
     void			_store(DroidObject* droid);
     void			_putThingsBack(DroidDevice* device, bool forGood);

@@ -117,8 +117,9 @@ and friends (#21).
    then the professions with commands but no effects (squad leader,
    commando, bounty hunter with bounty missions, the smuggler's Dirty Fighting
    and Underworld; his slicing is done, `SLICING.md`).
-6. **Pets**: creature handler (taming, commands), droids, creature mounts,
-   bio-engineer.
+6. **Pets**: **droids** are done (Dec 2026, `docs/DROIDS.md`): devices, commands,
+   power, all modules and the droid engineer's schematics. Next: creature
+   handler (taming, commands), creature mounts, bio-engineer.
 7. **Communities**: guilds, player vendors and merchants, player cities
    and politicians.
 8. **Content** (phase 4, on the script API from phase 3): quests, theme
@@ -127,8 +128,8 @@ and friends (#21).
    keeps each player's quests, steps and counters, pays rewards exactly once
    and fills the client's quest journal; the theater managers' quest is on it.
    So is what quests need in the world: kill, fetch, deliver, destroy, steal,
-   and **escort**, with NPCs that follow a player (pets and droids will use the
-   same). **Jabba's palace**, 27 jobs, is the first theme park (Dec 2026,
+   and **escort**, with NPCs that follow a player (droids do, too, and pets
+   will). **Jabba's palace**, 27 jobs, is the first theme park (Dec 2026,
    `docs/JABBA.md`), as rows for a script that serves the others, too. The
    **schematics** that quests give and people loot can be learned
    (`docs/SCHEMATICS.md`).

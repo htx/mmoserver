@@ -636,6 +636,11 @@ bool MessageLib::sendCreateTano(TangibleObject* tangible, PlayerObject* target) 
         return false;
     }
 
+    if(ManufacturingSchematic* schematic = dynamic_cast<ManufacturingSchematic*>(tangible)) {
+        // in a droid's memory
+        return sendCreateManufacturingSchematic(schematic, target, false);
+    }
+
     uint64 parentId = tangible->getParentId();
 
     sendCreateObjectByCRC(tangible, target, false);

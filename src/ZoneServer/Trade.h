@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "DatabaseManager/Transaction.h"
 
+class DroidDevice;
 class Item;
 class Object;
 class PlayerObject;
@@ -64,10 +65,13 @@ private:
 struct TradeItem
 {
     uint64_t		mId;
-    uint32_t		mGroup;		// its TangibleGroup
+    uint32_t		mGroup;		// its TangibleGroup, or kTradeDroid
     std::string		mState;		// what the partner agrees to: amounts, uses, contents
     uint64_t		mTakenFrom;	// while it is being handed over: the container it was in
 };
+
+// a droid's control device: it stays in the datapads, and has a table of its own
+const uint32_t kTradeDroid = 0xffff;
 
 typedef std::vector<TradeItem> ItemTradeList;
 
@@ -126,6 +130,7 @@ public:
     bool				isHeld(Object* object);
     // false if it can't be traded
     bool				ItemTradeAdd(TangibleObject* addedItem);
+    bool				ItemTradeAdd(DroidDevice* device);
     const ItemTradeList&	getItems() {
         return mItemTradeList;
     }
@@ -162,7 +167,7 @@ public:
     void				putBackEverything();
     // does what the partner offers fit into the inventory?
     bool				checkTradeListtoInventory(Trade* partnerTrade);
-    void				processTradeListPreTransaction(Transaction* mTransaction, uint64_t inventoryId);
+    void				processTradeListPreTransaction(Transaction* mTransaction, PlayerObject* receiver);
 
     void				deleteTradeInvitation(PlayerObject* player);
     void				tradeInvitationAdded(PlayerObject* player);

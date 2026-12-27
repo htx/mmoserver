@@ -100,7 +100,7 @@ the boxes give is below.
 | Squad leader | Stub | 108 lines; group buffs not done |
 | Politician | Missing | Needs player cities |
 | Merchant | Partly | Vendors that sell, no NPCs yet (KNOWN_ISSUES #102, #105, #106) |
-| Architect, armoursmith, weaponsmith, droid engineer, tailor, chef | Code | Through crafting; droids as pets missing |
+| Architect, armoursmith, weaponsmith, droid engineer, tailor, chef | Code | Through crafting; the droid engineer's droids: `DROIDS.md` |
 | Jedi: unlock and Force powers | Missing | Some Force handlers exist, no unlock or Force powers system |
 
 ### Economy
@@ -134,7 +134,8 @@ the boxes give is below.
 |---|---|---|
 | Swoops and speeders | Partial | `VehicleController.cpp` calls, stores, mounts; vehicle crafting and damage not checked |
 | Creature mounts | Missing | Needs pets |
-| Pets and droids (calling, commands, droid modules) | Missing | |
+| Droids: calling, commands, power, modules, repair | Tested | With scripted players (`DROIDS.md`, #238) |
+| Pets of the creature handler | Missing | |
 
 ## Jump to Lightspeed
 
@@ -201,7 +202,7 @@ From this audit, after the bazaar pass:
 3. **Finish the combat professions**: the states, poison and
    disease, the elites, then the stub professions (squad leader, commando,
    bounty hunter with bounty missions, smuggler).
-4. **Pets**: creature handler, droids, creature mounts.
+4. **Pets**: creature handler, creature mounts (droids are done, `DROIDS.md`).
 5. **Communities**: guilds, vendors and merchants, player cities and
    politicians.
 6. **Content**: quests, theme parks, points of interest, dungeons (phase

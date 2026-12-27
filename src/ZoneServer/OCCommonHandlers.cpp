@@ -473,7 +473,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), playerObject);
 			return false;
 		}
-		// Its memory holds what is data; that has ways of its own.
+		// Its memory holds manufacturing schematics only (moveSchematic).
 		Item* pad = dynamic_cast<Item*>(targetContainer);
 		if(pad->getItemType() > 7310)
 		{
@@ -485,7 +485,7 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container12"), playerObject);
 			return false;
 		}
-		if(!storage->checkCapacity(objectSize))
+		if(!storage->checkCapacity(objectSize + 1))
 		{
 			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container03"), playerObject);
 			return false;
@@ -873,6 +873,12 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	if(swscanf(dataStr.getUnicode16().c_str(),L"%" WidePRIu64 L" %u %f %f %f",&targetContainerId,&linkType,&x,&y,&z) != 5)
 	{
 		LOG(INFO) << "Transfer of " << targetId << " refused: bad parameters";
+		return;
+	}
+
+	// Manufacturing schematics are in the datapad's own list. They go into a droid's memory and come back.
+	if (gDroidManager->moveSchematic(playerObject, targetId, targetContainerId))
+	{
 		return;
 	}
 

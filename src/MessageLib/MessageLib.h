@@ -662,7 +662,7 @@ public:
 	bool				sendSecureTrade(PlayerObject* targetPlayer,PlayerObject* srcObject,uint32 error);
 	bool				sendBeginTradeMessage(PlayerObject* targetObject,PlayerObject* srcObject);
 	bool				sendVerifyTradeMessage(PlayerObject* targetObject);
-	bool				sendAddItemMessage(PlayerObject* targetPlayer,TangibleObject* object);
+	bool				sendAddItemMessage(PlayerObject* targetPlayer,uint64 itemId);
 	bool				sendAddItemFailedMessage(PlayerObject* targetPlayer,uint64 itemId);
 	bool				sendTangibleTrade(TangibleObject* tangibleObject,PlayerObject* targetObject);
 	bool				sendBeginVerificationMessage(PlayerObject* playerObject);

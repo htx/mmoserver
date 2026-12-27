@@ -4103,7 +4103,7 @@ Not tested: the original client; bait; `/medicalforage` since the change; harves
 - **How often traps work:** the wiki proposes (level / trapping + 0.05) x 70% for failing, its players say that a master ranger traps what is below 120 "with almost no
   problem" and nothing above. We follow the players.
 - **Milking**, which needs a masked scent, isn't there; nor are baby creatures with their quarter of the resources.
-- **Droids** that throw traps or harvest wait for droids; resources, traps and hiding for pets wait for creature handlers.
+- **Droids** that throw traps and harvest are there (#238); resources, traps and hiding for pets wait for creature handlers.
 - **Experience for foraging:** the client's help says there is some, players of 2003 said there wasn't. None here.
 - **Leaving a planet** ends hiding, and a camp whose owner logs out is abandoned after a while: he gets no experience for it.
 
@@ -4257,6 +4257,37 @@ Not tested: the original client; the stronger enemies in a real fight at full st
 - **Pay without a source of the time:** 145 jobs, most of them on Corellia, Dathomir and Yavin IV (`tools/reference/quest_giver_jobs.csv`, certainty low). Whoever knows better corrects the table.
 - **Slow to strike:** four enemies in some three hundred (on Dathomir and Endor) spoke or stood there for more than 15 s before they struck. The reason isn't known; steep ground is a guess.
 - **Surlin Rolei's seven jobs** for the Royal Security Forces and what **Borvo the Hutt** wants of those after the Krayt dragon's skull.
+
+### 238. Nobody could have a droid — all of them with their modules, to test in play
+
+New (Dec 2026), `docs/DROIDS.md`, migrations 266 to 268. A droid's deed did nothing. Now it makes a control device in the datapad; the droid is called and stored, follows, stays, patrols, guards and fights,
+is taught its words and named, needs batteries, is repaired and painted, and all of its modules work but what belongs to the space expansion. Two players can trade the devices.
+
+**ZoneServer and migrations belong together:** without 267 nobody can have a droid (the log says so), without 268 those with a personality can't be taught. An older ZoneServer runs with all three.
+
+@@TESTED@@
+
+Not tested: the original client; travelling with one out; a song and the effects as they look and sound; a maintenance run's real time (100 minutes); many droids at once.
+
+### 239. Schematics of droids asked for the wrong parts — fixed
+
+New (Dec 2026), migration 266, `docs/DROIDS.md`, "Making them". Five advanced models needed the finished deed of the same droid instead of a chassis, 22 slots for modules and armour a part of a ship, and the
+scout's trap module came out as a drink container. Now the slots take what the client's data says, what is built in ends up in the droid, and its colours can be chosen.
+
+### 240. Open: what droids can't do yet
+
+- **In the group list** they don't appear: the group object knows players only. The command for it shows that the droid doesn't understand.
+- **In a ship:** astromechs and droid programs wait for the space expansion, the interplanetary survey droid and the bounty hunter's seeker and probe droids for their professions.
+- **`/consent`:** a stranger's droid can be painted by somebody of the same group; in the game its master had to consent.
+- **Where one may be called:** everywhere outside a fight. The wiki knows limits outside of towns (`docs/DROIDS.md`, "Questions").
+
+### 241. Open: a container takes one thing more than it holds
+
+Found with the droids' storage: `checkCapacity` is asked for the room that the *contents* of a thing need, which is 0 for a single thing. So a full bag, chest or inventory takes one more. The droids' storage counts it.
+
+### 242. NPCs said nothing when their words weren't one of the client's texts — fixed
+
+Found with the droids' barker. Whatever an NPC says is looked at for a text of the client's (`@file:key`). On Linux the search that found nothing looked like one that had found something, and an empty line went out.
 
 ### 226. No Rebel and no Imperial theme park — 48 and 38 jobs, to test in play
 

@@ -101,11 +101,9 @@ void MessageLib::SendSpatialChat(CreatureObject* const speaking_object, const st
 
         std::string stf_string(custom_message.begin(), custom_message.end());
 
-        regex_search(stf_string, result, pattern);
-
-        // If it's an exact match (2 sub-patterns + the full string = 3 elements) it's an stf string.
-        // Reroute the call to the appropriate overload.
-        if (result.size() == 3)
+        // If it's an exact match it's an stf string: reroute the call to the appropriate overload.
+        // (After a search that finds nothing the result says 3 elements, too: other texts were lost.)
+        if (regex_match(stf_string, result, pattern))
         {
             std::string file(result[1].str());
             std::string string(result[2].str());

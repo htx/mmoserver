@@ -31,6 +31,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "Utils/logger.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 const uint8 kStats[] = { HamBar_Strength, HamBar_Constitution, HamBar_Quickness, HamBar_Stamina, HamBar_Focus, HamBar_Willpower };
@@ -140,11 +141,9 @@ void DroidObject::fitOut(const DroidType& type, const DroidData& data)
     mAttackSpeed = static_cast<int64>(fight.seconds * 1000.0);
     setCL(static_cast<uint16>(common::DroidChallenge(type.combat, most, rating)));
 
-    char text[32];
-    snprintf(text, sizeof(text), "%.2f", fight.toHit);
     if (mFights && !hasAttribute("creature_tohit"))
     {
-        addAttribute("creature_tohit", text);
+        addAttribute("creature_tohit", std::to_string(static_cast<int>(std::lround(fight.toHit * 100.0))));
     }
     const int percent = common::DroidArmor(data.rating("armor_module"));
     for (const char* kind : kArmorTypes)

@@ -22,6 +22,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "HouseObject.h"
 #include "Inventory.h"
 #include "Item.h"
+#include "ManufacturingSchematic.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "SpatialIndexManager.h"
@@ -213,7 +214,7 @@ bool DroidManager::canFight(const DroidType& type, const DroidData& data) const
 void DroidManager::load(PlayerObject* player)
 {
     Datapad* datapad = player->getDataPad();
-    if (!datapad || mTypes.empty() || !_devicesOf(player).empty())
+    if (!datapad || mTypes.empty())
     {
         return;
     }
@@ -502,7 +503,7 @@ void DroidManager::useDeed(PlayerObject* player, Item* deed)
 
 void DroidManager::destroy(PlayerObject* player, DroidDevice* device, bool exploded)
 {
-    if (!_deviceById(player, device->getId()))
+    if (!_deviceById(player, device->getId()) || player->getTrade()->isHeld(device))
     {
         return;
     }
@@ -579,6 +580,10 @@ void DroidManager::_call(PlayerObject* player, DroidDevice* device)
     if (!player->isConnected() || player->isDead() || player->isIncapacitated())
     {
         return;
+    }
+    if (player->getTrade()->isHeld(device))
+    {
+        return;		// it is being handed over
     }
     if (device->data().awayUntil)
     {
@@ -755,11 +760,31 @@ void DroidManager::_askThings(DroidDevice* device)
 
 void DroidManager::handleObjectReady(Object* object, DispatchClient* client)
 {
-    // Something harvested, for its storage.
+    // What a schematic in its memory makes: that is the schematic's.
+    if (ManufacturingSchematic* schematic = dynamic_cast<ManufacturingSchematic*>(gWorldManager->getObjectById(object->getParentId())))
+    {
+        if (schematic->getItem() || !dynamic_cast<Item*>(object))
+        {
+            delete object;
+            return;
+        }
+        schematic->setItem(dynamic_cast<Item*>(object));
+        return;
+    }
+    // Something harvested, or a schematic, for its storage or memory.
     if (TangibleObject* storage = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(object->getParentId())))
     {
+        if (gWorldManager->getObjectById(object->getId()) || storage->hasObject(object->getId()))
+        {
+            delete object;
+            return;
+        }
         gWorldManager->addObject(object, true);
         storage->addObjectSecure(object);
+        if (ManufacturingSchematic* schematic = dynamic_cast<ManufacturingSchematic*>(object))
+        {
+            _askItem(schematic, client);
+        }
         gContainerManager->createObjectToRegisteredPlayers(storage, object);
         return;
     }
@@ -773,6 +798,13 @@ void DroidManager::handleObjectReady(Object* object, DispatchClient* client)
     }
     gWorldManager->addObject(object, true);
     (item->getItemType() < 7310 ? device->storage : device->memory) = item->getId();
+    for (uint64 id : *item->getObjects())
+    {
+        if (ManufacturingSchematic* schematic = dynamic_cast<ManufacturingSchematic*>(gWorldManager->getObjectById(id)))
+        {
+            _askItem(schematic, client);
+        }
+    }
     DroidObject* droid = dynamic_cast<DroidObject*>(gWorldManager->getObjectById(device->getId() + 1));
     if (droid)
     {
@@ -1057,11 +1089,86 @@ void DroidManager::_processDroid(DroidObject* droid, uint64 time)
 //
 // Handing one over. The trade moves the line in the database.
 
-std::string DroidManager::whyNotTrade(DroidDevice* device, PlayerObject* other) const
+bool DroidManager::mayGive(PlayerObject* player, DroidDevice* device) const
 {
-    if (gWorldManager->getObjectById(device->getId() + 1) || device->data().awayUntil > static_cast<uint64>(time(NULL)))
+    const auto calling = mCalling.find(player->getId());
+    return _deviceById(player, device->getId()) && !gWorldManager->getObjectById(device->getId() + 1) && device->data().awayUntil <= static_cast<uint64>(time(NULL))
+        && (calling == mCalling.end() || calling->second.device != device->getId());
+}
+
+bool DroidManager::hasRoom(PlayerObject* player, int droids) const
+{
+    return static_cast<int>(_devicesOf(player).size()) + droids <= kMostDroids && player->getDataPad() && player->getDataPad()->getCapacity() >= droids;
+}
+
+bool DroidManager::offer(PlayerObject* player, PlayerObject* other, DroidDevice* device)
+{
+    if (!mayGive(player, device))
     {
-        return "bad_type";
+        say(player, "bad_type");
+        return false;
     }
-    return static_cast<int>(_devicesOf(other).size()) >= kMostDroids || !other->getDataPad() || !other->getDataPad()->getCapacity() ? "targ_too_many_stored" : "";
+    if (!hasRoom(other, 1))
+    {
+        say(player, "targ_too_many_stored");
+        return false;
+    }
+    // What can't be given away can't be in it either: it has been bound to him when he put it there (no_trade_owner).
+    if (device->data().part("storage_module_rating"))
+    {
+        const std::string galaxy = mDatabase->galaxy();
+        std::string found;
+        if (DatabaseResult* result = mDatabase->executePrepared("SELECT o.item_id, t.stf_file, t.stf_name FROM " + galaxy + ".items i LEFT JOIN " + galaxy + ".items c ON c.parent_id = i.id LEFT JOIN "
+            + galaxy + ".items g ON g.parent_id = c.id INNER JOIN " + galaxy + ".item_attributes o ON o.item_id IN (c.id, g.id) INNER JOIN " + galaxy
+            + ".attributes a ON a.id = o.attribute_id AND a.name = 'no_trade_owner' INNER JOIN " + galaxy + ".items x ON x.id = o.item_id INNER JOIN " + galaxy
+            + ".item_types t ON t.id = x.item_type WHERE i.parent_id = ? LIMIT 1", {std::to_string(device->getId())}))
+        {
+            if (result->getResultSet() && result->getResultSet()->next())
+            {
+                gMessageLib->SendSystemMessage(::common::OutOfBand("pet/pet_menu", "pet_has_notrade", "", "", result->getResultSet()->getString(2).c_str(), result->getResultSet()->getString(3).c_str(), "", ""), player);
+                found = "yes";
+            }
+            mDatabase->destroyResult(result);
+        }
+        if (!found.empty())
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+void DroidManager::handOver(PlayerObject* giver, PlayerObject* receiver, uint64 deviceId)
+{
+    LOG(INFO) << "Droid " << deviceId << " goes from " << (giver ? giver->getId() : 0) << " to " << (receiver ? receiver->getId() : 0);
+    DroidDevice* device = _deviceById(giver, deviceId);
+    if (!receiver || !receiver->getDataPad())
+    {
+        if (device)
+        {
+            gWorldManager->destroyObject(device);
+        }
+        return;
+    }
+    if (!device)
+    {
+        load(receiver);
+        return;
+    }
+    giver->getDataPad()->removeData(device);
+    gMessageLib->sendDestroyObject(deviceId, giver);
+    device->data().parent = receiver->getDataPad()->getId();
+    device->setParentId(receiver->getDataPad()->getId());
+    device->ResetRadialMenu();
+    if (!receiver->getDataPad()->addData(device))
+    {
+        giver->getDataPad()->addData(device);		// destroyObject looks for it there
+        device->setParentId(giver->getDataPad()->getId());
+        gWorldManager->destroyObject(device);
+        return;
+    }
+    gMessageLib->sendCreateInTangible(device, device->getParentId(), receiver);
+    say(giver, "pet_transfer_succeed");
+    // What was on its way for its old owner hasn't been written.
+    _save(device);
 }

@@ -1229,16 +1229,16 @@ bool MessageLib::sendBeginTradeMessage(PlayerObject* targetPlayer,PlayerObject* 
 //
 // trade, add item
 //
-bool MessageLib::sendAddItemMessage(PlayerObject* targetPlayer,TangibleObject* object)
+bool MessageLib::sendAddItemMessage(PlayerObject* targetPlayer,uint64 itemId)
 {
-    if(!object || !targetPlayer || !targetPlayer->isConnected())
+    if(!targetPlayer || !targetPlayer->isConnected())
     {
         return(false);
     }
 
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opAddItemMessage);
-    mMessageFactory->addUint64(object->getId());
+    mMessageFactory->addUint64(itemId);
 
     (targetPlayer->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetPlayer->getAccountId(), CR_Client, 5);
 

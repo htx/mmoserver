@@ -19,6 +19,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "Datapad.h"
 #include "GroupManager.h"
 #include "Inventory.h"
+#include "ManufacturingSchematic.h"
 #include "Medicine.h"
 #include "NpcManager.h"
 #include "ObjectFactory.h"
@@ -28,6 +29,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "Scout.h"
 #include "ScoutManager.h"
 #include "SpatialIndexManager.h"
+#include "TangibleFactory.h"
 #include "UIManager.h"
 #include "UIWindow.h"
 #include "WaypointObject.h"
@@ -226,6 +228,102 @@ void DroidManager::_openThings(PlayerObject* player, DroidObject* droid, uint64 
         gContainerManager->registerPlayerToContainer(container, player);
     }
     gMessageLib->sendOpenedContainer(id, player);
+}
+
+// Its lines are those of what it makes, which lies in it.
+void DroidManager::_askItem(ManufacturingSchematic* schematic, DispatchClient* client)
+{
+    schematic->setPrivateOwner(0);		// the tool it was made with: nobody would be shown it
+    const uint64 id = schematic->getId();
+    const uint32 account = client ? client->getAccountId() : 0;
+    mDatabase->executePreparedAsync(std::string("SELECT id FROM ") + mDatabase->galaxy() + ".items WHERE parent_id = ? LIMIT 1", {std::to_string(id)},
+        [this, account] (DatabaseResult* result)
+    {
+        PlayerObject* player = gWorldManager->getPlayerByAccId(account);
+        if (player && player->getClient() && result && result->getResultSet() && result->getResultSet()->next())
+        {
+            gTangibleFactory->requestObject(this, result->getResultSet()->getUInt64(1), TanGroup_Item, 0, player->getClient());
+        }
+    });
+}
+
+// "You can only place Manufacturing Schematics, Data Disk items [...] and Droid Command Programs in the Data Module" ("Droid
+// Data Module Usage", swganh wiki). The programs came with the space expansion, the disks belong to a dungeon.
+bool DroidManager::moveSchematic(PlayerObject* player, uint64 schematicId, uint64 containerId)
+{
+    Datapad* datapad = player->getDataPad();
+    if (!datapad)
+    {
+        return false;
+    }
+    const auto refuse = [player] (const char* text) {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", text), player);
+        return true;
+    };
+
+    // out of it
+    if (ManufacturingSchematic* schematic = dynamic_cast<ManufacturingSchematic*>(gWorldManager->getObjectById(schematicId)))
+    {
+        Object* memory = gWorldManager->getObjectById(schematic->getParentId());
+        DroidObject* droid = holderOf(memory);
+        if (!droid)
+        {
+            return false;
+        }
+        if (!_masters(player, droid) || player->isDead() || player->isIncapacitated() || apart(player, droid) > kStorageReach || containerId != datapad->getId())
+        {
+            return refuse("container08");
+        }
+        if (!datapad->getCapacity())
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("ui_craft", "err_datapad_full_prose"), player);
+            return true;
+        }
+        gContainerManager->removeObject(schematic, memory);
+        gWorldManager->destroyObject(schematic);
+        gObjectFactory->requestTanoNewParent(datapad, schematicId, datapad->getId(), TanGroup_ManufacturingSchematic);
+        LOG(INFO) << "Schematic " << schematicId << " goes from droid " << droid->device() << " to " << player->getId();
+        return true;
+    }
+
+    // into it
+    if (!datapad->getManufacturingSchematicById(schematicId))
+    {
+        return false;
+    }
+    DroidObject* droid = dynamic_cast<DroidObject*>(gWorldManager->getObjectById(containerId));
+    if (DroidDevice* device = deviceOf(droid))
+    {
+        containerId = device->memory;
+    }
+    TangibleObject* memory = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(containerId));
+    droid = holderOf(memory);
+    if (!droid || deviceOf(droid)->memory != containerId)
+    {
+        return droid ? refuse("container28") : false;
+    }
+    if (!_masters(player, droid) || player->isDead() || player->isIncapacitated() || apart(player, droid) > kStorageReach)
+    {
+        return refuse("container08");
+    }
+    if (memory->getObjects()->size() >= memory->getCapacity())
+    {
+        return refuse("container03");
+    }
+    datapad->removeManufacturingSchematic(schematicId);
+    gMessageLib->sendDestroyObject(schematicId, player);
+    LOG(INFO) << "Schematic " << schematicId << " goes into droid " << droid->device();
+    const uint64 playerId = player->getId();
+    mDatabase->executePreparedAsync(std::string("UPDATE ") + mDatabase->galaxy() + ".items SET parent_id = ? WHERE id = ?", {std::to_string(containerId), std::to_string(schematicId)},
+        [this, playerId, containerId, schematicId] (DatabaseResult* result)
+    {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+        if (result && player && player->getClient() && gWorldManager->getObjectById(containerId))
+        {
+            gTangibleFactory->requestObject(this, schematicId, TanGroup_Item, 0, player->getClient());
+        }
+    });
+    return true;
 }
 
 // Into the client's droid itself: a trap, a stimpack, else its storage. "Droids allow a person to drag an item on top of

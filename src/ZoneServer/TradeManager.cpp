@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CharacterBuilderTerminal.h"
 #include "Datapad.h"
 #include "Deed.h"
+#include "DroidManager.h"
 #include "Inventory.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
@@ -1019,7 +1020,7 @@ void TradeManager::_completeTrade(PlayerObject* player, PlayerObject* partner)
         Inventory*		inventory	= dynamic_cast<Inventory*>(traders[i]->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
 
         transaction->addQuery("UPDATE %s.inventories SET credits=credits+%i WHERE id=%" PRIu64 "",mDatabase->galaxy(),gets - gives,inventory->getId());
-        traders[1 - i]->getTrade()->processTradeListPreTransaction(transaction,inventory->getId());
+        traders[1 - i]->getTrade()->processTradeListPreTransaction(transaction,traders[i]);
 
         inventory->setCredits(inventory->getCredits() - gives);
         traders[i]->getTrade()->setCompleting(true);
@@ -1115,6 +1116,12 @@ void TradeManager::_takeItems(const TradeManagerAsyncContainer::Trader& trader, 
     for(const TradeItem& item : trader.items)
     {
         Object* object = gWorldManager->getObjectById(item.mId);
+
+        if(item.mGroup == kTradeDroid)
+        {
+            gDroidManager->handOver(giver, receiver, item.mId);
+            continue;
+        }
 
         if(!object)
         {
@@ -1307,6 +1314,20 @@ void TradeManager::_processAddItemMessage(Message* message,DispatchClient* clien
         return;
     }
 
+    if(DroidDevice* device = dynamic_cast<DroidDevice*>(gWorldManager->getObjectById(itemId)))
+    {
+        if(gDroidManager->offer(playerObject, tradePartner, device) && playerObject->getTrade()->ItemTradeAdd(device))
+        {
+            gMessageLib->sendCreateInTangible(device, device->getParentId(), tradePartner);
+            gMessageLib->sendAddItemMessage(tradePartner, itemId);
+            _offerChanged(playerObject,tradePartner);
+            return;
+        }
+        gMessageLib->sendAddItemFailedMessage(playerObject,itemId);
+        _offerNotChanged(playerObject,tradePartner);
+        return;
+    }
+
     if(!addedItem || !playerObject->getTrade()->ItemTradeAdd(addedItem))
     {
         LOG(INFO) << "Trade: " << itemId << " can't be offered by " << playerObject->getId();
@@ -1327,7 +1348,7 @@ void TradeManager::_processAddItemMessage(Message* message,DispatchClient* clien
 
 void TradeManager::informTradePartner(TangibleObject* item,PlayerObject* tradePartner)
 {
-	gMessageLib->sendAddItemMessage(tradePartner,item);
+	gMessageLib->sendAddItemMessage(tradePartner,item->getId());
 
 	switch (item->getTangibleGroup())
 	{
