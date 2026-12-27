@@ -1,0 +1,161 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+---------------------------------------------------------------------------------------
+*/
+
+#include "Common/ShipRules.h"
+
+#include <gtest/gtest.h>
+
+using namespace common;
+
+namespace {
+
+ShipPart Part(float armor, float hits, int weight = 10)
+{
+    ShipPart p;
+    p.armor = p.maxArmor = armor;
+    p.hits = p.maxHits = hits;
+    p.weight = weight;
+    return p;
+}
+
+ShipBody Fighter()
+{
+    ShipBody s;
+    s.hull = s.maxHull = 200;
+    s.shield[0] = s.maxShield[0] = s.shield[1] = s.maxShield[1] = 100;
+    s.shieldRecharge = 10;
+    s.capacitor = s.maxCapacitor = 300;
+    s.capacitorRecharge = 20;
+    s.parts[ShipSlot_Reactor] = Part(0, 50);
+    s.parts[ShipSlot_Engine] = Part(20, 50);
+    s.parts[ShipSlot_Shield] = Part(0, 50);
+    s.parts[ShipSlot_ArmorFront] = Part(80, 0);
+    s.parts[ShipSlot_ArmorBack] = Part(80, 0);
+    s.parts[ShipSlot_Capacitor] = Part(0, 50);
+    return s;
+}
+
+ShipPart Blaster(float shields = 0.5f, float armor = 0.5f)
+{
+    ShipPart w;
+    w.onShields = shields;
+    w.onArmor = armor;
+    return w;
+}
+
+}  // namespace
+
+TEST(ShipRulesTest, TheShieldOfTheSideThatIsHitTakesItFirst)
+{
+    ShipBody s = Fighter();
+    auto effects = hitShip(&s, Blaster(), 60, false, ShipSlot_None, 0.5f);
+    ASSERT_EQ(1u, effects.size());
+    EXPECT_EQ(ShipHitEffect::Shield, effects[0].what);
+    EXPECT_FLOAT_EQ(70, s.shield[0]);
+    EXPECT_FLOAT_EQ(100, s.shield[1]);
+    EXPECT_FLOAT_EQ(0.7f, effects[0].now);
+    EXPECT_FLOAT_EQ(1.0f, effects[0].before);
+}
+
+// 240 against 100 points of shield at one half: 200 are used up, 40 go on to the armour, worth 20.
+TEST(ShipRulesTest, WhatIsLeftGoesOnToTheArmour)
+{
+    ShipBody s = Fighter();
+    auto effects = hitShip(&s, Blaster(), 240, true, ShipSlot_None, 0.5f);
+    ASSERT_EQ(2u, effects.size());
+    EXPECT_FLOAT_EQ(0, s.shield[1]);
+    EXPECT_FLOAT_EQ(60, s.part(ShipSlot_ArmorBack)->armor);
+    EXPECT_FLOAT_EQ(80, s.part(ShipSlot_ArmorFront)->armor);
+    EXPECT_FLOAT_EQ(200, s.hull);
+}
+
+TEST(ShipRulesTest, ThePartAimedAtIsHitWhenShieldAndArmourAreGone)
+{
+    ShipBody s = Fighter();
+    s.shield[0] = 0;
+    s.part(ShipSlot_ArmorFront)->armor = 0;
+    hitShip(&s, Blaster(), 45, false, ShipSlot_Engine, 0.99f);
+    EXPECT_FLOAT_EQ(0, s.part(ShipSlot_Engine)->armor);
+    EXPECT_FLOAT_EQ(25, s.part(ShipSlot_Engine)->hits);
+    EXPECT_FALSE(s.disabled());
+    // the rest goes through it
+    hitShip(&s, Blaster(), 45, false, ShipSlot_Engine, 0.99f);
+    EXPECT_TRUE(s.disabled());
+    EXPECT_FLOAT_EQ(180, s.hull);
+}
+
+TEST(ShipRulesTest, HalfOfTheRestHitsTheHull)
+{
+    int hull = 0;
+    for (int i = 0; i < 100; ++i)
+    {
+        ShipBody s = Fighter();
+        s.shield[0] = 0;
+        s.part(ShipSlot_ArmorFront)->armor = 0;
+        hitShip(&s, Blaster(), 10, false, ShipSlot_None, (i + 0.5f) / 100);
+        hull += s.hull < 200;
+    }
+    EXPECT_NEAR(50, hull, 1);
+}
+
+TEST(ShipRulesTest, ItIsDestroyedWithoutHull)
+{
+    ShipBody s = Fighter();
+    hitShip(&s, Blaster(), 5000, false, ShipSlot_None, 0.99f);
+    EXPECT_TRUE(s.destroyed());
+    // nothing more happens to it
+    EXPECT_TRUE(hitShip(&s, Blaster(), 0, false, ShipSlot_None, 0.99f).empty());
+}
+
+TEST(ShipRulesTest, ShieldsComeBackWhileTheGeneratorWorks)
+{
+    ShipBody s = Fighter();
+    s.shield[0] = 50;
+    s.capacitor = 100;
+    EXPECT_TRUE(rechargeShip(&s, 2));
+    EXPECT_FLOAT_EQ(70, s.shield[0]);
+    EXPECT_FLOAT_EQ(140, s.capacitor);
+    s.part(ShipSlot_Shield)->hits = 0;
+    s.part(ShipSlot_Capacitor)->hits = 0;
+    EXPECT_FALSE(rechargeShip(&s, 2));
+    EXPECT_FLOAT_EQ(70, s.shield[0]);
+    s = Fighter();
+    EXPECT_FALSE(rechargeShip(&s, 2));
+}
+
+TEST(ShipRulesTest, AStationMendsAShareOfTheDamage)
+{
+    ShipBody s = Fighter();
+    s.hull = 100;
+    s.part(ShipSlot_Engine)->hits = 10;
+    EXPECT_FLOAT_EQ(140, shipDamagePoints(s));
+    mendShip(&s, 0.5f);
+    EXPECT_FLOAT_EQ(150, s.hull);
+    EXPECT_FLOAT_EQ(30, s.part(ShipSlot_Engine)->hits);
+    mendShip(&s, 1);
+    EXPECT_FLOAT_EQ(0, shipDamagePoints(s));
+}

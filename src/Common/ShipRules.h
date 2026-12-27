@@ -1,0 +1,263 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+---------------------------------------------------------------------------------------
+*/
+
+#ifndef SRC_COMMON_SHIP_RULES_H_
+#define SRC_COMMON_SHIP_RULES_H_
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace common {
+
+// The places for parts in a ship, as the client numbers them (table ship_slots).
+enum ShipSlot
+{
+    ShipSlot_Reactor        = 0,
+    ShipSlot_Engine         = 1,
+    ShipSlot_Shield         = 2,
+    ShipSlot_Shield2        = 3,
+    ShipSlot_ArmorFront     = 4,
+    ShipSlot_ArmorBack      = 5,
+    ShipSlot_Capacitor      = 6,
+    ShipSlot_Booster        = 7,
+    ShipSlot_DroidInterface = 8,
+    ShipSlot_Weapon0        = 12,
+    ShipSlot_Weapon7        = 19,
+    ShipSlot_Hull           = 111,  // the ship itself, for what is hit
+    ShipSlot_None           = 112   // not aimed at a part
+};
+
+struct ShipPart
+{
+    std::string name;           // ship_components.name
+    uint32_t    crc = 0;        // of the name
+    float armor = 0, maxArmor = 0;
+    float hits = 0, maxHits = 0;
+    float energy = 0;           // what it needs of the reactor
+    float mass = 0;
+    int   weight = 10;          // how often it is hit, against the others
+    bool  targetable = false;
+
+    // weapons
+    float minDamage = 0, maxDamage = 0, onShields = 0, onArmor = 0, shotEnergy = 0, shotSeconds = 0;
+    int   projectile = 0;
+    float reach = 0, boltSpeed = 0;
+
+    bool works() const { return hits > 0; }
+};
+
+// How a ship is and what is left of it.
+struct ShipBody
+{
+    float hull = 0, maxHull = 0;
+    float shield[2] = {0, 0}, maxShield[2] = {0, 0};    // front, back
+    float shieldRecharge = 0;                           // a second, both together
+    float capacitor = 0, maxCapacitor = 0, capacitorRecharge = 0;
+    float reactor = 0;                                  // the energy it makes
+    std::map<int, ShipPart> parts;                      // by slot
+
+    ShipPart* part(int slot)
+    {
+        auto it = parts.find(slot);
+        return it == parts.end() ? nullptr : &it->second;
+    }
+    const ShipPart* part(int slot) const { return const_cast<ShipBody*>(this)->part(slot); }
+
+    bool works(int slot) const
+    {
+        const ShipPart* p = part(slot);
+        return p && p->works();
+    }
+
+    // Without either it can't move, shoot or be flown away.
+    bool disabled() const { return !works(ShipSlot_Reactor) || !works(ShipSlot_Engine); }
+    bool destroyed() const { return hull <= 0; }
+
+    float mass() const
+    {
+        float sum = 0;
+        for (const auto& p : parts) sum += p.second.mass;
+        return sum;
+    }
+};
+
+// What a hit has done to one thing: the client shows it.
+struct ShipHitEffect
+{
+    enum What { Shield = 0, Armor = 1, Part = 2, Hull = 3 };
+    What  what;
+    int   slot;         // which part; for shields 0 front, 1 back
+    float now, before;  // shares of the most
+};
+
+// A hit, step by step as players of the time have written it down (docs/SPACE.md): the shield of the
+// side that is hit takes the damage times what the weapon does to shields; what is left over goes on
+// to that side's armour, times what it does to armour; what is still left to the part aimed at, or
+// to any part or the hull. A part has armour of its own.
+// 'chance' is 0..1: which part it is.
+inline std::vector<ShipHitEffect> hitShip(ShipBody* ship, const ShipPart& weapon, float damage, bool back, int aimedAt, float chance)
+{
+    std::vector<ShipHitEffect> effects;
+    const int side = back ? 1 : 0;
+
+    // Takes what it can of the damage, which is worth 'share' to it; the rest is left.
+    auto take = [&effects, &damage] (float* points, float most, float share, ShipHitEffect::What what, int slot) {
+        if (*points <= 0 || most <= 0 || share <= 0 || damage <= 0)
+        {
+            return;
+        }
+        const float before = *points;
+        const float worth = damage * share;
+        *points = std::max(0.0f, before - worth);
+        damage = worth <= before ? 0 : (worth - before) / share;
+        effects.push_back(ShipHitEffect{what, slot, *points / most, before / most});
+    };
+
+    if (ship->works(ShipSlot_Shield) || ship->works(ShipSlot_Shield2))
+    {
+        take(&ship->shield[side], ship->maxShield[side], weapon.onShields, ShipHitEffect::Shield, side);
+    }
+    if (ShipPart* plate = ship->part(ShipSlot_ArmorFront + side))
+    {
+        take(&plate->armor, plate->maxArmor, weapon.onArmor, ShipHitEffect::Armor, ShipSlot_ArmorFront + side);
+        take(&plate->hits, plate->maxHits, weapon.onArmor, ShipHitEffect::Armor, ShipSlot_ArmorFront + side);
+    }
+    if (damage <= 0)
+    {
+        return effects;
+    }
+
+    // which part: the one aimed at while there is something left of it
+    int slot = ShipSlot_Hull;
+    if (aimedAt != ShipSlot_None && ship->works(aimedAt))
+    {
+        slot = aimedAt;
+    }
+    else
+    {
+        // The hull is hit as often as all parts together.
+        int all = 0;
+        for (const auto& p : ship->parts)
+        {
+            if (p.second.works()) all += p.second.weight;
+        }
+        float at = chance * 2 * all;
+        for (const auto& p : ship->parts)
+        {
+            if (!p.second.works()) continue;
+            if ((at -= p.second.weight) < 0)
+            {
+                slot = p.first;
+                break;
+            }
+        }
+    }
+    if (ShipPart* part = ship->part(slot))
+    {
+        take(&part->armor, part->maxArmor, 1, ShipHitEffect::Part, slot);
+        take(&part->hits, part->maxHits, 1, ShipHitEffect::Part, slot);
+    }
+    // More than the part could take goes through it.
+    take(&ship->hull, ship->maxHull, 1, ShipHitEffect::Hull, ShipSlot_Hull);
+    return effects;
+}
+
+// What comes back by itself: shields while the generator works, the weapons' energy.
+// Says whether something has changed.
+inline bool rechargeShip(ShipBody* ship, float seconds)
+{
+    bool changed = false;
+    const ShipPart* generator = ship->part(ShipSlot_Shield);
+    const bool powered = ship->works(ShipSlot_Reactor);
+    if (powered && generator && generator->works())
+    {
+        const float health = generator->maxHits > 0 ? generator->hits / generator->maxHits : 1;
+        float energy = ship->shieldRecharge * health * seconds;
+        for (int side = 0; side < 2; ++side)
+        {
+            const float room = ship->maxShield[side] - ship->shield[side];
+            // the side with less gets it, when only one needs it all of it
+            const float other = ship->maxShield[1 - side] - ship->shield[1 - side];
+            const float part = std::min(room, room + other > 0 ? energy * room / (room + other) : 0);
+            if (part > 0)
+            {
+                ship->shield[side] += part;
+                energy -= part;
+                changed = true;
+            }
+        }
+    }
+    const ShipPart* capacitor = ship->part(ShipSlot_Capacitor);
+    if (powered && capacitor && capacitor->works() && ship->capacitor < ship->maxCapacitor)
+    {
+        const float health = capacitor->maxHits > 0 ? capacitor->hits / capacitor->maxHits : 1;
+        ship->capacitor = std::min(ship->maxCapacitor, ship->capacitor + ship->capacitorRecharge * health * seconds);
+        changed = true;
+    }
+    return changed;
+}
+
+// How much of the ship's damage there is (0..1), and mending a share of it: stations do that for credits.
+inline float shipDamage(const ShipBody& ship)
+{
+    float lost = ship.maxHull - ship.hull, all = ship.maxHull;
+    for (const auto& p : ship.parts)
+    {
+        lost += p.second.maxHits - p.second.hits + p.second.maxArmor - p.second.armor;
+        all += p.second.maxHits + p.second.maxArmor;
+    }
+    return all > 0 ? lost / all : 0;
+}
+
+inline float shipDamagePoints(const ShipBody& ship)
+{
+    float lost = ship.maxHull - ship.hull;
+    for (const auto& p : ship.parts)
+    {
+        lost += p.second.maxHits - p.second.hits + p.second.maxArmor - p.second.armor;
+    }
+    return lost;
+}
+
+inline void mendShip(ShipBody* ship, float share)
+{
+    auto mend = [share] (float* now, float most) { *now = share >= 1 ? most : *now + (most - *now) * share; };
+    mend(&ship->hull, ship->maxHull);
+    for (auto& p : ship->parts)
+    {
+        mend(&p.second.hits, p.second.maxHits);
+        mend(&p.second.armor, p.second.maxArmor);
+    }
+}
+
+}  // namespace common
+
+#endif  // SRC_COMMON_SHIP_RULES_H_
