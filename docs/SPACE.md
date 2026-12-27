@@ -111,6 +111,7 @@ used to get away. `/aborthyperspace` stops it.
 - **Where he belongs** stays as it was: the starport he came from. `ships.flies` is the zone he goes to and `ships.exit_x` where he comes out, written in the moment he leaves, so a connection that is lost on the way finds him there.
 
 **Travel** in the ship's window at a starship terminal goes to any starport of any planet whose zone runs, for nothing, without flying there oneself. It needs the hyperdrive, the certificate and a ship that can fly, as launching does.
+The client asks for the starports with the message of the ticket terminals (`0x96405d4d`): which of the two terminals was used last says what is listed, a ship's journey has starports only.
 
 ### Shipwrights, dealers and wrecks
 

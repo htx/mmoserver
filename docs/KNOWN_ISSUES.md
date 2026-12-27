@@ -4472,9 +4472,11 @@ New (Dec 2026), `docs/SPACE.md`, "Hyperspace", migration 295. **ZoneServer and m
 
 Tested with scripted players: each refusal; begun, aborted, 40 seconds, begun again; Tatooine to Naboo with a damaged ship; within Naboo's system; on to the station and down to Theed; aborted when the client had taken the
 controls; the connection lost while it calculates (he stays) and in hyperspace (he is on the other side); travel to Keren. With the Publish 14 client, unchanged: the galaxy map, the jump with its picture, arriving,
-too early for another, a jump within the system, flying on.
+too early for another, a jump within the system, flying on; the Travel button, with its map of the starports, to Bestine.
 
-Not tested: somebody shot down while it calculates; the Travel button in the original client; systems beyond Tatooine and Naboo.
+The Travel window waited for ever at first: the zone answered with places only who had used a ticket terminal before. Fixed.
+
+Not tested: somebody shot down while it calculates; travel to another planet in the original client; systems beyond Tatooine and Naboo.
 
 ### 254. Nobody could learn shipwright, and there was no ship but the first — trainers, chassis dealers, parts from wrecks, to test in play
 

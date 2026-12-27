@@ -453,6 +453,9 @@ void SpaceManager::tellPlaces(PlayerObject* player, Object* terminal)
     {
         return;
     }
+    // Its Travel button asks for the places of the planets: a ship's, not those of the ticket terminal he used before.
+    player->setTravelPoint(nullptr);
+
     const TravelPoint* here = gTravelMapHandler->nearestStarport(mZoneId, terminal->getWorldPosition());
     std::vector<std::pair<uint64, std::string>> places;
     for(IntangibleObject* data : *player->getDataPad()->getData())
@@ -466,8 +469,6 @@ void SpaceManager::tellPlaces(PlayerObject* player, Object* terminal)
     gMessageLib->sendShipPlaces(terminal->getId(), here ? here->descriptor : "", places, player);
 }
 
-// "<control device> 0": up into space. With a planet and a place after that: a journey to another
-// starport, for ships with a hyperdrive.
 // Near enough, and able to. If not, he is told why.
 bool SpaceManager::_canUse(PlayerObject* player, SpaceTerminal* terminal) const
 {
@@ -674,6 +675,8 @@ bool SpaceManager::_travel(PlayerObject* player, ShipDevice* device, const std::
     return true;
 }
 
+// "<control device> 0": up into space. With a planet and a place after that: a journey to another
+// starport, for ships with a hyperdrive.
 bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);

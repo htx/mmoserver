@@ -306,55 +306,31 @@ void TravelMapHandler::_processTravelPointListRequest(Message* message,DispatchC
 
     if(playerObject != NULL && playerObject->isConnected())
     {
-        // we need to know where we query from
-        TravelTerminal* terminal = playerObject->getTravelPoint();
-
-        if(terminal == NULL)
-        {
-            DLOG(INFO) << "TravelMapHandler::_processTravelListRequest: No TravelPosition set, player "<<playerObject->getId();
-            return;
-        }
-
         BString requestedPlanet;
         message->getStringAnsi(requestedPlanet);
 
         // find our planetId
         uint8 planetId = gWorldManager->getPlanetIdByName(requestedPlanet);
 
-        char	queryPoint[64];
-        TravelPoint* qP = NULL;
-
-        // get our query point
-        strcpy(queryPoint,(playerObject->getTravelPoint())->getPosDescriptor().getAnsi());
-
-        TravelPointList::iterator it = mTravelPoints[mZoneId].begin();
-        TravelPointList::iterator end = mTravelPoints[mZoneId].end();
-        while(it != end)
+        // Where he asks from: a ticket terminal, or the terminal of the starships, which has none and whose ships land at starports only.
+        TravelTerminal* terminal = playerObject->getTravelPoint();
+        bool fromStarport = true;
+        if(terminal)
         {
-            TravelPoint* tp = (*it);
-
-            if(strcmp(queryPoint,tp->descriptor) == 0)
-            {
-                qP = tp;
-                break;
-            }
-            ++it;
+            TravelPoint* from = getTravelPoint(mZoneId, terminal->getPosDescriptor());
+            fromStarport = from && from->portType == portType_Starport;
         }
 
+        // Shuttles stay on their planet.
         TravelPointList printListing;
-        it = mTravelPoints[planetId].begin();
-        end = mTravelPoints[planetId].end();
-
-        while(it != end)
+        TravelPointList::iterator it, end;
+        for(TravelPoint* point : mTravelPoints[planetId])
         {
-            // If the requested planet list is not the planet of the current zone
-            // then only list it if the origin is a starport and the destination is a starport.
-            if((mZoneId != planetId && qP->portType == 1 && (*it)->portType == 1) ||
-                    mZoneId == planetId) // Show all starports/shuttleports on this planet.
+            const bool starport = point->portType == portType_Starport;
+            if((terminal && mZoneId == planetId) || (fromStarport && starport))
             {
-                printListing.push_back((*it));
+                printListing.push_back(point);
             }
-            ++it;
         }
 
         //Build our message.
