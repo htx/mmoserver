@@ -649,6 +649,31 @@ bool SpaceManager::handleUninstall(Object* object, Object* target, Message* mess
 
 //=============================================================================
 
+// To a starport of this planet or another one, without flying there oneself: "tatooine", "Mos_Espa_Starport".
+bool SpaceManager::_travel(PlayerObject* player, ShipDevice* device, const std::string& planetName, std::string place)
+{
+    std::replace(place.begin(), place.end(), '_', ' ');
+    const int32 planet = gWorldManager->getPlanetIdByName(planetName.c_str());
+    const TravelPoint* port = planet >= 0 ? gTravelMapHandler->starport(planet, place) : nullptr;
+    if(!port)
+    {
+        LOG(WARNING) << "Player " << player->getId() << " wants to travel to " << planetName << ", " << place << ": there is no such starport";
+        gMessageLib->SendSystemMessage(L"No ship can land there.", player);
+        return false;
+    }
+    if(static_cast<uint32>(planet) == mZoneId)
+    {
+        mDatabase->executeAsyncSql(std::string("UPDATE ") + mDatabase->galaxy() + ".ships SET port = '" + mDatabase->escapeString(port->descriptor) + "' WHERE id = " + std::to_string(device->ship()->getId()));
+        device->park(mZoneId, port->descriptor);
+        LOG(INFO) << "Player " << player->getId() << " travels to " << place << " with ship " << device->ship()->getId();
+        player->updatePosition(0, glm::vec3(port->spawnX, port->spawnY, port->spawnZ));
+        return true;
+    }
+    mTravelling[player->getId()] = Journey{device->ship()->getId(), static_cast<uint32>(planet), port->descriptor};
+    gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), planet);
+    return true;
+}
+
 bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);
@@ -660,8 +685,8 @@ bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message
     message->getStringUnicode16(words);
     words.convert(BSTRType_ANSI);
     unsigned long long deviceId = 0;
-    char planet[64] = "";
-    sscanf(words.getAnsi(), "%llu %*s %63s", &deviceId, planet);
+    char planet[64] = "", place[64] = "";
+    sscanf(words.getAnsi(), "%llu %*s %63s %63s", &deviceId, planet, place);
 
     auto refuse = [player] (const char* key) { gMessageLib->SendSystemMessage(say(key), player); return false; };
 
@@ -693,12 +718,7 @@ bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message
     }
     if(planet[0])
     {
-        if(device->ship()->isStarter())
-        {
-            return refuse("no_travel_basic");
-        }
-        gMessageLib->SendSystemMessage(L"Nobody can travel with a ship of his own yet.", player);
-        return false;
+        return device->ship()->hasHyperdrive() ? _travel(player, device, planet, place) : refuse("no_travel_basic");
     }
     if(mStations.empty())
     {
@@ -753,6 +773,18 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
         _saveShip(*flyer);
         shipSql = "UPDATE " + g + ".ships SET flies = NULL, planet = " + std::to_string(planet) + ", port = '" + mDatabase->escapeString(port) + "' WHERE id = " + std::to_string(flyer->ship->getId());
     }
+    else if(mTravelling.count(id) && mTravelling[id].planet == planet)
+    {
+        const Journey journey = mTravelling[id];
+        mTravelling.erase(id);
+        ShipDevice* device = dynamic_cast<ShipDevice*>(player->getDataPad()->getDataById(journey.ship + 1));
+        if(!device || !device->ship() || device->planet() != mZoneId)
+        {
+            return true;	// it is gone meanwhile
+        }
+        port = journey.port;
+        shipSql = "UPDATE " + g + ".ships SET planet = " + std::to_string(planet) + ", port = '" + mDatabase->escapeString(port) + "' WHERE id = " + std::to_string(journey.ship);
+    }
     else if(_jumpAnswered(player, planet, true, &shipSql))
     {
         if(shipSql.empty())
@@ -777,7 +809,7 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
     mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.characters SET parent_id = 0, x = %f, y = %f, z = %f, planet_id = %u WHERE id = %" PRIu64,
                               g.c_str(), place.x + (gRandom->getRand() % 5 - 2), place.y, place.z + (gRandom->getRand() % 5 - 2), planet, id));
 
-    LOG(INFO) << "Player " << id << (mInSpace ? " lands at " : " leaves ") << port << " of planet " << onPlanet << (mInSpace ? "" : ", to zone ") << (mInSpace ? "" : std::to_string(planet));
+    LOG(INFO) << "Player " << id << " goes to zone " << planet << " with his ship: from " << (mInSpace ? "space" : "a starport") << ", it belongs to " << port << " of planet " << onPlanet;
     gMessageLib->sendClusterZoneTransferCharacter(player, planet);
     player->setConnectionState(PlayerConnState_LinkDead);
     gWorldManager->destroyObject(player);
@@ -795,6 +827,11 @@ bool SpaceManager::transferDenied(PlayerObject* player)
     if(mLanding.erase(player->getId()))
     {
         gMessageLib->SendSystemMessage(L"The starport doesn't answer. You cannot land there at this time.", player);
+        return true;
+    }
+    if(mTravelling.erase(player->getId()))
+    {
+        gMessageLib->SendSystemMessage(L"The starport doesn't answer. You cannot travel there at this time.", player);
         return true;
     }
     return _jumpAnswered(player, 0, false, nullptr);
@@ -993,6 +1030,7 @@ void SpaceManager::leave(PlayerObject* player)
 {
     mLaunching.erase(player->getId());
     mLanding.erase(player->getId());
+    mTravelling.erase(player->getId());
     mArriving.erase(player->getId());
     auto it = mFlyers.find(player->getId());
     if(it == mFlyers.end())

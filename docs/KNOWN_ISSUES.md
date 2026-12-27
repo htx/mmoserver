@@ -4442,7 +4442,6 @@ Not tested: fights and landings anywhere but above Tatooine, two players fightin
 
 ### 251. Open: what ships can't do yet
 
-- **No journeys to other planets by one's own ship** from the starship terminal.
 - **No quests of the pilots,** no trainers after the first, no retiring; experience adds up and buys nothing yet.
 - No missiles, countermeasures, boosters, droids' programs, wings, group launches, ships with rooms and turrets, fights between players, nebulas, collisions, Kessel and Deep Space.
 - **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283. What parts are worth is from the shipwrights' schematics (#252).
@@ -4468,13 +4467,14 @@ Not tested: parts in factory crates, launchers (they go in, but don't fire).
 New (Dec 2026), `docs/SPACE.md`, "Hyperspace", migration 295. **ZoneServer and migration belong together** (the space zones don't load a ship without it).
 
 - The client's galaxy map works: 32 points in eight systems, also from one to another within a system.
+- The Travel button at the starship terminal works for ships with a hyperdrive.
 - A zone that isn't running is refused before the calculation begins.
 
 Tested with scripted players: each refusal; begun, aborted, 40 seconds, begun again; Tatooine to Naboo with a damaged ship; within Naboo's system; on to the station and down to Theed; aborted when the client had taken the
-controls; the connection lost while it calculates (he stays) and in hyperspace (he is on the other side). With the Publish 14 client, unchanged: the galaxy map, the jump with its picture, arriving,
+controls; the connection lost while it calculates (he stays) and in hyperspace (he is on the other side); travel to Keren. With the Publish 14 client, unchanged: the galaxy map, the jump with its picture, arriving,
 too early for another, a jump within the system, flying on.
 
-Not tested: somebody shot down while it calculates; systems beyond Tatooine and Naboo.
+Not tested: somebody shot down while it calculates; the Travel button in the original client; systems beyond Tatooine and Naboo.
 
 ### 254. Nobody could learn shipwright, and there was no ship but the first — trainers, chassis dealers, parts from wrecks, to test in play
 

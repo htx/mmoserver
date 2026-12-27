@@ -259,6 +259,7 @@ private:
 
     bool					_canUse(PlayerObject* player, SpaceTerminal* terminal) const;
     ShipDevice*				_shipToChange(PlayerObject* player, Object* target, uint64 shipId) const;
+    bool					_travel(PlayerObject* player, ShipDevice* device, const std::string& planetName, std::string place);
     uint64					_askParts(const std::string& call) const;
     void					_partChanged(PlayerObject* player, ShipObject* ship, int slot);
 
@@ -316,6 +317,8 @@ private:
     std::map<uint64, uint64>	mLaunching;						// player, ship
     struct Landing { uint32 planet; std::string port; };
     std::map<uint64, Landing>	mLanding;						// by player
+    struct Journey { uint64 ship; uint32 planet; std::string port; };
+    std::map<uint64, Journey>	mTravelling;					// from the ground to another starport, by player
     struct Arrival { std::unique_ptr<ShipObject> ship; uint32 planet = 0; std::string port; Exit exit; };
     std::map<uint64, Arrival>	mArriving;						// loaded, their players are not in yet
     std::map<std::string, Point>	mPoints;					// of the galaxy map, by name

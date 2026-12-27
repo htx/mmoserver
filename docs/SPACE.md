@@ -110,6 +110,8 @@ used to get away. `/aborthyperspace` stops it.
 - **Aborted** when the ship is destroyed or disabled, or its pilot uses the escape pod. If the client has taken the controls already, it gets the scene anew: nothing else gives them back.
 - **Where he belongs** stays as it was: the starport he came from. `ships.flies` is the zone he goes to and `ships.exit_x` where he comes out, written in the moment he leaves, so a connection that is lost on the way finds him there.
 
+**Travel** in the ship's window at a starship terminal goes to any starport of any planet whose zone runs, for nothing, without flying there oneself. It needs the hyperdrive, the certificate and a ship that can fly, as launching does.
+
 ### Shipwrights, dealers and wrecks
 
 - **Shipwrights** make every part of Mark I to V, upgrades that go into one of the optional places of a part (its lines are added: an overdriver's speed, and the energy it needs), repair kits, and the
@@ -175,6 +177,7 @@ Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3
 | controller `0x71`, `0x13F` | after the scene is ready the zone puts the player and his ship in place, and the client acknowledges both, each in its own name. The client only acknowledges it for the ship: it doesn't move it |
 | `hyperspace` "space_naboo_0", `aborthyperspace` | commands |
 | controller `0x42D`, `0x3FE`, in the player's name | on the way into hyperspace: u32 0, the scene ("space_naboo"), a place: the point as in the client's table, and at the end where he will come out |
+| `launchIntoSpace` | "&lt;control device&gt; 0 naboo Keren_Starport": travel |
 | controller `0x126`, `0x3FA` in the ship's name | what it aims at, and at which part |
 
 The original client begins 1,200 m behind the place its ship is created at, whatever that is, and flies on from there: the first place it names is believed.
@@ -186,6 +189,6 @@ Times are the server's clock in milliseconds, which clients know from the answer
 
 ## Still to do
 
-Travel to other planets by one's own ship, missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
+Missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
 ships with rooms and turrets, repair kits, reverse engineering, droids in ships, `/follow` for NPCs' ships, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
 the wing of friends one can call. `docs/KNOWN_ISSUES.md` #251.
