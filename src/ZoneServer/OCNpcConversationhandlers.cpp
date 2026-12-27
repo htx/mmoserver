@@ -46,6 +46,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
+#include "ConversationManager.h"
+#include "ShipObject.h"
+#include "SpaceManager.h"
 #include "SurveyTool.h"
 #include "TravelMapHandler.h"
 #include "UIManager.h"
@@ -90,6 +93,16 @@ void ObjectController::_handleNPCConversationStart(uint64 targetId,Message* mess
 	if(ScriptedThing* thing = npc ? NULL : dynamic_cast<ScriptedThing*>(gWorldManager->getObjectById(targetId)))
 	{
 		npc = thing->voice();
+	}
+
+	// a space station, from wherever he is: its script says when that is too far
+	if(ShipObject* ship = npc ? NULL : dynamic_cast<ShipObject*>(gWorldManager->getObjectById(targetId)))
+	{
+		if(ship->voice() && gSpaceManager->shipOf(player))
+		{
+			gConversationManager->startConversation(ship->voice(), player);
+		}
+		return;
 	}
 
 	if(!npc)

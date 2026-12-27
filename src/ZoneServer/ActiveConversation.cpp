@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Conversation.h"
 #include "NPCObject.h"
 #include "PlayerObject.h"
+#include "WorldManager.h"
 #include "SkillManager.h"
 
 #include "MessageLib/MessageLib.h"
@@ -84,7 +85,7 @@ bool ActiveConversation::updateCurrentPage(uint32 selectId)
 
     PlayerObject*	player	= dynamic_cast<PlayerObject*>(mPlayer);
     NPCObject*		npc		= dynamic_cast<NPCObject*>(mNpc);
-    if (glm::distance(player->mPosition, npc->mPosition) > 11.0f)
+    if (!gWorldManager->isSpace() && glm::distance(player->mPosition, npc->mPosition) > 11.0f)
     {
         // We are out of range.
         mCurrentPage = NULL;

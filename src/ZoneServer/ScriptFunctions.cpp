@@ -54,7 +54,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "ScriptedItem.h"
+#include "ShipObject.h"
 #include "SkillManager.h"
+#include "SpaceManager.h"
 #include "SpatialIndexManager.h"
 #include "TradeManager.h"
 #include "Tutorial.h"
@@ -797,6 +799,53 @@ const Named kFunctions[] = {
             talk->setTUCustom(wide(in.text(2)).c_str());
             talk->setTOCustom(wide(in.text(3)).c_str());
         }
+    }},
+    {"conversation_number", [] (const Values& in, Answer&) {
+        if(ActiveConversation* talk = gConversationManager->getActiveConversation(in.id(0)))
+        {
+            talk->setDI(static_cast<int32>(in.integer(1)));
+        }
+    }},
+    // Ships (docs/SPACE.md)
+    {"station_number", [] (const Values& in, Answer& out) {
+        SpaceManager::Station* station = gSpaceManager->stationById(in.id(0));
+        out = static_cast<float>(station ? station->id : 0);
+    }},
+    {"station_planet", [] (const Values& in, Answer& out) {
+        SpaceManager::Station* station = gSpaceManager->stationById(in.id(0));
+        out = static_cast<float>(station ? station->planet : 0);
+    }},
+    {"ship_distance", [] (const Values& in, Answer& out) {
+        ShipObject* ship = gSpaceManager->shipOf(in.as<PlayerObject>(0));
+        Object* other = in.object(1);
+        out = ship && other ? glm::distance(ship->movement().place, other->getWorldPosition()) : 1000000.0f;
+    }},
+    {"ship_damage", [] (const Values& in, Answer& out) {
+        ShipObject* ship = gSpaceManager->shipOf(in.as<PlayerObject>(0));
+        out = ship ? common::shipDamagePoints(ship->body()) : 0.0f;
+    }},
+    {"ship_mend", [] (const Values& in, Answer&) { gSpaceManager->mend(in.as<PlayerObject>(0), in.number(1)); }},
+    {"ship_land", [] (const Values& in, Answer&) {
+        if(PlayerObject* player = in.as<PlayerObject>(0))
+        {
+            gSpaceManager->land(player, static_cast<uint32>(in.integer(1)), in.text(2));
+        }
+    }},
+    {"ship_has", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gSpaceManager->hasShips(player);
+    }},
+    {"ship_give", [] (const Values& in, Answer&) {
+        if(PlayerObject* player = in.as<PlayerObject>(0))
+        {
+            gSpaceManager->giveShip(player, in.text(1));
+        }
+    }},
+    // for nothing, whatever it would cost at a trainer
+    {"player_teach", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        Skill* skill = gSkillManager->getSkillByName(in.text(1).c_str());
+        out = player && skill && !player->checkSkill(skill->mId) && gSkillManager->learnSkill(skill->mId, player, false);
     }},
     // A window with a list to choose from: title, text, the lines, its two buttons. Its number;
     // the event list_answered has the line.

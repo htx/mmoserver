@@ -103,6 +103,9 @@ uint32 flagsOf(const common::ShipPart& part) { return part.works() || part.maxHi
 
 const std::string kNoSide;
 
+// the client's "conversable" among an object's options: it can be hailed
+const uint32 kConversable = 0x8;
+
 }  // namespace
 
 //======================================================================================================================
@@ -134,7 +137,8 @@ std::string shipCommon(const ShipObject& ship)
     Body d;
     d.add<uint16>(22);
     d.add<float>(1).text(ship.nameFile()).add<uint32>(0).text(ship.nameKey()).wide(ship.customName());
-    d.add<uint32>(1).text("").empty().add<uint32>(1).add<uint32>(0).add<uint32>(0).add<uint32>(100).add<uint8>(1);
+    d.add<uint32>(1).text("").empty();
+    d.add<uint32>(ship.voice() ? kConversable | 1 : 1).add<uint32>(0).add<uint32>(0).add<uint32>(100).add<uint8>(1);
 
     d.add<float>(1.1f);     // how much it slides in turns
     d.add<float>(b.hull).add<float>(b.maxHull).add<uint32>(ship.chassisCrc());

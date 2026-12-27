@@ -32,8 +32,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 #include "NetworkManager/MessageFactory.h"
 
+#include "ConversationManager.h"
+#include "NPCObject.h"
 #include "PlayerObject.h"
 #include "RadialMenu.h"
+#include "ScriptedItem.h"
 #include "SpaceManager.h"
 #include "WorldManager.h"
 #include "ZoneOpcodes.h"
@@ -50,6 +53,15 @@ ShipObject::ShipObject()
 
 ShipObject::~ShipObject()
 {
+    if(mVoice)
+    {
+        gConversationManager->forget(mVoice.get());
+    }
+}
+
+void ShipObject::setConversation(uint32 conversation)
+{
+    mVoice = makeVoice(this, conversation);
 }
 
 //=============================================================================

@@ -229,6 +229,7 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
             gDroidManager->load(player);
         }
         gSpaceManager->loadShips(player);
+        gSpaceManager->loadShips(player, true);
 
         player->showBuffs();
 

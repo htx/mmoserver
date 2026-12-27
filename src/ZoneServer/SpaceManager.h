@@ -40,6 +40,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/typedefs.h"
 
+#include "MessageLib/MessageLib.h"
+
 class Database;
 class DispatchClient;
 class Message;
@@ -77,7 +79,7 @@ public:
     //=========================================================================
 
     // His ships into his datapad, and to his client.
-    void					loadShips(PlayerObject* player);
+    void					loadShips(PlayerObject* player, bool comesBack = false);
     // A new one, at the starport nearest to him. 'done' says whether he got it.
     void					giveShip(PlayerObject* player, const std::string& kit, std::function<void (bool)> done = nullptr);
     bool					hasShips(PlayerObject* player) const;
@@ -111,6 +113,8 @@ public:
     bool					handleShipController(PlayerObject* player, uint64 shipId, uint32 opcode, Message* message);
     // back to a starport of the planet: what a station does
     void					land(PlayerObject* player, uint32 planet, const std::string& port);
+    // a share of the damage to his ship
+    void					mend(PlayerObject* player, float share);
 
     struct Station
     {
@@ -151,6 +155,7 @@ private:
     void					_look(Flyer& flyer);
     void					_put(Flyer& flyer, const glm::vec3& place, const glm::quat& rotation);
     void					_saveShip(const Flyer& flyer);
+    void					_changed(ShipObject* ship, ShipChange what);
     void					_show(ShipObject* ship, PlayerObject* player, bool owner);
     void					_broadcast(uint64 shipId, const std::function<void (PlayerObject*)>& what);
     std::string				_shipQuery(const std::string& where) const;
@@ -162,6 +167,7 @@ private:
     uint32					mZoneId = 0;
     std::vector<std::unique_ptr<Station>>	mStations;			// here; on a planet those that land on it
     std::map<uint64, Flyer>	mFlyers;							// by player
+    std::set<uint64>		mGiving;							// players a new ship is made for
     std::map<uint64, uint64>	mLaunching;						// player, ship
     struct Landing { uint32 planet; std::string port; };
     std::map<uint64, Landing>	mLanding;						// by player

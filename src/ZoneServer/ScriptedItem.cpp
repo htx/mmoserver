@@ -136,13 +136,19 @@ ScriptedThing::~ScriptedThing()
     }
 }
 
+std::unique_ptr<NPCObject> makeVoice(const Object* of, uint32 conversation)
+{
+    std::unique_ptr<NPCObject> voice(new ThingsVoice());
+    voice->setId(of->getId());
+    voice->setParentId(of->getParentId());
+    voice->mPosition = of->mPosition;
+    voice->addInternalAttribute("base_conversation", std::to_string(conversation));
+    return voice;
+}
+
 void ScriptedThing::setConversation(uint32 conversation)
 {
-    mVoice.reset(new ThingsVoice());
-    mVoice->setId(getId());
-    mVoice->setParentId(getParentId());
-    mVoice->mPosition = mPosition;
-    mVoice->addInternalAttribute("base_conversation", std::to_string(conversation));
+    mVoice = makeVoice(this, conversation);
     setTypeOptions(getTypeOptions() | kConversable);
 }
 

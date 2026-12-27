@@ -52,6 +52,9 @@ public:
     static bool				menuChosen(PlayerObject* player, Item* item, uint8 messageType);
 };
 
+// Who speaks for something that is no NPC (an intercom, a space station): the talk is a script's.
+std::unique_ptr<NPCObject> makeVoice(const Object* of, uint32 conversation);
+
 // A thing in the world that a script has put there: its use is the script's
 // (Script.OnUse), also what goes into it and comes out of it.
 class ScriptedThing : public TangibleObject

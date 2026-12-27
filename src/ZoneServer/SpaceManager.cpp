@@ -68,6 +68,9 @@ const float kTooFast = 1.7f, kTooFar = 80.0f;
 // Clients of the time begin 1200 m behind the place they come out at.
 const float kArrival = 1300.0f;
 
+// What station n says: conversation 2700 + n (tools/reference/space_talks_sql.py), data/script/space/stations.cs.
+const uint32 kStationTalk = 2700;
+
 // How near one has to be to a starship terminal.
 const float kTerminalReach = 12.0f;
 
@@ -141,6 +144,7 @@ void SpaceManager::_loadStations()
                 ship->body().hull = ship->body().maxHull = 100000;
                 ship->setNumber(_newNumber());
                 ship->mPosition = ship->movement().place = station->place;
+                ship->setConversation(kStationTalk + station->id);
                 station->ship = ship;
                 gWorldManager->addObject(ship, true);
             }
@@ -179,24 +183,28 @@ std::string SpaceManager::_shipQuery(const std::string& where) const
            " WHERE " + where + " ORDER BY s.id, p.slot";
 }
 
-void SpaceManager::loadShips(PlayerObject* player)
+void SpaceManager::loadShips(PlayerObject* player, bool comesBack)
 {
     const uint64 playerId = player->getId();
-    mDatabase->executeAsyncSql(_shipQuery("s.owner = " + std::to_string(playerId)), [this, playerId] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql(_shipQuery("s.owner = " + std::to_string(playerId)), [this, playerId, comesBack] (DatabaseResult* result) {
         PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
         Datapad* datapad = player ? player->getDataPad() : nullptr;
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        mGiving.erase(playerId);
         if(!datapad || !row)
         {
             return;
         }
 
         // who only comes back to a character that is still here has his datapad, but not what is in it
-        for(IntangibleObject* data : *datapad->getData())
+        if(comesBack)
         {
-            if(ShipDevice* device = dynamic_cast<ShipDevice*>(data))
+            for(IntangibleObject* data : *datapad->getData())
             {
-                showDevice(player, device);
+                if(ShipDevice* device = dynamic_cast<ShipDevice*>(data))
+                {
+                    showDevice(player, device);
+                }
             }
         }
 
@@ -273,6 +281,10 @@ bool SpaceManager::hasShips(PlayerObject* player) const
 
 void SpaceManager::giveShip(PlayerObject* player, const std::string& kit, std::function<void (bool)> done)
 {
+    if(!mGiving.insert(player->getId()).second)
+    {
+        return;	// one is on its way to him
+    }
     const TravelPoint* port = gTravelMapHandler->nearestStarport(mZoneId, player->getWorldPosition());
     std::stringstream sql;
     sql << "SELECT " << mDatabase->galaxy() << ".sf_ShipCreate(" << player->getId() << ", '" << mDatabase->escapeString(kit) << "', " << mZoneId << ", '"
@@ -286,6 +298,10 @@ void SpaceManager::giveShip(PlayerObject* player, const std::string& kit, std::f
         if(player && ship)
         {
             loadShips(player);
+        }
+        else
+        {
+            mGiving.erase(playerId);
         }
         if(done)
         {
@@ -619,7 +635,6 @@ bool SpaceManager::handleShipController(PlayerObject* player, uint64 shipId, uin
     {
     case opTeleportAck:
         flyer->waits = false;
-        flyer->told = Anh_Utils::Clock::getSingleton()->getLocalTime();
         break;
 
     case opOCCurrentTarget:
@@ -684,6 +699,23 @@ void SpaceManager::land(PlayerObject* player, uint32 planet, const std::string& 
 {
     mLanding[player->getId()] = Landing{planet, port};
     gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), planet);
+}
+
+void SpaceManager::mend(PlayerObject* player, float share)
+{
+    if(Flyer* flyer = _flyer(player))
+    {
+        common::mendShip(&flyer->ship->body(), share);
+        _changed(flyer->ship, ShipChange_Damage);
+        _changed(flyer->ship, ShipChange_Flight);
+        _saveShip(*flyer);
+    }
+}
+
+// Tells everybody whose client has it.
+void SpaceManager::_changed(ShipObject* ship, ShipChange what)
+{
+    _broadcast(ship->getId(), [ship, what] (PlayerObject* player) { gMessageLib->sendShipChange(ship, what, player); });
 }
 
 // What is left of it, by parts.
@@ -804,7 +836,8 @@ void SpaceManager::_processMovement(Message* message, DispatchClient* client)
 
     ShipMovement& movement = flyer->ship->movement();
     const uint64 now = Anh_Utils::Clock::getSingleton()->getLocalTime();
-    const float seconds = std::min(5.0f, (now - flyer->told) / 1000.0f);
+    // Since the last one that was true: who has been cut off for a while is believed in the end.
+    const float seconds = std::min(60.0f, (now - flyer->told) / 1000.0f);
     const float far = glm::distance(said.place, movement.place);
     const bool arrives = flyer->arrives && far < kArrival;
     flyer->arrives = false;

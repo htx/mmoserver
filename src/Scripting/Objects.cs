@@ -147,6 +147,8 @@ public sealed class Player(ulong id) : Creature(id)
     public int SkillMod(string name) => Zone.Call("player_skill_mod", Id, name).Int;
     /// <summary>Whether the player has learned a skill ("pilot_imperial_navy_novice").</summary>
     public bool HasSkill(string name) => Zone.Call("player_has_skill", Id, name).Yes;
+    /// <summary>Teaches a skill for nothing; false if the player has it, or lacks what it needs.</summary>
+    public bool Teach(string skill) => Zone.Call("player_teach", Id, skill).Yes;
     public int SkillPointsLeft => Zone.Call("player_skill_points", Id).Int;
 
     public Performance? Performing => Zone.Call("player_performing", Id).Text is { Length: > 0 } what
@@ -167,6 +169,11 @@ public sealed class Player(ulong id) : Creature(id)
     /// of <see cref="IConversation"/>. It stays until something else is filled in, or the talk ends.
     /// </summary>
     public void FillTalk(string target = "", string you = "", string other = "") => Zone.Call("conversation_fill", Id, target, you, other);
+
+    /// <summary>The number a page has for %DI: credits.</summary>
+    public void FillTalk(int number) => Zone.Call("conversation_number", Id, number);
+
+    public Ships Ships => new(this);
 
     /// <summary>Experience of a type ("combat_general"), as far as the player's limit for it allows.</summary>
     public void AddExperience(string type, int amount) => Zone.Call("player_experience", Id, type, amount);

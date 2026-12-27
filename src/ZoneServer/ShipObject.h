@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 namespace sql { class ResultSet; }
 
+class NPCObject;
 class PlayerObject;
 
 //=============================================================================
@@ -90,6 +91,10 @@ public:
     void                setTarget(uint64 target, uint32 slot) { mTarget = target; mTargetSlot = slot; }
     uint32              targetSlot() const { return mTargetSlot; }
 
+    // who speaks for it: a station's
+    NPCObject*          voice() const { return mVoice.get(); }
+    void                setConversation(uint32 conversation);
+
     // of a zone's own: which kind, whose ("pirate")
     std::string         kind, side;
 
@@ -104,6 +109,7 @@ private:
     PlayerObject*       mPilot = nullptr;
     uint64              mTarget = 0;
     uint32              mTargetSlot = common::ShipSlot_None;
+    std::unique_ptr<NPCObject>  mVoice;
 };
 
 //=============================================================================
