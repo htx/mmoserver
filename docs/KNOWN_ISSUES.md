@@ -4265,7 +4265,17 @@ is taught its words and named, needs batteries, is repaired and painted, and all
 
 **ZoneServer and migrations belong together:** without 267 nobody can have a droid (the log says so), without 268 those with a personality can't be taught. An older ZoneServer runs with all three.
 
-@@TESTED@@
+Tested with scripted players on a server of its own:
+
+- **Making one:** three modules, then an advanced R3 of them with two clusters and armour, in colours; what fits which slot; the deed used, and used three times at once; the droid as a crafting station for the next.
+- **Life:** calling, too early, a second one, in a fight, in one's own and in somebody else's house, following out of the house; stored by menu and word, after a lost connection, after the master's death; the next login.
+- **Commands** by voice, `/tellpet`, name and brackets, also a friend's and a stranger's; new words, a name; patrol, guard, attack on creatures, on another player and his droid in a duel, and the end of it.
+- **Out of action:** up after two minutes, stored after four, two points of vitality for a creature that kills.
+- **Power** down to nothing, batteries, a power droid; kits, packs, paint that fades, a repair droid, auto-repair alone and in a group.
+- **Every module**, with a second player where there is one to see or hear it. A droid with a personality taught in a talk.
+- **Things in it:** full, too far, somebody else, put in and stored at once, the zone killed (`kill -9`) right after something was taken out: each thing was there once. A manufacturing schematic in and out.
+- **Trading** the device with what is in it, called or stored meanwhile, a sixth one, two deeds at once for the last places.
+- **Database:** deeds and droids with eight connections at once and with connections killed in between (`mmoserverdb/tests/droid_test.py`); the migrations twice, from the state before and on a new database, MariaDB 11.8 and 10.11.
 
 Not tested: the original client; travelling with one out; a song and the effects as they look and sound; a maintenance run's real time (100 minutes); many droids at once.
 

@@ -709,11 +709,7 @@ void DroidManager::_callNow(PlayerObject* player, DroidDevice* device)
         return;
     }
     mCalled[player->getId()] = droid->getId();
-    if (CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(room)))
-    {
-        cell->addObjectSecure(droid);
-    }
-    droid->handleEvents();		// it is there
+    droid->handleEvents();		// it is there, in its room, too
     droid->breakOff();
     gWorldManager->addDormantNpc(droid->getId(), 1000);
     for (uint64 thing : {device->storage, device->memory})
