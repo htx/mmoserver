@@ -270,7 +270,8 @@ public:
     PlayerObject*			getPlayerByAccId(uint32 accId);
 
     // adds a player to the timeout queue, will save and remove him, when timeout occurs
-    void					addDisconnectedPlayer(PlayerObject* playerObject);
+    // 'properly': he has logged out, his connection wasn't lost
+    void					addDisconnectedPlayer(PlayerObject* playerObject, bool properly = false);
 
     // removes player from the timeout list and adds him to the world
     void					addReconnectedPlayer(PlayerObject* playerObject);

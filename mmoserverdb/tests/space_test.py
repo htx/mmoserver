@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of space (migrations 280 to 298, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+"""Tests that everything of space (migrations 280 to 299, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
 sf_ShipComeHome do. Leaves nothing behind.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -136,6 +136,22 @@ def main():
     with connection.cursor() as cursor:
         cursor.execute("UPDATE ships SET flies = 20 WHERE id = %s", (first,))
     check("back to the planet he came from", ask("SELECT sf_ShipComeHome(%s)", NOBODY) == 5)
+    # where somebody begins who logs in: there, at home, and the state of before
+    space = ask("SELECT planet_id FROM planet WHERE name = 'space_tatooine'")
+    with connection.cursor() as cursor:
+        cursor.execute("SET foreign_key_checks = 0")
+        cursor.execute("INSERT INTO characters (id, planet_id, x, z) VALUES (%s, %s, 1, 2)", (NOBODY, space))
+        cursor.execute("SET foreign_key_checks = 1")
+        cursor.execute("UPDATE ships SET flies = %s, exit_x = 5, hull = 0 WHERE id = %s", (space, first))
+    check("back in space", ask("SELECT sf_ShipLogin(%s, 1)", NOBODY) == space and ask("SELECT flies FROM ships WHERE id = %s", first) == space)
+    check("home if nobody runs it", ask("SELECT sf_ShipLogin(%s, 0)", NOBODY) == 5 and ask("SELECT planet_id = 5 AND x = 1 AND z = 2 FROM characters WHERE id = %s", NOBODY) == 1
+          and ask("SELECT flies IS NULL AND exit_x IS NULL AND hull > 100 FROM ships WHERE id = %s", first) == 1)
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE ships SET flies = %s WHERE id = %s", (space, first))
+    check("on the ground no ship flies", ask("SELECT sf_ShipLogin(%s, 1)", NOBODY) == 5 and ask("SELECT COUNT(*) FROM ships WHERE owner = %s AND flies IS NOT NULL", NOBODY) == 0)
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE characters SET planet_id = %s WHERE id = %s", (space, NOBODY))
+    check("home without a ship out there", ask("SELECT sf_ShipLogin(%s, 1)", NOBODY) == 8 and ask("SELECT x FROM characters WHERE id = %s", NOBODY) == 3528)
     check("nothing of his is out any more", ask("SELECT COUNT(*) FROM ships WHERE owner = %s AND flies IS NOT NULL", NOBODY) == 0)
     # what is found in wrecks, and a ship from blueprints
     for level in (1, 5, 10):

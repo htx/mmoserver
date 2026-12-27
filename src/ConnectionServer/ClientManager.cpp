@@ -453,24 +453,21 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
         return;
     }
 
-    // Out in space, but nobody runs that zone any more, or no ship of his is there: back to the starport he came from.
-    // Two statements, as the function changes the table that the first one reads.
-    result = mDatabase->executeSynchSql("SELECT p.planet_id FROM %s.planet p WHERE p.planet_id = %u AND LEFT(p.name, 6) = 'space_'"
-        " AND (%u OR NOT EXISTS (SELECT 1 FROM %s.ships s WHERE s.owner = %" PRIu64 " AND s.flies = p.planet_id));",
-        mDatabase->galaxy(), serverId, mMessageRouter->serverIsThere(serverId + 8) ? 0 : 1, mDatabase->galaxy(), characterId);
-    const bool stranded = result && result->getRowCount();
-    if (result)
-    {
-        mDatabase->destroyResult(result);
-    }
-    result = stranded ? mDatabase->executeSynchSql("SELECT %s.sf_ShipComeHome(%" PRIu64 ");", mDatabase->galaxy(), characterId) : nullptr;
+    // Who was in space is there again, if somebody runs that zone and his ship is there; otherwise he is at the starport he came from. The client
+    // is only told of a zone that is there: it would wait for ever.
+    result = mDatabase->executeSynchSql("SELECT %s.sf_ShipLogin(%" PRIu64 ", %u);", mDatabase->galaxy(), characterId, mMessageRouter->serverIsThere(serverId + 8) ? 1 : 0);
     if (result && result->getRowCount())
     {
-        LOG(WARNING) << "Character " << characterId << " comes home from space zone " << serverId;
+        uint32 begins = serverId;
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_uint32, 0, 4);
-        result->getNextRow(binding, &serverId);
+        result->getNextRow(binding, &begins);
         mDatabase->destroyDataBinding(binding);
+        if (begins != serverId)
+        {
+            LOG(WARNING) << "Character " << characterId << " comes home from space zone " << serverId << " to planet " << begins;
+            serverId = begins;
+        }
     }
     if (result)
     {

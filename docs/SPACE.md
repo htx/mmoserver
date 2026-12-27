@@ -29,9 +29,15 @@ A pilot flies for one side only; members of the other faction are not taken. Who
 
 - **Ships** (`ships`, `ship_parts`) belong to a character and stand at a starport, which is where they land. In the datapad is the control device, with the ship in it.
   Damage stays with the ship.
-- **Nobody gets lost in space.** While somebody flies, the database has the place of the starport he came from. After a logout or a lost connection he can be back in his ship for 20
-  seconds; then he is at that starport, and the ship too. So he is when the zone is not running any more: the ConnectionServer looks before it lets him in (`sf_ShipComeHome`). A zone
-  that crashed counts as gone after a minute.
+- **Who logs out in space is there again** when he comes back, however much later: in his ship, where it was and as it was turned, with its damage, shields, energy, ammunition and wings as they were, standing still. If another ship is there
+  now, it is beside it. `ships.flies` is the zone and `ships.exit_x` to `exit_wings` the place; it is written down when he logs out and every 15 seconds while he flies, so it is right within moments after a zone was
+  stopped or has fallen over, too. Nobody can hit him while his client loads ("Players are now invulnerable while loading in space, unless they disconnected unsafely and were still in the game", update notes of 16 November 2004).
+- **`/logout`** takes the ship out of space at once. After a lost connection, and that is also a client that was just closed, it stays for the zone's usual time (`Zone_Player_Logout`, 300 seconds), standing still, and can
+  be shot at. Who was on his way through hyperspace is on the other side when he comes back; whose ship had just been destroyed, at the station with what was patched up.
+- **Nobody gets lost in space.** While somebody flies, the database has the place of the starport he came from. The ConnectionServer decides at the login in which zone he begins (`sf_ShipLogin`): if nobody runs that space, or his ship isn't
+  there any more, he is at that starport and the ship, too (`sf_ShipComeHome`). Who is on the ground has no ship that flies. A zone that has said nothing for two
+  seconds is asked and has one and a half for an answer (`Session::isAlive`): one that was killed is known to be gone at once, and not after the minute until its session ends.
+- **"Piloting a ship"** is a state that only space gives: it was saved with the character and then forbade him most of what he can do on the ground.
 - **Flying** is the client's: it knows its ship's engine and says about five times a second where the ship is. The zone tells everybody within 4 km, and puts back who is further
   on than his engine allows. A damaged engine is slower, a dead one stands.
 - **What is seen of a ship** besides its hull is its parts, by their names: the client has a model for a part only on the hulls it knows it on (`datatables/space/ship_chassis_<hull>.iff`).
@@ -241,7 +247,8 @@ Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3
 | `launchIntoSpace` | "&lt;control device&gt; 0 naboo Keren_Starport": travel |
 | controller `0x126`, `0x3FA` in the ship's name | what it aims at, and at which part |
 
-The original client begins 1,200 m behind the place its ship is created at, whatever that is, and flies on from there: the first place it names is believed.
+The original client begins 1,200 m behind the place its ship is created at, whatever that is, and flies on from there: the first place it names is believed. Who comes back to where he was gets a place so much further
+ahead, if that is how his client began last time (`ships.exit_behind`).
 
 **Changes of a list by slot** (packages 1, 3, 6): how many changes come, how many there have been altogether (the client leaves out what it has had: the number has to grow), then for each 0 (new or another), 1 (gone) or
 2, the slot, the value. When a part is taken out, the zone sends first what is gone, then each list whole; of the parts' names (package 6, field 15) only the one that has changed.

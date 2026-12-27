@@ -489,6 +489,11 @@ void Session::ProcessWriteThread(void)
 
     if (mStatus == SSTAT_Connected)
     {
+        if (mPingAsked.exchange(false))
+        {
+            _sendPingPacket();
+        }
+
         int64 t = now - mLastPacketReceived;
 
         //!!! as receiving packets happens in the readthread and this code is executed in the write thread
@@ -2022,6 +2027,32 @@ void Session::_dropMalformed(Packet* packet, const char* what)
 }
 
 //======================================================================================================================
+bool Session::isAlive(uint32 patience)
+{
+    const auto now = [] () { return Anh_Utils::Clock::getSingleton()->getLocalTime(); };
+    const uint64 asked = now();
+    if (mStatus != SSTAT_Connected)
+    {
+        return false;
+    }
+    if (mLastPacketReceived + 2000 > asked)
+    {
+        return true;
+    }
+    mPingAsked = true;
+    while (now() < asked + patience)
+    {
+        boost::this_thread::sleep(boost::posix_time::milliseconds(10));
+        if (mLastPacketReceived >= asked)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+//======================================================================================================================
+
 void Session::_processPingPacket(Packet* packet)
 {
 

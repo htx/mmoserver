@@ -317,7 +317,7 @@ void ServerManager::_processClusterZoneTransferRequestByTicket(ConnectionClient*
     // see if that zone is available or not.
     // The zone id comes from the message (planet id + 8); ids outside the zone
     // range, including ones that wrapped around, are not available.
-    bool available = destinationZone >= 8 && destinationZone < 256 && mServerAddressMap[destinationZone].mConnectionClient;
+    bool available = destinationZone >= 8 && isAlive(destinationZone);
     LOG(INFO) << "Ticket transfer for account " << message->getAccountId() << " to zone " << destinationZone
               << (available ? ": approved" : ": denied, that zone is not connected");
 
@@ -350,6 +350,15 @@ void ServerManager::_processClusterZoneTransferRequestByTicket(ConnectionClient*
         mMessageRouter->RouteMessage(newMessage, client);
     }
 }
+
+bool ServerManager::isAlive(uint32 id) const
+{
+    // The rest of the galaxy waits with us: only for one that has said nothing for a while, and then an answer takes a few ms.
+    ConnectionClient* client = id < 256 ? mServerAddressMap[id].mConnectionClient : nullptr;
+    return client && client->getSession() && client->getSession()->isAlive(1500);
+}
+
+//======================================================================================================================
 
 void ServerManager::_processClusterZoneTutorialTerminal(ConnectionClient* client, Message* message)
 {
@@ -408,7 +417,7 @@ void ServerManager::_processClusterZoneTransferRequestByPosition(ConnectionClien
     // see if that zone is available or not.
     // The zone id comes from the message (planet id + 8); ids outside the zone
     // range, including ones that wrapped around, are not available.
-    if(destinationZone >= 8 && destinationZone < 256 && mServerAddressMap[destinationZone].mConnectionClient)
+    if(destinationZone >= 8 && isAlive(destinationZone))
     {
         // Send back a opClusterZoneTransferApproved
         gMessageFactory->StartMessage();

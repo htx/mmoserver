@@ -129,17 +129,18 @@ void WorldManager::storeCharacterPosition_(PlayerObject* player_object, WMLogOut
         return;
     }
 
-    // In space his place in the database is that of the starport he came from: he goes
-    // back there when he logs out, and nothing is to be saved before.
+    // In space his place in the database is that of the starport he came from, in case that he has to go back there. Where he
+    // is himself is where his ship is, and that is another table.
     if(mSpace)
     {
-        const bool out = logout_type == WMLogOut_LogOut || logout_type == WMLogOut_Char_Load;
-        mDatabase->executeAsyncSql(out ? gSpaceManager->homeStatement(player_object) : std::string("SELECT 1"), [=] (DatabaseResult*) {
-            if(stored)
-            {
-                stored();
-            }
-        });
+        if(logout_type == WMLogOut_LogOut || logout_type == WMLogOut_Char_Load)
+        {
+            gSpaceManager->rest(player_object);
+        }
+        if(stored)
+        {
+            stored();
+        }
         return;
     }
 
@@ -320,7 +321,7 @@ PlayerObject*	WorldManager::getPlayerByAccId(uint32 accId)
 
 //======================================================================================================================
 
-void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
+void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject, bool properly)
 {
     // once is enough: after /logout his client disconnects as well
     if(std::find(mPlayersToRemove.begin(),mPlayersToRemove.end(),playerObject) != mPlayersToRemove.end())
@@ -331,8 +332,13 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject)
     uint32 timeOut = gWorldConfig->getConfiguration<uint32>("Zone_Player_Logout",300);
     if(mSpace)
     {
-        // nobody flies his ship
-        timeOut = std::min(timeOut, 20u);
+        // who has said that he goes takes his ship with him, the others' stays
+        timeOut = properly ? 1 : timeOut;
+        gSpaceManager->connectionLost(playerObject);
+        if(properly)
+        {
+            gSpaceManager->rest(playerObject);
+        }
     }
 
     // Halt the tutorial scripts, if running.

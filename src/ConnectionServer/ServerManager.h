@@ -69,7 +69,8 @@ public:
     void                            Process(void);
 
     void                            SendMessageToServer(Message* message);
-    bool                            isConnected(uint32 id) const { return id < 256 && mServerAddressMap[id].mConnectionClient; }
+    // there and answering: one that was killed is missed for a minute otherwise
+    bool                            isAlive(uint32 id) const;
     uint32							getConnectedServers() {
         return mTotalConnectedServers;
     };

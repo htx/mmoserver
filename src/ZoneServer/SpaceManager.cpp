@@ -64,14 +64,16 @@ namespace {
 // How far away somebody still sees a ship, and how far it has to go until he doesn't any more. Stations are seen everywhere.
 const float kSeen = 4000.0f, kUnseen = 4400.0f;
 const uint64 kLookEvery = 1000;
+// How often it is written down where everybody is.
+const uint64 kSaveEvery = 15000;
 
 // Who says he is further on than his engine could have brought him is put back: so much more than its
 // best is taken for the network's fault.
 const float kTooFast = 1.7f, kTooFar = 80.0f;
 // So long a ship is still faster than its engine makes it after its booster has gone out.
 const uint64 kBoosterFades = 10000;
-// Clients of the time begin 1200 m behind the place they come out at.
-const float kArrival = 1300.0f;
+// Clients of the time begin so far behind the place they come out at.
+const float kArrival = SpaceManager::kBehind + 100;
 
 // What station n says: conversation 2700 + n (tools/reference/space_talks_sql.py), data/script/space/stations.cs.
 const uint32 kStationTalk = 2700;
@@ -304,7 +306,7 @@ std::string SpaceManager::_shipQuery(const std::string& where) const
 {
     const std::string g = mDatabase->galaxy();
     return "SELECT s.id, s.name AS custom_name, s.planet, s.port, IFNULL(s.flies, 0) AS flies, s.hull, IFNULL(s.max_hull, k.hull) AS max_hull, IFNULL(s.max_mass, k.max_mass) AS max_mass,"
-           " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.hyperdrive, s.exit_x, s.exit_y, s.exit_z, s.exit_front, s.exit_back, s.exit_capacitor, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
+           " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.hyperdrive, s.exit_x, s.exit_y, s.exit_z, s.exit_front, s.exit_back, s.exit_capacitor, s.exit_turn_w, s.exit_turn_x, s.exit_turn_y, s.exit_turn_z, s.exit_booster, s.exit_wings, s.exit_behind, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
            " k.roll_gain, k.wing_speed, p.*, cs.hit_weight, cs.targetable, c.ordnance, c.projectile, c.reach, c.speed AS bolt_speed"
            " FROM " + g + ".ships s JOIN " + g + ".ship_kits k ON k.kit = s.kit"
            " LEFT JOIN " + g + ".ship_parts p ON p.ship_id = s.id"
@@ -777,8 +779,9 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
         {
             return true;
         }
-        _saveShip(*flyer);
-        shipSql = "UPDATE " + g + ".ships SET flies = NULL, planet = " + std::to_string(planet) + ", port = '" + mDatabase->escapeString(port) + "' WHERE id = " + std::to_string(flyer->ship->getId());
+        _saveShip(*flyer, true);
+        flyer->saved = true;
+        shipSql = "UPDATE " + g + ".ships SET flies = NULL, exit_x = NULL, planet = " + std::to_string(planet) + ", port = '" + mDatabase->escapeString(port) + "' WHERE id = " + std::to_string(flyer->ship->getId());
     }
     else if(mTravelling.count(id) && mTravelling[id].planet == planet)
     {
@@ -800,6 +803,7 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
         }
         Flyer* flyer = _flyer(player);
         _saveShip(*flyer, true);
+        flyer->saved = true;
         shipSql = "UPDATE " + g + ".ships SET " + shipSql + " WHERE id = " + std::to_string(flyer->ship->getId());
         onPlanet = flyer->planet;
         port = flyer->port;
@@ -868,7 +872,20 @@ void SpaceManager::prepareArrival(PlayerObject* player, std::function<void (bool
                 if(!row->isNull("exit_x"))
                 {
                     auto number = [&row] (const char* column) { return static_cast<float>(row->getDouble(column)); };
-                    arrival.exit = Exit{true, glm::vec3(number("exit_x"), number("exit_y"), number("exit_z")), number("exit_front"), number("exit_back"), number("exit_capacitor")};
+                    Exit& exit = arrival.exit;
+                    exit.is = true;
+                    exit.jumped = row->isNull("exit_turn_w");
+                    exit.place = glm::vec3(number("exit_x"), number("exit_y"), number("exit_z"));
+                    exit.front = number("exit_front");
+                    exit.back = number("exit_back");
+                    exit.capacitor = number("exit_capacitor");
+                    if(!exit.jumped)
+                    {
+                        exit.rotation = glm::normalize(glm::quat(number("exit_turn_w"), number("exit_turn_x"), number("exit_turn_y"), number("exit_turn_z")));
+                        exit.booster = number("exit_booster");
+                        exit.wings = row->getInt("exit_wings") != 0;
+                        exit.behind = row->getInt("exit_behind") != 0;
+                    }
                 }
             }
             if(arrival.ship->getId() == id)
@@ -963,8 +980,20 @@ void SpaceManager::showShip(PlayerObject* player)
     {
         // his client starts anew, also when he comes back after his connection was lost
         flyer->knows.clear();
+        flyer->saved = false;
         flyer->ready = false;
         flyer->waits = true;
+        if(!flyer->loads)
+        {
+            // where it is now
+            ShipMovement& movement = flyer->ship->movement();
+            if(flyer->behind && !flyer->arrives)
+            {
+                movement.place += common::noseOf(movement.rotation) * kBehind;
+                flyer->ship->mPosition = movement.place;
+            }
+            flyer->arrives = true;
+        }
         _show(flyer->ship, player, true);
         flyer->knows.insert(flyer->ship->getId());
     }
@@ -983,6 +1012,7 @@ void SpaceManager::sceneReady(PlayerObject* player)
     if(Flyer* flyer = _flyer(player))
     {
         flyer->ready = true;
+        flyer->loads = false;
         gMessageLib->sendPlace(player->getId(), --flyer->counter, glm::quat(1, 0, 0, 0), glm::vec3(0), player);
         _put(*flyer, flyer->ship->movement().place, flyer->ship->movement().rotation);
     }
@@ -1049,7 +1079,10 @@ void SpaceManager::leave(PlayerObject* player)
         return;
     }
     ShipObject* ship = it->second.ship;
-    _saveShip(it->second);
+    if(!it->second.saved)
+    {
+        _saveShip(it->second);
+    }
     mFlyers.erase(it);
     player->setParentId(0);
     player->states.toggleActionOff(CreatureState_PilotingShip);
@@ -1064,9 +1097,83 @@ void SpaceManager::leave(PlayerObject* player)
     gWorldManager->eraseObject(ship->getId());
 }
 
-std::string SpaceManager::homeStatement(PlayerObject* player) const
+void SpaceManager::connectionLost(PlayerObject* player)
 {
-    return std::string("SELECT ") + mDatabase->galaxy() + ".sf_ShipComeHome(" + std::to_string(player->getId()) + ")";
+    Flyer* flyer = _flyer(player);
+    if(!flyer)
+    {
+        return;
+    }
+    if(flyer->ship->body().boosts)
+    {
+        _setBooster(*flyer, false);
+    }
+    // it stops where it was heard of last
+    ShipMovement& movement = flyer->ship->movement();
+    movement.velocity = movement.turning = glm::vec3(0);
+    movement.time = clockNow();
+    for(auto& other : mFlyers)
+    {
+        if(&other.second != flyer && other.second.ready && other.second.knows.count(flyer->ship->getId()))
+        {
+            gMessageLib->sendShipMovement(movement, other.second.player);
+        }
+    }
+}
+
+// Where it is and how, for its pilot when he comes back. Only while it flies here: a statement that comes late changes nothing any more.
+// In hyperspace he is on the other side already; a wreck will be at the station.
+std::string SpaceManager::_restStatement(const Flyer& flyer) const
+{
+    const common::ShipBody& body = flyer.ship->body();
+    const ShipMovement& movement = flyer.ship->movement();
+    const bool jumps = flyer.jump.gone;
+    const uint32 zone = jumps ? flyer.jump.zone : mZoneId;
+    glm::vec3 place = jumps ? flyer.jump.exit : movement.place;
+    if(!jumps && flyer.behind && flyer.arrives)
+    {
+        place -= common::noseOf(movement.rotation) * kBehind;	// nothing heard of him yet
+    }
+    const std::string g = mDatabase->galaxy();
+    std::stringstream sql;
+    sql << "UPDATE " << g << ".ships s INNER JOIN " << g << ".characters c ON c.id = s.owner SET c.planet_id = " << zone << ", s.flies = " << zone;
+    if(flyer.rescueAt)
+    {
+        sql << ", s.exit_x = NULL";
+    }
+    else
+    {
+        sql << ", s.exit_x = " << place.x << ", s.exit_y = " << place.y << ", s.exit_z = " << place.z << ", s.exit_front = " << body.shield[0] << ", s.exit_back = " << body.shield[1]
+            << ", s.exit_behind = " << (flyer.behind ? 1 : 0) << ", s.exit_capacitor = " << body.capacitor << ", s.exit_booster = " << body.booster << ", s.exit_wings = " << (flyer.ship->areWingsOpen() ? 1 : 0) << ", s.exit_turn_w = ";
+        if(jumps)
+        {
+            sql << "NULL";
+        }
+        else
+        {
+            sql << movement.rotation.w << ", s.exit_turn_x = " << movement.rotation.x << ", s.exit_turn_y = " << movement.rotation.y << ", s.exit_turn_z = " << movement.rotation.z;
+        }
+    }
+    sql << " WHERE s.id = " << flyer.ship->getId() << " AND s.flies = " << mZoneId;
+    return sql.str();
+}
+
+void SpaceManager::rest(PlayerObject* player)
+{
+    Flyer* flyer = _flyer(player);
+    if(!flyer || flyer->saved)
+    {
+        return;
+    }
+    if(flyer->rescueAt)
+    {
+        common::rescueShip(&flyer->ship->body());
+    }
+    flyer->ejectAt = 0;	// the escape pod doesn't start without him
+    _saveShip(*flyer, true);
+    mDatabase->destroyResult(mDatabase->executeSynchSql("%s", _restStatement(*flyer).c_str()));
+    flyer->saved = true;
+    LOG(INFO) << "Player " << player->getId() << " leaves space with ship " << flyer->ship->getId() << ", which stays where it is";
 }
 
 void SpaceManager::goHome(PlayerObject* player)
@@ -1241,6 +1348,10 @@ void SpaceManager::_processMovement(Message* message, DispatchClient* client)
     const float seconds = std::min(60.0f, (now - flyer->told) / 1000.0f);
     const float far = glm::distance(said.place, movement.place);
     const bool arrives = flyer->arrives && far < kArrival;
+    if(flyer->arrives)
+    {
+        flyer->behind = std::abs(far - kBehind) < 40 && glm::dot(movement.place - said.place, common::noseOf(movement.rotation)) > 0.97f * far;
+    }
     flyer->arrives = false;
     float most = flyer->ship->flight().speed;
     if(!flyer->ship->body().boosts && now - flyer->boosterOffAt < kBoosterFades)
@@ -1294,6 +1405,20 @@ void SpaceManager::process(uint64 now)
     }
 
     _jumps(now);
+
+    // a zone that is stopped or falls over says nothing before: who flies is back where he was a moment ago
+    if(now - mLastSave >= kSaveEvery)
+    {
+        mLastSave = now;
+        for(const auto& flyer : mFlyers)
+        {
+            if(!flyer.second.saved && !flyer.second.loads && !flyer.second.rescueAt)
+            {
+                _saveShip(flyer.second);
+                mDatabase->executeAsyncSql(_restStatement(flyer.second));
+            }
+        }
+    }
 
     std::vector<PlayerObject*> home;
     for(auto& f : mFlyers)

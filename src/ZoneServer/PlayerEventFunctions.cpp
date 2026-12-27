@@ -77,7 +77,7 @@ void PlayerObject::onLogout(const LogOutEvent* event)
 
     gMessageLib->sendLogout(this);
     this->togglePlayerCustomFlagOff(PlayerCustomFlag_LogOut);
-    gWorldManager->addDisconnectedPlayer(this);
+    gWorldManager->addDisconnectedPlayer(this, true);
     //Initiate Logout
 
 }

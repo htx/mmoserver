@@ -4462,6 +4462,22 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 258. After a logout in space no skill worked on the ground, and one was back at the starport — fixed, one stays in space now
+
+Fixed (Dec 2026), `docs/SPACE.md`, "What it does", migration 299. **ZoneServer, ConnectionServer and migration belong together.**
+
+- **"You are piloting a ship" on the ground:** the state was saved with the character and never taken away. No character has it any more when he is loaded; space gives it to him again.
+- **Who logs out in space comes back in space,** in his ship, where it was. Until now he was at the starport he came from after 20 seconds.
+- **`/logout` was refused** from the pilot's seat, so nobody could leave space properly.
+- **A zone that was killed** counted as running for another minute: a login, a landing or a jump to it hung. It is asked now.
+- **NPCs go on shooting** at a ship whose pilot has lost his connection.
+
+Tested with scripted players: logout and login at once, after a minute, with another ship at the place, after a restart of the zone, after it was killed; with the zone stopped; the connection lost in a fight, back while the
+ship was still there and after it was gone; after a jump, and lost in hyperspace; destroyed and gone; an escape pod that was under way; home by pod; landed; the state of before; no ship any more. Each time back on the
+ground a skill was used. With the Publish 14 client, unchanged: `/logout` and back three times, the client killed and back, and with the zone stopped back in Mos Eisley, where Burst Run worked.
+
+Not tested: several players coming back to the same place at the same moment. Open: who logs in to a planet whose zone was killed still waits, as before; only space zones are asked.
+
 ### 257. Launchers didn't fire, boosters did nothing, wings stayed shut — all three there, to test in play
 
 New (Dec 2026), `docs/SPACE.md`, "Missiles", "Boosters", "Wings", migrations 297 and 298. **ZoneServer and migrations belong together** (without them no ship is loaded).

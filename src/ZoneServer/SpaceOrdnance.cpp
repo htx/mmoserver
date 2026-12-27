@@ -181,7 +181,7 @@ ShipObject* SpaceManager::_shipById(uint64 id)
     {
         if(f.second.ship->getId() == id)
         {
-            return f.second.isAway() || f.second.ship->body().destroyed() ? nullptr : f.second.ship;
+            return !f.second.canBeHit() || f.second.ship->body().destroyed() ? nullptr : f.second.ship;
         }
     }
     return nullptr;

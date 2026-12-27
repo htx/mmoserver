@@ -195,8 +195,11 @@ void SpaceManager::_jumps(uint64 now)
         }
         if(!flyer.player->isConnected())
         {
-            // he is here when he comes back in time, else at his starport
-            jump = Jump();
+            // he stays here, or is on his way: on the other side when he comes back
+            if(!jump.gone)
+            {
+                jump = Jump();
+            }
             continue;
         }
         if(!jump.gone && (flyer.rescueAt || flyer.ship->body().disabled()))
@@ -280,21 +283,54 @@ bool SpaceManager::_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, s
     const common::ShipBody& body = flyer->ship->body();
     std::stringstream sql;
     sql << "flies = " << zone << ", exit_x = " << jump.exit.x << ", exit_y = " << jump.exit.y << ", exit_z = " << jump.exit.z << ", exit_front = " << body.shield[0]
-        << ", exit_back = " << body.shield[1] << ", exit_capacitor = " << body.capacitor;
+        << ", exit_back = " << body.shield[1] << ", exit_capacitor = " << body.capacitor << ", exit_turn_w = NULL";
     *exitSql = sql.str();
     return true;
 }
 
-// Out of hyperspace: the zone he comes from has written down where, and how his ship is.
+// Out of hyperspace, or back after a logout: it is written down where, and how his ship is.
 void SpaceManager::_comeOut(Flyer& flyer, const Exit& exit)
 {
     common::ShipBody& body = flyer.ship->body();
     body.shield[0] = std::min(body.shield[0], exit.front);
     body.shield[1] = std::min(body.shield[1], exit.back);
     body.capacitor = std::min(body.capacitor, exit.capacitor);
+    if(!exit.jumped)
+    {
+        body.booster = std::min(body.booster, exit.booster);
+        flyer.ship->openWings(exit.wings);
+        // that he is where he was, and not a bit further back with every logout
+        flyer.behind = exit.behind;
+        _stand(flyer, _freePlace(flyer.ship, exit.place) + common::noseOf(exit.rotation) * (exit.behind ? kBehind : 0.0f), common::noseOf(exit.rotation));
+        flyer.ship->movement().rotation = flyer.ship->mDirection = exit.rotation;
+        return;
+    }
     flyer.driveReadyAt = clockMs() + kRecharge;
-    _stand(flyer, exit.place, -exit.place);
+    _stand(flyer, _freePlace(flyer.ship, exit.place), -exit.place);
     mDatabase->executeAsyncSql(std::string("UPDATE ") + mDatabase->galaxy() + ".ships SET exit_x = NULL WHERE id = " + std::to_string(flyer.ship->getId()));
+}
+
+//=============================================================================
+
+// There, or beside it if another ship is there now.
+glm::vec3 SpaceManager::_freePlace(const ShipObject* ship, glm::vec3 place)
+{
+    const glm::vec3 wanted = place;
+    for(int i = 0; i < 20; ++i)
+    {
+        bool isFree = true;
+        _forEachShip([&] (ShipObject* other) {
+            isFree = isFree && (other == ship || other->voice() || glm::distance(other->movement().place, place) > other->radius() + ship->radius() + 5);
+        });
+        if(isFree)
+        {
+            break;
+        }
+        const float edge = common::kSpaceEdge - 50, far = 30.0f + 15 * i;
+        auto off = [far] () { return (static_cast<float>(gRandom->getRand() % 2001) / 1000 - 1) * far; };
+        place = glm::clamp(wanted + glm::vec3(off(), off(), off()), glm::vec3(-edge), glm::vec3(edge));
+    }
+    return place;
 }
 
 //=============================================================================

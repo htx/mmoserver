@@ -731,6 +731,12 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
             CreatureState_RidingMount |
             CreatureState_MountedCreature |
             CreatureState_Peace |
+            // in space his ship says so again (SpaceManager::enter)
+            CreatureState_PilotingShip |
+            CreatureState_ShipOperations |
+            CreatureState_ShipGunner |
+            CreatureState_ShipInterior |
+            CreatureState_PilotingPobShip |
             // timed ones, whose timers a login doesn't bring back
             CreatureState_Stunned |
             CreatureState_Blinded |

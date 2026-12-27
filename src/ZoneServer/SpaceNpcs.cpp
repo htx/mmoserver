@@ -258,7 +258,7 @@ SpaceManager::Flyer* SpaceManager::_findEnemy(const Npc& npc)
     {
         Flyer& flyer = f.second;
         const float to = glm::distance(flyer.ship->movement().place, npc.ship->movement().place);
-        if(flyer.ready && !flyer.isAway() && to < distance && (npc.kind->enemy == "all" || npc.kind->enemy == _sideOf(flyer.player)) && _mayJoin(npc, flyer))
+        if(flyer.ready && flyer.canBeHit() && to < distance && (npc.kind->enemy == "all" || npc.kind->enemy == _sideOf(flyer.player)) && _mayJoin(npc, flyer))
         {
             nearest = &flyer;
             distance = to;
@@ -290,7 +290,7 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
     const float fromHome = glm::distance(here, npc.haunt->place);
 
     auto enemy = npc.enemy ? mFlyers.find(npc.enemy) : mFlyers.end();
-    const bool there = enemy != mFlyers.end() && !enemy->second.isAway() && enemy->second.player->isConnected();
+    const bool there = enemy != mFlyers.end() && enemy->second.canBeHit();
     if((npc.state == Npc::Attacks || npc.state == Npc::Breaks)
         && (!there || fromHome > kLeash || glm::distance(here, enemy->second.ship->movement().place) > kLost))
     {
@@ -531,7 +531,7 @@ void SpaceManager::_shots(float seconds)
             // players don't hit each other yet, and pirates only players
             const bool his = ship->pilot() != nullptr;
             const Flyer* flyer = his ? _flyer(ship->pilot()) : nullptr;
-            if(ship->getId() == shot.shooter || his == (shot.player != 0) || ship->body().destroyed() || ship->voice() || (flyer && flyer->isAway()))
+            if(ship->getId() == shot.shooter || his == (shot.player != 0) || ship->body().destroyed() || ship->voice() || (flyer && !flyer->canBeHit()))
             {
                 return;
             }

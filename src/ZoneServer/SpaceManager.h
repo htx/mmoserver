@@ -74,6 +74,8 @@ public:
     static SpaceManager*	Instance() { return mSingleton; }
     static void				Init(Database* database, MessageDispatch* dispatch, uint32 zoneId, const std::string& zoneName);
     static bool				isSpaceZone(const std::string& zoneName);
+    // Clients of the time begin so many metres behind the place their ship is created at, and don't let anybody tell them otherwise.
+    static constexpr float	kBehind = 1200.0f;
 
     bool					inSpace() const { return mInSpace; }
     void					process(uint64 now);
@@ -142,8 +144,10 @@ public:
     void					showSurroundings(PlayerObject* player);
     void					sceneReady(PlayerObject* player);
     void					leave(PlayerObject* player);
-    // Where he is to wake up when he logs out here: at the starport he came from.
-    std::string				homeStatement(PlayerObject* player) const;
+    // Nobody sits in his ship any more, but it stays for a while.
+    void					connectionLost(PlayerObject* player);
+    // He logs out: where his ship is and how it is, for when he comes back. Waits for the database.
+    void					rest(PlayerObject* player);
 
     ShipObject*				shipOf(const PlayerObject* player) const;
     // What the client says in the name of the ship. False: that isn't his.
@@ -189,12 +193,14 @@ private:
         bool				asks = false;	// whether the other zone runs
         bool				gone = false;	// nobody sees or hits him
     };
-    // Where a ship comes out that has jumped here from another zone.
+    // Where a ship is that has jumped here from another zone, or whose pilot comes back after a logout.
     struct Exit
     {
-        bool				is = false;
+        bool				is = false, jumped = false;
         glm::vec3			place = glm::vec3(0);
-        float				front = 0, back = 0, capacitor = 0;
+        glm::quat			rotation = glm::quat(1, 0, 0, 0);
+        float				front = 0, back = 0, capacitor = 0, booster = 0;
+        bool				wings = false, behind = false;
     };
     struct Point { uint32 zone; std::string scene; glm::vec3 place; };
 
@@ -209,6 +215,9 @@ private:
         bool				waits = true;	// for the client's acknowledgement of one
         bool				ready = false;	// the client has loaded the scene
         bool				arrives = true;	// nothing heard of it yet
+        bool				behind = false;	// his client begins kBehind behind the place it is told
+        bool				loads = true;	// his client for the first time: nobody can hit him so long
+        bool				saved = false;	// all of it is in the database, and nothing may come after that
         uint64				told = 0;		// when it was heard of last
         std::set<uint64>	knows;			// what his client has
         uint64				rescueAt = 0;	// his ship is destroyed; when he is at the station again
@@ -223,6 +232,7 @@ private:
 
         // Nobody can do anything to him, nor he to anybody.
         bool				isAway() const { return rescueAt || jump.gone; }
+        bool				canBeHit() const { return !isAway() && !loads; }
     };
 
     // NPCs' ships (SpaceNpcs.cpp)
@@ -337,6 +347,8 @@ private:
     void					_abortJump(Flyer& flyer);
     bool					_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, std::string* exitSql);
     void					_comeOut(Flyer& flyer, const Exit& exit);
+    glm::vec3				_freePlace(const ShipObject* ship, glm::vec3 place);
+    std::string				_restStatement(const Flyer& flyer) const;
     void					_removeShip(ShipObject* ship);
     static std::string		_sideOf(PlayerObject* player);
     Flyer*					_flyer(const PlayerObject* player);
@@ -380,7 +392,7 @@ private:
     uint32					mLastMissile = 0;
     uint64					mLastRecharge = 0;
     uint16					mLastNumber = 0;
-    uint64					mLastLook = 0, mLastProcess = 0;
+    uint64					mLastLook = 0, mLastProcess = 0, mLastSave = 0;
 };
 
 #endif

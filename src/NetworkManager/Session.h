@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_NETWORKMANAGER_SESSION_H
 #define ANH_NETWORKMANAGER_SESSION_H
 
+#include <atomic>
 #include <list>
 #include <queue>
 
@@ -141,6 +142,10 @@ public:
     // the request id of the SessionRequest this session answered (a new one from the same
     // address means the peer started over)
     uint32                      getRequestId(void) const                        { return mRequestId; }
+    // Whether there is somebody at the other end: who has said nothing for a while is asked, and has so many ms for an answer. A process that was
+    // killed says nothing any more, but its session only ends after a minute.
+    bool                        isAlive(uint32 patience);
+
     SessionStatus               getStatus(void)                                 {
         return mStatus;
     }
@@ -319,6 +324,7 @@ private:
     uint64                      mLastConnectRequestSent;
 
     uint64                      mLastPacketReceived;      // General session timeout
+    std::atomic<bool>           mPingAsked{false};        // isAlive
     uint64                      mLastPacketSent;          // General session timeout
 
 
