@@ -582,9 +582,10 @@ void DroidManager::_call(PlayerObject* player, DroidDevice* device)
     {
         return;
     }
-    if (player->getTrade()->isHeld(device))
+    // On offer or being handed over: what is in it was looked at when it was offered.
+    if (player->getTrade()->isHeld(device) || player->getTrade()->ItemTradeCheck(device->getId()))
     {
-        return;		// it is being handed over
+        return;
     }
     if (device->data().awayUntil)
     {
