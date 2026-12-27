@@ -30,7 +30,8 @@ A pilot flies for one side only; members of the other faction are not taken. Who
 - **Ships** (`ships`, `ship_parts`) belong to a character and stand at a starport, which is where they land. In the datapad is the control device, with the ship in it.
   Damage stays with the ship.
 - **Nobody gets lost in space.** While somebody flies, the database has the place of the starport he came from. After a logout or a lost connection he can be back in his ship for 20
-  seconds; then he is at that starport, and the ship too. So he is when the zone is not running any more: the ConnectionServer looks before it lets him in (`sf_ShipComeHome`).
+  seconds; then he is at that starport, and the ship too. So he is when the zone is not running any more: the ConnectionServer looks before it lets him in (`sf_ShipComeHome`). A zone
+  that crashed counts as gone after a minute.
 - **Flying** is the client's: it knows its ship's engine and says about five times a second where the ship is. The zone tells everybody within 4 km, and puts back who is further
   on than his engine allows. A damaged engine is slower, a dead one stands.
 - **The starter ships** have no hyperdrive and can't be changed: the client itself says so.

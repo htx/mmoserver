@@ -4432,12 +4432,13 @@ who wants to launch is told that the space is closed.
 
 Tested on a server of its own with scripted players: the first trainer to the landing in another town; too far from the station, nothing to mend, a quarter and all of the damage mended, not enough credits; a jump of
 3 km put back; a pirate destroyed, his shots, experience, credits, the wreck gone; destroyed oneself and back at the station; the escape pod; back in the ship at once after a lost connection, at the starport later;
-no certificate, wrong starport, no hyperdrive, the zone not running, the zone gone while somebody was in it; the ship thrown away. `ship_rules_unittest.cc`, `ship_flight_unittest.cc`, `mmoserverdb/tests/space_test.py`.
+no certificate, wrong starport, no hyperdrive, the zone not running, the zone killed (`kill -9`) while somebody flew; the ship thrown away. In all eight zones: arriving, the
+station's answers up to the choice of the starport, and its refusal when the ground zone isn't running. `ship_rules_unittest.cc`, `ship_flight_unittest.cc`, `mmoserverdb/tests/space_test.py`.
 
-Tested with the Publish 14 client, unchanged: the terminal's window and the ship's, launching, flying, targets, firing, being hit, a ship destroyed, being destroyed, hailing the station and landing.
+Tested with the Publish 14 client, unchanged: the terminal's window and the ship's, launching, flying, targets, firing, being hit, a ship destroyed, being destroyed, hailing the station and landing, and
+another player's ship flying by.
 
-Not tested: the zones above the other planets, two players fighting side by side, somebody else's ship near by in the original client (it was a dot on the radar), a zone that crashes in the middle of a fight, hours of flying,
-the Windows start script.
+Not tested: fights and landings anywhere but above Tatooine, two players fighting side by side, many players in one zone, hours of flying, the Windows start script.
 
 ### 251. Open: what ships can't do yet
 
@@ -4446,6 +4447,7 @@ the Windows start script.
 - **No quests of the pilots,** no trainers after the first, no retiring; experience adds up and buys nothing yet.
 - No missiles, countermeasures, boosters, droids' programs, wings, group launches, ships with rooms and turrets, fights between players, nebulas, collisions, Kessel and Deep Space.
 - **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283.
+- **After a crash of a space zone** it takes a minute until the ConnectionServer notices; whoever logs in before that waits for a zone that doesn't answer, as with every other zone.
 - **The window for the ship says "Systems 0%"** and the station's shields "N/A" in the original client.
 
 ### 218. No Hero of Tatooine — the hermit, the four marks and the ring, to test in play
