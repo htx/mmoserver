@@ -158,7 +158,7 @@ void SpaceManager::_spawn(Haunt& haunt)
     }
 
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT k.hull, k.hull AS max_hull, k.max_mass, k.chassis, k.model, k.name_file, k.name_key, k.radius, k.starter, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain, k.roll_gain, p.*, p.armor AS armor_now, p.hits AS hits_now,"
+    mDatabase->executeAsyncSql("SELECT k.hull, k.hull AS max_hull, k.max_mass, k.chassis, k.model, k.name_file, k.name_key, k.radius, k.starter, k.hyperdrive, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain, k.roll_gain, p.*, p.armor AS armor_now, p.hits AS hits_now,"
         " cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed FROM " + g + ".ship_kits k"
         " LEFT JOIN " + g + ".ship_kit_parts p ON p.kit = k.kit"
         " LEFT JOIN " + g + ".ship_chassis_slots cs ON cs.chassis = k.chassis AND cs.slot = p.slot"
@@ -254,7 +254,7 @@ SpaceManager::Flyer* SpaceManager::_findEnemy(const Npc& npc)
     {
         Flyer& flyer = f.second;
         const float to = glm::distance(flyer.ship->movement().place, npc.ship->movement().place);
-        if(flyer.ready && !flyer.rescueAt && to < distance && (npc.kind->enemy == "all" || npc.kind->enemy == _sideOf(flyer.player)))
+        if(flyer.ready && !flyer.isAway() && to < distance && (npc.kind->enemy == "all" || npc.kind->enemy == _sideOf(flyer.player)))
         {
             nearest = &flyer;
             distance = to;
@@ -270,7 +270,7 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
     const float fromHome = glm::distance(here, npc.haunt->place);
 
     auto enemy = npc.enemy ? mFlyers.find(npc.enemy) : mFlyers.end();
-    const bool there = enemy != mFlyers.end() && !enemy->second.rescueAt && enemy->second.player->isConnected();
+    const bool there = enemy != mFlyers.end() && !enemy->second.isAway() && enemy->second.player->isConnected();
     if((npc.state == Npc::Attacks || npc.state == Npc::Breaks)
         && (!there || fromHome > kLeash || glm::distance(here, enemy->second.ship->movement().place) > kLost))
     {
@@ -410,7 +410,7 @@ void SpaceManager::_removeShip(ShipObject* ship)
 void SpaceManager::_processBolt(Message* message, DispatchClient* client)
 {
     Flyer* flyer = _flyer(gWorldManager->getPlayerByAccId(client->getAccountId()));
-    if(!flyer || flyer->rescueAt || message->getSize() - message->getIndex() < ShipBolt::kSize)
+    if(!flyer || flyer->isAway() || message->getSize() - message->getIndex() < ShipBolt::kSize)
     {
         return;
     }
@@ -494,7 +494,8 @@ void SpaceManager::_shots(float seconds)
         _forEachShip([&] (ShipObject* ship) {
             // players don't hit each other yet, and pirates only players
             const bool his = ship->pilot() != nullptr;
-            if(ship->getId() == shot.shooter || his == (shot.player != 0) || ship->body().destroyed() || ship->voice())
+            const Flyer* flyer = his ? _flyer(ship->pilot()) : nullptr;
+            if(ship->getId() == shot.shooter || his == (shot.player != 0) || ship->body().destroyed() || ship->voice() || (flyer && flyer->isAway()))
             {
                 return;
             }
@@ -692,21 +693,9 @@ void SpaceManager::_rescue(Flyer& flyer)
     common::rescueShip(&ship->body());
     _saveShip(flyer);
 
-    for(auto& other : mFlyers)
-    {
-        if(&other.second != &flyer && other.second.knows.erase(ship->getId()))
-        {
-            gMessageLib->sendDestroyObject(ship->getId(), other.second.player);
-        }
-    }
     _toStation(flyer);
-    if(player->isConnected())
-    {
-        gMessageLib->sendStartScene(mZoneId, player);
-        gMessageLib->sendServerTime(gWorldManager->getServerTime(), player->getClient());
-        gSpatialIndexManager->sendCreatePlayer(player, player);
-        gMessageLib->SendSystemMessage(OutOfBand("space/space_interaction", "your_ship_esploded"), player);
-    }
+    _beginScene(flyer);
+    gMessageLib->SendSystemMessage(OutOfBand("space/space_interaction", "your_ship_esploded"), player);
 }
 
 bool SpaceManager::handleEscapePod(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
@@ -732,6 +721,10 @@ bool SpaceManager::handleEscapePod(Object* object, Object* target, Message* mess
         return false;
     }
     flyer->ejectAt = clockMs() + 30000;
+    if(flyer->jump.zone && !flyer->jump.gone)
+    {
+        _abortJump(*flyer);
+    }
     flyer->ejectSaid = 30;
     tell("eject_in_30");
     return true;

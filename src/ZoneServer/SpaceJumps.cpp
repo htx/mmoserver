@@ -1,0 +1,340 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+
+This library is free software; you can redistribute it and/or
+modify it under the terms of the GNU Lesser General Public
+License as published by the Free Software Foundation; either
+version 2.1 of the License, or (at your option) any later version.
+
+This library is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public
+License along with this library; if not, write to the Free Software
+Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
+---------------------------------------------------------------------------------------
+*/
+
+#include "SpaceManager.h"
+
+#include <algorithm>
+
+#include <cppconn/resultset.h>
+
+#include "Common/Hyperspace.h"
+#include "Common/ShipFlight.h"
+#include "DatabaseManager/Database.h"
+#include "DatabaseManager/DatabaseResult.h"
+#include "MessageLib/MessageLib.h"
+#include "NetworkManager/Message.h"
+#include "Utils/clock.h"
+#include "Utils/rand.h"
+
+#include "PlayerObject.h"
+#include "ShipObject.h"
+#include "SpatialIndexManager.h"
+#include "WorldManager.h"
+
+// Hyperspace: from one point of the client's galaxy map to another, in this system or in another one (docs/SPACE.md, "Hyperspace").
+
+using common::OutOfBand;
+
+namespace {
+
+// Until the drive can be used again, after a jump and after one that was aborted: 40 seconds ("Pilot command", SWG wiki).
+const uint64 kRecharge = 40000;
+// How far from the point he comes out, each way, and how near he already is there: our own choice; about as recorded.
+const int kOff = 250;
+const float kThere = 600.0f;
+
+uint64 clockMs() { return Anh_Utils::Clock::getSingleton()->getLocalTime(); }
+OutOfBand say(const char* key) { return OutOfBand("space/space_interaction", key); }
+
+}  // namespace
+
+//=============================================================================
+
+void SpaceManager::_loadPoints()
+{
+    const std::string g = mDatabase->galaxy();
+    mDatabase->executeAsyncSql("SELECT h.name, p.planet_id, p.name, h.x, h.y, h.z FROM " + g + ".hyperspace_points h INNER JOIN " + g + ".planet p ON p.name = h.scene", [this] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        while(row && row->next())
+        {
+            mPoints[row->getString(1).c_str()] = Point{row->getUInt(2), row->getString(3).c_str(), glm::vec3(row->getDouble(4), row->getDouble(5), row->getDouble(6))};
+        }
+        LOG(INFO) << "Loaded " << mPoints.size() << " hyperspace points";
+    });
+}
+
+//=============================================================================
+
+// "space_naboo_0": the client's map says it, or the player himself.
+bool SpaceManager::handleHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+    Flyer* flyer = _flyer(player);
+    if(!flyer || flyer->rescueAt)
+    {
+        return false;
+    }
+    auto refuse = [player] (const OutOfBand& why) { gMessageLib->SendSystemMessage(why, player); return false; };
+
+    BString words;
+    message->getStringUnicode16(words);
+    words.convert(BSTRType_ANSI);
+    char name[64] = "";
+    sscanf(words.getAnsi(), "%63s", name);
+
+    if(!flyer->ship->hasHyperdrive())
+    {
+        return refuse(say("no_hyperdrive"));
+    }
+    if(flyer->jump.zone)
+    {
+        return refuse(say("hyperspace_in_progress"));
+    }
+    if(flyer->ejectAt)
+    {
+        return false;	// the escape pod counts already
+    }
+    if(flyer->ship->body().disabled())
+    {
+        return refuse(say("no_hyperspace_ship_damaged"));
+    }
+    const uint64 now = clockMs();
+    if(flyer->driveReadyAt > now)
+    {
+        return refuse(OutOfBand("space/space_interaction", "hyperspace_not_ready", 0, 0, 0, static_cast<int32>((flyer->driveReadyAt - now + 999) / 1000)));
+    }
+    auto point = mPoints.find(name);
+    if(point == mPoints.end())
+    {
+        return refuse(OutOfBand("shared_hyperspace", "not_cleared_for_point"));
+    }
+    if(point->second.zone == mZoneId && glm::distance(point->second.place, flyer->ship->movement().place) < kThere)
+    {
+        return refuse(OutOfBand("shared_hyperspace", "already_at_point"));
+    }
+
+    Jump& jump = flyer->jump;
+    jump = Jump();
+    jump.zone = point->second.zone;
+    jump.scene = point->second.scene;
+    jump.point = point->second.place;
+    LOG(INFO) << "Player " << player->getId() << " wants to jump to " << name;
+    if(jump.zone == mZoneId)
+    {
+        jump.begunAt = now;
+        return true;
+    }
+    // whether there is anybody: the connection server knows (_jumpAnswered)
+    jump.asks = true;
+    gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), jump.zone);
+    return true;
+}
+
+bool SpaceManager::handleAbortHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+    Flyer* flyer = _flyer(player);
+    if(!flyer)
+    {
+        return false;
+    }
+    if(!flyer->jump.begunAt || flyer->jump.gone)
+    {
+        gMessageLib->SendSystemMessage(say("not_hyperspacing"), player);
+        return false;
+    }
+    _abortJump(*flyer);
+    return true;
+}
+
+//=============================================================================
+
+// He stays. From "5" on his client has turned the ship and lets him do nothing, and only gives that back with a new scene.
+void SpaceManager::_abortJump(Flyer& flyer)
+{
+    const bool isLocked = flyer.jump.said >= common::HyperspaceStep_Ready;
+    flyer.jump = Jump();
+    flyer.driveReadyAt = clockMs() + kRecharge;
+    if(isLocked && !flyer.rescueAt)
+    {
+        _stand(flyer, flyer.ship->movement().place, common::noseOf(flyer.ship->movement().rotation));
+        _beginScene(flyer);
+    }
+    gMessageLib->SendSystemMessage(say("hyperspace_aborted"), flyer.player);
+}
+
+// Every step of everybody who is on his way.
+void SpaceManager::_jumps(uint64 now)
+{
+    for(auto& f : mFlyers)
+    {
+        Flyer& flyer = f.second;
+        if(flyer.driveReadyAt && flyer.driveReadyAt <= now)
+        {
+            flyer.driveReadyAt = 0;
+            gMessageLib->SendSystemMessage(say("hyperdrive_recharged"), flyer.player);
+        }
+        Jump& jump = flyer.jump;
+        if(!jump.begunAt || jump.asks)
+        {
+            continue;
+        }
+        if(!flyer.player->isConnected())
+        {
+            // he is here when he comes back in time, else at his starport
+            jump = Jump();
+            continue;
+        }
+        if(!jump.gone && (flyer.rescueAt || flyer.ship->body().disabled()))
+        {
+            _abortJump(flyer);
+            continue;
+        }
+
+        const uint64 since = now - jump.begunAt;
+        while(jump.said < common::hyperspaceStep(since))
+        {
+            static const char* const kSaid[] = {"hyperspace_route_begin", "hyperspace_route_calculation_1", "hyperspace_route_calculation_2", "hyperspace_route_calculation_3",
+                "hyperspace_route_calculation_4", "hyperspace_route_calculation_5", "hyperspace_route_calculation_6", "hyperspace_route_calculation_7", "hyperspace_route_calculation_8"};
+            ++jump.said;
+            gMessageLib->SendSystemMessage(say(kSaid[jump.said]), flyer.player);
+            if(jump.said == common::HyperspaceStep_Ready)
+            {
+                gMessageLib->sendHyperspace(jump.scene, jump.point, false, flyer.player);
+            }
+            else if(jump.said == common::HyperspaceStep_Gone)
+            {
+                auto off = [] () { return static_cast<float>(gRandom->getRand() % (2 * kOff + 1) - kOff); };
+                const float edge = common::kSpaceEdge - 200;
+                jump.exit = glm::clamp(jump.point + glm::vec3(off(), off(), off()), glm::vec3(-edge), glm::vec3(edge));
+                jump.gone = true;
+                gMessageLib->sendHyperspace(jump.scene, jump.exit, true, flyer.player);
+                _hide(flyer);
+            }
+        }
+        if(!common::isThroughHyperspace(since))
+        {
+            continue;
+        }
+        if(jump.zone != mZoneId)
+        {
+            jump.asks = true;
+            gMessageLib->sendClusterZoneTransferRequestByPosition(flyer.player, glm::vec3(0), jump.zone);
+            continue;
+        }
+        LOG(INFO) << "Player " << flyer.player->getId() << " has jumped within the system";
+        const glm::vec3 exit = jump.exit;
+        jump = Jump();
+        flyer.driveReadyAt = now + kRecharge;
+        _stand(flyer, exit, -exit);
+        _beginScene(flyer);
+    }
+}
+
+//=============================================================================
+//
+// The other zone runs, or it doesn't: asked twice, before the calculation and at its end. False: he hasn't asked.
+//
+bool SpaceManager::_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, std::string* exitSql)
+{
+    Flyer* flyer = _flyer(player);
+    if(!flyer || !flyer->jump.asks || (runs && flyer->jump.zone != zone))
+    {
+        return false;
+    }
+    Jump& jump = flyer->jump;
+    jump.asks = false;
+    if(!runs)
+    {
+        LOG(WARNING) << "Player " << player->getId() << " can't jump: zone " << jump.zone << " is not running";
+        const bool wasGone = jump.gone;
+        jump = Jump();
+        if(wasGone)
+        {
+            flyer->driveReadyAt = clockMs() + kRecharge;
+            _stand(*flyer, flyer->ship->movement().place, common::noseOf(flyer->ship->movement().rotation));
+            _beginScene(*flyer);
+        }
+        gMessageLib->SendSystemMessage(L"Nobody answers from there: hyperspace to that system is closed at this time.", player);
+        return true;
+    }
+    if(!jump.begunAt)
+    {
+        jump.begunAt = clockMs();
+        return true;
+    }
+    const common::ShipBody& body = flyer->ship->body();
+    std::stringstream sql;
+    sql << "flies = " << zone << ", exit_x = " << jump.exit.x << ", exit_y = " << jump.exit.y << ", exit_z = " << jump.exit.z << ", exit_front = " << body.shield[0]
+        << ", exit_back = " << body.shield[1] << ", exit_capacitor = " << body.capacitor;
+    *exitSql = sql.str();
+    return true;
+}
+
+// Out of hyperspace: the zone he comes from has written down where, and how his ship is.
+void SpaceManager::_comeOut(Flyer& flyer, const Exit& exit)
+{
+    common::ShipBody& body = flyer.ship->body();
+    body.shield[0] = std::min(body.shield[0], exit.front);
+    body.shield[1] = std::min(body.shield[1], exit.back);
+    body.capacitor = std::min(body.capacitor, exit.capacitor);
+    flyer.driveReadyAt = clockMs() + kRecharge;
+    _stand(flyer, exit.place, -exit.place);
+    mDatabase->executeAsyncSql(std::string("UPDATE ") + mDatabase->galaxy() + ".ships SET exit_x = NULL WHERE id = " + std::to_string(flyer.ship->getId()));
+}
+
+//=============================================================================
+
+void SpaceManager::_stand(Flyer& flyer, const glm::vec3& place, const glm::vec3& way)
+{
+    flyer.arrives = true;
+    flyer.told = clockMs();
+    ShipObject* ship = flyer.ship;
+    common::ShipMovement& movement = ship->movement();
+    movement = common::ShipMovement();
+    movement.number = ship->number();
+    movement.place = place;
+    movement.rotation = glm::length(way) > 0.1f ? common::turnNose(glm::quat(1, 0, 0, 0), glm::normalize(way), 10) : glm::quat(1, 0, 0, 0);
+    movement.time = static_cast<uint32>(flyer.told);
+    ship->mPosition = movement.place;
+    ship->mDirection = movement.rotation;
+    ship->setSpeed(0);
+}
+
+// The others don't have his ship any more.
+void SpaceManager::_hide(Flyer& flyer)
+{
+    for(auto& other : mFlyers)
+    {
+        if(&other.second != &flyer && other.second.knows.erase(flyer.ship->getId()))
+        {
+            gMessageLib->sendDestroyObject(flyer.ship->getId(), other.second.player);
+        }
+    }
+}
+
+// His client begins the scene anew, with his ship where it stands now.
+void SpaceManager::_beginScene(Flyer& flyer)
+{
+    _hide(flyer);
+    if(flyer.player->isConnected())
+    {
+        gMessageLib->sendStartScene(mZoneId, flyer.player);
+        gMessageLib->sendServerTime(gWorldManager->getServerTime(), flyer.player->getClient());
+        gSpatialIndexManager->sendCreatePlayer(flyer.player, flyer.player);
+    }
+}

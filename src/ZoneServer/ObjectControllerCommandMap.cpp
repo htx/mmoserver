@@ -572,6 +572,12 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     command_map_.insert(std::make_pair(opOCLaunchIntoSpace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleLaunch(object, target, message, properties);
     }));
+    command_map_.insert(std::make_pair(opOCHyperspace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleHyperspace(object, target, message, properties);
+    }));
+    command_map_.insert(std::make_pair(opOCAbortHyperspace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleAbortHyperspace(object, target, message, properties);
+    }));
     command_map_.insert(std::make_pair(opOCInstallShipComponent, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleInstall(object, target, message, properties);
     }));

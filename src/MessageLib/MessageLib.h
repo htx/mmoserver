@@ -213,6 +213,7 @@ public:
     void				sendShipChange(ShipObject* ship, ShipChange what, const PlayerObject* target) const;
     void				sendShipPart(const ShipObject* ship, int slot, const PlayerObject* target) const;
     void				sendShipPlaces(uint64 terminalId, const std::string& here, const std::vector<std::pair<uint64, std::string>>& ships, const PlayerObject* target) const;
+    void				sendHyperspace(const std::string& scene, const glm::vec3& place, bool goes, const PlayerObject* target) const;
     void				sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const;
     void				sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const;
     void				sendShipHit(uint64 shipId, const common::ShipHitEffect& effect, const glm::vec3& from, const PlayerObject* target) const;

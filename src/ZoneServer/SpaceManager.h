@@ -145,6 +145,10 @@ public:
     // 30 seconds, then he is home.
     bool					handleEscapePod(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
 
+    // To a point of the client's galaxy map.
+    bool					handleHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+    bool					handleAbortHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+
     struct Station
     {
         uint32		id;
@@ -159,6 +163,26 @@ public:
 private:
     explicit SpaceManager(Database* database);
     ~SpaceManager();
+
+    // On the way into hyperspace (SpaceJumps.cpp).
+    struct Jump
+    {
+        uint32				zone = 0;		// 0: he isn't
+        std::string			scene;			// its name, as the client knows it
+        glm::vec3			point = glm::vec3(0), exit = glm::vec3(0);
+        uint64				begunAt = 0;
+        int					said = -1;		// common::HyperspaceStep
+        bool				asks = false;	// whether the other zone runs
+        bool				gone = false;	// nobody sees or hits him
+    };
+    // Where a ship comes out that has jumped here from another zone.
+    struct Exit
+    {
+        bool				is = false;
+        glm::vec3			place = glm::vec3(0);
+        float				front = 0, back = 0, capacitor = 0;
+    };
+    struct Point { uint32 zone; std::string scene; glm::vec3 place; };
 
     // A player's ship out here.
     struct Flyer
@@ -177,6 +201,11 @@ private:
         uint64				ejectAt = 0;	// the escape pod
         int					ejectSaid = 0;
         std::map<int, uint64>	fired;		// by slot
+        Jump				jump;
+        uint64				driveReadyAt = 0;
+
+        // Nobody can do anything to him, nor he to anybody.
+        bool				isAway() const { return rescueAt || jump.gone; }
     };
 
     // NPCs' ships (SpaceNpcs.cpp)
@@ -251,6 +280,14 @@ private:
     void					_recharge(float seconds);
     void					_rescue(Flyer& flyer);
     void					_toStation(Flyer& flyer);
+    void					_stand(Flyer& flyer, const glm::vec3& place, const glm::vec3& way);
+    void					_hide(Flyer& flyer);
+    void					_beginScene(Flyer& flyer);
+    void					_loadPoints();
+    void					_jumps(uint64 now);
+    void					_abortJump(Flyer& flyer);
+    bool					_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, std::string* exitSql);
+    void					_comeOut(Flyer& flyer, const Exit& exit);
     void					_removeShip(ShipObject* ship);
     static std::string		_sideOf(PlayerObject* player);
     Flyer*					_flyer(const PlayerObject* player);
@@ -258,7 +295,7 @@ private:
     void					_forEachShip(const std::function<void (ShipObject*)>& what);
     void					_look(Flyer& flyer);
     void					_put(Flyer& flyer, const glm::vec3& place, const glm::quat& rotation);
-    void					_saveShip(const Flyer& flyer);
+    void					_saveShip(const Flyer& flyer, bool waits = false);
     void					_changed(ShipObject* ship, ShipChange what);
     void					_show(ShipObject* ship, PlayerObject* player, bool owner);
     void					_broadcast(uint64 shipId, const std::function<void (PlayerObject*)>& what);
@@ -279,8 +316,9 @@ private:
     std::map<uint64, uint64>	mLaunching;						// player, ship
     struct Landing { uint32 planet; std::string port; };
     std::map<uint64, Landing>	mLanding;						// by player
-    struct Arrival { std::unique_ptr<ShipObject> ship; uint32 planet = 0; std::string port; };
+    struct Arrival { std::unique_ptr<ShipObject> ship; uint32 planet = 0; std::string port; Exit exit; };
     std::map<uint64, Arrival>	mArriving;						// loaded, their players are not in yet
+    std::map<std::string, Point>	mPoints;					// of the galaxy map, by name
     std::map<std::string, Kind>	mKinds;
     std::vector<std::unique_ptr<Haunt>>	mHaunts;
     std::map<uint64, Npc>	mNpcs;								// by ship

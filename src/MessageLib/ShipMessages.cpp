@@ -429,6 +429,26 @@ void MessageLib::sendShipPlaces(uint64 terminalId, const std::string& here, cons
 
 //======================================================================================================================
 
+// On the way into hyperspace, in the player's name: where the ship has to turn to ("space_naboo" and the point), and, when it goes, where it will come out.
+void MessageLib::sendHyperspace(const std::string& scene, const glm::vec3& place, bool goes, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000000B);
+    mMessageFactory->addUint32(goes ? opAboutToHyperspace : opHyperspaceOrient);
+    mMessageFactory->addUint64(target->getId());
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addString(scene);
+    for (float v : {place.x, place.y, place.z}) mMessageFactory->addFloat(v);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+//======================================================================================================================
+
 void MessageLib::sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const
 {
     if (!_checkPlayer(target))

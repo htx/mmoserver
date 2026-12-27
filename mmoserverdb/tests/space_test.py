@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of space (migrations 280 to 294, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+"""Tests that everything of space (migrations 280 to 295, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
 sf_ShipComeHome do. Leaves nothing behind.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -60,6 +60,8 @@ QUESTIONS = {
     "chassis dealers who speak": "SELECT COUNT(*) = 15 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id AND v.value = '2740') WHERE n.family = 13 AND n.type LIKE '%chassis_broker%'",
     "seven shipwrights' trainers and the one in the tutorial": "SELECT COUNT(*) = 8 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id AND v.value = '2750') WHERE n.family = 1 AND n.stf_variable_id = 'shipwright_trainer'",
     "who teach all their skills": "SELECT COUNT(*) = 36 FROM conversation_option_batches b INNER JOIN conversation_options o ON (o.id = b.option_id) INNER JOIN skills s ON (s.skill_name = o.stf_variable) WHERE b.id IN (301000, 301100)",
+    "32 points of the galaxy map in the eight spaces": "SELECT COUNT(*) = 32 AND COUNT(DISTINCT p.planet_id) = 8 AND SUM(p.planet_id IN (SELECT zone FROM space_stations)) = 32 FROM hyperspace_points h INNER JOIN planet p ON (p.name = h.scene)",
+    "the commands for hyperspace": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('hyperspace', 'aborthyperspace')",
     "light hulls turn better than heavy ones": "SELECT MIN(turn_share) = 1 AND ROUND(MAX(turn_share), 2) = 1.6 AND SUM(kit LIKE 'prototype%' AND turn_share BETWEEN 1.59 AND 1.61) = 3 FROM ship_kits WHERE gain > 0",
     "the commands for parts": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('installShipComponent', 'uninstallShipComponent')",
 }

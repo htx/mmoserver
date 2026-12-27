@@ -70,6 +70,8 @@ enum object_controller_opcodes
     opShipTargetSlot					= 0x000003fa,
     opShipPlacesRequest					= 0x0000041c,
     opShipPlaces						= 0x0000041d,
+    opHyperspaceOrient					= 0x0000042d,	// the client turns the ship to the point and takes the controls
+    opAboutToHyperspace					= 0x000003fe,	// it shows the jump
     opShipHit							= 0x00000433,
     opWeaponRanges						= 0x00000140,
     opMissionAbort						= 0x00000142,
@@ -362,6 +364,8 @@ enum object_controller_generic_functions
     opOCLaunchIntoSpace					= 0x41151DBE,
     opOCEscapePod						= 0xB38F5F2C,
     opOCInstallShipComponent			= 0x031BA726,
+    opOCHyperspace						= 0x85F5997C,
+    opOCAbortHyperspace					= 0xF258A016,
     opOCUninstallShipComponent			= 0x44449488,
     opHarvesterActivate					= 0xCE645C94,
     opHarvesterDeActivate				= 0x2C61CB03,

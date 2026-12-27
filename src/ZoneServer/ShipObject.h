@@ -91,6 +91,7 @@ public:
     void                setRadius(float radius) { mRadius = radius; }
     // one of the first ships: the client doesn't let anybody change its parts, and neither does the server
     bool                isStarter() const { return mIsStarter; }
+    bool                hasHyperdrive() const { return mHasHyperdrive; }
 
     // The client counts the changes of a ship's lists and leaves out those it has had: how many there have been, after 'more' of them.
     uint32              countChanges(uint8 package, uint16 field, uint32 more) const { return mChanges[{package, field}] += more; }
@@ -118,7 +119,7 @@ private:
     uint32              mChassisCrc = 0;
     Flight              mFlight;
     float               mRadius = 8;
-    bool                mIsStarter = false;
+    bool                mIsStarter = false, mHasHyperdrive = false;
     float               mTurnShare = common::shipTurnShare(0);
     mutable std::map<std::pair<uint8, uint16>, uint32>  mChanges;
     uint16              mNumber = 0;

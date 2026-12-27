@@ -79,6 +79,7 @@ void ShipObject::addRow(sql::ResultSet* row)
         mBody.maxHull = number("max_hull");
         mBody.maxMass = number("max_mass");
         mIsStarter = row->getInt("starter") != 0;
+        mHasHyperdrive = row->getInt("hyperdrive") != 0;
         // how a hull turns and gains speed is its own, how fast it is, its engine's
         mFlight.acceleration	= number("gain");
         mFlight.braking			= number("brake");

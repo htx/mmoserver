@@ -37,7 +37,7 @@ A pilot flies for one side only; members of the other faction are not taken. Who
 - **What is seen of a ship** besides its hull is its parts, by their names: the client has a model for a part only on the hulls it knows it on (`datatables/space/ship_chassis_<hull>.iff`).
   A name that isn't in that hull's table is flown without a word, and without an engine to be seen (migration 285).
 - **The first ships** are the client's prototypes: ordinary parts that can be changed, and a hyperdrive (patch notes of 7 December 2004: "Replaced the non-upgradeable newbie ships with new
-  'Prototype Ships'"). Where the hyperdrive goes isn't there yet. The ships of before that day (`basic_*`) are still in the tables, for nobody: the client itself doesn't let their parts be changed.
+  'Prototype Ships'"). The ships of before that day (`basic_*`) are still in the tables, for nobody: the client itself doesn't let their parts be changed.
 - **Stations** let people land at each starport of their planet and mend a quarter, half, three quarters or all of the damage. Dantooine's and Dathomir's say themselves that they can't do everything.
 - **`/escapePod yes`** brings the pilot home after 30 seconds.
 
@@ -93,6 +93,23 @@ The client's window offers what fits; the zone looks itself:
 - **Speed and turns** are the engine's; how much of them a hull makes (the first ships turn 1.6 times as fast as the engine says, about 80 degrees/s at best, a Y-wing as it says; migration 294), how fast it gains speed and starts to turn is the hull's (`ship_kits`, from the ships' pages on the SWG wiki; the numbers fit a recording of a later
   client in every digit). A shield generator that is stronger on one side counts as the middle of both.
 
+### Hyperspace
+
+`/hyperspace <point>`, which the client's galaxy map sends (`hyperspace` with "space_naboo_0"), brings a ship with a hyperdrive to one of 32 points in the eight systems, also to another point of the same one, which many
+used to get away. `/aborthyperspace` stops it.
+
+| After | |
+|---|---|
+| 0, 5, 10, 15 s | "calculating. Status: 0%", 25, 50, 75. He flies, shoots and is shot at |
+| 20 to 24 s | "Jumping to Hyperspace in 5", 4, 3, 2, 1. The client turns the ship to where it goes and takes the controls (controller `0x42D`) |
+| 24 s | it jumps (`0x3FE`): nobody sees or hits it any more |
+| 31 s | it is there, up to 250 m each way off the point, with its damage, what was left of its shields and its capacitor |
+
+- The drive needs 40 seconds after a jump, and after one that was aborted.
+- **Refused:** no hyperdrive (the ships of before December 2004), a ship that can't fly, no such point, less than 600 m from it, a zone that isn't running (asked before the calculation begins, and again at its end).
+- **Aborted** when the ship is destroyed or disabled, or its pilot uses the escape pod. If the client has taken the controls already, it gets the scene anew: nothing else gives them back.
+- **Where he belongs** stays as it was: the starport he came from. `ships.flies` is the zone he goes to and `ships.exit_x` where he comes out, written in the moment he leaves, so a connection that is lost on the way finds him there.
+
 ### Shipwrights, dealers and wrecks
 
 - **Shipwrights** make every part of Mark I to V, upgrades that go into one of the optional places of a part (its lines are added: an overdriver's speed, and the energy it needs), repair kits, and the
@@ -117,6 +134,8 @@ The client's window offers what fits; the zone looks itself:
 | who sells ships and buys parts, for how much | SWG wiki, "Chassis Dealer", "TIE Light Duty Fighter Chassis Blueprints" (10,000); the other fees are our own; words and windows: the client (`conversation/chassis_npc`, `chassis_npc`, `space/space_loot`) |
 | how hulls fly | SWG wiki, the ships' pages (migration 290, `tools/reference/ship_chassis_sql.py`) |
 | where the shipwrights' trainers are | swganh wiki, "Shipwright (Profession)" |
+| the points of the galaxy map | the client: `datatables/space/hyperspace` (migration 295, `tools/client/hyperspace_sql.py`) |
+| how a jump goes, and the seconds at its end | a recording of a later client; 40 seconds for the drive: SWG wiki, "Pilot command" |
 | who the trainers are and where | the server had them already; swganh wiki, pages of the three pilot professions |
 | how a hit is worked out | SWG wiki, "Jump to Lightspeed basics" |
 | the messages | swganh wiki (`SHIP01`, `SHIP03`, `SHIP04`, `SHIP06`, `JTLShipLocationList`), and the Publish 14 client itself: what it accepts and sends |
@@ -125,7 +144,7 @@ The client's window offers what fits; the zone looks itself:
 Migrations 287 and 288 brought the first ships and the pirates to that measure.
 
 **Our own choice**, because no source has it: the parts of the first ships (a little below Mark I), every number of NPCs' ships, the share of hits on the hull (half), prices of repairs (0.4 credits a point), experience,
-credits and parts from NPCs' ships, the dealers' fees, how many ships one can have, who is where and how many, how far everybody sees, the state of a rescued ship, how much worse damaged parts work, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
+credits and parts from NPCs' ships, the dealers' fees, how many ships one can have, how long a jump is calculated (20 seconds), how far off the point one comes out, who is where and how many, how far everybody sees, the state of a rescued ship, how much worse damaged parts work, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
 
 ## The messages
 
@@ -154,6 +173,8 @@ Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3
 | controller `0x433` | a hit: where on the ship, what took it (0 shield, 1 armour, 2 part, 3 hull), its share now and before |
 | `0x5C680884` | a ship is destroyed; the client blows it up. The object goes four seconds later |
 | controller `0x71`, `0x13F` | after the scene is ready the zone puts the player and his ship in place, and the client acknowledges both, each in its own name. The client only acknowledges it for the ship: it doesn't move it |
+| `hyperspace` "space_naboo_0", `aborthyperspace` | commands |
+| controller `0x42D`, `0x3FE`, in the player's name | on the way into hyperspace: u32 0, the scene ("space_naboo"), a place: the point as in the client's table, and at the end where he will come out |
 | controller `0x126`, `0x3FA` in the ship's name | what it aims at, and at which part |
 
 The original client begins 1,200 m behind the place its ship is created at, whatever that is, and flies on from there: the first place it names is believed.
@@ -165,6 +186,6 @@ Times are the server's clock in milliseconds, which clients know from the answer
 
 ## Still to do
 
-Travel to other planets by one's own ship, hyperspace, missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
+Travel to other planets by one's own ship, missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
 ships with rooms and turrets, repair kits, reverse engineering, droids in ships, `/follow` for NPCs' ships, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
 the wing of friends one can call. `docs/KNOWN_ISSUES.md` #251.

@@ -160,7 +160,7 @@ when it unblocks the current step.
 
 | What | Why parked | Groundwork done |
 |---|---|---|
-| **Jump to Lightspeed** (space, ships, pilots, shipwright) | The first part is there (Dec 2026, `docs/SPACE.md`): first ships, changing their parts, launching, flying, stations, pirates. The rest is about as large as the ground game so far (`docs/PRECU_AUDIT.md`) | Travel by own ship, the pilots' quests, missiles, hyperspace, ships with rooms: the list at the end of `docs/SPACE.md` |
+| **Jump to Lightspeed** (space, ships, pilots, shipwright) | The first part is there (Dec 2026, `docs/SPACE.md`): first ships, changing their parts, launching, flying, hyperspace, stations, pirates. The rest is about as large as the ground game so far (`docs/PRECU_AUDIT.md`) | the pilots' quests, missiles, ships with rooms: the list at the end of `docs/SPACE.md` |
 | Login rate limiting | Before a public server, not needed on a test server | |
 | Per-planet MOTD | Cosmetic | |
 | Sampling into a full container (#26) | Rare, small | |
