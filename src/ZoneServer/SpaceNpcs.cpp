@@ -64,8 +64,8 @@ namespace {
 const float kLeash = 4500.0f, kLost = 2200.0f;
 // So near he turns off, or they would ram each other.
 const float kTooNear = 140.0f;
-// He shoots when his nose is as near to where he has to aim (radians), and misses a little.
-const float kAim = 0.07f, kSpread = 0.022f;
+// He shoots when his nose is as near to where he has to aim (radians), and misses a little (space_npcs.spread).
+const float kAim = 0.07f;
 const float kFireFrom = 420.0f;
 // How often others hear of an NPC's ship.
 const uint64 kTellEvery = 200;
@@ -100,7 +100,7 @@ uint64 clockMs() { return Anh_Utils::Clock::getSingleton()->getLocalTime(); }
 void SpaceManager::_loadHaunts()
 {
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type, part_level, part_percent FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type, part_level, part_percent, attackers, spread, pause_seconds FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         while(row && row->next())
         {
@@ -114,6 +114,9 @@ void SpaceManager::_loadHaunts()
             kind.type = row->getString(8).c_str();
             kind.partLevel = row->getInt(9);
             kind.partPercent = static_cast<float>(row->getDouble(10));
+            kind.attackers = row->getInt(11);
+            kind.spread = static_cast<float>(row->getDouble(12));
+            kind.pause = row->getUInt(13) * 1000;
         }
 
         mDatabase->executeAsyncSql("SELECT kit, x, y, z, radius, ships, respawn_seconds FROM " + g + ".space_spawns WHERE zone = " + std::to_string(mZoneId), [this] (DatabaseResult* result) {
@@ -254,13 +257,29 @@ SpaceManager::Flyer* SpaceManager::_findEnemy(const Npc& npc)
     {
         Flyer& flyer = f.second;
         const float to = glm::distance(flyer.ship->movement().place, npc.ship->movement().place);
-        if(flyer.ready && !flyer.isAway() && to < distance && (npc.kind->enemy == "all" || npc.kind->enemy == _sideOf(flyer.player)))
+        if(flyer.ready && !flyer.isAway() && to < distance && (npc.kind->enemy == "all" || npc.kind->enemy == _sideOf(flyer.player)) && _mayJoin(npc, flyer))
         {
             nearest = &flyer;
             distance = to;
         }
     }
     return nearest;
+}
+
+bool SpaceManager::_mayJoin(const Npc& npc, const Flyer& flyer) const
+{
+    if(!npc.kind->attackers)
+    {
+        return true;
+    }
+    if(flyer.leftAloneUntil > clockMs())
+    {
+        return false;
+    }
+    const uint64 player = flyer.player->getId();
+    return std::count_if(mNpcs.begin(), mNpcs.end(), [player] (const std::pair<const uint64, Npc>& n) {
+        return n.second.enemy == player && !n.second.goneAt && (n.second.state == Npc::Attacks || n.second.state == Npc::Breaks);
+    }) < npc.kind->attackers;
 }
 
 void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
@@ -340,7 +359,7 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
             && now - npc.fired >= weapon->shotSeconds * 1000)
         {
             npc.fired = now;
-            _shoot(ship, 0, slot, here + nose * ship->radius(), glm::normalize(way + anywhere() * (kSpread * chance())), common::ShipSlot_None, 0);
+            _shoot(ship, 0, slot, here + nose * ship->radius(), glm::normalize(way + anywhere() * (npc.kind->spread * chance())), common::ShipSlot_None, 0);
         }
         break;
     }
@@ -573,9 +592,10 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
         npc.enemy = shot.player;
         npc.state = Npc::Attacks;
         // his friends have seen it
+        auto shooter = mFlyers.find(shot.player);
         for(auto& other : mNpcs)
         {
-            if(other.second.haunt == npc.haunt && !other.second.goneAt && other.second.state == Npc::Roams)
+            if(other.second.haunt == npc.haunt && !other.second.goneAt && other.second.state == Npc::Roams && shooter != mFlyers.end() && _mayJoin(other.second, shooter->second))
             {
                 other.second.enemy = shot.player;
                 other.second.state = Npc::Attacks;
@@ -617,6 +637,10 @@ void SpaceManager::_destroyed(Npc& npc)
         }
     }
     auto winner = mFlyers.find(best);
+    if(winner != mFlyers.end())
+    {
+        winner->second.leftAloneUntil = clockMs() + npc.kind->pause;
+    }
     const int credits = static_cast<int>(between(static_cast<float>(npc.kind->minCredits), static_cast<float>(npc.kind->maxCredits)));
     if(winner != mFlyers.end() && credits > 0 && winner->second.player->getInventory())
     {

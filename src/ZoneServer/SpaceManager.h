@@ -203,6 +203,7 @@ private:
         std::map<int, uint64>	fired;		// by slot
         Jump				jump;
         uint64				driveReadyAt = 0;
+        uint64				leftAloneUntil = 0;	// Kind::pause
 
         // Nobody can do anything to him, nor he to anybody.
         bool				isAway() const { return rescueAt || jump.gone; }
@@ -231,6 +232,9 @@ private:
         int					experience = 0, minCredits = 0, maxCredits = 0;
         int					partLevel = 1;	// what is found in its wreck: this one or the next
         float				partPercent = 0;
+        int					attackers = 0;	// so many of them at most attack a player at a time; 0: all who see him
+        float				spread = 0;		// how much they miss by (radians)
+        uint64				pause = 0;		// ms: so long they leave him alone who has destroyed one of them
     };
     struct Npc
     {
@@ -272,6 +276,8 @@ private:
     void					_think(Npc& npc, uint64 now, float seconds);
     void					_flyTo(Npc& npc, const glm::vec3& where, float share, float seconds);
     Flyer*					_findEnemy(const Npc& npc);
+    // Whether one more of this kind attacks him who isn't shot at himself.
+    bool					_mayJoin(const Npc& npc, const Flyer& flyer) const;
     void					_npcs(uint64 now, float seconds);
     void					_shots(float seconds);
     void					_shoot(ShipObject* ship, uint64 player, int slot, const glm::vec3& from, const glm::vec3& way, int aimedAt, float late);

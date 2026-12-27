@@ -4462,6 +4462,17 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 256. New pilots had three pirates at once on them, and stations answered from too far away — changed, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "NPCs' ships", migration 296, `data/script/space/stations.cs`. **ZoneServer and migration belong together** (the space zones don't load the NPCs' ships without it).
+
+- **The weakest ships** (above Tatooine, Naboo and Corellia) attack one at a time, miss more, and leave a pilot alone for 20 seconds after he has destroyed one. The other strengths are as they were. The numbers are in `space_npcs`.
+- **Stations answer up to 1,100 m from their middle** instead of 1,500 m.
+
+Tested with scripted players: against one of the weakest 3 fights of 3 won with the whole hull left, against two 4 of 5 (the fifth not over after 150 seconds), against three at once as it was before none of 2. A station at 1,200 m (too far), at 1,050 m with the first talk still open (it answers), and flown away in the middle of the talk (too far).
+
+Not tested: a person at the controls; several players among the same pirates.
+
 ### 255. No way from one system to another — hyperspace, and travel by one's own ship, to test in play
 
 New (Dec 2026), `docs/SPACE.md`, "Hyperspace", migration 295. **ZoneServer and migration belong together** (the space zones don't load a ship without it).

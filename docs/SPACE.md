@@ -10,7 +10,7 @@ that comes from, what the messages look like, and what is still missing. `docs/J
    `space_yavin4`. Without it everything else is as before; who launches is told that the space above the planet is closed.
 2. Speak to one of the nine first trainers, below. He takes you in, teaches the first pilot skill and gives you a ship.
 3. In a starport, use a *Starship Terminal*: Select, Launch Ship. A ship can be launched only where it stands.
-4. Fly to the station (it is ahead after the launch), hail it (Shift+C) nearer than 1,500 m, land or have the ship mended.
+4. Fly to the station (it is ahead after the launch), hail it (Shift+C) nearer than 1,100 m from its middle, land or have the ship mended.
 
 For tests: `SELECT sf_ShipCreate(<character>, 'prototype_z95', 8, 'Mos Eisley Starport')` makes a ship in the database; the character has it at the next login.
 `prototype_tiefighter` and `prototype_hutt_light` are the other two. Without the database: `script/dev/ship_tool.cs`, not for live servers, started with
@@ -39,6 +39,8 @@ A pilot flies for one side only; members of the other faction are not taken. Who
 - **The first ships** are the client's prototypes: ordinary parts that can be changed, and a hyperdrive (patch notes of 7 December 2004: "Replaced the non-upgradeable newbie ships with new
   'Prototype Ships'"). The ships of before that day (`basic_*`) are still in the tables, for nobody: the client itself doesn't let their parts be changed.
 - **Stations** let people land at each starport of their planet and mend a quarter, half, three quarters or all of the damage. Dantooine's and Dathomir's say themselves that they can't do everything.
+  They answer up to 1,100 m from their middle (they are 600 m wide), and say farther away that one is too far; the talk stays open until the pilot closes it or hails again. The distance was measured in the game's later
+  version, where a station answers at 1,050 m and refuses at 1,260 m. `Reach` in `data/script/space/stations.cs`.
 - **`/escapePod yes`** brings the pilot home after 30 seconds.
 
 ### Fighting
@@ -64,6 +66,26 @@ When a player's ship is destroyed, he is at the station seven seconds later, as 
 Pirates, Imperials and Rebels keep near asteroid fields, away from the stations (`space_spawns`), and roam there. Pirates attack every player within 1,100 m; Imperials attack Rebel pilots and Rebels
 Imperial ones; whoever is shot at fights, and his friends with him. They fly at their enemy, lead their shots, turn off when they are too near, and come back. They give up 2.2 km away from him or 4.5 km from home.
 Naboo, Corellia and Tatooine have the weakest, Dantooine and Lok the second of five strengths, Endor the third, Dathomir and Yavin IV the fourth. New ones come after four minutes.
+
+**The weakest are for new pilots,** and go easier on them (our own choice; columns of `space_npcs`, 0 in the first and the last switches it off):
+
+| Column | Tier 1 | All others |
+|---|---|---|
+| `attackers`: so many attack a player at a time; the others keep roaming | 1 | 0: all who see him |
+| `spread`: by how much their shots miss at most, in radians | 0.035 (14 m at 400 m) | 0.022 (9 m) |
+| `pause_seconds`: nobody attacks a player for so long after he has destroyed one | 20 | 0 |
+
+Whoever is shot at fights back all the same, so somebody who starts a second fight has two against him. How it is meant: a new pilot in a prototype who shoots reasonably wins against one with more than half of his hull
+left, and has a fair chance against two. Measured with a scripted pilot
+in the prototype Z-95 (guns on the enemy two thirds of the time, missing by up to 14 m each way, always flying straight at him, 150 seconds at most):
+
+| | Fights | Hull left | Armour left of 320 |
+|---|---|---|---|
+| against one | 3 won of 3, in 42 to 70 s | 100 % | 285 to 320 |
+| against two, by shooting at a second one | 4 won of 5, in 81 to 147 s; the fifth wasn't over | 100 % | 160 to 286 |
+| as it was before, three at once | 0 won of 2; once destroyed after 114 s | 0 %, 7 % | 0 |
+
+A pilot who hits next to nothing (misses by up to 45 m) wasn't destroyed in 150 seconds either.
 
 Experience (Starship Combat) goes to everybody by his share of the damage, the credits to whoever has done most.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of space (migrations 280 to 295, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+"""Tests that everything of space (migrations 280 to 296, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
 sf_ShipComeHome do. Leaves nothing behind.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -63,6 +63,7 @@ QUESTIONS = {
     "32 points of the galaxy map in the eight spaces": "SELECT COUNT(*) = 32 AND COUNT(DISTINCT p.planet_id) = 8 AND SUM(p.planet_id IN (SELECT zone FROM space_stations)) = 32 FROM hyperspace_points h INNER JOIN planet p ON (p.name = h.scene)",
     "the commands for hyperspace": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('hyperspace', 'aborthyperspace')",
     "light hulls turn better than heavy ones": "SELECT MIN(turn_share) = 1 AND ROUND(MAX(turn_share), 2) = 1.6 AND SUM(kit LIKE 'prototype%' AND turn_share BETWEEN 1.59 AND 1.61) = 3 FROM ship_kits WHERE gain > 0",
+    "the weakest come one at a time, the others as they like": "SELECT SUM(attackers <> (kit LIKE '%tier1')) = 0 AND SUM(kit LIKE '%tier1' AND spread > 0.03 AND pause_seconds > 0) = SUM(kit LIKE '%tier1') FROM space_npcs",
     "the commands for parts": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('installShipComponent', 'uninstallShipComponent')",
 }
 NOBODY = 987654321012  # no character has this number

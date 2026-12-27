@@ -12,8 +12,8 @@ public sealed class Stations : Script, IConversation
     private const int Near = 1, Far = 2, HowMuch = 4, NoCredits = 16, NoDamage = 17;
     private const int Repair = 141, Share = 142, Pay = 146, Cleared = 160;
 
-    // Metres from its middle: it is 600 wide itself.
-    private const double Reach = 1500;
+    // Metres from its middle: it is 600 wide itself. Measured on the later game, which answers at 1,050 and refuses at 1,260.
+    private const double Reach = 1100;
     // Credits for a point of damage: our own choice.
     private const double Price = 0.4;
 
