@@ -396,6 +396,21 @@ void MessageLib::sendDestroyShip(uint64 shipId, const PlayerObject* target) cons
     target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
 }
 
+// bit 0: can be attacked, bit 1: attacks
+void MessageLib::sendShipStatus(uint64 shipId, uint32 status, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opUpdatePvpStatusMessage);
+    mMessageFactory->addUint32(status);
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint64(shipId);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
 //======================================================================================================================
 //
 // Puts something of the player's own (himself, his ship) where the server wants it. He has to

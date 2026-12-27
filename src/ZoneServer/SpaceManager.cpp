@@ -110,6 +110,8 @@ void SpaceManager::Init(Database* database, MessageDispatch* dispatch, uint32 zo
     mSingleton->_loadStations();
     if(mSingleton->mInSpace)
     {
+        mSingleton->_loadHaunts();
+        dispatch->RegisterMessageCallback(opCreateProjectileMessage, std::bind(&SpaceManager::_processBolt, mSingleton, std::placeholders::_1, std::placeholders::_2));
         dispatch->RegisterMessageCallback(opShipUpdateTransformMessage, std::bind(&SpaceManager::_processMovement, mSingleton, std::placeholders::_1, std::placeholders::_2));
     }
 }
@@ -523,6 +525,34 @@ bool SpaceManager::isExpected(const PlayerObject* player) const
 
 //=============================================================================
 
+// Near the station of the planet he came from, his nose to it.
+void SpaceManager::_toStation(Flyer& flyer)
+{
+    glm::vec3 place(0), way(0, 0, 1);
+    for(const auto& station : mStations)
+    {
+        if(station->planet == flyer.planet || &station == &mStations.front())
+        {
+            place = station->arrival + glm::vec3(gRandom->getRand() % 120 - 60, gRandom->getRand() % 60 - 30, gRandom->getRand() % 120 - 60);
+            way = glm::normalize(station->place - place);
+            if(station->planet == flyer.planet)
+            {
+                break;
+            }
+        }
+    }
+
+    ShipObject* ship = flyer.ship;
+    ShipMovement& movement = ship->movement();
+    movement = ShipMovement();
+    movement.number = ship->number();
+    movement.place = place;
+    movement.rotation = common::turnNose(glm::quat(1, 0, 0, 0), way, 10);
+    movement.time = clockNow();
+    ship->mPosition = movement.place;
+    ship->mDirection = movement.rotation;
+}
+
 void SpaceManager::enter(PlayerObject* player)
 {
     auto arriving = mArriving.find(player->getId());
@@ -539,33 +569,11 @@ void SpaceManager::enter(PlayerObject* player)
     flyer.told = Anh_Utils::Clock::getSingleton()->getLocalTime();
     mArriving.erase(arriving);
 
-    // Near the station of the planet he came from, his nose to it.
-    glm::vec3 place(0), way(0, 0, 1);
-    for(const auto& station : mStations)
-    {
-        if(station->planet == flyer.planet || &station == &mStations.front())
-        {
-            place = station->arrival + glm::vec3(gRandom->getRand() % 120 - 60, gRandom->getRand() % 60 - 30, gRandom->getRand() % 120 - 60);
-            way = glm::normalize(station->place - place);
-            if(station->planet == flyer.planet)
-            {
-                break;
-            }
-        }
-    }
-
     ShipObject* ship = flyer.ship;
     ship->setPilot(player);
     ship->setNumber(_newNumber());
     ship->setParentId(0);
-    ShipMovement& movement = ship->movement();
-    movement = ShipMovement();
-    movement.number = ship->number();
-    movement.place = place;
-    movement.rotation = common::turnNose(glm::quat(1, 0, 0, 0), way, 10);
-    movement.time = clockNow();
-    ship->mPosition = movement.place;
-    ship->mDirection = movement.rotation;
+    _toStation(flyer);
     gWorldManager->addObject(ship, true);
 
     player->setParentId(ship->getId());
@@ -578,6 +586,9 @@ void SpaceManager::enter(PlayerObject* player)
 void SpaceManager::_show(ShipObject* ship, PlayerObject* player, bool owner)
 {
     gMessageLib->sendCreateShip(ship, 0, 0, player, owner);
+    // whether it can be shot at, and whether it shoots by itself
+    auto npc = mNpcs.find(ship->getId());
+    gMessageLib->sendShipStatus(ship->getId(), npc == mNpcs.end() ? 0 : 1 | (npc->second.kind->enemy.empty() ? 0 : 2), player);
 }
 
 void SpaceManager::showShip(PlayerObject* player)
@@ -771,6 +782,10 @@ void SpaceManager::_forEachShip(const std::function<void (ShipObject*)>& what)
     {
         if(flyer.second.ship) what(flyer.second.ship);
     }
+    for(auto& npc : mNpcs)
+    {
+        what(npc.second.ship);
+    }
 }
 
 // To everybody whose client has this ship.
@@ -827,7 +842,7 @@ void SpaceManager::_processMovement(Message* message, DispatchClient* client)
     }
     ShipMovement said;
     said.read(reinterpret_cast<const uint8_t*>(message->getData() + message->getIndex()));
-    if(flyer->waits)
+    if(flyer->waits || flyer->rescueAt)
     {
         return;
     }
@@ -869,7 +884,49 @@ void SpaceManager::process(uint64 now)
     {
         return;
     }
+    now = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    const float seconds = std::min(0.5f, mLastProcess ? (now - mLastProcess) / 1000.0f : 0.05f);
     mLastProcess = now;
+
+    _npcs(now, seconds);
+    _shots(seconds);
+    if(now - mLastRecharge >= 1000)
+    {
+        _recharge(mLastRecharge ? std::min(2.0f, (now - mLastRecharge) / 1000.0f) : 1);
+        mLastRecharge = now;
+    }
+
+    std::vector<PlayerObject*> home;
+    for(auto& f : mFlyers)
+    {
+        Flyer& flyer = f.second;
+        if(flyer.rescueAt && flyer.rescueAt <= now)
+        {
+            _rescue(flyer);
+        }
+        if(flyer.ejectAt)
+        {
+            const int left = flyer.ejectAt > now ? static_cast<int>((flyer.ejectAt - now + 999) / 1000) : 0;
+            for(int at : {20, 10, 5, 0})
+            {
+                if(left <= at && flyer.ejectSaid > at)
+                {
+                    flyer.ejectSaid = at;
+                    gMessageLib->SendSystemMessage(say(at == 0 ? "ejecting" : ("eject_in_" + std::to_string(at)).c_str()), flyer.player);
+                }
+            }
+            if(left == 0)
+            {
+                flyer.ejectAt = 0;
+                home.push_back(flyer.player);
+            }
+        }
+    }
+    for(PlayerObject* player : home)
+    {
+        goHome(player);
+    }
+
     if(now - mLastLook >= kLookEvery)
     {
         mLastLook = now;

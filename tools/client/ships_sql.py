@@ -51,7 +51,7 @@ CREATE TABLE IF NOT EXISTS ship_components (
 """
 
 # commands of the client's space table that the server does (src/ZoneServer/SpaceManager.cpp)
-COMMANDS = ["launchIntoSpace", "escapePod", "closeWings", "openWings"]
+COMMANDS = ["launchIntoSpace", "escapePod"]
 FIRST_COMMAND = 2150
 
 

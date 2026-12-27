@@ -92,17 +92,11 @@ CREATE TABLE IF NOT EXISTS space_stations (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8;
 
 -- The three ships a pilot starts with, one for each side (the client: space_ship "(Basic)", certificates of the first pilot skills),
--- slow and weak, without a hyperdrive. Then the pirates', of the first of five strengths ("tier1").
+-- slow and weak, without a hyperdrive. NPCs' ships: migration 283.
 REPLACE INTO ship_kits (kit, chassis, model, device_model, device_name, name_file, name_key, hull, radius, certificate, hyperdrive) VALUES
   ('basic_z95', 'player_basic_z95', 'object/ship/player/shared_player_basic_z95.iff', 'object/intangible/ship/shared_basic_z95_pcd.iff', 'z95_pcd', 'space_ship', 'player_basic_z95', 250, 9, 'cert_starships_z95headhunter', 0),
   ('basic_tiefighter', 'player_basic_tiefighter', 'object/ship/player/shared_player_basic_tiefighter.iff', 'object/intangible/ship/shared_basic_tiefighter_pcd.iff', 'tiefighter_pcd', 'space_ship', 'player_basic_tiefighter', 220, 7, 'cert_starships_tiefighterlight', 0),
-  ('basic_hutt_light', 'player_basic_hutt_light', 'object/ship/player/shared_player_basic_hutt_light.iff', 'object/intangible/ship/shared_basic_hutt_light_pcd.iff', 'hutt_light_pcd', 'space_ship', 'player_basic_hutt_light', 230, 7, 'cert_starships_lighthuttfighter', 0),
-  ('blacksun_fighter_s01_tier1', 'blacksun_light_tier1', 'object/ship/shared_blacksun_light_s01.iff', '', '', 'space/ship_names', 'blacksun_fighter_s01_tier1', 90, 8, '', 0),
-  ('blacksun_bomber_s01_tier1', 'blacksun_medium_tier1', 'object/ship/shared_blacksun_medium_s01.iff', '', '', 'space/ship_names', 'blacksun_bomber_s01_tier1', 140, 13, '', 0),
-  ('hutt_fighter_s01_tier1', 'hutt_light_tier1', 'object/ship/shared_hutt_light_s01.iff', '', '', 'space/ship_names', 'hutt_fighter_s01_tier1', 80, 7, '', 0),
-  ('hutt_pirate_s01_tier1', 'hutt_medium_tier1', 'object/ship/shared_hutt_medium_s01.iff', '', '', 'space/ship_names', 'hutt_pirate_s01_tier1', 130, 12, '', 0),
-  ('reb_z95_tier1', 'z95_tier1', 'object/ship/shared_z95.iff', '', '', 'space/ship_names', 'reb_z95_tier1', 100, 9, '', 0),
-  ('imp_tie_fighter_tier1', 'tiefighter_tier1', 'object/ship/shared_tiefighter.iff', '', '', 'space/ship_names', 'imp_tie_fighter_tier1', 80, 7, '', 0);
+  ('basic_hutt_light', 'player_basic_hutt_light', 'object/ship/player/shared_player_basic_hutt_light.iff', 'object/intangible/ship/shared_basic_hutt_light_pcd.iff', 'hutt_light_pcd', 'space_ship', 'player_basic_hutt_light', 230, 7, 'cert_starships_lighthuttfighter', 0);
 REPLACE INTO ship_kit_parts (kit, slot, component, armor, hits, energy, mass, min_damage, max_damage, on_shields, on_armor, shot_energy, shot_seconds, front, back, store, recharge, output, speed, acceleration, braking, yaw, pitch, roll, yaw_acceleration, pitch_acceleration, roll_acceleration) VALUES
   ('basic_z95', 0, 'rct_z95_basic', 30, 40, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 0, 0, 0, 0, 0, 0, 0, 0, 0),
   ('basic_z95', 1, 'eng_z95_basic', 30, 40, 1800, 3500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 48, 14, 22, 1.05, 1.05, 0.945, 1.68, 1.68, 1.05),
@@ -130,49 +124,7 @@ REPLACE INTO ship_kit_parts (kit, slot, component, armor, hits, energy, mass, mi
   ('basic_hutt_light', 6, 'cap_tiefighter_basic', 28, 38, 1200, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 340, 22, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
   ('basic_hutt_light', 7, 'bst_tiefighter_basic', 28, 38, 700, 900, 0, 0, 0, 0, 0, 0, 0, 0, 120, 6, 0, 20.4, 12, 0, 0, 0, 0, 0, 0, 0),
   ('basic_hutt_light', 8, 'ddi_tiefighter_basic', 28, 38, 400, 400, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('basic_hutt_light', 12, 'wpn_tiefighter_basic', 28, 38, 900, 1500, 29, 47, 0.55, 0.6, 14, 0.42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_fighter_s01_tier1', 0, 'rct_generic', 8, 14, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_fighter_s01_tier1', 1, 'eng_generic', 8, 14, 1800, 3500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 10, 14, 0.75, 0.75, 0.675, 1.2, 1.2, 0.75),
-  ('blacksun_fighter_s01_tier1', 2, 'shd_generic', 8, 14, 1500, 2000, 0, 0, 0, 0, 0, 0, 38, 38, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_fighter_s01_tier1', 4, 'arm_generic', 28, 14, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_fighter_s01_tier1', 5, 'arm_generic', 28, 14, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_fighter_s01_tier1', 6, 'cap_generic', 8, 14, 1200, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 200, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_fighter_s01_tier1', 12, 'wpn_generic', 8, 14, 900, 1500, 9, 16, 0.5, 0.5, 12, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_bomber_s01_tier1', 0, 'rct_generic', 12.4444, 21.7778, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_bomber_s01_tier1', 1, 'eng_generic', 12.4444, 21.7778, 1800, 3500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34, 10, 14, 0.6, 0.6, 0.54, 0.96, 0.96, 0.6),
-  ('blacksun_bomber_s01_tier1', 2, 'shd_generic', 12.4444, 21.7778, 1500, 2000, 0, 0, 0, 0, 0, 0, 59.1111, 59.1111, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_bomber_s01_tier1', 4, 'arm_generic', 43.5556, 21.7778, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_bomber_s01_tier1', 5, 'arm_generic', 43.5556, 21.7778, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_bomber_s01_tier1', 6, 'cap_generic', 12.4444, 21.7778, 1200, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 200, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('blacksun_bomber_s01_tier1', 12, 'wpn_generic', 12.4444, 21.7778, 900, 1500, 14, 24.8889, 0.5, 0.5, 12, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_fighter_s01_tier1', 0, 'rct_generic', 7.11111, 12.4444, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_fighter_s01_tier1', 1, 'eng_generic', 7.11111, 12.4444, 1800, 3500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 10, 14, 0.75, 0.75, 0.675, 1.2, 1.2, 0.75),
-  ('hutt_fighter_s01_tier1', 2, 'shd_generic', 7.11111, 12.4444, 1500, 2000, 0, 0, 0, 0, 0, 0, 33.7778, 33.7778, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_fighter_s01_tier1', 4, 'arm_generic', 24.8889, 12.4444, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_fighter_s01_tier1', 5, 'arm_generic', 24.8889, 12.4444, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_fighter_s01_tier1', 6, 'cap_generic', 7.11111, 12.4444, 1200, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 200, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_fighter_s01_tier1', 12, 'wpn_generic', 7.11111, 12.4444, 900, 1500, 8, 14.2222, 0.5, 0.5, 12, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_pirate_s01_tier1', 0, 'rct_generic', 11.5556, 20.2222, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_pirate_s01_tier1', 1, 'eng_generic', 11.5556, 20.2222, 1800, 3500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34, 10, 14, 0.6, 0.6, 0.54, 0.96, 0.96, 0.6),
-  ('hutt_pirate_s01_tier1', 2, 'shd_generic', 11.5556, 20.2222, 1500, 2000, 0, 0, 0, 0, 0, 0, 54.8889, 54.8889, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_pirate_s01_tier1', 4, 'arm_generic', 40.4444, 20.2222, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_pirate_s01_tier1', 5, 'arm_generic', 40.4444, 20.2222, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_pirate_s01_tier1', 6, 'cap_generic', 11.5556, 20.2222, 1200, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 200, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('hutt_pirate_s01_tier1', 12, 'wpn_generic', 11.5556, 20.2222, 900, 1500, 13, 23.1111, 0.5, 0.5, 12, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('reb_z95_tier1', 0, 'rct_generic', 8.88889, 15.5556, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('reb_z95_tier1', 1, 'eng_generic', 8.88889, 15.5556, 1800, 3500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 34, 10, 14, 0.6, 0.6, 0.54, 0.96, 0.96, 0.6),
-  ('reb_z95_tier1', 2, 'shd_generic', 8.88889, 15.5556, 1500, 2000, 0, 0, 0, 0, 0, 0, 42.2222, 42.2222, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('reb_z95_tier1', 4, 'arm_generic', 31.1111, 15.5556, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('reb_z95_tier1', 5, 'arm_generic', 31.1111, 15.5556, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('reb_z95_tier1', 6, 'cap_generic', 8.88889, 15.5556, 1200, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 200, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('reb_z95_tier1', 12, 'wpn_generic', 8.88889, 15.5556, 900, 1500, 10, 17.7778, 0.5, 0.5, 12, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('imp_tie_fighter_tier1', 0, 'rct_generic', 7.11111, 12.4444, 0, 3000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9000, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('imp_tie_fighter_tier1', 1, 'eng_generic', 7.11111, 12.4444, 1800, 3500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 37, 10, 14, 0.75, 0.75, 0.675, 1.2, 1.2, 0.75),
-  ('imp_tie_fighter_tier1', 2, 'shd_generic', 7.11111, 12.4444, 1500, 2000, 0, 0, 0, 0, 0, 0, 33.7778, 33.7778, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('imp_tie_fighter_tier1', 4, 'arm_generic', 24.8889, 12.4444, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('imp_tie_fighter_tier1', 5, 'arm_generic', 24.8889, 12.4444, 0, 1500, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('imp_tie_fighter_tier1', 6, 'cap_generic', 7.11111, 12.4444, 1200, 1200, 0, 0, 0, 0, 0, 0, 0, 0, 200, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-  ('imp_tie_fighter_tier1', 12, 'wpn_generic', 7.11111, 12.4444, 900, 1500, 8, 14.2222, 0.5, 0.5, 12, 0.9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  ('basic_hutt_light', 12, 'wpn_tiefighter_basic', 28, 38, 900, 1500, 29, 47, 0.55, 0.6, 14, 0.42, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 
 -- The stations stand where the client's datatables/space/spacestation says.
 REPLACE INTO space_stations (id, zone, lands_on, name_key, model, x, y, z, arrive_x, arrive_y, arrive_z, radius) VALUES

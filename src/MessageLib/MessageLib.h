@@ -215,6 +215,7 @@ public:
     void				sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const;
     void				sendShipHit(uint64 shipId, const common::ShipHitEffect& effect, const glm::vec3& from, const PlayerObject* target) const;
     void				sendDestroyShip(uint64 shipId, const PlayerObject* target) const;
+    void				sendShipStatus(uint64 shipId, uint32 status, const PlayerObject* target) const;
     void				sendPlace(uint64 objectId, uint32 counter, const glm::quat& rotation, const glm::vec3& place, const PlayerObject* target) const;
 
     bool				sendDestroyObject(uint64 objectId, CreatureObject* const owner) const;

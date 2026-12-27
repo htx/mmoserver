@@ -566,6 +566,9 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     command_map_.insert(std::make_pair(opOCburstrun, std::bind(&HandleBurstRun, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
 
+    command_map_.insert(std::make_pair(opOCEscapePod, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleEscapePod(object, target, message, properties);
+    }));
     command_map_.insert(std::make_pair(opOCLaunchIntoSpace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleLaunch(object, target, message, properties);
     }));

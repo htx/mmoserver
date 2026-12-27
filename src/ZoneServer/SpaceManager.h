@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "Common/ShipRules.h"
 #include "Utils/typedefs.h"
 
 #include "MessageLib/MessageLib.h"
@@ -116,6 +117,9 @@ public:
     // a share of the damage to his ship
     void					mend(PlayerObject* player, float share);
 
+    // 30 seconds, then he is home.
+    bool					handleEscapePod(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+
     struct Station
     {
         uint32		id;
@@ -144,11 +148,76 @@ private:
         bool				arrives = true;	// nothing heard of it yet
         uint64				told = 0;		// when it was heard of last
         std::set<uint64>	knows;			// what his client has
-        uint64				landingSince = 0;
+        uint64				rescueAt = 0;	// his ship is destroyed; when he is at the station again
+        uint64				ejectAt = 0;	// the escape pod
+        int					ejectSaid = 0;
+        std::map<int, uint64>	fired;		// by slot
+    };
+
+    // NPCs' ships (SpaceNpcs.cpp)
+    //=========================================================================
+
+    // Where some of a kind keep to (table space_spawns).
+    struct Haunt
+    {
+        std::string			kit;
+        glm::vec3			place;
+        float				radius = 0;
+        int					count = 0;
+        uint32				respawnSeconds = 0;
+        std::vector<uint64>	due;			// when those that are gone come back
+    };
+    // What a kind is like besides its ship (space_npcs).
+    struct Kind
+    {
+        std::string			side;			// space/space_faction
+        std::string			enemy;			// whom it attacks at sight: "all", "rebel", "imperial" or nobody
+        float				sight = 0;
+        int					experience = 0, minCredits = 0, maxCredits = 0;
+    };
+    struct Npc
+    {
+        enum State { Roams, Attacks, Breaks, Returns };
+
+        ShipObject*			ship = nullptr;
+        Haunt*				haunt = nullptr;
+        const Kind*			kind = nullptr;
+        State				state = Roams;
+        uint64				enemy = 0;		// a player
+        glm::vec3			way = glm::vec3(0);		// where it is going
+        uint64				until = 0, told = 0, fired = 0, goneAt = 0;
+        float				speed = 0;
+        std::map<uint64, float>	hurtBy;		// players, points
+    };
+    // A bolt on its way.
+    struct Shot
+    {
+        glm::vec3			place, velocity;
+        float				left = 0;		// seconds
+        uint64				shooter = 0;	// the ship
+        uint64				player = 0;		// 0: an NPC
+        common::ShipPart	weapon;
+        int					aimedAt = 0;
     };
 
     void					_loadStations();
     void					_processMovement(Message* message, DispatchClient* client);
+    void					_processBolt(Message* message, DispatchClient* client);
+    void					_loadHaunts();
+    void					_spawn(Haunt& haunt);
+    void					_think(Npc& npc, uint64 now, float seconds);
+    void					_flyTo(Npc& npc, const glm::vec3& where, float share, float seconds);
+    Flyer*					_findEnemy(const Npc& npc);
+    void					_npcs(uint64 now, float seconds);
+    void					_shots(float seconds);
+    void					_shoot(ShipObject* ship, uint64 player, int slot, const glm::vec3& from, const glm::vec3& way, int aimedAt, float late);
+    void					_hit(ShipObject* ship, const Shot& shot);
+    void					_destroyed(Npc& npc);
+    void					_recharge(float seconds);
+    void					_rescue(Flyer& flyer);
+    void					_toStation(Flyer& flyer);
+    void					_removeShip(ShipObject* ship);
+    static std::string		_sideOf(PlayerObject* player);
     Flyer*					_flyer(const PlayerObject* player);
     uint16					_newNumber();
     void					_forEachShip(const std::function<void (ShipObject*)>& what);
@@ -173,6 +242,11 @@ private:
     std::map<uint64, Landing>	mLanding;						// by player
     struct Arrival { std::unique_ptr<ShipObject> ship; uint32 planet = 0; std::string port; };
     std::map<uint64, Arrival>	mArriving;						// loaded, their players are not in yet
+    std::map<std::string, Kind>	mKinds;
+    std::vector<std::unique_ptr<Haunt>>	mHaunts;
+    std::map<uint64, Npc>	mNpcs;								// by ship
+    std::vector<Shot>		mShots;
+    uint64					mLastRecharge = 0;
     uint16					mLastNumber = 0;
     uint64					mLastLook = 0, mLastProcess = 0;
 };

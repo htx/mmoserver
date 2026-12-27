@@ -4848,6 +4848,4 @@ REPLACE INTO ship_components (name, type, model, fits, projectile, reach, speed,
 DELETE FROM command_table WHERE id BETWEEN 2150 AND 2199;
 INSERT INTO command_table (id, commandname, characterability, deny_in_states, scripthook, failscripthook, commandgroup, maxrangetotarget, addtocombatqueue, healthcost, actioncost, mindcost, accuracy_bonus, forcecost, forcecost_multiplier, cbt_spam, deny_in_locomotion, attacker_end_posture) VALUES
   (2150, 'launchIntoSpace', '', 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, ''),
-  (2151, 'escapePod', '', 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, ''),
-  (2152, 'closeWings', '', 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, ''),
-  (2153, 'openWings', '', 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, '');
+  (2151, 'escapePod', '', 0, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, '', 0, '');

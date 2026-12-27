@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Write NPCs' ships and where they are (migration 283_space_pirates.sql).
+
+    python3 -I tools/reference/space_pirates_sql.py <extracted folder> > mmoserverdb/migrations/283_space_pirates.sql
+
+<extracted folder> has the client's datatables/space (`tools/client/tre.py extract`). From the client: which ships there are, in five
+strengths ("tier1" to "tier5"), their names, and the asteroid fields they hide at. Reconstructed, our own choice: what the ships are
+worth, who is where, how many, and what they bring.
+"""
+
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "client"))
+import datatable  # noqa: E402
+
+# name (string/en/space/ship_names without the tier): chassis (without the tier), model, side (string/en/space/space_faction), whom it
+# attacks at sight, how heavy it is (1: a light fighter), how far away a bolt still hits it
+KINDS = {
+    "blacksun_fighter_s01": ("blacksun_light", "blacksun_light_s01", "blacksun", "all", 1.0, 8),
+    "blacksun_bomber_s01": ("blacksun_medium", "blacksun_medium_s01", "blacksun", "all", 1.6, 13),
+    "hutt_fighter_s01": ("hutt_light", "hutt_light_s01", "hutt", "all", 0.9, 7),
+    "hutt_pirate_s01": ("hutt_medium", "hutt_medium_s01", "hutt", "all", 1.5, 12),
+    "borvo_fighter": ("hutt_light", "hutt_light_s02", "pirate", "all", 0.9, 7),
+    "borvo_bomber": ("hutt_medium", "hutt_medium_s02", "pirate", "all", 1.5, 12),
+    "hidden_daggers_killer": ("blacksun_light", "blacksun_light_s03", "pirate", "all", 1.0, 8),
+    "hidden_daggers_slayer": ("blacksun_medium", "blacksun_medium_s03", "pirate", "all", 1.6, 13),
+    "nym_fighter": ("z95", "z95", "nym", "imperial", 1.1, 9),
+    "nym_bomber": ("ywing", "ywing", "nym", "imperial", 1.6, 11),
+    "dantooine_scavenger_fighter": ("z95", "z95", "pirate", "all", 1.1, 9),
+    "dantooine_scavenger_bomber": ("hutt_medium", "hutt_medium_s01", "pirate", "all", 1.5, 12),
+    "endor_contraband_fighter": ("hutt_light", "hutt_light_s02", "pirate", "all", 0.9, 7),
+    "dath_witchblood_clan_soldier": ("blacksun_light", "blacksun_light_s04", "pirate", "all", 1.0, 8),
+    "dath_witchblood_clan_punisher": ("blacksun_medium", "blacksun_medium_s04", "pirate", "all", 1.6, 13),
+    "imp_tie_fighter": ("tiefighter", "tiefighter", "imperial", "rebel", 0.8, 7),
+    "imp_tie_bomber": ("tiebomber", "tiebomber", "imperial", "rebel", 1.5, 10),
+    "reb_z95": ("z95", "z95", "rebel", "imperial", 1.1, 9),
+    "reb_xwing": ("xwing", "xwing", "rebel", "imperial", 1.3, 9),
+}
+
+# planet_id of the space: its station(s), and who hides at how many of its asteroid fields, with how many ships
+SPACES = {
+    22: ("space_tatooine", [("blacksun_fighter_s01", 1, 3, 3), ("blacksun_bomber_s01", 1, 1, 2), ("hutt_fighter_s01", 1, 2, 3), ("hutt_pirate_s01", 1, 1, 2),
+                            ("imp_tie_fighter", 1, 1, 3), ("reb_z95", 1, 1, 3)]),
+    20: ("space_naboo", [("borvo_fighter", 1, 3, 3), ("borvo_bomber", 1, 1, 2), ("blacksun_fighter_s01", 1, 1, 3), ("imp_tie_fighter", 1, 2, 3),
+                         ("reb_z95", 1, 1, 3)]),
+    10: ("space_corellia", [("hidden_daggers_killer", 1, 3, 3), ("hidden_daggers_slayer", 1, 1, 2), ("blacksun_fighter_s01", 1, 1, 3),
+                            ("imp_tie_fighter", 1, 1, 3), ("reb_z95", 1, 1, 3)]),
+    12: ("space_dantooine", [("dantooine_scavenger_fighter", 2, 3, 3), ("dantooine_scavenger_bomber", 2, 1, 2), ("reb_xwing", 2, 1, 2), ("imp_tie_fighter", 2, 1, 3)]),
+    19: ("space_lok", [("nym_fighter", 2, 2, 3), ("nym_bomber", 2, 1, 2), ("blacksun_fighter_s01", 2, 2, 3), ("imp_tie_bomber", 2, 1, 2)]),
+    14: ("space_endor", [("endor_contraband_fighter", 3, 3, 3), ("imp_tie_fighter", 3, 2, 3), ("imp_tie_bomber", 3, 1, 2)]),
+    13: ("space_dathomir", [("dath_witchblood_clan_soldier", 4, 3, 3), ("dath_witchblood_clan_punisher", 4, 2, 2)]),
+    24: ("space_yavin4", [("blacksun_fighter_s01", 4, 2, 3), ("blacksun_bomber_s01", 4, 1, 2), ("imp_tie_fighter", 4, 2, 3), ("reb_xwing", 4, 1, 2)]),
+}
+
+# what a strength is: points, damage, speed in m/s, turn in rad/s, experience, credits
+TIERS = {
+    1: (90, (9, 16), 36, 0.75, 60, (15, 45)),
+    2: (170, (15, 26), 41, 0.85, 200, (40, 110)),
+    3: (300, (25, 42), 46, 0.95, 700, (90, 240)),
+    4: (520, (42, 68), 52, 1.05, 2200, (180, 480)),
+    5: (900, (68, 110), 58, 1.15, 6000, (350, 900)),
+}
+
+PART_COLUMNS = ("kit, slot, component, armor, hits, energy, mass, min_damage, max_damage, on_shields, on_armor, shot_energy, shot_seconds, front, back, store, "
+                "recharge, output, speed, acceleration, braking, yaw, pitch, roll, yaw_acceleration, pitch_acceleration, roll_acceleration").split(", ")
+
+
+def text(value):
+    return "'" + value.replace("'", "''") + "'"
+
+
+def part(kit, slot, component, **values):
+    return "(" + ", ".join(text(kit) if c == "kit" else str(slot) if c == "slot" else text(component) if c == "component" else "%g" % values.get(c, 0)
+                           for c in PART_COLUMNS) + ")"
+
+
+def fields(folder, space):
+    """The space's asteroid fields, those near each other as one: place and size."""
+    columns, rows = datatable.read(os.path.join(folder, "datatables/space/asteroidfield/%s.iff" % space))
+    found = []
+    for row in (dict(zip(columns, r)) for r in rows):
+        place = [float(row["CenterLocation" + a]) for a in "XYZ"]
+        size = abs(float(row["Radius"]))
+        if max(abs(v) for v in place) < 6800 and size < 1600 and all(math.dist(place, f[0]) > 1800 for f in found):
+            found.append((place, size))
+    return found
+
+
+def main():
+    if len(sys.argv) != 2:
+        print(__doc__)
+        sys.exit(1)
+    folder = sys.argv[1]
+    stations = {}
+    for space, _ in SPACES.values():
+        columns, rows = datatable.read(os.path.join(folder, "datatables/space/spacestation/%s.iff" % space))
+        stations[space] = [[float(v) for v in row[1:4]] for row in rows]
+    known = {str(r[0]) for r in datatable.read(os.path.join(folder, "datatables/space/ship_chassis.iff"))[1]}
+
+    kits, parts, npcs, spawns = [], [], [], []
+    done = set()
+    for zone, (space, there) in sorted(SPACES.items()):
+        places = [f for f in fields(folder, space) if all(math.dist(f[0], s) > 2600 for s in stations[space])]
+        places.sort(key=lambda f: min(math.dist(f[0], s) for s in stations[space]))
+        # the weak ones nearest to the station
+        wanted = [(kind, tier, ships) for kind, tier, count, ships in there for _ in range(count)]
+        for i, (kind, tier, ships) in enumerate(wanted):
+            chassis, model, side, enemy, weight, radius = KINDS[kind]
+            kit = "%s_tier%d" % (kind, tier)
+            if places:
+                (x, y, z), size = places[i % len(places)]
+                turn = i * 2.4
+            else:
+                x, y, z, size, turn = 0, 0, 0, 300, i * 2.4
+            # beside the rocks, not among them
+            x, z = x + math.cos(turn) * (size + 500), z + math.sin(turn) * (size + 500)
+            spawns.append("(%d, %s, %d, %d, %d, 600, %d, 240)" % (zone, text(kit), x, y, z, ships))
+            if kit in done:
+                continue
+            done.add(kit)
+            if "%s_tier%d" % (chassis, tier) not in known:
+                sys.exit("no chassis %s_tier%d" % (chassis, tier))
+            points, damage, speed, turning, experience, credits = TIERS[tier]
+            p = points * weight
+            speed, turning = speed / weight ** 0.25, turning / weight ** 0.4
+            kits.append("(%s, %s, %s, '', '', 'space/ship_names', %s, %d, %d, '', 0)" % (
+                text(kit), text("%s_tier%d" % (chassis, tier)), text("object/ship/shared_%s.iff" % model), text(kit), p, radius))
+            small = dict(armor=p * 0.1, hits=p * 0.16)
+            parts += [
+                part(kit, 0, "rct_generic", mass=3000, output=9000, **small),
+                part(kit, 1, "eng_generic", energy=1800, mass=3500, speed=speed, acceleration=10 + tier, braking=14 + tier, yaw=turning, pitch=turning,
+                     roll=turning * 0.9, yaw_acceleration=turning * 1.6, pitch_acceleration=turning * 1.6, roll_acceleration=turning, **small),
+                part(kit, 2, "shd_generic", energy=1500, mass=2000, front=p * 0.42, back=p * 0.42, recharge=p * 0.011, **small),
+                part(kit, 4, "arm_generic", armor=p * 0.3, hits=p * 0.15, mass=1500),
+                part(kit, 5, "arm_generic", armor=p * 0.3, hits=p * 0.15, mass=1500),
+                part(kit, 6, "cap_generic", energy=1200, mass=1200, store=200, recharge=14 + tier, **small),
+                part(kit, 12, "wpn_generic", energy=900, mass=1500, min_damage=damage[0] * weight ** 0.5, max_damage=damage[1] * weight ** 0.5, on_shields=0.5, on_armor=0.5,
+                     shot_energy=12, shot_seconds=0.9 - tier * 0.05, **small)]
+            npcs.append("(%s, %s, %s, 1100, %d, %d, %d)" % (text(kit), text(side), text(enemy), experience * weight, credits[0] * weight, credits[1] * weight))
+
+    print("""-- NPCs' ships, and where in space they are (docs/SPACE.md). Written by tools/reference/space_pirates_sql.py: edit that, not this.
+-- The kinds, their names and the asteroid fields are the client's; what they are worth and who is where is reconstructed.
+--
+-- Needs migration 281. Safe to run twice.
+USE swganh;
+
+CREATE TABLE IF NOT EXISTS space_npcs (
+  kit VARCHAR(40) NOT NULL COMMENT 'ship_kits.kit',
+  side VARCHAR(20) NOT NULL COMMENT 'space/space_faction',
+  enemy VARCHAR(16) NOT NULL DEFAULT '' COMMENT 'whom it attacks at sight: all, rebel or imperial pilots; empty: nobody',
+  sight FLOAT NOT NULL COMMENT 'metres',
+  experience INT NOT NULL,
+  min_credits INT NOT NULL,
+  max_credits INT NOT NULL,
+  PRIMARY KEY (kit)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+
+CREATE TABLE IF NOT EXISTS space_spawns (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  zone INT NOT NULL COMMENT 'planet.planet_id',
+  kit VARCHAR(40) NOT NULL,
+  x FLOAT NOT NULL, y FLOAT NOT NULL, z FLOAT NOT NULL,
+  radius FLOAT NOT NULL,
+  ships TINYINT UNSIGNED NOT NULL,
+  respawn_seconds INT UNSIGNED NOT NULL,
+  PRIMARY KEY (id),
+  KEY zone (zone)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+""")
+    print("REPLACE INTO ship_kits (kit, chassis, model, device_model, device_name, name_file, name_key, hull, radius, certificate, hyperdrive) VALUES\n  %s;\n" % ",\n  ".join(kits))
+    print("REPLACE INTO ship_kit_parts (%s) VALUES\n  %s;\n" % (", ".join(PART_COLUMNS), ",\n  ".join(parts)))
+    print("REPLACE INTO space_npcs (kit, side, enemy, sight, experience, min_credits, max_credits) VALUES\n  %s;\n" % ",\n  ".join(npcs))
+    print("DELETE FROM space_spawns;\nINSERT INTO space_spawns (zone, kit, x, y, z, radius, ships, respawn_seconds) VALUES\n  %s;" % ",\n  ".join(spawns))
+
+
+if __name__ == "__main__":
+    main()

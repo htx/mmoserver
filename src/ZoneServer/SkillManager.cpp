@@ -1327,7 +1327,9 @@ void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* pla
         }
 
         // Nobody has the lightsaber and Jedi types from the start (restrictedXpType): the first kill brings them.
-        const bool newType = xpType >= XpType_combat_meleespecialize_onehandlightsaber && xpType <= XpType_jedi_general
+        // It is the same with a pilot's.
+        const bool newType = ((xpType >= XpType_combat_meleespecialize_onehandlightsaber && xpType <= XpType_jedi_general)
+                              || xpType == XpType_space_combat_general)
                              && !playerObject->checkXpType(xpType);
         if (newType)
         {
