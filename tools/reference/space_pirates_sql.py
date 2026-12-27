@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Write NPCs' ships and where they are (migration 283_space_pirates.sql).
+"""Write NPCs' ships and where they are (migration 283_space_pirates.sql), and what is seen on them (285_ship_looks.sql).
 
     python3 -I tools/reference/space_pirates_sql.py <extracted folder> > mmoserverdb/migrations/283_space_pirates.sql
+    python3 -I tools/reference/space_pirates_sql.py <extracted folder> looks > mmoserverdb/migrations/285_ship_looks.sql
 
 <extracted folder> has the client's datatables/space (`tools/client/tre.py extract`). From the client: which ships there are, in five
 strengths ("tier1" to "tier5"), their names, and the asteroid fields they hide at. Reconstructed, our own choice: what the ships are
@@ -88,11 +89,76 @@ def fields(folder, space):
     return found
 
 
+# What is seen of a ship besides its hull, the best first of those its kind has a model for: our own choice.
+ENGINES = {1: ("eng_incom_fusialthrust",), 3: ("eng_novaldex_eventhorizon",)}
+BOOSTERS = {1: ("bst_mk1",), 3: ("bst_mk3",)}
+WEAPONS = {1: ("wpn_light_blaster", "wpn_incom_blaster"), 2: ("wpn_medium_blaster", "wpn_incom_blaster"), 3: ("wpn_heavy_blaster", "wpn_incom_quad_blaster"),
+           4: ("wpn_advanced_blaster", "wpn_incom_quad_blaster")}
+SLOTS = {1: ("engine", ENGINES), 7: ("booster", BOOSTERS), 12: ("weapon_0", WEAPONS), 13: ("weapon_1", WEAPONS)}
+
+
+def looks(folder):
+    """A part gets the name of one that the client has a model for on this hull; some get a booster and a second gun, which nothing else depends on."""
+    chassis = {}
+    columns, rows = datatable.read(os.path.join(folder, "datatables/space/ship_chassis.iff"))
+    for row in rows:
+        chassis[str(row[0])] = dict(zip(columns, row))
+    fits = {str(row[0]): set(str(row[4]).replace(" ", "").split(",")) for row in datatable.read(os.path.join(folder, "datatables/space/ship_components.iff"))[1]}
+    names, more = [], []
+    for kind, tier in sorted({(kind, tier) for _, there in SPACES.values() for kind, tier, _, _ in there}):
+        hull = "%s_tier%d" % (KINDS[kind][0], tier)
+        columns, rows = datatable.read(os.path.join(folder, "datatables/space/ship_chassis_%s.iff" % hull))
+        models = {str(row[0]): dict(zip(columns, row)) for row in rows}
+        kit = "%s_tier%d" % (kind, tier)
+        for slot, (name, choice) in SLOTS.items():
+            room = str(chassis[hull][name])
+            seen = [p for p in models if models[p][name] and room in fits.get(p, ())] if room else []
+            wanted = [p for t in sorted(choice, reverse=True) if t <= tier for p in choice[t]]
+            part = next((p for p in wanted + seen if p in seen), None)
+            if slot == 12 and not part:                                     # a TIE's guns are part of its hull: what colour they shoot
+                part = choice[min(tier, 4)][0] + "_green"
+            if part and slot in (1, 12):
+                names.append("(%s, %d, %s)" % (text(kit), slot, text(part)))
+            elif part:
+                more.append("(%s, %d, %s, %d)" % (text(kit), slot, text(part), 12 if "wpn_0" in fits[part] else 1))
+    print("""-- What is seen of a ship besides its hull: the client has a model for a part only on the hulls that it knows it on
+-- (datatables/space/ship_chassis_<hull>.iff). The first ship of the freelance pilots had the names of a TIE fighter's parts and flew
+-- without engine, booster and gun; NPCs' ships had names for "any" part, which most hulls don't know either. Written by
+-- tools/reference/space_pirates_sql.py: edit that, not this. Which part of those that are known is our own choice.
+--
+-- Needs migration 283. Safe to run twice; players' ships are mended too. What parts are worth stays as it is.
+USE swganh;
+
+UPDATE ship_kit_parts SET component = REPLACE(component, '_tiefighter_basic', '_z95_basic') WHERE kit = 'basic_hutt_light';
+UPDATE ship_parts p INNER JOIN ships s ON (s.id = p.ship_id) SET p.component = REPLACE(p.component, '_tiefighter_basic', '_z95_basic') WHERE s.kit = 'basic_hutt_light';
+
+DROP TEMPORARY TABLE IF EXISTS seen;
+CREATE TEMPORARY TABLE seen (kit VARCHAR(40) NOT NULL, slot TINYINT UNSIGNED NOT NULL, component VARCHAR(64) NOT NULL, PRIMARY KEY (kit, slot)) DEFAULT CHARSET=utf8;
+INSERT INTO seen (kit, slot, component) VALUES
+  %s;
+UPDATE ship_kit_parts p INNER JOIN seen n ON (n.kit = p.kit AND n.slot = p.slot) SET p.component = n.component;
+DROP TEMPORARY TABLE seen;
+
+-- Boosters, and second guns or launchers where the hull has a place for them: as strong as the engine and the first gun. NPCs shoot with the second gun
+-- when the first doesn't work any more; they use neither boosters nor launchers.
+DROP TEMPORARY TABLE IF EXISTS more;
+CREATE TEMPORARY TABLE more (kit VARCHAR(40) NOT NULL, slot TINYINT UNSIGNED NOT NULL, component VARCHAR(64) NOT NULL, as_slot TINYINT UNSIGNED NOT NULL, PRIMARY KEY (kit, slot)) DEFAULT CHARSET=utf8;
+INSERT INTO more (kit, slot, component, as_slot) VALUES
+  %s;
+REPLACE INTO ship_kit_parts (kit, slot, component, armor, hits, energy, mass, min_damage, max_damage, on_shields, on_armor, shot_energy, shot_seconds)
+  SELECT m.kit, m.slot, m.component, p.armor, p.hits, 0, 900, p.min_damage, p.max_damage, p.on_shields, p.on_armor, p.shot_energy, p.shot_seconds
+    FROM more m INNER JOIN ship_kit_parts p ON (p.kit = m.kit AND p.slot = m.as_slot);
+DROP TEMPORARY TABLE more;""" % (",\n  ".join(names), ",\n  ".join(more)))
+
+
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         print(__doc__)
         sys.exit(1)
     folder = sys.argv[1]
+    if sys.argv[2:] == ["looks"]:
+        looks(folder)
+        return
     stations = {}
     for space, _ in SPACES.values():
         columns, rows = datatable.read(os.path.join(folder, "datatables/space/spacestation/%s.iff" % space))

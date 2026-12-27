@@ -34,6 +34,8 @@ A pilot flies for one side only; members of the other faction are not taken. Who
   that crashed counts as gone after a minute.
 - **Flying** is the client's: it knows its ship's engine and says about five times a second where the ship is. The zone tells everybody within 4 km, and puts back who is further
   on than his engine allows. A damaged engine is slower, a dead one stands.
+- **What is seen of a ship** besides its hull is its parts, by their names: the client has a model for a part only on the hulls it knows it on (`datatables/space/ship_chassis_<hull>.iff`).
+  A name that isn't in that hull's table is flown without a word, and without an engine to be seen (migration 285).
 - **The starter ships** have no hyperdrive and can't be changed: the client itself says so.
 - **Stations** let people land at each starport of their planet and mend a quarter, half, three quarters or all of the damage. Dantooine's and Dathomir's say themselves that they can't do everything.
 - **`/escapePod yes`** brings the pilot home after 30 seconds.
@@ -70,6 +72,7 @@ Experience (Starship Combat) goes to everybody by his share of the damage, the c
 | chassis, what fits into them, parts, bolts, commands | the client: `datatables/space`, `datatables/command` (migration 280, `tools/client/ships_sql.py`) |
 | stations' places, asteroid fields, names of ships | the client: `datatables/space/spacestation`, `asteroidfield`, `string/en/space` |
 | what stations and trainers say | the client: `string/en/conversation/station_*.stf`, `*_trainer_1.stf`; **who says which line when is reconstructed** (migration 282, `tools/reference/space_talks_sql.py`) |
+| which models a hull shows for its parts | the client: `datatables/space/ship_chassis_<hull>.iff` (migration 285, `tools/reference/space_pirates_sql.py <folder> looks`); which of those a pirate has is our own choice |
 | starter ships for free, one for each side; the way into space and back; parked ships | the client: `string/en/kb/kb_space_d.stf`, `ui_shipchoose.stf`, `space/space_interaction.stf` |
 | who the trainers are and where | the server had them already; swganh wiki, pages of the three pilot professions |
 | how a hit is worked out | SWG wiki, "Jump to Lightspeed basics" |

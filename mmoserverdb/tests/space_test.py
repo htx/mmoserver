@@ -24,6 +24,7 @@ QUESTIONS = {
     "ships that can fly and shoot": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE (SELECT COUNT(*) FROM ship_kit_parts p WHERE p.kit = k.kit AND ((p.slot = 0 AND p.output > 0)"
                                     " OR (p.slot = 1 AND p.speed > 0 AND p.yaw > 0) OR (p.slot = 12 AND p.max_damage >= p.min_damage AND p.min_damage > 0))) <> 3",
     "reactors that are enough": "SELECT COUNT(*) = 0 FROM (SELECT SUM(energy) > SUM(output) AS bad FROM ship_kit_parts GROUP BY kit) v WHERE bad",
+    "engines and guns that the client has a model for": "SELECT COUNT(*) = 0 FROM ship_kit_parts WHERE (slot IN (1, 12) AND component LIKE '%%\\_generic') OR (kit = 'basic_hutt_light' AND component NOT LIKE '%%z95\\_basic')".replace("%%", "%"),
     "certificates that a skill brings": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE k.certificate <> '' AND NOT EXISTS (SELECT 1 FROM skillcommands c INNER JOIN skills_skillcommands s ON (s.skillcommand_id = c.id) WHERE c.name = k.certificate)",
     "ten stations in space, each above another planet": "SELECT COUNT(*) = 10 AND COUNT(DISTINCT lands_on) = 10 AND SUM(p.name LIKE 'space\\_%') = 10 AND SUM(q.planet_id < 10) = 10 FROM space_stations s"
                                                         " INNER JOIN planet p ON (p.planet_id = s.zone) INNER JOIN planet q ON (q.planet_id = s.lands_on)",
