@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "Common/ShipOrdnance.h"
 #include "Common/ShipRules.h"
 #include "Utils/typedefs.h"
 
@@ -96,10 +97,20 @@ public:
     {
         std::string		name, fits;
         int				level = 0;		// the certificate it needs
+        int				ordnance = 0;	// common::ShipPart::Ordnance
     };
     const Component*		componentOf(Object* thing) const;	// null: that is none
     bool					handleInstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
     bool					handleUninstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+
+    // A pack of missiles or countermeasures into its launcher (docs/SPACE.md, "Missiles").
+    struct Ammunition
+    {
+        std::string		launcher;		// ship_components.name
+        float			onShields, onArmor;
+    };
+    const Ammunition*		ammunitionOf(Object* thing) const;	// null: that is none
+    bool					handleLoad(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
 
     // What a chassis dealer deals with, out of an inventory (docs/SPACE.md, "Dealers").
     struct Goods
@@ -148,6 +159,9 @@ public:
     // To a point of the client's galaxy map.
     bool					handleHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
     bool					handleAbortHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+
+    bool					handleBooster(Object* object, bool on);
+    bool					handleWings(Object* object, bool open);
 
     struct Station
     {
@@ -204,6 +218,8 @@ private:
         Jump				jump;
         uint64				driveReadyAt = 0;
         uint64				leftAloneUntil = 0;	// Kind::pause
+        uint64				targetSince = 0;	// how long he has had his target
+        uint64				boosterOffAt = 0;	// it can't be lit again at once, and the ship is still fast for a while
 
         // Nobody can do anything to him, nor he to anybody.
         bool				isAway() const { return rescueAt || jump.gone; }
@@ -235,6 +251,7 @@ private:
         int					attackers = 0;	// so many of them at most attack a player at a time; 0: all who see him
         float				spread = 0;		// how much they miss by (radians)
         uint64				pause = 0;		// ms: so long they leave him alone who has destroyed one of them
+        float				counterPercent = 0;	// how often it throws countermeasures at a missile
     };
     struct Npc
     {
@@ -249,6 +266,8 @@ private:
         uint64				until = 0, told = 0, fired = 0, goneAt = 0;
         float				speed = 0;
         std::map<uint64, float>	hurtBy;		// players, points
+        uint64				lockedSince = 0;	// its enemy is before its launcher
+        uint64				launched = 0, thrown = 0, throwsAt = 0;
     };
     // A bolt on its way.
     struct Shot
@@ -258,6 +277,19 @@ private:
         uint64				shooter = 0;	// the ship
         uint64				player = 0;		// 0: an NPC
         common::ShipPart	weapon;
+        int					aimedAt = 0;
+    };
+
+    // A missile on its way (SpaceOrdnance.cpp). It is with its target when its time is up, wherever that is then.
+    struct Missile
+    {
+        uint32				id;
+        uint64				shooter, target;	// ships
+        uint64				player = 0;			// who has launched it; 0: an NPC
+        common::ShipPart	weapon;
+        common::MissileKind	kind;
+        glm::vec3			from = glm::vec3(0);
+        uint64				arrives = 0;
         int					aimedAt = 0;
     };
 
@@ -283,6 +315,16 @@ private:
     void					_shoot(ShipObject* ship, uint64 player, int slot, const glm::vec3& from, const glm::vec3& way, int aimedAt, float late);
     void					_hit(ShipObject* ship, const Shot& shot);
     void					_destroyed(Npc& npc);
+    void					_loadOrdnance();
+    ShipObject*				_shipById(uint64 id);		// one that can be hit
+    void					_fireMissile(Flyer& flyer, int slot, int aimedAt, uint64 now);
+    void					_launch(ShipObject* ship, uint64 player, ShipObject* target, int slot, int aimedAt);
+    void					_throw(ShipObject* ship, int slot);
+    void					_missiles(uint64 now);
+    void					_ordnance(Npc& npc, ShipObject* enemy, uint64 now);
+    void					_missileEnds(const Missile& missile, uint64 thrower, int countermeasure, ShipMissileEnd what);
+    void					_setBooster(Flyer& flyer, bool on);
+    void					_setWings(ShipObject* ship, bool open);
     void					_findPart(PlayerObject* player, int level);
     void					_recharge(float seconds);
     void					_rescue(Flyer& flyer);
@@ -332,6 +374,10 @@ private:
     std::vector<std::unique_ptr<Haunt>>	mHaunts;
     std::map<uint64, Npc>	mNpcs;								// by ship
     std::vector<Shot>		mShots;
+    std::map<std::string, Ammunition>	mAmmunition;			// packs, by model
+    std::map<int, common::MissileKind>	mMissileKinds;
+    std::vector<Missile>	mMissiles;
+    uint32					mLastMissile = 0;
     uint64					mLastRecharge = 0;
     uint16					mLastNumber = 0;
     uint64					mLastLook = 0, mLastProcess = 0;

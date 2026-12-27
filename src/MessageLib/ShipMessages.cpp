@@ -109,13 +109,22 @@ template <typename T> bool give(char* bytes, T value)
 
 bool isWeapon(int slot) { return slot >= common::ShipSlot_Weapon0 && slot <= common::ShipSlot_Weapon7; }
 
-// bit 0: works not at all
-uint32 flagsOf(const common::ShipPart& part) { return part.works() || part.maxHits <= 0 ? 0 : 1; }
+// bit 0: works not at all, bit 2: it is on
+uint32 flagsOf(const ShipObject& ship, int slot, const common::ShipPart& part)
+{
+    return (part.works() || part.maxHits <= 0 ? 0 : 1) | (slot == common::ShipSlot_Booster && ship.body().boosts ? 4 : 0);
+}
+
+// what is in a launcher: now, at most, which kind
+uint32 ammunition(const common::ShipPart& part, uint16 field) { return static_cast<uint32>(field == 14 ? part.ammo : field == 15 ? part.maxAmmo : part.ammoKind); }
 
 const std::string kNoSide;
 
 // the client's "conversable" among an object's options: it can be hailed
 const uint32 kConversable = 0x8;
+// and that its wings are open
+const uint32 kWingsOpen = 0x4000;
+uint32 conditionOf(const ShipObject& ship) { return (ship.voice() ? kConversable | 1 : 1) | (ship.areWingsOpen() ? kWingsOpen : 0); }
 
 }  // namespace
 
@@ -149,7 +158,7 @@ std::string shipCommon(const ShipObject& ship)
     d.add<uint16>(22);
     d.add<float>(1).text(ship.nameFile()).add<uint32>(0).text(ship.nameKey()).wide(ship.customName());
     d.add<uint32>(1).text("").empty();
-    d.add<uint32>(ship.voice() ? kConversable | 1 : 1).add<uint32>(0).add<uint32>(0).add<uint32>(100).add<uint8>(1);
+    d.add<uint32>(conditionOf(ship)).add<uint32>(0).add<uint32>(0).add<uint32>(100).add<uint8>(1);
 
     d.add<float>(1.1f);     // how much it slides in turns
     d.add<float>(b.hull).add<float>(b.maxHull).add<uint32>(ship.chassisCrc());
@@ -157,7 +166,7 @@ std::string shipCommon(const ShipObject& ship)
     d.slots(ship, 3, 16, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
     d.slots(ship, 3, 17, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
     d.slots(ship, 3, 18, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxHits); });
-    d.slots(ship, 3, 19, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+    d.slots(ship, 3, 19, [&ship] (int slot, const common::ShipPart& p, char* to) { return give(to, flagsOf(ship, slot, p)); });
     d.add<float>(b.maxShield[0]).add<float>(b.maxShield[1]);
     return d.data();
 }
@@ -221,7 +230,7 @@ std::string shipOwner(const ShipObject& ship)
     d.slots(ship, 1, 13, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotSeconds); });
     for (uint16 i = 14; i < 17; ++i)    // ammunition: now, most, which kind
     {
-        d.slots(ship, 1, i, [] (int s, const common::ShipPart&, char* to) { return isWeapon(s) && give(to, uint32(0)); });
+        d.slots(ship, 1, i, [i] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, ammunition(p, i)); });
     }
     d.add<float>(b.maxMass).add<float>(b.shieldRecharge).add<float>(b.maxCapacitor).add<float>(b.capacitorRecharge);
     d.add<float>(f.acceleration).add<float>(f.braking);
@@ -229,8 +238,9 @@ std::string shipOwner(const ShipObject& ship)
     d.add<float>(f.engineTurn.y).add<float>(f.engineTurn.x).add<float>(f.engineTurn.z);
     d.add<float>(f.engineSpeed);
     d.add<float>(b.reactor);
-    // the booster, the droid interface and its droid, the cargo: 12 numbers
-    for (int i = 0; i < 12; ++i) d.add<uint32>(0);
+    d.add<float>(b.maxBooster).add<float>(b.boosterRecharge).add<float>(b.boosterUse).add<float>(b.boosterGain).add<float>(b.boosterSpeed).add<float>(b.commandSpeed);
+    // the droid and the cargo: 6 numbers
+    for (int i = 0; i < 6; ++i) d.add<uint32>(0);
     return d.data();
 }
 
@@ -240,7 +250,7 @@ std::string shipPilot(const ShipObject& ship)
     const common::ShipBody& b = ship.body();
     Body d;
     d.add<uint16>(6);
-    d.add<float>(b.mass()).add<float>(1).add<float>(b.capacitor).add<float>(0);
+    d.add<float>(b.mass()).add<float>(1).add<float>(b.capacitor).add<float>(b.booster);
     d.empty().empty();
     return d.data();
 }
@@ -314,7 +324,29 @@ void MessageLib::sendShipChange(ShipObject* ship, ShipChange what, const PlayerO
         d.add<uint16>(12).add<float>(b.hull);
         d.change(*ship, 3, 16, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
         d.change(*ship, 3, 17, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
-        d.change(*ship, 3, 19, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+        d.change(*ship, 3, 19, [ship] (int s, const common::ShipPart& p, char* to) { return give(to, flagsOf(*ship, s, p)); });
+        break;
+
+    case ShipChange_Switched:
+        package = 3;
+        d.add<uint16>(1);
+        d.change(*ship, 3, 19, [ship] (int s, const common::ShipPart& p, char* to) { return give(to, flagsOf(*ship, s, p)); });
+        break;
+
+    case ShipChange_Wings:
+        package = 3;
+        d.add<uint16>(1).add<uint16>(6).add<uint32>(conditionOf(*ship));
+        break;
+
+    case ShipChange_Booster:
+        package = 4;
+        d.add<uint16>(1).add<uint16>(3).add<float>(b.booster);
+        break;
+
+    case ShipChange_Ammunition:
+        package = 1;
+        d.add<uint16>(1);
+        d.change(*ship, 1, 14, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, ammunition(p, 14)); });
         break;
 
     case ShipChange_Capacitor:
@@ -357,7 +389,7 @@ void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObje
     common.change(*ship, 3, 16, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
     common.change(*ship, 3, 17, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
     common.change(*ship, 3, 18, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxHits); });
-    common.change(*ship, 3, 19, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+    common.change(*ship, 3, 19, [ship] (int s, const common::ShipPart& p, char* to) { return give(to, flagsOf(*ship, s, p)); });
     common.add<uint16>(20).add<float>(b.maxShield[0]).add<uint16>(21).add<float>(b.maxShield[1]);
     send(3, common);
 
@@ -370,7 +402,7 @@ void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObje
     send(6, shared);
 
     Body owner;
-    owner.add<uint16>(weapon ? 26 : 17);
+    owner.add<uint16>(weapon ? 32 : 23);
     owner.change(*ship, 1, 2, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
     owner.change(*ship, 1, 3, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
     owner.change(*ship, 1, 4, [] (int, const common::ShipPart& p, char* to) { return give(to, p.energy); });
@@ -385,17 +417,19 @@ void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObje
         owner.change(*ship, 1, 13, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotSeconds); });
         for (uint16 field = 14; field <= 16; ++field)
         {
-            owner.change(*ship, 1, field, [] (int s, const common::ShipPart&, char* to) { return isWeapon(s) && give(to, uint32(0)); });
+            owner.change(*ship, 1, field, [field] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, ammunition(p, field)); });
         }
     }
     const float numbers[] = {b.shieldRecharge, b.maxCapacitor, b.capacitorRecharge, f.acceleration, f.braking, f.turnAcceleration.y, f.turnAcceleration.x, f.turnAcceleration.z,
                              f.engineTurn.y, f.engineTurn.x, f.engineTurn.z, f.engineSpeed};
     for (uint16 i = 0; i < 12; ++i) owner.add<uint16>(18 + i).add<float>(numbers[i]);
     owner.add<uint16>(30).add<float>(b.reactor);
+    const float booster[] = {b.maxBooster, b.boosterRecharge, b.boosterUse, b.boosterGain, b.boosterSpeed, b.commandSpeed};
+    for (uint16 i = 0; i < 6; ++i) owner.add<uint16>(31 + i).add<float>(booster[i]);
     send(1, owner);
 
     Body pilot;
-    pilot.add<uint16>(2).add<uint16>(0).add<float>(b.mass()).add<uint16>(2).add<float>(b.capacitor);
+    pilot.add<uint16>(3).add<uint16>(0).add<float>(b.mass()).add<uint16>(2).add<float>(b.capacitor).add<uint16>(3).add<float>(b.booster);
     send(4, pilot);
 }
 
@@ -494,6 +528,42 @@ void MessageLib::sendShipHit(uint64 shipId, const common::ShipHitEffect& effect,
     mMessageFactory->addUint32(effect.what);
     mMessageFactory->addFloat(effect.now);
     mMessageFactory->addFloat(effect.before);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+// A missile is on its way: the clients fly it themselves, for so many seconds.
+void MessageLib::sendMissile(uint32 id, uint64 shooter, uint64 at, const glm::vec3& from, const glm::vec3& to, uint32 seconds, const common::ShipPart& launcher, int weapon, int aimedAt, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opCreateMissileMessage);
+    mMessageFactory->addUint32(id);
+    mMessageFactory->addUint64(shooter);
+    mMessageFactory->addUint64(at);
+    for (float v : {from.x, from.y, from.z, to.x, to.y, to.z}) mMessageFactory->addFloat(v);
+    mMessageFactory->addUint32(seconds);
+    mMessageFactory->addUint32(static_cast<uint32>(launcher.ammoKind));
+    mMessageFactory->addUint32(static_cast<uint32>(weapon));
+    mMessageFactory->addUint32(static_cast<uint32>(aimedAt));
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+// What became of one: with countermeasures the ship that has thrown them and their kind, otherwise 0 for both.
+void MessageLib::sendMissileEnd(uint32 id, uint64 shipId, uint32 countermeasure, ShipMissileEnd what, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opUpdateMissileMessage);
+    mMessageFactory->addUint32(id);
+    mMessageFactory->addUint64(shipId);
+    mMessageFactory->addUint32(countermeasure);
+    mMessageFactory->addUint32(what);
     target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
 }
 

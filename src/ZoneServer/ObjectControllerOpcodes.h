@@ -367,6 +367,11 @@ enum object_controller_generic_functions
     opOCHyperspace						= 0x85F5997C,
     opOCAbortHyperspace					= 0xF258A016,
     opOCUninstallShipComponent			= 0x44449488,
+    opOCInsertItemIntoShipComponentSlot	= 0x67CF2A82,	// a pack into a launcher
+    opOCBoosterOn						= 0xB1673D93,
+    opOCBoosterOff						= 0x535E8BF5,
+    opOCOpenWings						= 0xBF3B2423,
+    opOCCloseWings						= 0x9B331451,
     opHarvesterActivate					= 0xCE645C94,
     opHarvesterDeActivate				= 0x2C61CB03,
     opDiscardHopper						= 0xC89B9E26,

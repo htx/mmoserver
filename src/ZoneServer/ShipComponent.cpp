@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 
 #include "PlayerObject.h"
+#include "SpaceManager.h"
 #include "WorldManager.h"
 #include "ZoneOpcodes.h"
 
@@ -74,6 +75,10 @@ const Line kLines[] = {
     {"booster_acceleration", "ship_component_booster_acceleration", 1, 1},
     {"booster_speed", "ship_component_booster_speed_maximum", 1, 1},
     {"droid_command_speed", "ship_component_droidinterface_speed", 1, 1},
+    {"fltmaxammo", "ship_component_weapon_ammo", 1, 0},
+    {"fltrefirerate", "ship_component_weapon_refire_rate", 0.001, 3},
+    {"fltmineffectiveness", "chaff_effectiveness_min", 1, 1},
+    {"fltmaxeffectiveness", "chaff_effectiveness_max", 1, 1},
     {"hp", "chassishitpoints", 1, 1},
     {"massmax", "chassismassmax", 1, 1},
 };
@@ -116,9 +121,27 @@ void ShipComponent::sendAttributes(PlayerObject* player)
     };
     left("armorhpmax", "ship_part_armor", "ship_component_armor");
     left("hitpointsmax", "ship_part_hits", "ship_component_hitpoints");
-    if(hasAttribute("damage_min") && hasAttribute("damage_max"))
+    const SpaceManager::Component* component = gSpaceManager->componentOf(this);
+    if(hasInternalAttribute("ship_part_ammo"))
     {
-        lines.push_back({"ship_component_weapon_damage", number(value("damage_min"), 1) + "-" + number(value("damage_max"), 1)});
+        lines.push_back({"ship_component_weapon_ammo", number(atof(getInternalAttribute<std::string>("ship_part_ammo").c_str()), 0)});
+    }
+    const char* least = hasAttribute("damage_min") ? "damage_min" : "fltmindamage";
+    const char* most = hasAttribute("damage_max") ? "damage_max" : "fltmaxdamage";
+    if(hasAttribute(least) && hasAttribute(most) && component && component->ordnance == common::ShipPart::Countermeasures)
+    {
+        lines.push_back({"chaff_effectiveness_min", number(value(least), 1)});
+        lines.push_back({"chaff_effectiveness_max", number(value(most), 1)});
+    }
+    else if(hasAttribute(least) && hasAttribute(most))
+    {
+        lines.push_back({"ship_component_weapon_damage", number(value(least), 1) + "-" + number(value(most), 1)});
+    }
+    const SpaceManager::Ammunition* ammunition = gSpaceManager->ammunitionOf(this);
+    if(ammunition && ammunition->onShields > 0)
+    {
+        lines.push_back({"ship_component_weapon_effectiveness_shields", number(ammunition->onShields, 3)});
+        lines.push_back({"ship_component_weapon_effectiveness_armor", number(ammunition->onArmor, 3)});
     }
     for(const Line& line : kLines)
     {
@@ -132,7 +155,7 @@ void ShipComponent::sendAttributes(PlayerObject* player)
     {
         const BString name = gWorldManager->getAttributeKey(key);
         bool isShown = false;
-        for(const char* other : {"armorhpmax", "hitpointsmax", "damage_min", "damage_max"})
+        for(const char* other : {"armorhpmax", "hitpointsmax", "damage_min", "damage_max", "fltmindamage", "fltmaxdamage"})
         {
             isShown |= name.getCrc() == BString(other).getCrc();
         }

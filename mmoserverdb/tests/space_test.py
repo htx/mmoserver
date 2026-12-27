@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of space (migrations 280 to 296, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+"""Tests that everything of space (migrations 280 to 298, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
 sf_ShipComeHome do. Leaves nothing behind.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -8,6 +8,7 @@ sf_ShipComeHome do. Leaves nothing behind.
 Needs PyMySQL (as the portal does).
 """
 import argparse
+import json
 import os
 import sys
 
@@ -64,6 +65,12 @@ QUESTIONS = {
     "the commands for hyperspace": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('hyperspace', 'aborthyperspace')",
     "light hulls turn better than heavy ones": "SELECT MIN(turn_share) = 1 AND ROUND(MAX(turn_share), 2) = 1.6 AND SUM(kit LIKE 'prototype%' AND turn_share BETWEEN 1.59 AND 1.61) = 3 FROM ship_kits WHERE gain > 0",
     "the weakest come one at a time, the others as they like": "SELECT SUM(attackers <> (kit LIKE '%tier1')) = 0 AND SUM(kit LIKE '%tier1' AND spread > 0.03 AND pause_seconds > 0) = SUM(kit LIKE '%tier1') FROM space_npcs",
+    "19 packs, each with its launcher and its schematic": "SELECT COUNT(*) = 19 AND SUM(c.ordnance = IF(a.on_shields > 0, 1, 2)) = 19 AND SUM(t.id IS NOT NULL) = 19 FROM ship_ammunition a INNER JOIN ship_components c ON (c.name = a.launcher) LEFT JOIN item_types t ON (t.object_string = a.model)",
+    "every missile's kind is there": "SELECT (SELECT COUNT(*) FROM ship_ammunition a LEFT JOIN ship_missiles m ON (m.id = a.kind) WHERE a.on_shields > 0 AND m.id IS NULL) + (SELECT COUNT(*) FROM ship_kit_parts p INNER JOIN ship_components c ON (c.name = p.component AND c.ordnance = 1) LEFT JOIN ship_missiles m ON (m.id = p.ammo_kind) WHERE p.ammo > 0 AND m.id IS NULL) = 0",
+    "the weakest launch nothing, others do": "SELECT SUM(p.kit LIKE '%tier1' AND p.ammo > 0) = 0 AND SUM(p.ammo > 0 AND c.ordnance = 1) >= 10 AND SUM(p.ammo > 0 AND c.ordnance = 2) >= 4 AND SUM(p.ammo > 0 AND (p.max_damage <= 0 OR p.shot_seconds <= 0)) = 0 FROM ship_kit_parts p INNER JOIN ship_components c ON (c.name = p.component AND c.ordnance > 0)",
+    "launchers' schematics have values": "SELECT COUNT(*) = 0 FROM draft_schematics d INNER JOIN draft_weights w ON (w.id = d.weightsbatch_id) LEFT JOIN draft_craft_batches b ON (b.id = w.craft_batch_id) WHERE d.object_string LIKE '%/space/weapon/missile/%' AND b.id IS NULL",
+    "X-wing and B-wing have wings that open": "SELECT SUM(wing_speed IS NOT NULL) >= 4 AND SUM(wing_speed IS NOT NULL AND chassis NOT REGEXP 'xwing|bwing') = 0 FROM ship_kits",
+    "boosters burn, droid interfaces have a speed": "SELECT SUM(slot = 7 AND store > 0 AND consumption <= 0) + SUM(slot = 8 AND command_speed <= 0) = 0 FROM ship_kit_parts",
     "the commands for parts": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('installShipComponent', 'uninstallShipComponent')",
 }
 NOBODY = 987654321012  # no character has this number
@@ -109,6 +116,22 @@ def main():
     check("in again as it was", ask("SELECT sf_ShipPartInstall(%s, 12, %s, %s)", first, gun, NOBODY) == 1 and before == ask(
         "SELECT CONCAT_WS(' ', component, ROUND(armor), ROUND(hits), ROUND(hits_now), energy, mass, min_damage, max_damage, ROUND(on_shields, 3), shot_energy, ROUND(shot_seconds, 3)) FROM ship_parts WHERE ship_id = %s AND slot = 12", first))
     check("and the same thing when it is taken out once more", ask("SELECT sf_ShipPartUninstall(%s, 12, %s)", first, NOBODY) == gun)
+    # a launcher, its pack, and out and in again with what is in it
+    def make(name, **lines):
+        return ask("SELECT sf_LootedItemCreate(26, (SELECT id FROM item_types WHERE object_string = %s), %s, '', 0, 0, '', %s)", "object/tangible/ship/crafted/weapon/missile/shared_%s.iff" % name, NOBODY,
+                   json.dumps([{"name": key, "value": str(value)} for key, value in lines.items()]))
+    tube = make("wpn_launcher_proton_mk1", hitpointsmax=150, armorhpmax=75, mass=900)
+    pack = make("wpn_proton_missile_mk1", fltmindamage=600, fltmaxdamage=1100, fltmaxammo=9.6, fltrefirerate=5000)
+    other = make("wpn_seismic_missile_mk1", fltmaxdamage=1100, fltmaxammo=9)
+    loaded = "SELECT CONCAT_WS(' ', ammo, ammo_most, ammo_kind, min_damage, max_damage, on_shields, on_armor, shot_seconds) FROM ship_parts WHERE ship_id = %s AND slot = 13"
+    check("a launcher, empty", ask("SELECT sf_ShipPartInstall(%s, 13, %s, %s)", first, tube, NOBODY) == 1 and ask(loaded, first) == "0 0 0 0 0 0 0 0")
+    check("not another's pack", ask("SELECT sf_ShipAmmoLoad(%s, 13, %s, %s)", first, other, NOBODY) == 0)
+    check("its pack, which is gone then", ask("SELECT sf_ShipAmmoLoad(%s, 13, %s, %s)", first, pack, NOBODY) == 10 and ask(loaded, first) == "10 10 5 600 1100 0.5 0.5 5"
+          and ask("SELECT COUNT(*) FROM items WHERE id = %s", pack) == 0)
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE ship_parts SET ammo = 3 WHERE ship_id = %s AND slot = 13", (first,))
+    check("out and in again with what is left", ask("SELECT sf_ShipPartUninstall(%s, 13, %s)", first, NOBODY) == tube and ask("SELECT sf_ShipPartInstall(%s, 13, %s, %s)", first, tube, NOBODY) == 1
+          and ask(loaded, first) == "3 10 5 600 1100 0.5 0.5 5")
     ask("SELECT 1 FROM ships WHERE id = %s FOR UPDATE", first)
     with connection.cursor() as cursor:
         cursor.execute("UPDATE ships SET flies = 20 WHERE id = %s", (first,))

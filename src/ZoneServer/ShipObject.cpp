@@ -80,6 +80,7 @@ void ShipObject::addRow(sql::ResultSet* row)
         mBody.maxMass = number("max_mass");
         mIsStarter = row->getInt("starter") != 0;
         mHasHyperdrive = row->getInt("hyperdrive") != 0;
+        mWingSpeed = row->isNull("wing_speed") ? 0 : number("wing_speed");
         // how a hull turns and gains speed is its own, how fast it is, its engine's
         mFlight.acceleration	= number("gain");
         mFlight.braking			= number("brake");
@@ -139,6 +140,18 @@ void ShipObject::addRow(sql::ResultSet* row)
         mBody.capacitorRecharge	= number("recharge");
         break;
 
+    case common::ShipSlot_DroidInterface:
+        mBody.commandSpeed		= number("command_speed");
+        break;
+
+    case common::ShipSlot_Booster:
+        mBody.maxBooster		= mBody.booster = number("store");
+        mBody.boosterRecharge	= number("recharge");
+        mBody.boosterUse		= number("consumption");
+        mBody.boosterSpeed		= number("speed");
+        mBody.boosterGain		= number("acceleration");
+        break;
+
     default:
         break;
     }
@@ -153,6 +166,10 @@ void ShipObject::addRow(sql::ResultSet* row)
         part.projectile		= row->isNull("projectile") ? 0 : row->getInt("projectile");
         part.reach			= row->isNull("reach") ? 0 : number("reach");
         part.boltSpeed		= row->isNull("bolt_speed") ? 0 : number("bolt_speed");
+        part.ordnance		= row->isNull("ordnance") ? 0 : row->getInt("ordnance");
+        part.ammo			= row->getInt("ammo");
+        part.maxAmmo		= row->getInt("ammo_most");
+        part.ammoKind		= row->getInt("ammo_kind");
     }
     mBody.parts[slot] = part;
     mBody.power();
@@ -178,6 +195,17 @@ ShipObject::Flight ShipObject::flight() const
     f.speed *= left;
     f.acceleration *= left;
     f.turn *= left;
+    if(mBody.boosts)
+    {
+        // what a hull makes of its engine's speed it makes of the booster's, too
+        const float burns = mBody.part(common::ShipSlot_Booster)->performance();
+        f.speed += mBody.boosterSpeed * burns * (mFlight.engineSpeed > 0 ? mFlight.speed / mFlight.engineSpeed : 1);
+        f.acceleration += mBody.boosterGain * burns;
+    }
+    if(mWingsOpen)
+    {
+        f.speed *= mWingSpeed;
+    }
     return f;
 }
 
@@ -199,7 +227,7 @@ float ShipObject::reach() const
     float furthest = 0;
     for(const auto& part : mBody.parts)
     {
-        if(part.second.works())
+        if(part.second.works() && part.second.isGun())
         {
             furthest = std::max(furthest, part.second.reach);
         }

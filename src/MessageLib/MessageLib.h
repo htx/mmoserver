@@ -78,7 +78,7 @@ class CurrentResource;
 class ConversationOption;
 class CraftingTool;
 class ActiveConversation;
-namespace common { struct Encumbrance; struct ShipMovement; struct ShipBolt; struct ShipHitEffect; }
+namespace common { struct Encumbrance; struct ShipMovement; struct ShipBolt; struct ShipHitEffect; struct ShipPart; }
 class ShipObject;
 struct ImageDesign;
 
@@ -96,6 +96,15 @@ enum ObjectUpdate
     ObjectUpdateChange		= 3
 };
 
+// what became of a missile, or that a ship throws countermeasures (sendMissileEnd)
+enum ShipMissileEnd
+{
+    ShipMissileEnd_Lost			= 0,
+    ShipMissileEnd_Hit			= 1,
+    ShipMissileEnd_Countered	= 2,
+    ShipMissileEnd_Thrown		= 3
+};
+
 // what of a ship has changed (sendShipChange)
 enum ShipChange
 {
@@ -104,7 +113,12 @@ enum ShipChange
     ShipChange_Flight,
     ShipChange_Turn,		// how well it turns at its speed
     ShipChange_Damage,
-    ShipChange_Capacitor	// only for its owner
+    ShipChange_Switched,	// what of its parts works and is on: the booster
+    ShipChange_Wings,
+    // only for its owner
+    ShipChange_Capacitor,
+    ShipChange_Booster,		// its energy
+    ShipChange_Ammunition
 };
 
 //======================================================================================================================
@@ -217,6 +231,8 @@ public:
     void				sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const;
     void				sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const;
     void				sendShipHit(uint64 shipId, const common::ShipHitEffect& effect, const glm::vec3& from, const PlayerObject* target) const;
+    void				sendMissile(uint32 id, uint64 shooter, uint64 at, const glm::vec3& from, const glm::vec3& to, uint32 seconds, const common::ShipPart& launcher, int weapon, int aimedAt, const PlayerObject* target) const;
+    void				sendMissileEnd(uint32 id, uint64 shipId, uint32 countermeasure, ShipMissileEnd what, const PlayerObject* target) const;
     void				sendDestroyShip(uint64 shipId, const PlayerObject* target) const;
     void				sendShipStatus(uint64 shipId, uint32 status, const PlayerObject* target) const;
     void				sendPlace(uint64 objectId, uint32 counter, const glm::quat& rotation, const glm::vec3& place, const PlayerObject* target) const;

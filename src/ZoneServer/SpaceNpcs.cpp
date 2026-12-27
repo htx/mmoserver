@@ -100,7 +100,7 @@ uint64 clockMs() { return Anh_Utils::Clock::getSingleton()->getLocalTime(); }
 void SpaceManager::_loadHaunts()
 {
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type, part_level, part_percent, attackers, spread, pause_seconds FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type, part_level, part_percent, attackers, spread, pause_seconds, counter_percent FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         while(row && row->next())
         {
@@ -117,6 +117,7 @@ void SpaceManager::_loadHaunts()
             kind.attackers = row->getInt(11);
             kind.spread = static_cast<float>(row->getDouble(12));
             kind.pause = row->getUInt(13) * 1000;
+            kind.counterPercent = static_cast<float>(row->getDouble(14));
         }
 
         mDatabase->executeAsyncSql("SELECT kit, x, y, z, radius, ships, respawn_seconds FROM " + g + ".space_spawns WHERE zone = " + std::to_string(mZoneId), [this] (DatabaseResult* result) {
@@ -161,8 +162,8 @@ void SpaceManager::_spawn(Haunt& haunt)
     }
 
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT k.hull, k.hull AS max_hull, k.max_mass, k.chassis, k.model, k.name_file, k.name_key, k.radius, k.starter, k.hyperdrive, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain, k.roll_gain, p.*, p.armor AS armor_now, p.hits AS hits_now,"
-        " cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed FROM " + g + ".ship_kits k"
+    mDatabase->executeAsyncSql("SELECT k.hull, k.hull AS max_hull, k.max_mass, k.chassis, k.model, k.name_file, k.name_key, k.radius, k.starter, k.hyperdrive, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain, k.roll_gain, k.wing_speed, p.*, p.armor AS armor_now, p.hits AS hits_now, p.ammo AS ammo_most,"
+        " cs.hit_weight, cs.targetable, c.ordnance, c.projectile, c.reach, c.speed AS bolt_speed FROM " + g + ".ship_kits k"
         " LEFT JOIN " + g + ".ship_kit_parts p ON p.kit = k.kit"
         " LEFT JOIN " + g + ".ship_chassis_slots cs ON cs.chassis = k.chassis AND cs.slot = p.slot"
         " LEFT JOIN " + g + ".ship_components c ON c.name = p.component"
@@ -296,6 +297,8 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
         npc.state = Npc::Returns;
         npc.enemy = 0;
     }
+    _setWings(ship, npc.state == Npc::Attacks || npc.state == Npc::Breaks);
+    _ordnance(npc, npc.enemy && there ? enemy->second.ship : nullptr, now);
 
     switch(npc.state)
     {
@@ -335,7 +338,7 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
         int slot = 0;
         for(const auto& p : ship->body().parts)
         {
-            if(p.second.works() && p.second.maxDamage > 0)
+            if(p.second.works() && p.second.isGun())
             {
                 slot = p.first;
                 weapon = &p.second;
@@ -440,6 +443,20 @@ void SpaceManager::_processBolt(Message* message, DispatchClient* client)
     const int slot = common::ShipSlot_Weapon0 + bolt.weapon;
     const ShipPart* weapon = ship->body().part(slot);
     const uint64 now = clockMs();
+    if(weapon && weapon->ordnance && !ship->body().disabled())
+    {
+        // the same message for all that a ship fires
+        if(weapon->ordnance == ShipPart::Missiles)
+        {
+            _fireMissile(*flyer, slot, bolt.aimedAt, now);
+        }
+        else if(weapon->works() && weapon->ammo > 0 && now - flyer->fired[slot] >= weapon->shotSeconds * 1000 * 0.9f)
+        {
+            flyer->fired[slot] = now;
+            _throw(ship, slot);
+        }
+        return;
+    }
     if(!weapon || !weapon->works() || weapon->maxDamage <= 0 || ship->body().disabled())
     {
         return;
@@ -690,7 +707,7 @@ void SpaceManager::_findPart(PlayerObject* player, int level)
 void SpaceManager::_recharge(float seconds)
 {
     auto recharge = [this, seconds] (ShipObject* ship) {
-        const float front = ship->body().shield[0], back = ship->body().shield[1], energy = ship->body().capacitor;
+        const float front = ship->body().shield[0], back = ship->body().shield[1], energy = ship->body().capacitor, booster = ship->body().booster;
         if(ship->body().destroyed() || !common::rechargeShip(&ship->body(), seconds))
         {
             return;
@@ -703,8 +720,26 @@ void SpaceManager::_recharge(float seconds)
         {
             gMessageLib->sendShipChange(ship, ShipChange_Capacitor, ship->pilot());
         }
+        if(ship->pilot() && booster != ship->body().booster)
+        {
+            gMessageLib->sendShipChange(ship, ShipChange_Booster, ship->pilot());
+        }
     };
-    for(auto& flyer : mFlyers) recharge(flyer.second.ship);
+    for(auto& f : mFlyers)
+    {
+        Flyer& flyer = f.second;
+        if(flyer.ship->body().boosts)
+        {
+            if(!common::burnBooster(&flyer.ship->body(), seconds))
+            {
+                const bool empty = flyer.ship->body().booster <= 0;
+                _setBooster(flyer, false);
+                gMessageLib->SendSystemMessage(OutOfBand("space/space_interaction", empty ? "booster_energy_depleted" : "booster_disabled"), flyer.player);
+            }
+            gMessageLib->sendShipChange(flyer.ship, ShipChange_Booster, flyer.player);
+        }
+        recharge(flyer.ship);
+    }
     for(auto& npc : mNpcs) recharge(npc.second.ship);
 }
 

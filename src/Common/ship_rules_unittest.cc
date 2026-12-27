@@ -215,3 +215,44 @@ TEST(ShipRulesTest, TheReactorsEnergyGoesToTheEngineFirst)
     s.power();
     EXPECT_TRUE(s.works(ShipSlot_Shield));
 }
+
+TEST(ShipRulesTest, ABoosterBurnsItsEnergyAndGetsItBack)
+{
+    ShipBody s = Fighter();
+    EXPECT_FALSE(canBoost(s));      // it has none
+    ShipPart booster;
+    booster.hits = booster.maxHits = 100;
+    s.parts[ShipSlot_Booster] = booster;
+    s.booster = s.maxBooster = 800;
+    s.boosterUse = 80;
+    s.boosterRecharge = 20;
+    EXPECT_TRUE(canBoost(s));
+
+    s.boosts = true;
+    EXPECT_TRUE(burnBooster(&s, 9));
+    EXPECT_FLOAT_EQ(80, s.booster);
+    rechargeShip(&s, 1);            // nothing comes back while it burns
+    EXPECT_FLOAT_EQ(80, s.booster);
+    EXPECT_FALSE(burnBooster(&s, 1));
+    EXPECT_FALSE(s.boosts);
+    EXPECT_FLOAT_EQ(0, s.booster);
+    EXPECT_FALSE(canBoost(s));
+    rechargeShip(&s, 3);
+    EXPECT_FALSE(canBoost(s));      // less than a second's
+    rechargeShip(&s, 1);
+    EXPECT_FLOAT_EQ(80, s.booster);
+    EXPECT_TRUE(canBoost(s));
+
+    s.boosts = true;
+    s.part(ShipSlot_Booster)->hits = 0;
+    EXPECT_FALSE(burnBooster(&s, 0.1f));
+}
+
+TEST(ShipRulesTest, ALauncherIsNoGun)
+{
+    ShipPart p;
+    p.maxDamage = 1000;
+    EXPECT_TRUE(p.isGun());
+    p.ordnance = ShipPart::Missiles;
+    EXPECT_FALSE(p.isGun());
+}

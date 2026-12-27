@@ -4462,6 +4462,22 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 257. Launchers didn't fire, boosters did nothing, wings stayed shut — all three there, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Missiles", "Boosters", "Wings", migrations 297 and 298. **ZoneServer and migrations belong together** (without them no ship is loaded).
+
+- **Missiles and countermeasures:** 14 kinds of packs with their launchers, five of countermeasures. Loaded at the starship terminal, made by shipwrights.
+- **Pirates and others from the second strength on** launch missiles and throw countermeasures.
+- **Boosters** burn about ten seconds, **wings** of X-wing and B-wing open.
+- **The Mark I Image-Rec launcher** came out of the crafting tool without values: its schematic had none.
+- The owner's ship says what its booster and its droid interface can do: the terminal's window shows it.
+
+Tested with scripted players: packs for no launcher, for another one, for a full one; a loaded launcher out and in again; no target, too far, too early; missiles until a ship is destroyed; missiles and countermeasures on both
+sides; launchers and packs made with the tool and loaded; the booster until it goes out; X-wing. With the Publish 14 client, unchanged: loading in its window, the lock, a missile's flight and hit, "Incoming Missile",
+countermeasures, a missile thrown off by them in both directions, the booster and its energy, the wings, the values of booster and droid interface.
+
+Not tested: spacebombs and the other kinds in a fight; missiles at one part of a ship; several players; what the numbers feel like.
+
 ### 256. New pilots had three pirates at once on them, and stations answered from too far away — changed, to test in play
 
 New (Dec 2026), `docs/SPACE.md`, "NPCs' ships", migration 296, `data/script/space/stations.cs`. **ZoneServer and migration belong together** (the space zones don't load the NPCs' ships without it).

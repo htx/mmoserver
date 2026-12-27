@@ -68,6 +68,8 @@ const uint64 kLookEvery = 1000;
 // Who says he is further on than his engine could have brought him is put back: so much more than its
 // best is taken for the network's fault.
 const float kTooFast = 1.7f, kTooFar = 80.0f;
+// So long a ship is still faster than its engine makes it after its booster has gone out.
+const uint64 kBoosterFades = 10000;
 // Clients of the time begin 1200 m behind the place they come out at.
 const float kArrival = 1300.0f;
 
@@ -115,6 +117,7 @@ void SpaceManager::Init(Database* database, MessageDispatch* dispatch, uint32 zo
     mSingleton->mInSpace = isSpaceZone(zoneName);
     mSingleton->_loadStations();
     mSingleton->_loadComponents();
+    mSingleton->_loadOrdnance();
     if(mSingleton->mInSpace)
     {
         mSingleton->_loadHaunts();
@@ -130,7 +133,7 @@ void SpaceManager::Init(Database* database, MessageDispatch* dispatch, uint32 zo
 void SpaceManager::_loadComponents()
 {
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT name, model, fits, level FROM " + g + ".ship_components WHERE model <> ''", [this] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql("SELECT name, model, fits, level, ordnance FROM " + g + ".ship_components WHERE model <> ''", [this] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         while(row && row->next())
         {
@@ -138,6 +141,7 @@ void SpaceManager::_loadComponents()
             component.name = row->getString("name").c_str();
             component.fits = row->getString("fits").c_str();
             component.level = row->getInt("level");
+            component.ordnance = row->getInt("ordnance");
             mComponents[row->getString("model").c_str()] = component;
         }
         if(mComponents.empty())
@@ -301,7 +305,7 @@ std::string SpaceManager::_shipQuery(const std::string& where) const
     const std::string g = mDatabase->galaxy();
     return "SELECT s.id, s.name AS custom_name, s.planet, s.port, IFNULL(s.flies, 0) AS flies, s.hull, IFNULL(s.max_hull, k.hull) AS max_hull, IFNULL(s.max_mass, k.max_mass) AS max_mass,"
            " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.hyperdrive, s.exit_x, s.exit_y, s.exit_z, s.exit_front, s.exit_back, s.exit_capacitor, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
-           " k.roll_gain, p.*, cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed"
+           " k.roll_gain, k.wing_speed, p.*, cs.hit_weight, cs.targetable, c.ordnance, c.projectile, c.reach, c.speed AS bolt_speed"
            " FROM " + g + ".ships s JOIN " + g + ".ship_kits k ON k.kit = s.kit"
            " LEFT JOIN " + g + ".ship_parts p ON p.ship_id = s.id"
            " LEFT JOIN " + g + ".ship_chassis_slots cs ON cs.chassis = k.chassis AND cs.slot = p.slot"
@@ -1011,7 +1015,11 @@ bool SpaceManager::handleShipController(PlayerObject* player, uint64 shipId, uin
         break;
 
     case opOCCurrentTarget:
-        ship->setTarget(message->getUint64(), common::ShipSlot_None);
+        if(const uint64 target = message->getUint64(); target != ship->target())
+        {
+            ship->setTarget(target, common::ShipSlot_None);
+            flyer->targetSince = Anh_Utils::Clock::getSingleton()->getLocalTime();
+        }
         _broadcast(shipId, [ship] (PlayerObject* other) { gMessageLib->sendShipChange(ship, ShipChange_Target, other); });
         break;
 
@@ -1084,6 +1092,7 @@ void SpaceManager::mend(PlayerObject* player, float share)
         _changed(flyer->ship, ShipChange_Flight);
         _changed(flyer->ship, ShipChange_Shields);
         gMessageLib->sendShipChange(flyer->ship, ShipChange_Capacitor, player);
+        gMessageLib->sendShipChange(flyer->ship, ShipChange_Booster, player);
         _saveShip(*flyer);
     }
 }
@@ -1104,7 +1113,9 @@ void SpaceManager::_saveShip(const Flyer& flyer, bool waits)
     for(const auto& p : body.parts) sql << " WHEN " << p.first << " THEN " << p.second.armor;
     sql << " ELSE p.armor_now END, p.hits_now = CASE p.slot";
     for(const auto& p : body.parts) sql << " WHEN " << p.first << " THEN " << p.second.hits;
-    sql << " ELSE p.hits_now END WHERE s.id = " << id;
+    sql << " ELSE p.hits_now END, p.ammo = CASE p.slot";
+    for(const auto& p : body.parts) sql << " WHEN " << p.first << " THEN " << p.second.ammo;
+    sql << " ELSE p.ammo END WHERE s.id = " << id;
     if(waits)
     {
         mDatabase->destroyResult(mDatabase->executeSynchSql("%s", sql.str().c_str()));
@@ -1231,7 +1242,12 @@ void SpaceManager::_processMovement(Message* message, DispatchClient* client)
     const float far = glm::distance(said.place, movement.place);
     const bool arrives = flyer->arrives && far < kArrival;
     flyer->arrives = false;
-    if(!arrives && far > flyer->ship->flight().speed * kTooFast * seconds + kTooFar)
+    float most = flyer->ship->flight().speed;
+    if(!flyer->ship->body().boosts && now - flyer->boosterOffAt < kBoosterFades)
+    {
+        most += flyer->ship->body().boosterSpeed;
+    }
+    if(!arrives && far > most * kTooFast * seconds + kTooFar)
     {
         LOG(WARNING) << "Player " << flyer->player->getId() << " says his ship has flown " << far << " m in " << seconds << " s: put back";
         _put(*flyer, movement.place, movement.rotation);
@@ -1270,6 +1286,7 @@ void SpaceManager::process(uint64 now)
 
     _npcs(now, seconds);
     _shots(seconds);
+    _missiles(now);
     if(now - mLastRecharge >= 1000)
     {
         _recharge(mLastRecharge ? std::min(2.0f, (now - mLastRecharge) / 1000.0f) : 1);

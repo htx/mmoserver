@@ -581,6 +581,21 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     command_map_.insert(std::make_pair(opOCInstallShipComponent, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleInstall(object, target, message, properties);
     }));
+    command_map_.insert(std::make_pair(opOCInsertItemIntoShipComponentSlot, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleLoad(object, target, message, properties);
+    }));
+    command_map_.insert(std::make_pair(opOCBoosterOn, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleBooster(object, true);
+    }));
+    command_map_.insert(std::make_pair(opOCBoosterOff, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleBooster(object, false);
+    }));
+    command_map_.insert(std::make_pair(opOCOpenWings, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleWings(object, true);
+    }));
+    command_map_.insert(std::make_pair(opOCCloseWings, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleWings(object, false);
+    }));
     command_map_.insert(std::make_pair(opOCUninstallShipComponent, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleUninstall(object, target, message, properties);
     }));

@@ -71,9 +71,15 @@ struct ShipPart
     int   projectile = 0;
     float reach = 0, boltSpeed = 0;
 
+    // launchers: what is loaded, whose values the ones above are then. For countermeasures the damage is how good they are.
+    enum Ordnance { NoOrdnance = 0, Missiles = 1, Countermeasures = 2 };
+    int   ordnance = NoOrdnance;
+    int   ammo = 0, maxAmmo = 0, ammoKind = 0;
+
     bool  powered = true;       // ShipBody::power
 
     bool works() const { return hits > 0 && powered; }
+    bool isGun() const { return ordnance == NoOrdnance && maxDamage > 0; }
     // How well it does what it is for: half as well just before it breaks as when it is whole.
     float performance() const { return !works() ? 0 : maxHits > 0 ? 0.5f + 0.5f * std::min(1.0f, hits / maxHits) : 1; }
 };
@@ -86,6 +92,10 @@ struct ShipBody
     float shieldRecharge = 0;                           // a second, both together
     float capacitor = 0, maxCapacitor = 0, capacitorRecharge = 0;
     float reactor = 0;                                  // the energy it makes
+    float booster = 0, maxBooster = 0, boosterRecharge = 0, boosterUse = 0; // its energy, what comes back and what it takes a second
+    float boosterSpeed = 0, boosterGain = 0;            // what it adds: m/s, m/s2
+    bool  boosts = false;                               // it burns
+    float commandSpeed = 0;                             // the droid interface's
     float maxMass = 0;                                  // what the parts may weigh together
     std::map<int, ShipPart> parts;                      // by slot
 
@@ -262,7 +272,27 @@ inline bool rechargeShip(ShipBody* ship, float seconds)
         ship->capacitor = std::min(ship->maxCapacitor, ship->capacitor + ship->capacitorRecharge * capacitor->performance() * seconds);
         changed = true;
     }
+    if (powered && ship->works(ShipSlot_Booster) && !ship->boosts && ship->booster < ship->maxBooster)
+    {
+        ship->booster = std::min(ship->maxBooster, ship->booster + ship->boosterRecharge * ship->part(ShipSlot_Booster)->performance() * seconds);
+        changed = true;
+    }
     return changed;
+}
+
+// Whether there is a second's energy for the booster: less isn't worth lighting it.
+inline bool canBoost(const ShipBody& ship) { return ship.works(ShipSlot_Booster) && !ship.disabled() && ship.maxBooster > 0 && ship.booster >= std::min(ship.boosterUse, ship.maxBooster); }
+
+// While it burns. False: it has gone out, for want of energy or because something it needs doesn't work any more.
+inline bool burnBooster(ShipBody* ship, float seconds)
+{
+    if (!ship->boosts)
+    {
+        return true;
+    }
+    ship->booster = std::max(0.0f, ship->booster - ship->boosterUse * seconds);
+    ship->boosts = ship->booster > 0 && ship->works(ShipSlot_Booster) && !ship->disabled();
+    return ship->boosts;
 }
 
 // How much of the ship's damage there is (0..1), and mending a share of it: stations do that for credits.
@@ -300,6 +330,7 @@ inline void mendShip(ShipBody* ship, float share)
     ship->capacitor = ship->maxCapacitor;
     ship->shield[0] = ship->maxShield[0];
     ship->shield[1] = ship->maxShield[1];
+    ship->booster = ship->maxBooster;
 }
 
 // Towed to the station after it was destroyed: so much of it is patched up that it can fly there and defend itself on the way.
@@ -312,6 +343,8 @@ inline void rescueShip(ShipBody* ship)
     }
     ship->shield[0] = ship->shield[1] = 0;
     ship->capacitor = ship->maxCapacitor;
+    ship->booster = ship->maxBooster;
+    ship->boosts = false;
 }
 
 }  // namespace common

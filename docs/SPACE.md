@@ -61,6 +61,41 @@ the time for it has fired nothing. Players can't shoot each other yet.
 
 When a player's ship is destroyed, he is at the station seven seconds later, as the client's text says ("towed to the nearest space station for repairs"): with at least a quarter of the hull, half of each part, a full capacitor and no shields: he can fly to the station and defend himself on the way. The station mends the rest ("I need repairs.").
 
+### Missiles
+
+A launcher goes into a place for ordnance, one for countermeasures into its own. It does nothing until a pack is loaded into it at the starship terminal: *Manage*, the launcher, *Ammunition*
+(`insertItemIntoShipComponentSlot` "&lt;ship&gt; &lt;slot&gt; &lt;pack&gt;", the terminal as target). Each launcher takes its own packs: Mark II Proton Launcher, Mark II Proton Missile Pack (`ship_ammunition`). The pack is used up; its
+damage, its time between two and its number are the launcher's then. What was left in the launcher is lost ("Piloting Tips for Beginners", SWG wiki), so a full one is refused. A launcher that is taken out keeps what is in it.
+Shipwrights make launchers and packs with the schematics that were there already.
+
+| Refused | Text of the client (`space/space_interaction`) |
+|---|---|
+| that isn't a pack | `not_ammo` |
+| the place has no launcher, or one for others | `no_ammo_allowed` |
+| it is full | `missile_full_no_reload`, `countermeasure_full_no_reload` |
+
+- **The client aims:** it has to keep its target before its nose for some seconds (`ship_missiles.lock_seconds`, `lock_angle`: its own table), then it says that it fires, with the message of all shots. The zone looks at target, distance, angle
+  and time as well, with some patience for the network, and says why not: `wpn_fire_fail_missile_target`, `..._range`, `..._acquire`, `..._self`, `wpn_fire_fail_ammo`, `wpn_fire_fail_disabled`.
+- **Launching** costs one missile and no energy of the capacitor ("Ordinance", SWG wiki). Until the next one passes what the pack says, 4 to 9 seconds.
+- **It flies** 100 m/s, a spacebomb 50, for 5 to 12 seconds at most (the client's table). The zone says for how many whole seconds when it starts and keeps to it: the clients fly it themselves. Then it hits, wherever its target is, unless that
+  is further from where the missile started than it can fly: so a fast ship gets away from a spacebomb (our own reading of "it can only track for a short time").
+- **A hit** is worked out like a bolt's, with the pack's damage. How well a kind does against shields and armour the client only says in words; the numbers are ours: concussion 0.9 and 0.1, seismic 0.1 and 0.9, proton and
+  image recognition 0.5, spacebomb 0.75.
+- **Countermeasures** give each missile that is after the ship one chance to be lost: a number between their least and most effectiveness, times the missile's `counter_factor`, has to be more than its `difficulty`. The numbers are
+  the client's and the schematics'; that they belong together so is reconstructed. Four seconds pass until the next (nobody has written down how many).
+- **NPCs' ships** of the second strength and better launch missiles where their hull has a place for a launcher, and throw countermeasures where it has one for those (in that order: X-wings, Y-wings, Z-95s, TIE bombers; TIE fighters and the bombers of the Black Sun
+  have both). A missile is worth two and a half shots of their gun, one every 15 seconds, four to six in all. The weakest have none.
+- **A station's repair doesn't fill launchers:** the wiki knows only an ammunition ship that Rebels can call (`/inspacereload`, not there yet). Nothing says that packs are found in wrecks, so they aren't.
+
+### Boosters
+
+`boosterOn`, `boosterOff`. While it burns the ship has the booster's speed and acceleration on top of its engine's, which costs its energy: about ten seconds' worth. It goes out by itself when that is used up, comes back
+while the booster is off, and can be lit again after five seconds (our own choice) when there is energy for one more. Refused: `no_booster`, `booster_disabled`, `booster_not_ready`, `booster_low_energy`; `booster_energy_depleted` when it goes out.
+
+### Wings
+
+`openWings`, `closeWings`: only the X-wing and the B-wing have wings that open. With open wings they fly 5 % slower (`wing_open_speed_factor` of the client's `ship_chassis.iff`; `ship_kits.wing_speed`). NPCs open theirs in a fight.
+
 ### NPCs' ships
 
 Pirates, Imperials and Rebels keep near asteroid fields, away from the stations (`space_spawns`), and roam there. Pirates attack every player within 1,100 m; Imperials attack Rebel pilots and Rebels
@@ -179,9 +214,9 @@ Client 20050408-18:00. A later client differs: the recordings on the wiki are pa
 
 | Package | Fields |
 |---|---|
-| 3 | 22: 11 of a thing; 11 how much it slides, 12 hull, 13 most hull, 14 chassis (checksum of its name), by slot: 15 most armour, 16 armour, 17 hit points, 18 most hit points, 19 flags (bit 0: doesn't work); 20, 21 most shields front and back |
+| 3 | 22: 11 of a thing (6 its condition: 0x8 can be hailed, 0x4000 the wings are open); 11 how much it slides, 12 hull, 13 most hull, 14 chassis (checksum of its name), by slot: 15 most armour, 16 armour, 17 hit points, 18 most hit points, 19 flags (bit 0: doesn't work, bit 2: is on, the booster); 20, 21 most shields front and back |
 | 6 | 23: 0 a number, 1 an empty list (**not** the text that later clients have there); 2 the ship's number in its zone, 3 acceleration, 4 braking, 5-7 how fast the turning changes (**pitch, yaw**, roll: rad/s²; the movements have yaw first), 8-10 turning **at its present speed** (rad/s), 11 top speed, 12 target, 13 its slot (112: none), 14 which slots can be aimed at (bytes, bits, the bits), 15 parts by slot (checksums), 16-19 four texts (17 the kind, `space_mobile_type`; 19 the side, `space_faction`), 20, 21 shields now, 22 guild |
-| 1, for the owner | 41: 0, 1 unused; by slot: 2 efficiency, 3 of the energy, 4 energy needed, 5 mass, 6, 7 unused; weapons: 8 most damage, 9 least, 10 against shields, 11 against armour, 12 energy a shot, 13 seconds between shots, 14-16 ammunition; 17 most mass, 18 shields' recharge, 19 capacitor, 20 its recharge, 21-29 the nine flight numbers; turning and speed as the engine says them: the terminal's window shows them, 30 the reactor, 31-40 booster, droid, cargo |
+| 1, for the owner | 41: 0, 1 unused; by slot: 2 efficiency, 3 of the energy, 4 energy needed, 5 mass, 6, 7 unused; weapons: 8 most damage, 9 least, 10 against shields, 11 against armour, 12 energy a shot, 13 seconds between shots, 14 ammunition now, 15 at most, 16 its kind; 17 most mass, 18 shields' recharge, 19 capacitor, 20 its recharge, 21-29 the nine flight numbers; turning and speed as the engine says them: the terminal's window shows them, 30 the reactor, 31 the booster's energy at most, 32 what comes back, 33 what it takes, 34 its acceleration, 35 its speed, 36 the droid interface's command speed, 37-40 droid, cargo |
 | 4, for the owner | 6: mass, a share, energy in the capacitor, in the booster, two empty lists |
 
 Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3 shields, 4, 5 armour front and back, 6 capacitor, 7 booster, 8 droid interface, 9 bridge, 10 hangar, 11 targeting station, 12-19 weapons.
@@ -196,6 +231,9 @@ Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3
 | `0x76026FB9`, both ways | where a ship is: 23 bytes, `src/Common/ShipFlight.h`. The client leaves its own ship's number out (0) |
 | `0xB88AF9A5`, both ways | a shot: 21 bytes, there too |
 | controller `0x433` | a hit: where on the ship, what took it (0 shield, 1 armour, 2 part, 3 hull), its share now and before |
+| `0x721CF08B` | a missile starts: u32 its number, u64 the ship that launches it, u64 its target, the two places, u32 seconds until it is there, u32 its kind, u32 the weapon, u32 the slot it is meant for |
+| `0x1228CD01` | what became of it: u32 its number, u64 a ship, u32 a kind of countermeasure, u32 what: 0 lost, 1 hit (both with 0 for ship and kind), 2 thrown off by a countermeasure, 3 no missile: that ship throws countermeasures |
+| `boosterOn`, `boosterOff`, `openWings`, `closeWings` | commands without anything else |
 | `0x5C680884` | a ship is destroyed; the client blows it up. The object goes four seconds later |
 | controller `0x71`, `0x13F` | after the scene is ready the zone puts the player and his ship in place, and the client acknowledges both, each in its own name. The client only acknowledges it for the ship: it doesn't move it |
 | `hyperspace` "space_naboo_0", `aborthyperspace` | commands |
@@ -212,6 +250,6 @@ Times are the server's clock in milliseconds, which clients know from the answer
 
 ## Still to do
 
-Missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
+Droids' programs, `/inspacereload`, the pilots' quests and later trainers, retiring, duty missions,
 ships with rooms and turrets, repair kits, reverse engineering, droids in ships, `/follow` for NPCs' ships, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
 the wing of friends one can call. `docs/KNOWN_ISSUES.md` #251.
