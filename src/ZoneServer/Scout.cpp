@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Scout.h"
+#include "DroidManager.h"
 
 #include <algorithm>
 
@@ -96,6 +97,12 @@ void Scout::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
     {
         switch(messageType)
         {
+        case radId_serverMenu1:
+        {
+            gDroidManager->equipTrap(player, this);
+        }
+        break;
+
         case radId_itemUse:
         {
             // A trap goes into the combat queue, for his target.
@@ -179,6 +186,11 @@ void Scout::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCo
     radial->addItem(1,0,radId_itemUse,radAction_ObjCallback,"");
     radial->addItem(2,0,radId_examine,radAction_ObjCallback,"");
     radial->addItem(3,0,radId_itemDestroy,radAction_ObjCallback,"");
+    PlayerObject* player = dynamic_cast<PlayerObject*>(creatureObject);
+    if(player && gScoutManager->trapType(getItemType()) && gDroidManager->takesTraps(player))
+    {
+        radial->addItem(4,0,radId_serverMenu1,radAction_ObjCallback,"@pet/droid_modules:add_trap_to_droid");
+    }
     RadialMenuPtr radialPtr(radial);
     mRadialMenu = radialPtr;
 }

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ContainerManager.h"
+#include "DroidManager.h"
 #include "WorldManager.h"
 #include "WanderManager.h"
 
@@ -315,6 +316,10 @@ void WorldManager::destroyObject(Object* object)
 		{
 			PlayerObject* player = dynamic_cast<PlayerObject*>(object);
 			gConversationManager->forget(player);
+			if(gDroidManager)
+			{
+				gDroidManager->leaves(player);
+			}
 
 			// whatever the way out was, the partner of a trade must not wait for him
 			gTradeManager->abortTrade(player);
@@ -537,7 +542,7 @@ void WorldManager::destroyObject(Object* object)
 
 			// intangibles are controllers / pets in the datapad
 			// they are NOT in the world
-			PlayerObject* owner = dynamic_cast<PlayerObject*>(getObjectById(pad->getParentId()));
+			PlayerObject* owner = pad ? dynamic_cast<PlayerObject*>(getObjectById(pad->getParentId())) : NULL;
 			if(owner)
 			{
 				gMessageLib->sendDestroyObject(object->getId(),owner);

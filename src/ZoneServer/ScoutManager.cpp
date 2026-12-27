@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "ScoutManager.h"
+#include "DroidManager.h"
 #include "Scout.h"
 #include "StructureManager.h"
 #include "TangibleObject.h"
@@ -615,7 +616,7 @@ bool ScoutManager::isHarvestedFor(const AttackableCreature* creature, uint64 pla
 
 // A scout harvests a corpse's meat, hide or bone (or whichever it has, for "harvest corpse") as the
 // planet's current spawn of that resource type (docs/SCOUT.md). Each scout of the group once.
-void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* target, HarvestSelection harvest)
+void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* target, HarvestSelection harvest, DroidObject* droid, double droidBonus)
 {
     AttackableCreature* creature = dynamic_cast<AttackableCreature*>(target);
     if (!player || !creature || player->isDead() || player->isIncapacitated() || !creature->isDead() || !player->checkSkill(31))
@@ -630,7 +631,7 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         refuse("error_message", "no_corpse_permission");
         return;
     }
-    if (glm::distance(player->getWorldPosition(), creature->getWorldPosition()) > kHarvestRange)
+    if (glm::distance((droid ? static_cast<Object*>(droid) : player)->getWorldPosition(), creature->getWorldPosition()) > kHarvestRange)
     {
         refuse("error_message", "target_out_of_range");
         return;
@@ -659,6 +660,11 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
     if (isHarvestedFor(creature, player->getId()) || available.empty())
     {
         const bool other = hasAny && !isHarvestedFor(creature, player->getId());
+        if (droid)
+        {
+            refuse("pet/droid_modules", other ? "target_type_not_found" : isHarvestedFor(creature, player->getId()) ? "already_harvested" : "no_resources_to_harvest");
+            return;
+        }
         refuse(other ? "error_message" : "skl_use", other ? "no_resource" : "nothing_to_harvest");
         return;
     }
@@ -691,7 +697,8 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         place.level = creature->getCL();
         place.skill = skill;
         place.richness = spread ? spread->getRichness(where.x, where.z) : 0.5;
-        place.groupBonus = groupHarvestBonus(player, mRules, bonusText);
+        // "Droids do not gain the group harvest bonus that other players get" (Publish 13.1)
+        place.groupBonus = droid ? 0 : groupHarvestBonus(player, mRules, bonusText);
         place.indoors = creature->getParentId() != 0;
         yield = common::HarvestOf(mRules, place);
         amount = yield.amount;
@@ -708,9 +715,13 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         return;
     }
 
+    amount = static_cast<int>(amount * (1.0 + droidBonus) + 0.5);
+    const std::string name = resource->getType() ? resource->getType()->getName().getAnsi() : resource->getName().getAnsi();
+    const bool stored = droid && gDroidManager->storeResource(droid, resource, static_cast<uint32>(amount));
+
     // No room for a new container: nothing is harvested (checkCapacity tells
     // the player the inventory is full).
-    if (!fitsInExistingContainers(player, resource, static_cast<uint32>(amount))
+    if (!stored && !fitsInExistingContainers(player, resource, static_cast<uint32>(amount))
             && !player->getInventory()->checkCapacity(1, player))
     {
         return;
@@ -718,11 +729,13 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
 
     last = part->selection;
     creature->setHarvestedBy(player->getId());
-    addToInventory(player, resource, static_cast<uint32>(amount));
+    if (!stored)
+    {
+        addToInventory(player, resource, static_cast<uint32>(amount));
+    }
     static const char* const kTexts[] = {"creature_quality_scrawny", "creature_quality_medium", "creature_quality_fat"};
-    const std::string name = resource->getType() ? resource->getType()->getName().getAnsi() : resource->getName().getAnsi();
-    gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", kTexts[static_cast<int>(yield.quality)],
-        std::wstring(name.begin(), name.end()), L"", L"", amount), player);
+    gMessageLib->SendSystemMessage(droid ? ::common::OutOfBand("pet/droid_modules", "droid_harvest", std::wstring(name.begin(), name.end()), L"", L"", amount)
+        : ::common::OutOfBand("skl_use", kTexts[static_cast<int>(yield.quality)], std::wstring(name.begin(), name.end()), L"", L"", amount), player);
     if (bonusText)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("skl_use", bonusText), player);

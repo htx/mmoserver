@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "CraftingManager.h"
+#include "DroidManager.h"
 #include "BankTerminal.h"
 #include "CraftingSessionFactory.h"
 #include "CraftingTool.h"
@@ -296,7 +297,9 @@ bool CraftingManager::HandleRequestCraftingSession(Object* object,Object* target
         station = playerObject->getCraftingStation(&inRangeObjects,(ItemType) tool->getItemType());
     }
 
-    if(!station)
+    // or his droid is one
+    DroidObject* droid = station ? NULL : gDroidManager->stationFor(playerObject, tool->getItemType());
+    if(!station && !droid)
     {
         expFlag = false;
     }
@@ -317,7 +320,7 @@ bool CraftingManager::HandleRequestCraftingSession(Object* object,Object* target
     // one at a time: the last one gives back what is in its slots
     gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
 
-	playerObject->setCraftingSession(gCraftingSessionFactory->createSession(Anh_Utils::Clock::getSingleton(), playerObject, tool, station, expFlag));
+	playerObject->setCraftingSession(gCraftingSessionFactory->createSession(Anh_Utils::Clock::getSingleton(), playerObject, tool, station, expFlag, droid ? droid->getId() : 0));
     return true;
 }
 

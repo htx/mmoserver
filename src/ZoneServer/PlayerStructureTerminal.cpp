@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "PlayerStructureTerminal.h"
+#include "DroidManager.h"
 #include "PlayerStructure.h"
 
 #include "PlayerObject.h"
@@ -83,6 +84,7 @@ void PlayerStructureTerminal::prepareCustomRadialMenu(CreatureObject* player, ui
             radial->addItem(13,2,radId_serverTerminalCreateVendor,radAction_ObjCallback,"@player_structure:create_vendor");
         }
         radial->addItem(14,2,radId_serverMenu10,radAction_ObjCallback,"@player_structure:map_vendors");
+        radial->addItem(15,2,radId_serverMenu9,radAction_ObjCallback,"@player_structure:assign_droid");
     }
 
     RadialMenuPtr radialPtr(radial);
@@ -230,6 +232,10 @@ void PlayerStructureTerminal::handleObjectMenuSelect(uint8 messageType,Object* s
 
     case radId_serverTerminalCreateVendor:
         gVendorManager->startCreation(player, this);
+        break;
+
+    case radId_serverMenu9:
+        gDroidManager->assignTo(player, dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(this->getStructure())));
         break;
 
     // his own vendors, wherever they stand

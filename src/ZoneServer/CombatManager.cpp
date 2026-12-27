@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "CombatManager.h"
+#include "NpcManager.h"
 #include "Faction.h"
 #include "LairObject.h"
 #include "LastingManager.h"
@@ -356,7 +357,7 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 			}
 
 			// Vefify that out target is attackable. It's not nice to spam attacks at innocent npc's.
-			if (!(defender->getPvPStatus() & CreaturePvPStatus_Attackable))
+			if (!defender->attackableFor(playerAttacker))
 			{
 				return(false);
 			}
@@ -1273,7 +1274,7 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
         PlayerObject* targetPlayer = dynamic_cast<PlayerObject*>(target);
         bool eligible = target && target != attacker && !target->isDead() && !target->isIncapacitated()
             && (targetPlayer ? playersMayFight(attacker, targetPlayer)
-                             : (target->getPvPStatus() & CreaturePvPStatus_Attackable) != 0);
+                             : target->attackableFor(attacker));
         if (!eligible)
         {
             // The Publish 14 client's error_message has no
@@ -1400,14 +1401,11 @@ bool CombatManager::handleTrap(PlayerObject* player, uint64 targetId, Scout* tra
         return refuse(skill > 0 ? "trap_no_skill_this" : "trap_no_skill");
     }
     AttackableCreature* target = dynamic_cast<AttackableCreature*>(gWorldManager->getObjectById(targetId));
-    const auto catches = [this, player] (AttackableCreature* creature) {
-        return ScoutManager::isAnimal(creature) && creature->getCreoGroup() != CreoGroup_AttackableObject && _canFight(player, creature);
-    };
     if (!target || !ScoutManager::isAnimal(target) || target->getCreoGroup() == CreoGroup_AttackableObject)
     {
         return refuse("sys_creatures_only");
     }
-    if (!catches(target))
+    if (!mayTrap(player, target))
     {
         return refuse(target->isDead() ? "sys_cannot_throw" : "sys_no_pets");
     }
@@ -1421,6 +1419,23 @@ bool CombatManager::handleTrap(PlayerObject* player, uint64 targetId, Scout* tra
         return false;
     }
 
+    gMessageLib->sendCreatureAnimation(player, BString("throw"));
+    // the last one is gone after this; its kind stays
+    trap->use(player);
+    springTrap(player, NULL, target, *kind, skill);
+    return true;
+}
+
+bool CombatManager::mayTrap(PlayerObject* player, AttackableCreature* target)
+{
+    return ScoutManager::isAnimal(target) && target->getCreoGroup() != CreoGroup_AttackableObject && _canFight(player, target);
+}
+
+// `thrower`: his droid, which the creature minds then, and which brings half of the experience ("The Scout still
+// receives half of normal trapping exp", swganh wiki, Scout Trap Projectile Unit).
+void CombatManager::springTrap(PlayerObject* player, CreatureObject* thrower, AttackableCreature* target, const ::common::TrapType& type, int32 skill)
+{
+    const ::common::TrapType* kind = &type;
     std::vector<AttackableCreature*> targets(1, target);
     if (kind->radius > 0)
     {
@@ -1429,16 +1444,13 @@ bool CombatManager::handleTrap(PlayerObject* player, uint64 targetId, Scout* tra
         for (Object* object : around)
         {
             AttackableCreature* other = dynamic_cast<AttackableCreature*>(object);
-            if (other && other != target && other->isSpawned() && catches(other))
+            if (other && other != target && other->isSpawned() && mayTrap(player, other))
             {
                 targets.push_back(other);
             }
         }
     }
-    gMessageLib->sendCreatureAnimation(player, BString("throw"));
     gMessageLib->sendPlayClientEffectObjectMessage(kind->effect, "", target);
-    // the last one is gone after this; its kind stays
-    trap->use(player);
 
     int32 experience = 0;
     bool worked = false, nothingNew = false;
@@ -1449,7 +1461,7 @@ bool CombatManager::handleTrap(PlayerObject* player, uint64 targetId, Scout* tra
         LOG(INFO) << "Trap " << kind->text << " by " << player->getId() << " on " << creature->getId() << " (level " << creature->getCL()
                   << "): " << chance << "% " << (lands ? "works" : "fails");
         // One it fails on doesn't mind it (notes, 13 November 2003).
-        if (!lands || !_verifyCombatState(player, creature->getId()))
+        if (!lands || !(thrower ? NpcManager::Instance()->engage(creature, thrower->getId()) : _verifyCombatState(player, creature->getId())))
         {
             continue;
         }
@@ -1469,9 +1481,8 @@ bool CombatManager::handleTrap(PlayerObject* player, uint64 targetId, Scout* tra
         0, target->getId(), 0), player);
     if (experience > 0)
     {
-        gSkillManager->addExperience(XpType_trapping, experience, player);
+        gSkillManager->addExperience(XpType_trapping, thrower ? (experience + 1) / 2 : experience, player);
     }
-    return true;
 }
 
 bool CombatManager::_trap(PlayerObject* player, AttackableCreature* creature, const ::common::TrapType& trap, double chance)
@@ -2217,12 +2228,12 @@ bool CombatManager::_canFight(CreatureObject* attacker, CreatureObject* target)
     {
         return false;
     }
+    PlayerObject* playerAttacker = dynamic_cast<PlayerObject*>(attacker);
     if (PlayerObject* targetPlayer = dynamic_cast<PlayerObject*>(target))
     {
-        PlayerObject* playerAttacker = dynamic_cast<PlayerObject*>(attacker);
         return playersMayFight(playerAttacker, targetPlayer);
     }
-    return (target->getPvPStatus() & CreaturePvPStatus_Attackable) != 0;
+    return playerAttacker ? target->attackableFor(playerAttacker) : (target->getPvPStatus() & CreaturePvPStatus_Attackable) != 0;
 }
 
 void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defender, ObjectControllerCmdProperties* cmdProperties, Weapon* weapon)

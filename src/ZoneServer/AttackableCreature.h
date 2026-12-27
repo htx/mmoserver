@@ -242,6 +242,9 @@ public:
     // speak to it. Who follows somebody is (Followers), or a script says so.
     void	setCalm(bool calm);
     bool	isCalm(void) const { return mCalm; }
+    // Whoever it is told to, whether calm or not (a droid).
+    void	fight(uint64 targetId);
+    bool	isFighting(void) const { return mCombatState == State_Combat; }
     // Turns to somebody, for all to see.
     void	faceTo(Object* other);
     // A brawler's Taunt landed: fight the taunter.

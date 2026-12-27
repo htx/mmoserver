@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "EntertainerManager.h"
+#include "DroidManager.h"
 #include "ScriptEngine/ScriptEngine.h"
 
 #include "Utils/logger.h"
@@ -59,6 +60,7 @@ namespace
         gScriptEngine->raiseEvent(ScriptEvent("performance_started", performer->getId())
             .set("music", music ? 1.0 : 0.0)
             .set("performance", name));
+        gDroidManager->plays(performer, music);
     }
 
     // how far an audience stays entertained (m)
@@ -852,6 +854,21 @@ void EntertainerManager::startMusicPerformance(PlayerObject *entertainer, BStrin
 }
 
 //=======================================================================================================================
+// the song on an instrument, by the number the client has for its sound; NULL: none
+//=======================================================================================================================
+const PerformanceStruct *EntertainerManager::songByAudio(uint32 audioId) const
+{
+    for (const PerformanceStruct *song : mPerformanceList)
+    {
+        if (song->instrumentAudioId == audioId)
+        {
+            return song;
+        }
+    }
+    return NULL;
+}
+
+//=======================================================================================================================
 // starts a dancing performance for the specified Entertainer
 //=======================================================================================================================
 void EntertainerManager::startDancePerformance(PlayerObject *entertainer, BString performance)
@@ -953,6 +970,7 @@ void EntertainerManager::stopEntertaining(PlayerObject *entertainer)
 
     entertainer->setPerformance(NULL);
     entertainer->setCurrentAnimation("");
+    gDroidManager->plays(entertainer, false);
 
     // posture
     if (entertainer->states.getPosture() == CreaturePosture_SkillAnimating)

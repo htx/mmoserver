@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "CraftingSession.h"
+#include "DroidManager.h"
 
 #include "CraftBatch.h"
 #include "CraftingSessionFactory.h"
@@ -407,6 +408,13 @@ bool CraftingSession::_isTraded(Object* object)
 // a component gets put into a manufacturing slot
 //
 
+static std::string DroidSlotOf(ManufactureSlot* slot)
+{
+    BString asked = slot->mDraftSlot->getResourceName();
+    asked.convert(BSTRType_ANSI);
+    return asked.getAnsi();
+}
+
 void CraftingSession::handleFillSlotComponent(uint64 componentId,uint32 slotId,uint32 unknown,uint8 counter)
 {
 
@@ -431,6 +439,13 @@ void CraftingSession::handleFillSlotComponent(uint64 componentId,uint32 slotId,u
     // a part (the aprons'), but not the one at work nor one with something in it.
     CraftingTool* toolPart = dynamic_cast<CraftingTool*>(component);
     if(dynamic_cast<FactoryCrate*>(component) || (toolPart && (toolPart->getId() == mToolId || toolPart->getCurrentItem() || !toolPart->getObjects()->empty())))
+    {
+        gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Bad_Component_Chosen,counter,mOwner);
+        return;
+    }
+
+    // The client offers only what fits into a droid's slots; whether it does is looked at here, too.
+    if(!common::DroidPartFits(DroidSlotOf(manSlot), component->getModelString().getAnsi()))
     {
         gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Bad_Component_Chosen,counter,mOwner);
         return;
@@ -1618,6 +1633,15 @@ void CraftingSession::modifyAttributeValue(CraftAttribute* att, float attValue)
         return;
     }
 
+    if(mDroidDeed && strcmp(att->getAttributeKey().getAnsi(), "power_level") == 0)
+    {
+        const std::string pool = std::to_string(common::DroidPool(mDroidDeed->leastPool, mDroidDeed->mostPool, attValue));
+        for(const char* line : {"creature_health", "creature_action", "creature_mind"})
+        {
+            mItem->setAttributeIncDB(line, pool);
+        }
+    }
+
     if(att->getType())
     {
         int32 intAtt = 0;
@@ -1717,7 +1741,7 @@ void CraftingSession::_addFoodAdditives()
 
 void CraftingSession::_addMedicineComponents()
 {
-    static const char* const kAdds[] = { "power", "charges", "range", "area", "potency", "duration" };
+    static const char* const kAdds[] = { "power", "charges", "range", "area", "potency", "duration", "energy" };
 
     mMedicineAdds.clear();
     if(!dynamic_cast<Medicine*>(mItem))
@@ -1731,7 +1755,7 @@ void CraftingSession::_addMedicineComponents()
             continue;
         }
         Item* component = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
-        if(!component || !strstr(component->getModelString().getAnsi(), kMedicineComponents))
+        if(!component || (!strstr(component->getModelString().getAnsi(), kMedicineComponents) && !strstr(component->getModelString().getAnsi(), "component/droid/repair/")))
         {
             continue;
         }
@@ -1742,6 +1766,52 @@ void CraftingSession::_addMedicineComponents()
                 mMedicineAdds[name] += component->getAttribute<float>(name);
             }
         }
+    }
+}
+
+//===============================================================
+// What is built into a droid, or into a cluster of modules: each module's own rating, and what is in a cluster
+// (Common/DroidRules.h). The droid has its health, action and mind from its capability level.
+
+void CraftingSession::_addDroidParts()
+{
+    mDroidDeed = gDroidManager->typeOf(mItem->getItemType());
+    const bool cluster = strstr(mItem->getModelString().getAnsi(), "/component/droid/shared_") && strstr(mItem->getModelString().getAnsi(), "socket_bank");
+    if(!mDroidDeed && !cluster)
+    {
+        return;
+    }
+    common::DroidParts parts;
+    for(ManufactureSlot* slot : *mManufacturingSchematic->getManufactureSlots())
+    {
+        if((slot->getFilledType() != DST_IdentComponent && slot->getFilledType() != DST_SimiliarComponent) || slot->mFilledResources.empty())
+        {
+            continue;
+        }
+        Item* component = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
+        if(!component)
+        {
+            continue;
+        }
+        std::map<std::string, double> crafted;
+        for(const char* line : common::DroidPartLines())
+        {
+            if(component->hasAttribute(line))
+            {
+                crafted[line] = atof(component->getAttribute<std::string>(line).c_str());
+            }
+        }
+        common::DroidParts more = common::DroidPartOf(component->getModelString().getAnsi(), crafted);
+        // "When installed into a MSE or Adv MSE, a +10 per module bonus is applied" (swganh wiki, Droid Utility Modules)
+        if(mDroidDeed && more.count("bomb_level"))
+        {
+            more["bomb_level"] += mDroidDeed->bombBonus;
+        }
+        common::AddDroidParts(parts, more);
+    }
+    for(const auto& part : parts)
+    {
+        mItem->setAttributeIncDB(part.first.c_str(), rndFloattoStr(static_cast<float>(part.second)).getAnsi());
     }
 }
 

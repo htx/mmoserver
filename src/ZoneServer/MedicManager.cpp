@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "MedicManager.h"
+#include "DroidManager.h"
 
 #include <algorithm>
 #include <cmath>
@@ -337,7 +338,20 @@ std::vector<PlayerObject*> MedicManager::_around(PlayerObject* medic, PlayerObje
 
 //=============================================================================
 
+// "Medical centers and scout camps overwrite droid bonuses"; his droid counts where it is better, so a weak one takes
+// nothing away. Not in the cantinas ("Droid Medical Module Usage", swganh wiki).
 double MedicManager::_placeRating(PlayerObject* medic)
+{
+    const double place = _placeAround(medic);
+    Object* building = medic->getParentId() ? buildingOf(medic) : NULL;
+    if (building && !dynamic_cast<PlayerStructure*>(building) && strstr(building->getModelString().getAnsi(), "cantina"))
+    {
+        return place;
+    }
+    return std::max(place, gDroidManager->medicalPlace(medic));
+}
+
+double MedicManager::_placeAround(PlayerObject* medic)
 {
     if (medic->getParentId())
     {

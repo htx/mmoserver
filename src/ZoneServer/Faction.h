@@ -72,6 +72,13 @@ inline bool playersMayFight(PlayerObject* a, PlayerObject* b)
 inline uint32 pvpStatusSeenBy(CreatureObject* creature, CreatureObject* viewer)
 {
     uint32 status = creature->getPvPStatus();
+    // Somebody's droid is as much of an enemy as he is, and nobody else's prey while it fights.
+    if (creature->masterId())
+    {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(viewer);
+        status &= ~static_cast<uint32>(CreaturePvPStatus_Attackable | CreaturePvPStatus_Aggressive | CreaturePvPStatus_Enemy);
+        return player && creature->attackableFor(player) ? status | CreaturePvPStatus_Attackable | CreaturePvPStatus_Aggressive | CreaturePvPStatus_Enemy : status;
+    }
     // Only one that can fight shows as an enemy: a side's recruiters and
     // other townsfolk can't, so they stay as they are.
     NPCObject* npc = dynamic_cast<NPCObject*>(creature);

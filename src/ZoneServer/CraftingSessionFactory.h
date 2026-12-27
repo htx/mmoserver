@@ -60,7 +60,7 @@ public:
 
     ~CraftingSessionFactory();
 
-    CraftingSession*		createSession(Anh_Utils::Clock* clock,PlayerObject* player,CraftingTool* tool,CraftingStation* station,uint32 expFlag);
+    CraftingSession*		createSession(Anh_Utils::Clock* clock,PlayerObject* player,CraftingTool* tool,CraftingStation* station,uint32 expFlag,uint64 droid = 0);
     void					destroySession(CraftingSession* session);
 
 private:

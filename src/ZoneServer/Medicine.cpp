@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Medicine.h"
+#include "DroidManager.h"
 
 #include "ContainerManager.h"
 #include "Ham.h"
@@ -138,6 +139,10 @@ void Medicine::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         case radId_itemUseSelf:
         case radId_itemUseOther:
         {
+            if (gDroidManager->useKit(player, this, player->getTargetId()))
+            {
+                break;
+            }
             ::common::HealingOrder order;
             order.patient = messageType == radId_itemUseSelf ? "self" : "";
             order.notSelf = messageType == radId_itemUseOther;

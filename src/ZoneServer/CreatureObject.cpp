@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "CreatureObject.h"
+#include "DroidManager.h"
 #include "Utils/logger.h"
 #include "AttackableCreature.h"
 #include "AttackableStaticNpc.h"
@@ -1346,6 +1347,10 @@ void CreatureObject::die(uint64 killerId)
                 if (gLootManager && creature->hasLooter())
                 {
                     gLootManager->dropLoot(creature);
+                }
+                if (gDroidManager)
+                {
+                    gDroidManager->killed(creature);
                 }
                 if (LairObject* lair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(creature->getLairId())))
                 {

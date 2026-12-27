@@ -43,6 +43,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #define gScoutManager ScoutManager::getSingletonPtr()
 
+class DroidObject;
 class Database;
 class Message;
 class MessageDispatch;
@@ -123,7 +124,8 @@ public:
     //harvesting
     // Whether he has had his share; without migration 207 there is one for all.
     bool isHarvestedFor(const AttackableCreature* creature, uint64 playerId) const;
-    void handleHarvestCorpse(PlayerObject* player, CreatureObject* target, HarvestSelection harvest);
+    // `droid`: his does it for him, with so much more of it (0.25: a quarter), and into its storage.
+    void handleHarvestCorpse(PlayerObject* player, CreatureObject* target, HarvestSelection harvest, DroidObject* droid = NULL, double droidBonus = 0.0);
 
 protected:
     ScoutManager();

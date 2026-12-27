@@ -474,6 +474,8 @@ public:
     void				sendIDChangeMessage(PlayerObject* targetObject,PlayerObject* designer,const ImageDesign& design,bool accepted,bool byCustomer);
     void				sendIDEndMessage(PlayerObject* targetObject,const ImageDesign& design,bool byCustomer);
     void				sendCustomizationUpdateCreo3(CreatureObject* creatureObject);
+    // the name it was given
+    void				sendCreatureName(CreatureObject* creatureObject, PlayerObject* targetObject);
     void				sendScaleUpdateCreo3(CreatureObject* creatureObject);
     void				sendStatMigrationStartMessage(PlayerObject* targetObject);
 

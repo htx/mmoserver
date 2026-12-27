@@ -30,6 +30,12 @@ namespace common {
 // no name of its own for that.
 inline std::vector<std::string> MedicineAttributes(const std::string& medicine, const std::string& crafted)
 {
+    // droid repair and reconstruction kits
+    if (medicine.find("/medicine/pet/shared_droid_") != std::string::npos)
+    {
+        return crafted == "charges" ? std::vector<std::string>{ "counter_uses_remaining" } : crafted == "energy" ? std::vector<std::string>{ "examine_repair_energy" }
+            : crafted == "power" ? std::vector<std::string>{ "examine_repair_power" } : std::vector<std::string>();
+    }
     if (medicine.find("/medicine/crafted/") == std::string::npos)
     {
         return {};

@@ -339,6 +339,14 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCSpotLight, std::bind(&ObjectController::_handleSpotLight, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCVentriloquism, std::bind(&ObjectController::_handleVentriloquism, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
+    // droids
+    mCommandMap.insert(std::make_pair(opOCtellpet, std::bind(&ObjectController::_handleTellPet, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCdetonatedroid, std::bind(&ObjectController::_handleDetonateDroid, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCrequeststimpack, std::bind(&ObjectController::_handleRequestStimpack, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealdroiddamage, std::bind(&ObjectController::_handleHealDroidDamage, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealdroidwound, std::bind(&ObjectController::_handleHealDroidWound, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCcustomizedroid, std::bind(&ObjectController::_handleCustomizeDroid, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+
     // scout
     mCommandMap.insert(std::make_pair(opOCharvestcorpse, std::bind(&ObjectController::_handleHarvestCorpse, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCmaskscent, std::bind(&ObjectController::_handleMaskScent, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));

@@ -313,6 +313,16 @@ void UIListBox::_initChildren()
     }
     break;
 
+    // two buttons besides Cancel: "@ok|the other one"
+    case SUI_LB_OTHER:
+    {
+        const size_t between = mOk.find('|');
+        mChildElements.push_back(new UIButton(1,"btnCancel",true,mCancel.c_str(),true));
+        mChildElements.push_back(new UIButton(2,"btnOk",true,mOk.substr(0, between).c_str(),true));
+        mChildElements.push_back(new UIButton(3,"btnOther",true,between == std::string::npos ? "" : mOk.substr(between + 1).c_str(),true));
+    }
+    break;
+
     case SUI_LB_SELL:
     {
         mChildElements.push_back(new UIButton(1,"btnCancel",true,"@cancel",true));

@@ -407,7 +407,13 @@ enum object_controller_bioengineer_functions
 
 enum object_controller_bountyhunter_functions
 {
-    opOCassigndroid						= 0x6B5C8AE3
+    opOCassigndroid						= 0x6B5C8AE3,
+    opOCtellpet							= 0xBD7DF918,
+    opOCdetonatedroid					= 0x23F2C5AE,
+    opOCrequeststimpack					= 0x37B794D7,
+    opOChealdroiddamage					= 0xA6C04AED,
+    opOChealdroidwound					= 0xBD3F41F3,
+    opOCcustomizedroid					= 0x07B4E2B6
 };
 
 //=======================================================================

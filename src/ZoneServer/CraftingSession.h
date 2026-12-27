@@ -49,6 +49,7 @@ class CraftAttribute;
 class CraftingSession;
 class CraftingTool;
 class CraftingStation;
+struct DroidType;
 class CraftSessionQueryContainer;
 class CraftWeight;
 class Database;
@@ -115,7 +116,7 @@ class CraftingSession
 {
 public:
 
-    CraftingSession(Anh_Utils::Clock* clock,Database* database,PlayerObject* player,CraftingTool* tool,CraftingStation* station,uint32 expFlag);
+    CraftingSession(Anh_Utils::Clock* clock,Database* database,PlayerObject* player,CraftingTool* tool,CraftingStation* station,uint32 expFlag,uint64 droid = 0);
     ~CraftingSession();
 
     void					handleObjectReady(Object* object,DispatchClient* client);
@@ -240,6 +241,7 @@ public:
     // What the components in a medicine have adds to it (docs/MEDICINE.md, "Crafting").
     void					_addMedicineComponents();
     void					_addWeaponParts();
+    void					_addDroidParts();
     void					_applyCraftedArmor();
 
     //the percentage modifying our attribute based on the roll
@@ -310,6 +312,7 @@ private:
     uint32							mCriticalCount;
 
     common::FoodAdditives			mFoodAdditives;
+    const DroidType*				mDroidDeed = nullptr;	// what droid it is the deed of
     int32							mFoodBonus = 0;		// for the assembly, or the experiment
     std::map<std::string,double>	mMedicineAdds;		// power, charges, range...
     uint32							mCustomization;

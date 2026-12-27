@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Deed.h"
+#include "DroidManager.h"
 #include "Datapad.h"
 #include "Inventory.h"
 #include "Item_Enums.h"
@@ -84,6 +85,10 @@ void Deed::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
                 {
                     gMessageLib->SendSystemMessage(L"Error datapad at max capacity. Couldn't create the vehicle.", player);
                 }
+            }
+            else if(gDroidManager->isDroidDeed(this->getItemType()))
+            {
+                gDroidManager->useDeed(player, this);
             }
             else
             {

@@ -934,6 +934,15 @@ void AttackableCreature::_startFight(uint64 targetId, bool callPack)
     }
 }
 
+void AttackableCreature::fight(uint64 targetId)
+{
+    setCalm(false);
+    if (!isFighting() || getTargetId() != targetId)
+    {
+        _startFight(targetId, false);
+    }
+}
+
 void AttackableCreature::_callPack(uint64 targetId)
 {
     if (mSocialGroup.empty())

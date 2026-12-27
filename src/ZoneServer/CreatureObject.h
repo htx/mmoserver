@@ -182,6 +182,10 @@ class CreatureObject : public MovingObject
         void				togglePvPState(CreaturePvPStatus state){ mPvPStatus = (CreaturePvPStatus)(mPvPStatus ^ state); }
         bool				checkPvPState(CreaturePvPStatus state){ return((CreaturePvPStatus)(mPvPStatus & state) == state); }
         
+        // Whether a player may attack it. masterId: whose pet or droid it is, 0: nobody's.
+        virtual bool		attackableFor(PlayerObject* attacker){ return checkPvPState(CreaturePvPStatus_Attackable); }
+        virtual uint64		masterId() const { return 0; }
+
         // ONLY SWITCH STATES THROUGH THE STATE MANAGER!
         struct STATES
         {
@@ -292,7 +296,7 @@ class CreatureObject : public MovingObject
         void				updateRaceGenderMask(bool female);
 
         // incapacitation
-        void				incap();
+        virtual void		incap();
         // Up again before the time is over, if none of the pools is empty any more. The
         // timer that still runs is no concern of the next incapacitation (onIncapRecovery).
         bool				wakeUp();

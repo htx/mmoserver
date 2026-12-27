@@ -58,6 +58,7 @@ public:
     void	stay(uint64 npcId, bool stays);
     void	stop(uint64 npcId);
     uint64	leaderOf(uint64 npcId) const;
+    bool	isWalking(uint64 npcId) const { return mWalking.count(npcId) != 0; }
 
     // It walks there by itself, round walls and through doors: a room and a place in it, or
     // in the open. npc_arrived tells it; where no way is known it is put there.

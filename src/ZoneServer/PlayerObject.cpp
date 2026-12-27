@@ -41,6 +41,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CharSheetManager.h"
 #include "CraftingSessionFactory.h"
 #include "CraftingStation.h"
+#include "DroidObject.h"
 #include "Datapad.h"
 #include "EntertainerManager.h"
 #include "DraftSchematic.h"
@@ -1668,6 +1669,11 @@ CraftingStation* PlayerObject::getCraftingStation(ObjectSet*	inRangeObjects, Ite
 //=============================================================================
 bool PlayerObject::isNearestCraftingStationPrivate(uint64 station)
 {
+    // "has the crafting abilities of a Private Crafting Station" (swganh wiki, Droid Crafting Station Module Usage)
+    if(dynamic_cast<DroidObject*>(gWorldManager->getObjectById(station)))
+    {
+        return true;
+    }
     CraftingStation* craftStation = dynamic_cast<CraftingStation*>(gWorldManager->getObjectById(station));
     if(craftStation)
     {

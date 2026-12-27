@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "CraftingSession.h"
+#include "DroidManager.h"
 #include "CraftingSessionFactory.h"
 #include "CraftingTool.h"
 #include "BuildingObject.h"
@@ -152,7 +153,12 @@ void ObjectController::destroyObject(uint64 objectId)
 	//Inangible Objects
 	if(object->getType() == ObjType_Intangible)
 	{
-		
+		if(DroidDevice* droid = dynamic_cast<DroidDevice*>(object))
+		{
+			gDroidManager->destroy(playerObject, droid);
+			return;
+		}
+
 		gObjectFactory->deleteObjectFromDB(object);
 		
 		//remove from grid and/or container

@@ -204,7 +204,10 @@ unsigned int
     SUI_Window_Slicing,
     SUI_Window_CharacterBuilder_ListBox_SlicingToolMenu,
     SUI_Window_AreaTrack_ListBox,
-    SUI_Window_AreaTrackResults_ListBox
+    SUI_Window_AreaTrackResults_ListBox,
+
+    // all of the droids' (DroidManager)
+    SUI_Window_Droid
 
 };
 
@@ -228,7 +231,8 @@ enum ui_lb_types
     SUI_LB_CANCEL_SCHEMATIC_USE			= 5,
     SUI_LB_YESNO						= 6,
     SUI_LB_OKBACK						= 7,
-    SUI_LB_SELL							= 8		// a junk dealer's: Sell, Sell All, Cancel
+    SUI_LB_SELL							= 8,	// a junk dealer's: Sell, Sell All, Cancel
+    SUI_LB_OTHER						= 9		// two buttons of its own, in `ok` with | between them
 };
 
 //================================================================================

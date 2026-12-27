@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "ObjectFactory.h"
+#include "DroidManager.h"
 #include "HarvesterObject.h"
 #include "PlayerObject.h"
 #include "StructureManager.h"
@@ -126,6 +127,10 @@ void HarvesterObject::handleObjectMenuSelect(uint8 messageType,Object* srcObject
 
     switch(messageType)
     {
+    case radId_serverMenu9:
+        gDroidManager->assignTo(player, this);
+        break;
+
     case radId_StructureStatus:
     {
         StructureAsyncCommand command;
@@ -256,6 +261,7 @@ void HarvesterObject::prepareCustomRadialMenu(CreatureObject* creatureObject, ui
         radial->addItem(9,2,radId_depositPower,radAction_ObjCallback,"Deposit Power");//destroy
 
 
+    radial->addItem(12,2,radId_serverMenu9,radAction_ObjCallback,"@player_structure:assign_droid");
     radial->addItem(10,3,radId_serverTerminalPermissionsAdmin,radAction_ObjCallback,"Admin List");//destroy
     radial->addItem(11,3,radId_serverTerminalPermissionsHopper,radAction_ObjCallback,"Hopper List");//destroy
 

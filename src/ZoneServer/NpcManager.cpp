@@ -446,7 +446,7 @@ bool NpcManager::_verifyCombatState(CreatureObject* attacker, uint64 defenderId)
 			}
 
 			// Vefify that our target is attackable. It's not nice to spam attacks at innocent npc's.
-			if (!(defender->getPvPStatus() & CreaturePvPStatus_Attackable))
+			if (!defender->attackableFor(playerAttacker))
 			{
 				return(false);
 			}

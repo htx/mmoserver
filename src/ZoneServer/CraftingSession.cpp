@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "CraftingSession.h"
+#include "DroidManager.h"
 
 #include "AttachmentManager.h"
 #include "CraftBatch.h"
@@ -162,7 +163,7 @@ void CraftingSessionAnswers::_toInventory(Object* object)
 //
 // initiates a crafting session, we usually start at stage 1
 //
-CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,PlayerObject* player,CraftingTool* tool,CraftingStation* station,uint32 expFlag)
+CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,PlayerObject* player,CraftingTool* tool,CraftingStation* station,uint32 expFlag,uint64 droid)
     : mClock(clock)
     , mDatabase(database)
     , mDraftSchematic(NULL)
@@ -196,8 +197,8 @@ CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,Play
 	//
 	if(station)
 		mOwner->setNearestCraftingStation(station->getId());
-	else
-		mOwner->setNearestCraftingStation(0);
+	else // or his droid, or none
+		mOwner->setNearestCraftingStation(droid);
 
 	gStateManager.setCurrentActionState(mOwner,CreatureState_Crafting);
 
@@ -739,6 +740,10 @@ bool CraftingSession::selectDraftSchematic(uint32 schematicIndex)
     {
         setCustomization(mOwner->getSkillModValue(SMod_armor_customization));
     }
+    else if(gDroidManager->makesDroid(mDraftSchematic->getModel().getAnsi()))
+    {
+        setCustomization(mOwner->getSkillModValue(SMod_droid_customization));
+    }
     else
         setCustomization(mOwner->getSkillModValue(SMod_clothing_customization));
 
@@ -1070,6 +1075,7 @@ void CraftingSession::assemble(uint32 counter)
     _addFoodAdditives();
     _addMedicineComponents();
     _addWeaponParts();
+    _addDroidParts();
     gAttachmentManager->giveSockets(mItem, mOwnerAssSkillMod);
     if(const LearnedSchematics::Learnable* learned = gLearnedSchematics->find(mSchematicCRC))
     {

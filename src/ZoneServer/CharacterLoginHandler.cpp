@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer/CharacterLoginHandler.h"
+#include "DroidManager.h"
 
 #include <iostream>
 #include <sstream>
@@ -218,6 +219,10 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
         }
         loadLearnedCommands(gWorldManager->getDatabase(), player->getId());
         gLearnedSchematics->load(player->getId());
+        if(gDroidManager)
+        {
+            gDroidManager->load(player);
+        }
 
         player->showBuffs();
 

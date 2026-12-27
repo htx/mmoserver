@@ -220,6 +220,7 @@ public:
     HoloStruct*				getHoloEmoteIdbyName(BString name);
     PerformanceStruct*		getPerformance(BString performance);
     PerformanceStruct*		getPerformance(BString performance,uint32 type);
+    const PerformanceStruct*	songByAudio(uint32 audioId) const;
 
     //=========================================================
     //=========================================================

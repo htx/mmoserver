@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "WorldManager.h"
+#include "DroidManager.h"
 
 #include <sstream>
 
@@ -414,6 +415,8 @@ void WorldManager::warpPlanet(PlayerObject* playerObject, const glm::vec3& desti
     gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
     gTradeManager->abortTrade(playerObject);
     gEntertainerManager->leaveImageDesign(playerObject, true);
+    // "Pets will auto store when the owner uses a shuttle to travel"
+    gDroidManager->leaves(playerObject);
 
     // remove from cell if we are in one / SI
 	gSpatialIndexManager->RemoveObjectFromWorld(playerObject);

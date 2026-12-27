@@ -240,7 +240,7 @@ bool MessageLib::sendBaselinesCREO_3(CreatureObject* creatureObject,PlayerObject
     }
     else
     {
-        mMessageFactory->addUint64(0);
+        mMessageFactory->addUint64(creatureObject->masterId());
         mMessageFactory->addFloat(creatureObject->getScale());
         mMessageFactory->addUint32(creatureHam->getBattleFatigue());
         mMessageFactory->addUint64(creatureObject->states.getAction());
@@ -1657,6 +1657,34 @@ void MessageLib::sendWoundUpdatesCreo3(CreatureObject* creatureObject, const std
 void MessageLib::sendCurrentHitpointDeltasCreo6_Full(CreatureObject* creatureObject)
 {
     sendCurrentHitpointDeltasCreo6(creatureObject, { HamBar_Health, HamBar_Action, HamBar_Mind });
+}
+
+//======================================================================================================================
+//
+// Creature Deltas Type 3
+// update: name
+//
+
+void MessageLib::sendCreatureName(CreatureObject* creatureObject, PlayerObject* targetObject)
+{
+    if(!targetObject->isConnected())
+        return;
+
+    BString name = creatureObject->getFirstName().getAnsi();
+    name.convert(BSTRType_Unicode16);
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDeltasMessage);
+    mMessageFactory->addUint64(creatureObject->getId());
+    mMessageFactory->addUint32(opCREO);
+    mMessageFactory->addUint8(3);
+
+    mMessageFactory->addUint32(8 + (name.getLength() << 1));
+    mMessageFactory->addUint16(1);
+    mMessageFactory->addUint16(2);
+    mMessageFactory->addString(name);
+
+    targetObject->getClient()->SendChannelA(mMessageFactory->EndMessage(),targetObject->getAccountId(),CR_Client,5);
 }
 
 //======================================================================================================================

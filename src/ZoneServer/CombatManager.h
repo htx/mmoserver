@@ -99,6 +99,9 @@ public:
     bool					handleRescue(PlayerObject* ranger, uint64 targetId, ObjectControllerCmdProperties* cmdProperties);
     // Throws a trap at an animal (docs/SCOUT.md). False if it wasn't thrown.
     bool					handleTrap(PlayerObject* player, uint64 targetId, Scout* trap, ObjectControllerCmdProperties* cmdProperties);
+    bool					canFight(CreatureObject* attacker, CreatureObject* target) { return _canFight(attacker, target); }
+    bool					mayTrap(PlayerObject* player, AttackableCreature* target);
+    void					springTrap(PlayerObject* player, CreatureObject* thrower, AttackableCreature* target, const common::TrapType& type, int32 skill);
     // How fast it still is: 1, less in a trap's poison, 0 when a trap holds it.
     float					speedLeft(CreatureObject* creature) const;
     // Berserk and Center of Being: the rules decide (rules.selfBuff).

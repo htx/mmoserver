@@ -27,6 +27,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //common includes
 
+#include "DroidManager.h"
+#include "Inventory.h"
 #include "Item.h"
 #include "ObjectController.h"
 #include "ObjectControllerOpcodes.h"
@@ -130,3 +132,75 @@ void ObjectController::_handleDismount(uint64 targetId,Message* message,ObjectCo
 }
 
 //===============================================================================================
+
+//===============================================================================================
+//
+// What droids are told (DroidManager, docs/DROIDS.md). A name in brackets says which one is meant.
+//
+
+namespace {
+std::string parametersOf(Message* message)
+{
+    BString text;
+    message->getStringUnicode16(text);
+    text.convert(BSTRType_ANSI);
+    return text.getAnsi();
+}
+}
+
+void ObjectController::_handleTellPet(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gDroidManager->tellPet(player, targetId, parametersOf(message));
+    }
+}
+
+void ObjectController::_handleDetonateDroid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        std::string said = parametersOf(message);
+        gDroidManager->detonate(player, targetId, common::NamedPet(said));
+    }
+}
+
+void ObjectController::_handleRequestStimpack(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        std::string said = parametersOf(message);
+        gDroidManager->requestStimpack(player, targetId, common::NamedPet(said));
+    }
+}
+
+void ObjectController::_handleHealDroidDamage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gDroidManager->useFirstKit(player, targetId, false);
+    }
+}
+
+void ObjectController::_handleHealDroidWound(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gDroidManager->useFirstKit(player, targetId, true);
+    }
+}
+
+// The client's toolbar sends it with the kit's number.
+void ObjectController::_handleCustomizeDroid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!player || !player->getInventory())
+    {
+        return;
+    }
+    Item* kit = dynamic_cast<Item*>(gWorldManager->getObjectById(strtoull(parametersOf(message).c_str(), NULL, 10)));
+    if(kit)
+    {
+        gDroidManager->useKit(player, kit, targetId);
+    }
+}

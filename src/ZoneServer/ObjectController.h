@@ -508,6 +508,12 @@ private:
     // in ArtisanManager and CraftingManager
 
     // scout
+    void	_handleTellPet(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleDetonateDroid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleRequestStimpack(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleHealDroidDamage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleHealDroidWound(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleCustomizeDroid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleHarvestCorpse(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleMaskScent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleForage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);

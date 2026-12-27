@@ -120,6 +120,7 @@ private:
     std::vector<PlayerObject*> _around(PlayerObject* medic, PlayerObject* patient, double area);
     // How good the place the healer stands in is for wounds, 0: not at all.
     double _placeRating(PlayerObject* medic);
+    double _placeAround(PlayerObject* medic);
 
     // The strongest medicine in the inventory that will do and that he has the skill for. tooDifficult:
     // the easiest of those he hasn't the skill for, if there is one.

@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "BankTerminal.h"
+#include "DroidManager.h"
 
 #include <string>
 #include <algorithm>
@@ -109,6 +110,8 @@ void ObjectController::_handleSpatialChatInternal(uint64 targetId,Message* messa
         said_ascii += (c > 0 && c < 128) ? static_cast<char>(c) : '?';
     }
     gScriptEngine->raiseEvent(ScriptEvent("player_chat", player->getId()).set("text", said_ascii));
+
+    gDroidManager->heard(player, m[6].str().substr(0, 256));
 
     gMessageLib->SendSpatialChat(player, 
         m[6].str().substr(0, 256), // This is the text message

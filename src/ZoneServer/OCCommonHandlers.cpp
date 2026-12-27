@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <set>
 #include "OCCommonHandlers.h"
+#include "DroidManager.h"
 #include "AttachmentManager.h"
 #include "Bank.h"
 #include "BankTerminal.h"
@@ -343,6 +344,13 @@ bool ObjectController::checkContainingContainer(uint64 containingContainer, uint
 		return safetyDepositReachable(bank, dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId)));
 	}
 
+	// a droid's storage or memory: its master's, beside it
+	if(DroidObject* droid = gDroidManager->holderOf(container))
+	{
+		PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+		return player && droid->owner() == playerId && glm::distance(player->getWorldPosition(), droid->getWorldPosition()) <= 10.0f;
+	}
+
 	uint64 ownerId = gSpatialIndexManager->getObjectMainParent(container);
 
 	Object* object = dynamic_cast<Object*>(gWorldManager->getObjectById(ownerId));
@@ -455,6 +463,34 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 			return false;
 		}
 		
+	}
+
+	if(DroidObject* droid = gDroidManager->holderOf(targetContainer))
+	{
+		TangibleObject* storage = dynamic_cast<TangibleObject*>(targetContainer);
+		if(droid->owner() != playerObject->getId() || glm::distance(playerObject->getWorldPosition(), droid->getWorldPosition()) > 10.0f || dynamic_cast<Vendor*>(object))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), playerObject);
+			return false;
+		}
+		// Its memory holds what is data; that has ways of its own.
+		Item* pad = dynamic_cast<Item*>(targetContainer);
+		if(pad->getItemType() > 7310)
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container28"), playerObject);
+			return false;
+		}
+		if(tangibleItem->getCapacity())
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container12"), playerObject);
+			return false;
+		}
+		if(!storage->checkCapacity(objectSize))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container03"), playerObject);
+			return false;
+		}
+		return true;
 	}
 
 	// Into somebody else's hands or inventory: no creature takes anything this way. Players
@@ -857,6 +893,23 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	//get our containers
 	Object* newContainer = gWorldManager->getObjectById(targetContainerId);
 	Object* oldContainer = gWorldManager->getObjectById(tangible->getParentId());
+
+	// Dropped on somebody's droid: into it.
+	if (DroidObject* droid = dynamic_cast<DroidObject*>(newContainer))
+	{
+		if (!inventory || tangible->getParentId() != inventory->getId() || playerObject->isDead() || playerObject->isIncapacitated()
+			|| playerObject->getTrade()->isOffered(itemObject))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container28"), playerObject);
+			return;
+		}
+		targetContainerId = gDroidManager->dropOn(playerObject, droid, itemObject);
+		if (!targetContainerId)
+		{
+			return;
+		}
+		newContainer = gWorldManager->getObjectById(targetContainerId);
+	}
 
 	// Into a script's container, or out of it (Script.OnPut, OnTake): the script does it.
 	if (dynamic_cast<ScriptedThing*>(newContainer) || dynamic_cast<ScriptedThing*>(itemObject))

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "ObjectFactory.h"
+#include "DroidManager.h"
 #include "FactoryObject.h"
 #include "PlayerObject.h"
 #include "Inventory.h"
@@ -221,6 +222,10 @@ void FactoryObject::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
     }
     break;
 
+    case radId_serverMenu9:
+        gDroidManager->assignTo(player, this);
+        break;
+
     case radId_StructureStatus:
     {
         StructureAsyncCommand command;
@@ -357,6 +362,7 @@ void FactoryObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint
     radial->addItem(++i,2,radId_payMaintenance,radAction_ObjCallback,"Pay Maintenance");
     radial->addItem(++i,2,radId_setName,radAction_ObjCallback,"Set Name");
     radial->addItem(++i,2,radId_depositPower,radAction_ObjCallback,"Deposit Power");
+    radial->addItem(++i,2,radId_serverMenu9,radAction_ObjCallback,"@player_structure:assign_droid");
 
 
     radial->addItem(++i,3,radId_serverTerminalPermissionsAdmin,radAction_ObjCallback,"Admin List");
