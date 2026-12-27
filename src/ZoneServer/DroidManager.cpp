@@ -17,6 +17,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "CellObject.h"
 #include "ContainerManager.h"
 #include "Datapad.h"
+#include "Faction.h"
 #include "Followers.h"
 #include "Heightmap.h"
 #include "HouseObject.h"
@@ -1018,9 +1019,19 @@ void DroidManager::_processDroid(DroidObject* droid, uint64 time)
     if (droid->isFighting())
     {
         droid->fought = true;
-        if (power <= 0.0)
+        // out of power; or a duel or its enemy's part in the war is over
+        CreatureObject* enemy = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(droid->getTargetId()));
+        DroidObject* other = dynamic_cast<DroidObject*>(enemy);
+        PlayerObject* player = dynamic_cast<PlayerObject*>(other ? gWorldManager->getObjectById(other->owner()) : enemy);
+        const bool over = (player || other) && (!master || !player || !playersMayFight(master, player));
+        if (power <= 0.0 || over)
         {
             droid->breakOff();
+        }
+        if (over)
+        {
+            droid->leaveCombat(false);
+            gStateManager.endCombat(droid);
         }
     }
     else if (droid->fought)

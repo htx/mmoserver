@@ -4936,8 +4936,8 @@ medicine in a trade window, the other three camps.
 
 Doctors' enhancements of the six stats, `/healState`, `/revivePlayer`, dragging, consent, throwing poison and disease: the commands do
 nothing, but for `/healEnhance` with the packs against poison and disease (#113). Weapons don't poison, infect or burn by themselves, and no clothes
-make resistant; both are prepared (docs/MEDICINE.md). The packs for all that can be made and say what they are worth (#110). Pets can't be healed, medical
-droids don't exist, and player cities add nothing to a healer's place.
+make resistant; both are prepared (docs/MEDICINE.md). The packs for all that can be made and say what they are worth (#110). Pets can't be healed,
+and player cities add nothing to a healer's place.
 
 ### 110. Crafted medicine had the values of its kind — it has its own now, to test in play
 

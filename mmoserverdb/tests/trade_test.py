@@ -65,7 +65,11 @@ class Db:
         self.con = pymysql.connect(host=args.host, port=args.port, user=args.user, password=args.password,
                                    database="swganh", autocommit=True, charset="utf8mb4")
         self.cur = self.con.cursor()
-        self.cur.execute("SET SESSION character_set_collations='utf8mb3=utf8mb3_general_ci,utf8mb4=utf8mb4_general_ci'")
+        try:
+            self.cur.execute("SET SESSION character_set_collations='utf8mb3=utf8mb3_general_ci,utf8mb4=utf8mb4_general_ci'")
+        except pymysql.err.OperationalError as e:
+            if e.args[0] != 1193:       # MariaDB 10.11 has no such setting, and needs none
+                raise
         self.id = self.con.thread_id()
         self.killed = False
 

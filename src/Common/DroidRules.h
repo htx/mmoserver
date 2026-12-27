@@ -37,8 +37,8 @@ const std::vector<const char*>&	DroidPartLines();
 void		AddDroidParts(DroidParts& to, const DroidParts& more);
 int			DroidPart(const DroidParts& parts, const std::string& name);
 
-// Whether a component fits a slot of a droid schematic that asks for `slot`: the client's
-// templates have bases for the kinds (any module, any but the combat module, armour, chips).
+// Whether a component fits a slot that asks for a droid's part, `slot`: the client's templates
+// have bases for the kinds (any module, any but the combat module, armour, chips).
 // True for all other slots, too: those are the client's business.
 bool		DroidPartFits(const std::string& slot, const std::string& model);
 

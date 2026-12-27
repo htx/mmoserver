@@ -85,6 +85,7 @@ Damage and everything that hurts over time can be treated everywhere. Wounds nee
 | Place | Rating |
 |---|---|
 | hospitals (the buildings whose template says so), any building of a player | 1 |
+| 15 m from one's own droid with a medical module (`docs/DROIDS.md`) | 0.55 to 1.1 |
 | camps: basic, multiperson, improved, high quality, elite, luxury | 0.65, 0.65, 0.75, 0.85, 0.95, 1 |
 | cantinas, all other buildings, outdoors | none: "You must be in a hospital or at a campsite to do that." |
 

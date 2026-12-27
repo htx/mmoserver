@@ -77,7 +77,13 @@ TEST(DroidRulesTest, WhatFitsWhere) {
 	EXPECT_FALSE(DroidPartFits(Component("personality_module_base"), Component("armor_module_2")));
 	EXPECT_TRUE(DroidPartFits(Component("combat_socket_bank"), Component("combat_socket_bank")));
 	EXPECT_FALSE(DroidPartFits(Component("socket_bank"), Component("combat_socket_bank")));
-	EXPECT_TRUE(DroidPartFits(Component("droid_brain"), "whatever the client allows"));
+	EXPECT_TRUE(DroidPartFits(Component("droid_brain"), Component("droid_brain")));
+	EXPECT_FALSE(DroidPartFits(Component("droid_brain"), Component("combat_socket_bank")));
+	const std::string repair = "object/tangible/component/droid/repair/shared_";
+	EXPECT_TRUE(DroidPartFits(repair + "diagnostic_circuit.iff", repair + "diagnostic_circuit_advanced.iff"));
+	EXPECT_FALSE(DroidPartFits(repair + "diagnostic_circuit.iff", repair + "repair_unit_casing.iff"));
+	EXPECT_TRUE(DroidPartFits(repair + "capacitor_low_discharge.iff", repair + "capacitor_high_discharge.iff"));
+	EXPECT_TRUE(DroidPartFits("steel", "whatever the client allows"));
 }
 
 TEST(DroidRulesTest, Levels) {

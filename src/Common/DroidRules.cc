@@ -232,9 +232,16 @@ bool DroidPartFits(const std::string& slot, const std::string& model)
 	{
 		return begins(name, "personality_module");
 	}
-	if (asked.find("socket_bank") != std::string::npos || asked.find("_chassis") != std::string::npos)
+	if (!asked.empty())
 	{
 		return asked == name;
+	}
+	// the repair kits' parts: the advanced ones are made from the plain ones for the client
+	if (begins(slot, "object/tangible/component/droid/repair/"))
+	{
+		const std::string plain = slot.substr(0, slot.rfind('.'));
+		return model == slot || model == plain + "_advanced.iff"
+			|| (plain.find("capacitor_low") != std::string::npos && model.find("/droid/repair/shared_capacitor_") != std::string::npos);
 	}
 	return true;
 }
