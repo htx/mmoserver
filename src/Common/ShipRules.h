@@ -74,6 +74,8 @@ struct ShipPart
     bool  powered = true;       // ShipBody::power
 
     bool works() const { return hits > 0 && powered; }
+    // How well it does what it is for: half as well just before it breaks as when it is whole.
+    float performance() const { return !works() ? 0 : maxHits > 0 ? 0.5f + 0.5f * std::min(1.0f, hits / maxHits) : 1; }
 };
 
 // How a ship is and what is left of it.
@@ -239,8 +241,7 @@ inline bool rechargeShip(ShipBody* ship, float seconds)
     const bool powered = ship->works(ShipSlot_Reactor);
     if (powered && generator && generator->works())
     {
-        const float health = generator->maxHits > 0 ? generator->hits / generator->maxHits : 1;
-        float energy = ship->shieldRecharge * health * seconds;
+        float energy = ship->shieldRecharge * generator->performance() * seconds;
         for (int side = 0; side < 2; ++side)
         {
             const float room = ship->maxShield[side] - ship->shield[side];
@@ -258,8 +259,7 @@ inline bool rechargeShip(ShipBody* ship, float seconds)
     const ShipPart* capacitor = ship->part(ShipSlot_Capacitor);
     if (powered && capacitor && capacitor->works() && ship->capacitor < ship->maxCapacitor)
     {
-        const float health = capacitor->maxHits > 0 ? capacitor->hits / capacitor->maxHits : 1;
-        ship->capacitor = std::min(ship->maxCapacitor, ship->capacitor + ship->capacitorRecharge * health * seconds);
+        ship->capacitor = std::min(ship->maxCapacitor, ship->capacitor + ship->capacitorRecharge * capacitor->performance() * seconds);
         changed = true;
     }
     return changed;
@@ -296,6 +296,22 @@ inline void mendShip(ShipBody* ship, float share)
         mend(&p.second.hits, p.second.maxHits);
         mend(&p.second.armor, p.second.maxArmor);
     }
+    // it stands at the station meanwhile
+    ship->capacitor = ship->maxCapacitor;
+    ship->shield[0] = ship->maxShield[0];
+    ship->shield[1] = ship->maxShield[1];
+}
+
+// Towed to the station after it was destroyed: so much of it is patched up that it can fly there and defend itself on the way.
+inline void rescueShip(ShipBody* ship)
+{
+    ship->hull = std::max(ship->hull, ship->maxHull * 0.25f);
+    for (auto& p : ship->parts)
+    {
+        p.second.hits = std::max(p.second.hits, p.second.maxHits * 0.5f);
+    }
+    ship->shield[0] = ship->shield[1] = 0;
+    ship->capacitor = ship->maxCapacitor;
 }
 
 }  // namespace common

@@ -650,13 +650,7 @@ void SpaceManager::_rescue(Flyer& flyer)
     ShipObject* ship = flyer.ship;
     PlayerObject* player = flyer.player;
     flyer.rescueAt = 0;
-    common::ShipBody& body = ship->body();
-    body.hull = std::max(body.hull, body.maxHull * 0.25f);
-    for(auto& p : body.parts)
-    {
-        p.second.hits = std::max(p.second.hits, p.second.maxHits * 0.2f);
-    }
-    body.shield[0] = body.shield[1] = 0;
+    common::rescueShip(&ship->body());
     _saveShip(flyer);
 
     for(auto& other : mFlyers)

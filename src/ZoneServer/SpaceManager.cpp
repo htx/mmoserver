@@ -938,6 +938,8 @@ void SpaceManager::mend(PlayerObject* player, float share)
         common::mendShip(&flyer->ship->body(), share);
         _changed(flyer->ship, ShipChange_Damage);
         _changed(flyer->ship, ShipChange_Flight);
+        _changed(flyer->ship, ShipChange_Shields);
+        gMessageLib->sendShipChange(flyer->ship, ShipChange_Capacitor, player);
         _saveShip(*flyer);
     }
 }

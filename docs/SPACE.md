@@ -51,12 +51,13 @@ Players of the time wrote down how a hit is worked out ("Jump to Lightspeed basi
 4. The part that was aimed at, or any part, or the hull: first its own armour, then its hit points. A part without hit points doesn't work.
 5. Without hull the ship is destroyed.
 
-Shields come back while the generator works, the capacitor's energy while the reactor and the capacitor do. Every shot costs energy.
+Shields come back while the generator works, the capacitor's energy while the reactor and the capacitor do. Every shot costs energy. A damaged generator, capacitor or engine is
+worse at it, but never worse than half as good as a whole one: 0.5 + 0.5 x its share of hit points (our own choice). Without hit points it does nothing.
 
 A client says that it has fired, from where and which way; the zone lets the bolt fly at the speed of the client's own table and looks whether it meets something. Whoever has not the weapon, the energy or
 the time for it has fired nothing. Players can't shoot each other yet.
 
-When a player's ship is destroyed, he is at the station seven seconds later, as the client's text says ("towed to the nearest space station for repairs"): with a quarter of the hull, a fifth of each part and no shields.
+When a player's ship is destroyed, he is at the station seven seconds later, as the client's text says ("towed to the nearest space station for repairs"): with at least a quarter of the hull, half of each part, a full capacitor and no shields: he can fly to the station and defend himself on the way. The station mends the rest ("I need repairs.").
 
 ### NPCs' ships
 
@@ -111,7 +112,7 @@ The client's window offers what fits; the zone looks itself:
 Migrations 287 and 288 brought the first ships and the pirates to that measure.
 
 **Our own choice**, because no source has it: the parts of the first ships (a little below Mark I), every number of NPCs' ships, the share of hits on the hull (half), prices of repairs (0.4 credits a point), experience
-and credits for NPCs' ships, who is where and how many, how far everybody sees, the state of a rescued ship, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
+and credits for NPCs' ships, who is where and how many, how far everybody sees, the state of a rescued ship, how much worse damaged parts work, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
 
 ## The messages
 

@@ -172,9 +172,7 @@ ShipObject::Flight ShipObject::flight() const
     {
         return Flight();
     }
-    const ShipPart* engine = mBody.part(common::ShipSlot_Engine);
-    const float health = engine->maxHits > 0 ? engine->hits / engine->maxHits : 1;
-    const float left = 0.4f + 0.6f * health;
+    const float left = mBody.part(common::ShipSlot_Engine)->performance();
     Flight f = mFlight;
     f.speed *= left;
     f.acceleration *= left;

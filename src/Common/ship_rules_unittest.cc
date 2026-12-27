@@ -147,6 +147,36 @@ TEST(ShipRulesTest, ShieldsComeBackWhileTheGeneratorWorks)
     EXPECT_FALSE(rechargeShip(&s, 2));
 }
 
+TEST(ShipRulesTest, ABrokenPartWorksHalfAsWellAsAWholeOne)
+{
+    ShipBody s = Fighter();
+    s.capacitor = 100;
+    s.shield[0] = 50;
+    const float whole = s.capacitorRecharge;
+    ShipPart* capacitor = s.part(ShipSlot_Capacitor);
+    capacitor->hits = capacitor->maxHits * 0.2f;
+    EXPECT_NEAR(0.6f, capacitor->performance(), 0.001f);
+    rechargeShip(&s, 1);
+    EXPECT_NEAR(100 + whole * 0.6f, s.capacitor, 0.001f);
+    s.part(ShipSlot_Shield)->hits = 0.01f;
+    EXPECT_NEAR(0.5f, s.part(ShipSlot_Shield)->performance(), 0.001f);
+    capacitor->hits = 0;
+    EXPECT_FLOAT_EQ(0, capacitor->performance());
+}
+
+TEST(ShipRulesTest, ARescuedShipCanDefendItself)
+{
+    ShipBody s = Fighter();
+    s.hull = 0;
+    s.capacitor = 0;
+    s.part(ShipSlot_Capacitor)->hits = 0;
+    rescueShip(&s);
+    EXPECT_FLOAT_EQ(s.maxHull / 4, s.hull);
+    EXPECT_FLOAT_EQ(s.maxCapacitor, s.capacitor);
+    EXPECT_FLOAT_EQ(s.part(ShipSlot_Capacitor)->maxHits / 2, s.part(ShipSlot_Capacitor)->hits);
+    EXPECT_FALSE(s.disabled());
+}
+
 TEST(ShipRulesTest, AStationMendsAShareOfTheDamage)
 {
     ShipBody s = Fighter();
