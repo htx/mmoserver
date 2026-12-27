@@ -111,8 +111,10 @@ void ShipObject::addRow(sql::ResultSet* row)
         break;
 
     case common::ShipSlot_Engine:
-        mFlight.speed				= number("speed") * number("speed_share");
-        mFlight.turn				= glm::vec3(number("yaw"), number("pitch"), number("roll"));
+        mFlight.engineSpeed			= number("speed");
+        mFlight.engineTurn			= glm::vec3(number("yaw"), number("pitch"), number("roll"));
+        mFlight.speed				= mFlight.engineSpeed * number("speed_share");
+        mFlight.turn				= mFlight.engineTurn * glm::vec3(number("turn_share"), number("turn_share"), 1);
         if(mFlight.acceleration <= 0)
         {
             mFlight.acceleration		= number("acceleration");
@@ -178,6 +180,19 @@ ShipObject::Flight ShipObject::flight() const
     f.acceleration *= left;
     f.turn *= left;
     return f;
+}
+
+bool ShipObject::setSpeed(float speed)
+{
+    const float most = flight().speed, before = mTurnShare;
+    mTurnShare = common::shipTurnShare(most > 0 ? speed / most : 0, before);
+    return mTurnShare != before;
+}
+
+glm::vec3 ShipObject::turnNow() const
+{
+    const glm::vec3 best = flight().turn;
+    return glm::vec3(best.x * mTurnShare, best.y * mTurnShare, best.z);
 }
 
 float ShipObject::reach() const

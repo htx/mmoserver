@@ -217,7 +217,7 @@ std::string SpaceManager::_shipQuery(const std::string& where) const
 {
     const std::string g = mDatabase->galaxy();
     return "SELECT s.id, s.name AS custom_name, s.planet, s.port, IFNULL(s.flies, 0) AS flies, s.hull, IFNULL(s.max_hull, k.hull) AS max_hull, IFNULL(s.max_mass, k.max_mass) AS max_mass,"
-           " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.speed_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
+           " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
            " k.roll_gain, p.*, cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed"
            " FROM " + g + ".ships s JOIN " + g + ".ship_kits k ON k.kit = s.kit"
            " LEFT JOIN " + g + ".ship_parts p ON p.ship_id = s.id"
@@ -1085,6 +1085,11 @@ void SpaceManager::_processMovement(Message* message, DispatchClient* client)
     movement = said;
     flyer->ship->mPosition = said.place;
     flyer->ship->mDirection = said.rotation;
+    if(flyer->ship->setSpeed(glm::length(said.velocity)))
+    {
+        // his client turns the ship; the others see it turn
+        gMessageLib->sendShipChange(flyer->ship, ShipChange_Turn, flyer->player);
+    }
 
     for(auto& other : mFlyers)
     {

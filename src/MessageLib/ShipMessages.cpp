@@ -38,7 +38,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ShipObject.h"
 #include "ZoneServer/ZoneOpcodes.h"
 
-// The ship object and what is said about ships in space: docs/SPACE.md has the layouts.
+// The ship object and what is said about ships in space: docs/SPACE.md has the layouts. Three numbers for turning are pitch, yaw, roll in the
+// ship's packages, but yaw, pitch, roll in its movements (measured with the client).
 
 namespace {
 
@@ -171,8 +172,9 @@ std::string shipShared(const ShipObject& ship)
     d.add<uint32>(0x6E).empty();
     d.add<uint16>(ship.number());
     d.add<float>(f.acceleration).add<float>(f.braking);
-    d.add<float>(f.turnAcceleration.x).add<float>(f.turnAcceleration.y).add<float>(f.turnAcceleration.z);
-    d.add<float>(f.turn.x).add<float>(f.turn.y).add<float>(f.turn.z);
+    d.add<float>(f.turnAcceleration.y).add<float>(f.turnAcceleration.x).add<float>(f.turnAcceleration.z);
+    const glm::vec3 turn = ship.turnNow();
+    d.add<float>(turn.y).add<float>(turn.x).add<float>(turn.z);
     d.add<float>(f.speed);
     d.add<uint64>(ship.target()).add<uint32>(ship.targetSlot());
 
@@ -223,9 +225,9 @@ std::string shipOwner(const ShipObject& ship)
     }
     d.add<float>(b.maxMass).add<float>(b.shieldRecharge).add<float>(b.maxCapacitor).add<float>(b.capacitorRecharge);
     d.add<float>(f.acceleration).add<float>(f.braking);
-    d.add<float>(f.turnAcceleration.x).add<float>(f.turnAcceleration.y).add<float>(f.turnAcceleration.z);
-    d.add<float>(f.turn.x).add<float>(f.turn.y).add<float>(f.turn.z);
-    d.add<float>(f.speed);
+    d.add<float>(f.turnAcceleration.y).add<float>(f.turnAcceleration.x).add<float>(f.turnAcceleration.z);
+    d.add<float>(f.engineTurn.y).add<float>(f.engineTurn.x).add<float>(f.engineTurn.z);
+    d.add<float>(f.engineSpeed);
     d.add<float>(b.reactor);
     // the booster, the droid interface and its droid, the cargo: 12 numbers
     for (int i = 0; i < 12; ++i) d.add<uint32>(0);
@@ -293,8 +295,16 @@ void MessageLib::sendShipChange(ShipObject* ship, ShipChange what, const PlayerO
     {
         const ShipObject::Flight f = ship->flight();
         d.add<uint16>(9);
-        const float all[] = {f.acceleration, f.braking, f.turnAcceleration.x, f.turnAcceleration.y, f.turnAcceleration.z, f.turn.x, f.turn.y, f.turn.z, f.speed};
+        const glm::vec3 turn = ship->turnNow();
+        const float all[] = {f.acceleration, f.braking, f.turnAcceleration.y, f.turnAcceleration.x, f.turnAcceleration.z, turn.y, turn.x, turn.z, f.speed};
         for (uint16 i = 0; i < 9; ++i) d.add<uint16>(3 + i).add<float>(all[i]);
+        break;
+    }
+
+    case ShipChange_Turn:
+    {
+        const glm::vec3 turn = ship->turnNow();
+        d.add<uint16>(2).add<uint16>(8).add<float>(turn.y).add<uint16>(9).add<float>(turn.x);
         break;
     }
 
@@ -324,6 +334,7 @@ void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObje
 {
     const common::ShipBody& b = ship->body();
     const ShipObject::Flight f = ship->flight();
+    const glm::vec3 turn = ship->turnNow();
     const common::ShipPart* part = b.part(slot);
     const bool weapon = isWeapon(slot);
     auto send = [&] (uint8 package, const Body& d) { _sendShip(opDeltasMessage, ship, package, d.data(), target); };
@@ -352,7 +363,7 @@ void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObje
 
     Body shared;
     shared.add<uint16>(12);
-    const float flight[] = {f.acceleration, f.braking, f.turnAcceleration.x, f.turnAcceleration.y, f.turnAcceleration.z, f.turn.x, f.turn.y, f.turn.z, f.speed};
+    const float flight[] = {f.acceleration, f.braking, f.turnAcceleration.y, f.turnAcceleration.x, f.turnAcceleration.z, turn.y, turn.x, turn.z, f.speed};
     for (uint16 i = 0; i < 9; ++i) shared.add<uint16>(3 + i).add<float>(flight[i]);
     shared.add<uint16>(15).add<uint32>(1).add<uint32>(ship->countChanges(6, 15, 1)).add<uint8>(part ? 0 : 1).add<int32>(slot).add<uint32>(part ? part->crc : 0);
     shared.add<uint16>(20).add<float>(b.shield[0]).add<uint16>(21).add<float>(b.shield[1]);
@@ -377,8 +388,8 @@ void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObje
             owner.change(*ship, 1, field, [] (int s, const common::ShipPart&, char* to) { return isWeapon(s) && give(to, uint32(0)); });
         }
     }
-    const float numbers[] = {b.shieldRecharge, b.maxCapacitor, b.capacitorRecharge, f.acceleration, f.braking, f.turnAcceleration.x, f.turnAcceleration.y, f.turnAcceleration.z,
-                             f.turn.x, f.turn.y, f.turn.z, f.speed};
+    const float numbers[] = {b.shieldRecharge, b.maxCapacitor, b.capacitorRecharge, f.acceleration, f.braking, f.turnAcceleration.y, f.turnAcceleration.x, f.turnAcceleration.z,
+                             f.engineTurn.y, f.engineTurn.x, f.engineTurn.z, f.engineSpeed};
     for (uint16 i = 0; i < 12; ++i) owner.add<uint16>(18 + i).add<float>(numbers[i]);
     owner.add<uint16>(30).add<float>(b.reactor);
     send(1, owner);

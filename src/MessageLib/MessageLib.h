@@ -102,6 +102,7 @@ enum ShipChange
     ShipChange_Target,
     ShipChange_Shields,
     ShipChange_Flight,
+    ShipChange_Turn,		// how well it turns at its speed
     ShipChange_Damage,
     ShipChange_Capacitor	// only for its owner
 };

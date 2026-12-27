@@ -110,6 +110,23 @@ TEST(ShipFlightTest, TheNoseTurnsNoFasterThanItMay)
     EXPECT_NEAR(0.3f, std::acos(noseOf(q).z), 0.001f);
 }
 
+TEST(ShipFlightTest, AShipTurnsBestAtAThirdOfItsSpeed)
+{
+    // as recorded
+    EXPECT_FLOAT_EQ(0.1f, shipTurnShare(0, 1));
+    EXPECT_FLOAT_EQ(0.8f, shipTurnShare(0.25f, 0.1f));
+    EXPECT_FLOAT_EQ(0.9f, shipTurnShare(0.5f, 0.1f));
+    EXPECT_FLOAT_EQ(0.7f, shipTurnShare(0.75f, 0.1f));
+    EXPECT_FLOAT_EQ(0.5f, shipTurnShare(1, 0.1f));
+    EXPECT_FLOAT_EQ(1, shipTurnShare(1.0f / 3));
+    // faster than it can
+    EXPECT_FLOAT_EQ(0.5f, shipTurnShare(1.4f));
+    // not this and that for a little more or less speed
+    EXPECT_FLOAT_EQ(0.9f, shipTurnShare(0.31f, 0.9f));
+    EXPECT_FLOAT_EQ(0.9f, shipTurnShare(0.28f, 0.9f));
+    EXPECT_FLOAT_EQ(0.7f, shipTurnShare(0.23f, 0.9f));
+}
+
 TEST(ShipFlightTest, BoltsHitWhatTheyMeet)
 {
     const glm::vec3 from(0), at(0, 0, 500), velocity(40, 0, 0);

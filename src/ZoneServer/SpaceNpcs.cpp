@@ -155,7 +155,7 @@ void SpaceManager::_spawn(Haunt& haunt)
     }
 
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT k.hull, k.hull AS max_hull, k.max_mass, k.chassis, k.model, k.name_file, k.name_key, k.radius, k.starter, k.speed_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain, k.roll_gain, p.*, p.armor AS armor_now, p.hits AS hits_now,"
+    mDatabase->executeAsyncSql("SELECT k.hull, k.hull AS max_hull, k.max_mass, k.chassis, k.model, k.name_file, k.name_key, k.radius, k.starter, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain, k.roll_gain, p.*, p.armor AS armor_now, p.hits AS hits_now,"
         " cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed FROM " + g + ".ship_kits k"
         " LEFT JOIN " + g + ".ship_kit_parts p ON p.kit = k.kit"
         " LEFT JOIN " + g + ".ship_chassis_slots cs ON cs.chassis = k.chassis AND cs.slot = p.slot"

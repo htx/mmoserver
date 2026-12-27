@@ -58,6 +58,9 @@ public:
     {
         float speed = 0, acceleration = 0, braking = 0;             // m/s, m/s2
         glm::vec3 turn = glm::vec3(0), turnAcceleration = glm::vec3(0); // yaw, pitch, roll: rad/s, rad/s2
+        // what the engine says by itself: the client's window shows that
+        float engineSpeed = 0;
+        glm::vec3 engineTurn = glm::vec3(0);
     };
 
     ShipObject();
@@ -80,6 +83,9 @@ public:
 
     // With what is left of its engine.
     Flight              flight() const;
+    // Yaw, pitch and roll (rad/s) at the speed it has. True: it is another share of its best than before.
+    bool                setSpeed(float speed);
+    glm::vec3           turnNow() const;
     float               reach() const;          // its furthest weapon's
     float               radius() const { return mRadius; }
     void                setRadius(float radius) { mRadius = radius; }
@@ -113,6 +119,7 @@ private:
     Flight              mFlight;
     float               mRadius = 8;
     bool                mIsStarter = false;
+    float               mTurnShare = common::shipTurnShare(0);
     mutable std::map<std::pair<uint8, uint16>, uint32>  mChanges;
     uint16              mNumber = 0;
     common::ShipMovement mMovement;

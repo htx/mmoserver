@@ -41,6 +41,24 @@ namespace common {
 // A system reaches so far each way from its middle: what the client's messages can name.
 constexpr float kSpaceEdge = 8000.0f;
 
+// How much of its yaw and pitch a ship has at a share of its top speed: a tenth while it stands, all of it at a third, half at full speed.
+// The client doesn't work that out, it is told anew when it changes (a recording: 0.1, 0.8, 0.9, 0.7 and 0.5 at 0, 25, 50, 75 and 100 %; what is
+// between is reconstructed). Rolling is the same at every speed.
+inline float shipTurnShare(float speed)
+{
+    constexpr float kBest = 1.0f / 3;
+    speed = std::max(0.0f, std::min(1.0f, speed));
+    return speed < kBest ? 0.1f + 0.9f * speed / kBest : 1.0f - 0.5f * (speed - kBest) / (1 - kBest);
+}
+
+// As the client is told it. It keeps what it was told before ('told') until it is well off that: a ship loses some speed in a turn, and would be told
+// this and that in turns.
+inline float shipTurnShare(float speed, float told)
+{
+    const float share = shipTurnShare(speed);
+    return std::abs(share - told) < 0.08f ? told : std::round(share * 10) / 10;
+}
+
 namespace ship_wire {
 constexpr float kPlaceStep = kSpaceEdge / 32767.0f;
 constexpr float kSpeedSteps = 64.0f;

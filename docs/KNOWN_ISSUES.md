@@ -4464,6 +4464,13 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 253. Ships turned as well standing as at any speed — fixed
+
+New (Dec 2026), `docs/SPACE.md`, migration 289. **ZoneServer and migration belong together.** The zone has to tell a client how fast its ship can turn at the speed it has: a tenth of its best while it stands, all of it at a
+third of its top speed, half at full speed. It told the best once and for all. Pitch and yaw were the wrong way round, too, which nobody could see: they were the same.
+
+Measured with the Publish 14 client, unchanged: 65 degrees/s at half speed where it was told 67, 37 at full speed, 7 standing; which of the numbers is pitch, which yaw. `ship_flight_unittest.cc`.
+
 ### 218. No Hero of Tatooine — the hermit, the four marks and the ring, to test in play
 
 New (Dec 2026), `docs/HERO_OF_TATOOINE.md`, migration 246. The Squill Cave and the Sennex' cave were empty; they are full now.

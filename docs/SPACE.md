@@ -85,9 +85,11 @@ The client's window offers what fits; the zone looks itself:
 - **A part is a thing** (item family 26) with the lines that shipwrights experiment with; `ship_part_lines` says what they are in a ship. While it is in one, its `items.parent_id` is the ship and `ship_parts.item_id`
   the thing: it comes out as the same thing, with its maker, its name and its damage. A part that came with the ship becomes a thing when it is taken out. Who examines one gets the client's lines
   (`ship_component_...`, `src/ZoneServer/ShipComponent.cpp`).
+- **How well a ship yaws and pitches depends on its speed:** a tenth of its best while it stands, all of it at a third of its top speed, half at full speed (`shipTurnShare`, from a recording). The client is told
+  by the zone, in steps of a tenth, whenever that changes.
 - **The reactor's energy** goes to the engine first, then to shields, capacitor, weapons, droid interface and booster; what needs more than is left doesn't work. The client only shows the sum; that
   overburdened weapons are off is in "Ship weapon" (SWG wiki), the order is reconstructed.
-- **Speed and turns** are the engine's; how much of the speed a hull reaches, how fast it gains speed and starts to turn is the hull's (`ship_kits`, from the ships' pages on the SWG wiki; the numbers fit a recording of a later
+- **Speed and turns** are the engine's; how much of them a hull makes (the first ships turn 1.25 times as fast as the engine says, a Y-wing as it says; migration 289), how fast it gains speed and starts to turn is the hull's (`ship_kits`, from the ships' pages on the SWG wiki; the numbers fit a recording of a later
   client in every digit). A shield generator that is stronger on one side counts as the middle of both.
 
 ## Where it comes from
@@ -120,8 +122,8 @@ Client 20050408-18:00. A later client differs: the recordings on the wiki are pa
 | Package | Fields |
 |---|---|
 | 3 | 22: 11 of a thing; 11 how much it slides, 12 hull, 13 most hull, 14 chassis (checksum of its name), by slot: 15 most armour, 16 armour, 17 hit points, 18 most hit points, 19 flags (bit 0: doesn't work); 20, 21 most shields front and back |
-| 6 | 23: 0 a number, 1 an empty list (**not** the text that later clients have there); 2 the ship's number in its zone, 3 acceleration, 4 braking, 5-7 how fast the turning changes (yaw, pitch, roll), 8-10 turning, 11 top speed, 12 target, 13 its slot (112: none), 14 which slots can be aimed at (bytes, bits, the bits), 15 parts by slot (checksums), 16-19 four texts (17 the kind, `space_mobile_type`; 19 the side, `space_faction`), 20, 21 shields now, 22 guild |
-| 1, for the owner | 41: 0, 1 unused; by slot: 2 efficiency, 3 of the energy, 4 energy needed, 5 mass, 6, 7 unused; weapons: 8 most damage, 9 least, 10 against shields, 11 against armour, 12 energy a shot, 13 seconds between shots, 14-16 ammunition; 17 most mass, 18 shields' recharge, 19 capacitor, 20 its recharge, 21-29 the nine flight numbers, 30 the reactor, 31-40 booster, droid, cargo |
+| 6 | 23: 0 a number, 1 an empty list (**not** the text that later clients have there); 2 the ship's number in its zone, 3 acceleration, 4 braking, 5-7 how fast the turning changes (**pitch, yaw**, roll: rad/s²; the movements have yaw first), 8-10 turning **at its present speed** (rad/s), 11 top speed, 12 target, 13 its slot (112: none), 14 which slots can be aimed at (bytes, bits, the bits), 15 parts by slot (checksums), 16-19 four texts (17 the kind, `space_mobile_type`; 19 the side, `space_faction`), 20, 21 shields now, 22 guild |
+| 1, for the owner | 41: 0, 1 unused; by slot: 2 efficiency, 3 of the energy, 4 energy needed, 5 mass, 6, 7 unused; weapons: 8 most damage, 9 least, 10 against shields, 11 against armour, 12 energy a shot, 13 seconds between shots, 14-16 ammunition; 17 most mass, 18 shields' recharge, 19 capacitor, 20 its recharge, 21-29 the nine flight numbers; turning and speed as the engine says them: the terminal's window shows them, 30 the reactor, 31-40 booster, droid, cargo |
 | 4, for the owner | 6: mass, a share, energy in the capacitor, in the booster, two empty lists |
 
 Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3 shields, 4, 5 armour front and back, 6 capacitor, 7 booster, 8 droid interface, 9 bridge, 10 hangar, 11 targeting station, 12-19 weapons.
