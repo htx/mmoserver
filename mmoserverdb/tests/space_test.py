@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of space (migrations 280 to 293, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+"""Tests that everything of space (migrations 280 to 294, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
 sf_ShipComeHome do. Leaves nothing behind.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -52,7 +52,7 @@ QUESTIONS = {
     "none of them beside a station": "SELECT COUNT(*) = 0 FROM space_spawns s INNER JOIN space_stations t ON (t.zone = s.zone) WHERE POW(s.x - t.x, 2) + POW(s.y - t.y, 2) + POW(s.z - t.z, 2) < POW(1800, 2)",
     "the scripts": "SELECT SUM(file = 'script/space/trainers.cs') = 10 AND SUM(file = 'script/space/stations.cs') = 8 FROM config_zone_scripts",
     "the commands": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('launchIntoSpace', 'escapePod')",
-    "ships from blueprints": "SELECT COUNT(*) = 33 AND SUM(k.starter = 0 AND k.max_mass > 11000 AND k.gain > 0 AND k.turn_share BETWEEN 1 AND 1.25) = 33 FROM ship_blueprints b INNER JOIN ship_kits k ON (k.kit = b.kit) INNER JOIN item_types t ON (t.object_string = b.model)",
+    "ships from blueprints": "SELECT COUNT(*) = 33 AND SUM(k.starter = 0 AND k.max_mass > 11000 AND k.gain > 0 AND k.turn_share BETWEEN 1 AND 1.61) = 33 FROM ship_blueprints b INNER JOIN ship_kits k ON (k.kit = b.kit) INNER JOIN item_types t ON (t.object_string = b.model)",
     "blueprints as shipwrights make them": "SELECT COUNT(*) = 0 FROM ship_blueprints b INNER JOIN item_types t ON (t.object_string = b.model) WHERE NOT EXISTS (SELECT 1 FROM draft_schematic_item_link l INNER JOIN item_family_attribute_defaults d"
                                            " ON (d.family_id = l.item_family AND d.item_type_id = l.item_type) WHERE l.item_type = t.id AND l.item_family = 26)",
     "parts to be found on all ten levels, of every type": "SELECT COUNT(*) = 80 FROM (SELECT f.level, c.type FROM ship_found_parts f INNER JOIN ship_components c ON (c.name = f.component) GROUP BY 1, 2) v",
@@ -60,6 +60,7 @@ QUESTIONS = {
     "chassis dealers who speak": "SELECT COUNT(*) = 15 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id AND v.value = '2740') WHERE n.family = 13 AND n.type LIKE '%chassis_broker%'",
     "seven shipwrights' trainers and the one in the tutorial": "SELECT COUNT(*) = 8 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id AND v.value = '2750') WHERE n.family = 1 AND n.stf_variable_id = 'shipwright_trainer'",
     "who teach all their skills": "SELECT COUNT(*) = 36 FROM conversation_option_batches b INNER JOIN conversation_options o ON (o.id = b.option_id) INNER JOIN skills s ON (s.skill_name = o.stf_variable) WHERE b.id IN (301000, 301100)",
+    "light hulls turn better than heavy ones": "SELECT MIN(turn_share) = 1 AND ROUND(MAX(turn_share), 2) = 1.6 AND SUM(kit LIKE 'prototype%' AND turn_share BETWEEN 1.59 AND 1.61) = 3 FROM ship_kits WHERE gain > 0",
     "the commands for parts": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('installShipComponent', 'uninstallShipComponent')",
 }
 NOBODY = 987654321012  # no character has this number

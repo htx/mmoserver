@@ -90,7 +90,7 @@ The client's window offers what fits; the zone looks itself:
   by the zone, in steps of a tenth, whenever that changes.
 - **The reactor's energy** goes to the engine first, then to shields, capacitor, weapons, droid interface and booster; what needs more than is left doesn't work. The client only shows the sum; that
   overburdened weapons are off is in "Ship weapon" (SWG wiki), the order is reconstructed.
-- **Speed and turns** are the engine's; how much of them a hull makes (the first ships turn 1.25 times as fast as the engine says, a Y-wing as it says; migration 289), how fast it gains speed and starts to turn is the hull's (`ship_kits`, from the ships' pages on the SWG wiki; the numbers fit a recording of a later
+- **Speed and turns** are the engine's; how much of them a hull makes (the first ships turn 1.6 times as fast as the engine says, about 80 degrees/s at best, a Y-wing as it says; migration 294), how fast it gains speed and starts to turn is the hull's (`ship_kits`, from the ships' pages on the SWG wiki; the numbers fit a recording of a later
   client in every digit). A shield generator that is stronger on one side counts as the middle of both.
 
 ### Shipwrights, dealers and wrecks
