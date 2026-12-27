@@ -340,7 +340,7 @@ class CreatureObject : public MovingObject
         // flow control vars
         uint64				mTargetId;
         uint32				mDefenderUpdateCounter;
-        uint32				mSkillCmdUpdateCounter;
+        uint32				mSkillCmdUpdateCounter = 0;
         uint32				mSkillModUpdateCounter;
 
 
@@ -397,7 +397,7 @@ class CreatureObject : public MovingObject
         uint64				mFirstIncapTime;
         uint64				mGroupId;
     
-        uint64				mState; //char states like peace, combat etc
+        uint64				mState = 0; //char states like peace, combat etc
         float				mLastEntertainerXP;
         float				mScale;
         float				mScaleMin = 1.0f, mScaleMax = 1.0f;
@@ -414,11 +414,11 @@ class CreatureObject : public MovingObject
         uint8				mFactionRank;
         uint8				mIncapCount;
         uint8				mMoodId;
-        uint32				mPosture;
-        uint64				mLocomotion;
-        uint8				mRaceId;
+        uint32				mPosture = 0;
+        uint64				mLocomotion = 0;
+        uint8				mRaceId = 0;
         bool				mReady;
-        bool				mStationary;			 //sets the stationary flag in the tano3 so better move it there
+        bool				mStationary = false;			 //sets the stationary flag in the tano3 so better move it there
         // entertaining
 
         virtual void	handleObjectMenuSelect(uint8 messageType,Object* srcObject);

@@ -407,10 +407,10 @@ private:
 
 public:
     // Delay from creation to first spawn.
-    uint64 mTimeToFirstSpawn;
+    uint64 mTimeToFirstSpawn = 0;
 
     // True if the object is spawned in the world.
-    bool	mSpawned;
+    bool	mSpawned = false;
 
     // Home position for object, often a lair or POI.
     glm::vec3 mHomePosition;
