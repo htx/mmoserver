@@ -93,6 +93,16 @@ The client's window offers what fits; the zone looks itself:
 - **Speed and turns** are the engine's; how much of them a hull makes (the first ships turn 1.25 times as fast as the engine says, a Y-wing as it says; migration 289), how fast it gains speed and starts to turn is the hull's (`ship_kits`, from the ships' pages on the SWG wiki; the numbers fit a recording of a later
   client in every digit). A shield generator that is stronger on one side counts as the middle of both.
 
+### Shipwrights, dealers and wrecks
+
+- **Shipwrights** make every part of Mark I to V, upgrades that go into one of the optional places of a part (its lines are added: an overdriver's speed, and the energy it needs), repair kits, and the
+  blueprints of 36 ships, with the server's ordinary crafting. Their trainers are in the starports of Coronet, Tyrena, Theed, Keren, Kaadara, Moenia and Dearic.
+- **Chassis dealers** in fifteen starports build a ship from a set of blueprints, for 10,000 to 100,000 credits by how strong a pilot it is for. The ship has the hull and the mass of its blueprints and no parts, and stands
+  at the starport. They ask before they build what one may not fly. Eight ships are the most that somebody can have.
+- **Wrecks:** the pilot who has done most to an NPC's ship finds a part in 15 of 100: level 1 or 2 of the weakest ships, 7 or 8 of the strongest there are here. A dealer pays 1,000 credits for each level.
+  A found part is like a shipwright's of its level, up to 15 % worse and 12 % better in each line, and has a name of its own: there are 1,000 of them, with their certificates, in the client.
+- YT-1300, YKL-37R and VT-49 have rooms, which nobody can walk about in yet: a dealer doesn't build them.
+
 ## Where it comes from
 
 | What | From |
@@ -104,6 +114,9 @@ The client's window offers what fits; the zone looks itself:
 | starter ships for free, one for each side; the way into space and back; parked ships | the client: `string/en/kb/kb_space_d.stf`, `ui_shipchoose.stf`, `space/space_interaction.stf` |
 | the first ships and their parts | the client: `player_prototype_*`, `*_prototype`; swganh wiki, "Update Notes: 7 December 04" (migration 287) |
 | parts as things: names, certificates | the client: `object/tangible/ship` (migration 286, `tools/client/ship_parts_sql.py`) |
+| who sells ships and buys parts, for how much | SWG wiki, "Chassis Dealer", "TIE Light Duty Fighter Chassis Blueprints" (10,000); the other fees are our own; words and windows: the client (`conversation/chassis_npc`, `chassis_npc`, `space/space_loot`) |
+| how hulls fly | SWG wiki, the ships' pages (migration 290, `tools/reference/ship_chassis_sql.py`) |
+| where the shipwrights' trainers are | swganh wiki, "Shipwright (Profession)" |
 | who the trainers are and where | the server had them already; swganh wiki, pages of the three pilot professions |
 | how a hit is worked out | SWG wiki, "Jump to Lightspeed basics" |
 | the messages | swganh wiki (`SHIP01`, `SHIP03`, `SHIP04`, `SHIP06`, `JTLShipLocationList`), and the Publish 14 client itself: what it accepts and sends |
@@ -111,8 +124,8 @@ The client's window offers what fits; the zone looks itself:
 **What a part is worth** goes by the shipwrights' schematics that the server's tables have had from the start (`draft_schematics`, `object/draft_schematic/space`): Mark I to V of everything, with least and most.
 Migrations 287 and 288 brought the first ships and the pirates to that measure.
 
-**Our own choice**, because no source has it: the parts of the first ships (a little below Mark I), every number of NPCs' ships, the share of hits on the hull (half), prices of repairs (0.4 credits a point), experience
-and credits for NPCs' ships, who is where and how many, how far everybody sees, the state of a rescued ship, how much worse damaged parts work, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
+**Our own choice**, because no source has it: the parts of the first ships (a little below Mark I), every number of NPCs' ships, the share of hits on the hull (half), prices of repairs (0.4 credits a point), experience,
+credits and parts from NPCs' ships, the dealers' fees, how many ships one can have, who is where and how many, how far everybody sees, the state of a rescued ship, how much worse damaged parts work, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
 
 ## The messages
 
@@ -152,6 +165,6 @@ Times are the server's clock in milliseconds, which clients know from the answer
 
 ## Still to do
 
-Travel to other planets by one's own ship, hyperspace, chassis dealers, parts from destroyed ships, missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
+Travel to other planets by one's own ship, hyperspace, missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
 ships with rooms and turrets, repair kits, reverse engineering, droids in ships, `/follow` for NPCs' ships, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
 the wing of friends one can call. `docs/KNOWN_ISSUES.md` #251.

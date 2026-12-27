@@ -85,6 +85,7 @@ public:
     // A new one, at the starport nearest to him. 'done' says whether he got it.
     void					giveShip(PlayerObject* player, const std::string& kit, std::function<void (bool)> done = nullptr);
     bool					hasShips(PlayerObject* player) const;
+    int						countShips(PlayerObject* player) const;
     // The window of a starship terminal wants to know where his ships stand.
     void					tellPlaces(PlayerObject* player, Object* terminal);
     bool					handleLaunch(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
@@ -99,6 +100,19 @@ public:
     const Component*		componentOf(Object* thing) const;	// null: that is none
     bool					handleInstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
     bool					handleUninstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+
+    // What a chassis dealer deals with, out of an inventory (docs/SPACE.md, "Dealers").
+    struct Goods
+    {
+        uint64			id;
+        std::string		name;			// "@file:key", or its own
+        int				price;			// what he takes to build it, what he pays
+        bool			canUse;			// may fly it
+    };
+    std::vector<Goods>		blueprintsOf(PlayerObject* player) const;
+    std::vector<Goods>		foundPartsOf(PlayerObject* player) const;
+    // A ship from a set of blueprints, at the starport nearest to him. The blueprints are gone then.
+    bool					buildShip(PlayerObject* player, uint64 blueprint);
 
     // The connection server knows whether the other zone runs. False: it wasn't a ship's journey.
     bool					transferApproved(PlayerObject* player, uint32 planet);
@@ -186,6 +200,8 @@ private:
         std::string			enemy;			// whom it attacks at sight: "all", "rebel", "imperial" or nobody
         float				sight = 0;
         int					experience = 0, minCredits = 0, maxCredits = 0;
+        int					partLevel = 1;	// what is found in its wreck: this one or the next
+        float				partPercent = 0;
     };
     struct Npc
     {
@@ -231,6 +247,7 @@ private:
     void					_shoot(ShipObject* ship, uint64 player, int slot, const glm::vec3& from, const glm::vec3& way, int aimedAt, float late);
     void					_hit(ShipObject* ship, const Shot& shot);
     void					_destroyed(Npc& npc);
+    void					_findPart(PlayerObject* player, int level);
     void					_recharge(float seconds);
     void					_rescue(Flyer& flyer);
     void					_toStation(Flyer& flyer);
@@ -254,6 +271,8 @@ private:
     uint32					mZoneId = 0;
     std::vector<std::unique_ptr<Station>>	mStations;			// here; on a planet those that land on it
     std::map<std::string, Component>	mComponents;			// by model
+    struct Blueprint { std::string certificate; int fee = 0; };
+    std::map<std::string, Blueprint>	mBlueprints;			// by model
     std::map<std::pair<std::string, int>, std::string>	mPlaces;	// what fits, by chassis and slot
     std::map<uint64, Flyer>	mFlyers;							// by player
     std::set<uint64>		mGiving;							// players a new ship is made for

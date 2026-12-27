@@ -34,7 +34,7 @@ it would put the project and everyone who hosts it at legal risk.
 | `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
-| `space/` | what space stations and the pilots' first trainers answer (`docs/SPACE.md`): `Ships`, `Station` in `src/Scripting/Space.cs` | the talk, `Teach` and `FillTalk` |
+| `space/` | what space stations, the pilots' first trainers and chassis dealers answer (`docs/SPACE.md`): `Ships`, `Station` in `src/Scripting/Space.cs` | the talk, `Teach` and `FillTalk` |
 | `medicine/` | the medicine rules: what food does, how healers heal | asked for every bite and heal |
 | `dev/` | tests and tools, not for live servers: `event_logger` writes every event to the zone's log (`grep 'event:'`), `quest_tool` does quests by chat, `ship_tool` gives ships | `config_zone_scripts` |
 

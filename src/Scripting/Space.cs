@@ -14,6 +14,9 @@ public sealed class Station(ulong id)
     public int Planet => Zone.Call("station_planet", Id).Int;
 }
 
+/// <summary>Something that chassis dealers deal with: its name ("@file:key", or its own), and whether the player may use it.</summary>
+public sealed record ShipGoods(Item Thing, int Price, bool CanUse, string Name);
+
 /// <summary>The ships of a player.</summary>
 public sealed class Ships(Player owner)
 {
@@ -22,6 +25,21 @@ public sealed class Ships(Player owner)
 
     /// <summary>A new one (table ship_kits), at the starport nearest to the player.</summary>
     public void Give(string kit) => Zone.Call("ship_give", owner.Id, kit);
+
+    public int Count => Zone.Call("ship_count", owner.Id).Int;
+
+    /// <summary>The sets of blueprints in his inventory that a dealer builds a ship from; the price is what the dealer takes.</summary>
+    public IReadOnlyList<ShipGoods> Blueprints => Goods(true);
+
+    /// <summary>The parts from destroyed ships in his inventory; the price is what a dealer pays.</summary>
+    public IReadOnlyList<ShipGoods> FoundParts => Goods(false);
+
+    /// <summary>A ship from one of the <see cref="Blueprints"/>, at the starport nearest to the player; they are gone then. False: nothing has happened.</summary>
+    public bool Build(ShipGoods blueprint) => Zone.Call("ship_build", owner.Id, blueprint.Thing.Id).Yes;
+
+    private IReadOnlyList<ShipGoods> Goods(bool blueprints) =>
+        [.. Zone.Call("ship_goods", owner.Id, blueprints).Text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line => line.Split('\t'))
+            .Select(f => new ShipGoods(new Item(ulong.Parse(f[0])), int.Parse(f[1]), f[2] == "1", f[3]))];
 
     /// <summary>In space: from his ship to something else, in metres.</summary>
     public double DistanceTo(ulong thing) => Zone.Call("ship_distance", owner.Id, thing).Number;

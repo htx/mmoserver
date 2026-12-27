@@ -240,7 +240,7 @@ public:
     void					_addFoodAdditives();
     // What the components in a medicine have adds to it (docs/MEDICINE.md, "Crafting").
     void					_addMedicineComponents();
-    void					_addWeaponParts();
+    void					_addParts();
     void					_addDroidParts();
     void					_applyCraftedArmor();
 

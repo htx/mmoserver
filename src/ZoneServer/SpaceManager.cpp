@@ -77,6 +77,9 @@ const uint32 kStationTalk = 2700;
 // How near one has to be to a starship terminal.
 const float kTerminalReach = 12.0f;
 
+// What a chassis dealer pays for a part that was found, for each level ("Chassis Dealer", SWG wiki).
+const int kPartPrice = 1000;
+
 OutOfBand say(const char* key) { return OutOfBand("space/space_interaction", key); }
 
 uint32 clockNow() { return static_cast<uint32>(Anh_Utils::Clock::getSingleton()->getLocalTime()); }
@@ -141,6 +144,15 @@ void SpaceManager::_loadComponents()
             LOG(WARNING) << "No parts of ships (migration 286)";
         }
     });
+    mDatabase->executeAsyncSql("SELECT b.model, b.fee, k.certificate FROM " + g + ".ship_blueprints b INNER JOIN " + g + ".ship_kits k ON k.kit = b.kit", [this] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        while(row && row->next())
+        {
+            Blueprint& blueprint = mBlueprints[row->getString("model").c_str()];
+            blueprint.fee = row->getInt("fee");
+            blueprint.certificate = row->getString("certificate").c_str();
+        }
+    });
     mDatabase->executeAsyncSql("SELECT chassis, slot, fits FROM " + g + ".ship_chassis_slots", [this] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         while(row && row->next())
@@ -148,6 +160,76 @@ void SpaceManager::_loadComponents()
             mPlaces[{row->getString("chassis").c_str(), row->getInt("slot")}] = row->getString("fits").c_str();
         }
     });
+}
+
+namespace {
+
+std::string shownName(Object* thing)
+{
+    TangibleObject* tangible = dynamic_cast<TangibleObject*>(thing);
+    BString own = tangible ? tangible->getCustomName() : BString();
+    own.convert(BSTRType_ANSI);
+    if(own.getLength())
+    {
+        return own.getAnsi();
+    }
+    return tangible ? std::string("@") + tangible->getNameFile().getAnsi() + ":" + tangible->getName().getAnsi() : "";
+}
+
+}  // namespace
+
+std::vector<SpaceManager::Goods> SpaceManager::blueprintsOf(PlayerObject* player) const
+{
+    std::vector<Goods> goods;
+    Inventory* inventory = player->getInventory();
+    for(uint64 id : inventory ? *inventory->getObjects() : ObjectIDList())
+    {
+        Object* thing = gWorldManager->getObjectById(id);
+        auto it = thing ? mBlueprints.find(thing->getModelString().getAnsi()) : mBlueprints.end();
+        if(it != mBlueprints.end() && !player->getTrade()->isOffered(thing))
+        {
+            goods.push_back({id, shownName(thing), it->second.fee, player->verifyAbility(BString(it->second.certificate.c_str()).getCrc())});
+        }
+    }
+    return goods;
+}
+
+std::vector<SpaceManager::Goods> SpaceManager::foundPartsOf(PlayerObject* player) const
+{
+    std::vector<Goods> goods;
+    Inventory* inventory = player->getInventory();
+    for(uint64 id : inventory ? *inventory->getObjects() : ObjectIDList())
+    {
+        Object* thing = gWorldManager->getObjectById(id);
+        const Component* component = componentOf(thing);
+        if(component && component->level && thing->hasInternalAttribute("looted") && !player->getTrade()->isOffered(thing))
+        {
+            goods.push_back({id, shownName(thing), component->level * kPartPrice, true});
+        }
+    }
+    return goods;
+}
+
+bool SpaceManager::buildShip(PlayerObject* player, uint64 blueprint)
+{
+    Inventory* inventory = player->getInventory();
+    Object* thing = gWorldManager->getObjectById(blueprint);
+    if(mInSpace || !inventory || !thing || thing->getParentId() != inventory->getId() || !mBlueprints.count(thing->getModelString().getAnsi()) || player->getTrade()->isOffered(thing))
+    {
+        return false;
+    }
+    const TravelPoint* port = gTravelMapHandler->nearestStarport(mZoneId, player->getWorldPosition());
+    const uint64 ship = _askParts("sf_ShipFromBlueprint(" + std::to_string(player->getId()) + ", " + std::to_string(blueprint) + ", " + std::to_string(inventory->getId()) + ", "
+                                  + std::to_string(mZoneId) + ", '" + mDatabase->escapeString(port ? port->descriptor : "") + "')");
+    LOG(INFO) << "Ship " << ship << " from blueprints " << blueprint << " for player " << player->getId();
+    if(!ship)
+    {
+        return false;
+    }
+    gContainerManager->removeObject(thing, inventory);
+    gWorldManager->destroyObject(thing);
+    loadShips(player);
+    return true;
 }
 
 const SpaceManager::Component* SpaceManager::componentOf(Object* thing) const
@@ -323,6 +405,12 @@ bool SpaceManager::hasShips(PlayerObject* player) const
 {
     Datapad* datapad = player->getDataPad();
     return datapad && std::any_of(datapad->getData()->begin(), datapad->getData()->end(), [] (IntangibleObject* data) { return dynamic_cast<ShipDevice*>(data) != nullptr; });
+}
+
+int SpaceManager::countShips(PlayerObject* player) const
+{
+    Datapad* datapad = player->getDataPad();
+    return !datapad ? 0 : static_cast<int>(std::count_if(datapad->getData()->begin(), datapad->getData()->end(), [] (IntangibleObject* data) { return dynamic_cast<ShipDevice*>(data) != nullptr; }));
 }
 
 void SpaceManager::giveShip(PlayerObject* player, const std::string& kit, std::function<void (bool)> done)

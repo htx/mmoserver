@@ -63,6 +63,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DataBinding.h"
 
 #include "Common/MedicineCrafting.h"
+#include "Common/ShipPartLines.h"
 #include "Common/WeaponParts.h"
 #include "Utils/clock.h"
 
@@ -1816,12 +1817,14 @@ void CraftingSession::_addDroidParts()
 }
 
 //===============================================================
-// What the parts of a weapon add to it: their lines, as they are, once for each slot, to those the schematic
+// What the parts of a weapon, or of a ship's part, add to it: their lines, as they are, once for each slot, to those the schematic
 // works on. A part that is made with another one gets that one's the same way.
 
-void CraftingSession::_addWeaponParts()
+void CraftingSession::_addParts()
 {
-    if(!dynamic_cast<Weapon*>(mItem) && !common::IsWeaponPart(mItem->getModelString().getAnsi()))
+    const std::string model = mItem->getModelString().getAnsi();
+    const bool isShip = common::IsShipPart(model);
+    if(!isShip && !dynamic_cast<Weapon*>(mItem) && !common::IsWeaponPart(model))
     {
         return;
     }
@@ -1832,11 +1835,11 @@ void CraftingSession::_addWeaponParts()
             continue;
         }
         Item* part = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
-        if(!part || !common::IsWeaponPart(part->getModelString().getAnsi()))
+        if(!part || !(isShip ? common::IsShipPart(part->getModelString().getAnsi()) : common::IsWeaponPart(part->getModelString().getAnsi())))
         {
             continue;
         }
-        for(const std::string& line : common::WeaponPartLines())
+        for(const std::string& line : isShip ? common::ShipPartLines() : common::WeaponPartLines())
         {
             const float adds = part->hasAttribute(line.c_str()) ? static_cast<float>(atof(part->getAttribute<std::string>(line.c_str()).c_str())) : 0.0f;
             if(adds == 0.0f)

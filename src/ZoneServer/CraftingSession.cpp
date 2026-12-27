@@ -1074,7 +1074,7 @@ void CraftingSession::assemble(uint32 counter)
     addComponentAttribute();
     _addFoodAdditives();
     _addMedicineComponents();
-    _addWeaponParts();
+    _addParts();
     _addDroidParts();
     gAttachmentManager->giveSockets(mItem, mOwnerAssSkillMod);
     if(const LearnedSchematics::Learnable* learned = gLearnedSchematics->find(mSchematicCRC))

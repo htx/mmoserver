@@ -841,6 +841,24 @@ const Named kFunctions[] = {
             gSpaceManager->giveShip(player, in.text(1));
         }
     }},
+    // What a chassis dealer deals with, a line each: id, price, whether he may use it, name. Blueprints, or parts that were found.
+    {"ship_goods", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        std::ostringstream lines;
+        for(const SpaceManager::Goods& one : !player ? std::vector<SpaceManager::Goods>() : in.yes(1) ? gSpaceManager->blueprintsOf(player) : gSpaceManager->foundPartsOf(player))
+        {
+            lines << one.id << '\t' << one.price << '\t' << one.canUse << '\t' << one.name << '\n';
+        }
+        out = lines.str();
+    }},
+    {"ship_build", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gSpaceManager->buildShip(player, in.id(1));
+    }},
+    {"ship_count", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player ? gSpaceManager->countShips(player) : 0;
+    }},
     // for nothing, whatever it would cost at a trainer
     {"player_teach", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);

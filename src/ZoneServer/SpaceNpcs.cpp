@@ -42,6 +42,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/rand.h"
 
 #include "Inventory.h"
+#include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "ShipObject.h"
 #include "SkillEnums.h"
@@ -99,7 +100,7 @@ uint64 clockMs() { return Anh_Utils::Clock::getSingleton()->getLocalTime(); }
 void SpaceManager::_loadHaunts()
 {
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type, part_level, part_percent FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         while(row && row->next())
         {
@@ -111,6 +112,8 @@ void SpaceManager::_loadHaunts()
             kind.minCredits = row->getInt(6);
             kind.maxCredits = row->getInt(7);
             kind.type = row->getString(8).c_str();
+            kind.partLevel = row->getInt(9);
+            kind.partPercent = static_cast<float>(row->getDouble(10));
         }
 
         mDatabase->executeAsyncSql("SELECT kit, x, y, z, radius, ships, respawn_seconds FROM " + g + ".space_spawns WHERE zone = " + std::to_string(mZoneId), [this] (DatabaseResult* result) {
@@ -619,6 +622,42 @@ void SpaceManager::_destroyed(Npc& npc)
         winner->second.player->getInventory()->updateCredits(credits);
         gMessageLib->SendSystemMessage(OutOfBand("space/space_loot", "looted_credits_you", 0, 0, 0, credits), winner->second.player);
     }
+    if(winner != mFlyers.end() && chance() * 100 < npc.kind->partPercent)
+    {
+        _findPart(winner->second.player, std::min(10, npc.kind->partLevel + (chance() < 0.5f ? 0 : 1)));
+    }
+}
+
+// A part from a wreck, into the inventory of the pilot who has done most to it.
+void SpaceManager::_findPart(PlayerObject* player, int level)
+{
+    if(!player->getInventory() || !player->getInventory()->checkCapacity(1, player, false))
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("space/space_loot", "no_more_loot"), player);
+        return;
+    }
+    const uint64 playerId = player->getId();
+    const std::string g = mDatabase->galaxy();
+    mDatabase->executeAsyncSql("SELECT " + g + ".sf_ShipPartFound(" + std::to_string(player->getInventory()->getId()) + ", " + std::to_string(level) + ")", [this, playerId, g, level] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        const uint64 thing = row && row->next() ? row->getUInt64(1) : 0;
+        LOG(INFO) << "Player " << playerId << " finds part " << thing << " of level " << level;
+        if(!thing)
+        {
+            return;
+        }
+        mDatabase->executeAsyncSql("SELECT t.stf_file, t.stf_name FROM " + g + ".items i INNER JOIN " + g + ".item_types t ON t.id = i.item_type WHERE i.id = " + std::to_string(thing),
+                                   [playerId, thing] (DatabaseResult* result) {
+            std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+            PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+            if(!player || !player->getInventory() || !row || !row->next())
+            {
+                return;	// it is there when he comes back
+            }
+            gObjectFactory->createIteminInventory(player->getInventory(), thing, TanGroup_Item);
+            gMessageLib->SendSystemMessage(OutOfBand("space/space_loot", "looted_item_you", "", "", "", "", row->getString(1).c_str(), row->getString(2).c_str()), player);
+        });
+    });
 }
 
 //=============================================================================

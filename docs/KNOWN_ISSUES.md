@@ -4443,7 +4443,6 @@ Not tested: fights and landings anywhere but above Tatooine, two players fightin
 ### 251. Open: what ships can't do yet
 
 - **No journeys to other planets by one's own ship,** no hyperspace, though the first ships have a hyperdrive.
-- **No other ships** than the three first ones, and no parts but what shipwrights make.
 - **No quests of the pilots,** no trainers after the first, no retiring; experience adds up and buys nothing yet.
 - No missiles, countermeasures, boosters, droids' programs, wings, group launches, ships with rooms and turrets, fights between players, nebulas, collisions, Kessel and Deep Space.
 - **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283. What parts are worth is from the shipwrights' schematics (#252).
@@ -4463,6 +4462,20 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 `ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`.
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
+
+### 254. Nobody could learn shipwright, and there was no ship but the first — trainers, chassis dealers, parts from wrecks, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Shipwrights, dealers and wrecks", migrations 290 to 293. **ZoneServer, scripts and migrations belong together.**
+
+- **The shipwrights' trainers teach.** They stood in the starports without a word; Dearic's was missing. All schematics were there already, and work.
+- **Upgrades do something:** what a shipwright puts into the optional place of a part adds its lines. Until now it was lost.
+- **Chassis dealers** build 33 ships from blueprints and buy parts from wrecks.
+- **NPCs' ships leave parts,** in 15 of 100.
+
+Tested with scripted players: learning at Coronet; an overdriver, engines with and without it, blueprints, made at a public station; the engine in a ship; the dealer with no blueprints, too little money, a ship one may not
+fly, a ship built, three parts sold; a part from a wreck. `mmoserverdb/tests/space_test.py`.
+
+Not tested: the original client at the dealer's; the higher schematics, factories with parts; two who shoot at the same ship.
 
 ### 253. Ships turned as well standing as at any speed — fixed
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of space (migrations 280 to 288, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+"""Tests that everything of space (migrations 280 to 293, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
 sf_ShipComeHome do. Leaves nothing behind.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -44,7 +44,7 @@ QUESTIONS = {
                                                     " INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name = 'base_conversation') INNER JOIN skills s ON (s.skill_name = t.skill) INNER JOIN ship_kits k ON (k.kit = t.kit AND k.device_model <> '')",
     "a ship its new pilot may fly": "SELECT COUNT(*) = 9 FROM pilot_trainers t INNER JOIN ship_kits k ON (k.kit = t.kit) INNER JOIN skills s ON (s.skill_name = t.skill) INNER JOIN skills_skillcommands l ON (l.skill_id = s.skill_id)"
                                     " INNER JOIN skillcommands c ON (c.id = l.skillcommand_id AND c.name = k.certificate)",
-    "19 talks, pages without a gap": f"SELECT COUNT(*) = 19 AND SUM(last <> n) = 0 FROM (SELECT conversation_id, MAX(page) AS last, COUNT(*) AS n FROM conversation_pages WHERE {TALKS} GROUP BY 1) v",
+    "21 talks, pages without a gap": f"SELECT COUNT(*) = 21 AND SUM(last <> n) = 0 FROM (SELECT conversation_id, MAX(page) AS last, COUNT(*) AS n FROM conversation_pages WHERE {TALKS} GROUP BY 1) v",
     "answers that lead somewhere": "SELECT COUNT(*) = 0 FROM conversation_pages p INNER JOIN conversation_option_batches b ON (b.id = p.option_batch) INNER JOIN conversation_options o ON (o.id = b.option_id)"
                                    f" WHERE p.{TALKS} AND p.option_batch > 0 AND o.pageLink > 0 AND NOT EXISTS (SELECT 1 FROM conversation_pages t WHERE t.conversation_id = p.conversation_id AND t.page = o.pageLink)",
     "pages that have the answers they name": f"SELECT COUNT(*) = 0 FROM conversation_pages p WHERE p.{TALKS} AND p.option_batch > 0 AND NOT EXISTS (SELECT 1 FROM conversation_option_batches b WHERE b.id = p.option_batch)",
@@ -52,6 +52,14 @@ QUESTIONS = {
     "none of them beside a station": "SELECT COUNT(*) = 0 FROM space_spawns s INNER JOIN space_stations t ON (t.zone = s.zone) WHERE POW(s.x - t.x, 2) + POW(s.y - t.y, 2) + POW(s.z - t.z, 2) < POW(1800, 2)",
     "the scripts": "SELECT SUM(file = 'script/space/trainers.cs') = 10 AND SUM(file = 'script/space/stations.cs') = 8 FROM config_zone_scripts",
     "the commands": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('launchIntoSpace', 'escapePod')",
+    "ships from blueprints": "SELECT COUNT(*) = 33 AND SUM(k.starter = 0 AND k.max_mass > 11000 AND k.gain > 0 AND k.turn_share BETWEEN 1 AND 1.25) = 33 FROM ship_blueprints b INNER JOIN ship_kits k ON (k.kit = b.kit) INNER JOIN item_types t ON (t.object_string = b.model)",
+    "blueprints as shipwrights make them": "SELECT COUNT(*) = 0 FROM ship_blueprints b INNER JOIN item_types t ON (t.object_string = b.model) WHERE NOT EXISTS (SELECT 1 FROM draft_schematic_item_link l INNER JOIN item_family_attribute_defaults d"
+                                           " ON (d.family_id = l.item_family AND d.item_type_id = l.item_type) WHERE l.item_type = t.id AND l.item_family = 26)",
+    "parts to be found on all ten levels, of every type": "SELECT COUNT(*) = 80 FROM (SELECT f.level, c.type FROM ship_found_parts f INNER JOIN ship_components c ON (c.name = f.component) GROUP BY 1, 2) v",
+    "values for each of them": "SELECT COUNT(*) = 0 FROM ship_found_parts f WHERE (SELECT COUNT(*) FROM ship_found_values v WHERE v.kind = f.kind AND v.level = f.level AND v.most > v.least AND v.least > 0) < 3",
+    "chassis dealers who speak": "SELECT COUNT(*) = 15 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id AND v.value = '2740') WHERE n.family = 13 AND n.type LIKE '%chassis_broker%'",
+    "seven shipwrights' trainers and the one in the tutorial": "SELECT COUNT(*) = 8 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id AND v.value = '2750') WHERE n.family = 1 AND n.stf_variable_id = 'shipwright_trainer'",
+    "who teach all their skills": "SELECT COUNT(*) = 36 FROM conversation_option_batches b INNER JOIN conversation_options o ON (o.id = b.option_id) INNER JOIN skills s ON (s.skill_name = o.stf_variable) WHERE b.id IN (301000, 301100)",
     "the commands for parts": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('installShipComponent', 'uninstallShipComponent')",
 }
 NOBODY = 987654321012  # no character has this number
@@ -102,6 +110,18 @@ def main():
         cursor.execute("UPDATE ships SET flies = 20 WHERE id = %s", (first,))
     check("back to the planet he came from", ask("SELECT sf_ShipComeHome(%s)", NOBODY) == 5)
     check("nothing of his is out any more", ask("SELECT COUNT(*) FROM ships WHERE owner = %s AND flies IS NOT NULL", NOBODY) == 0)
+    # what is found in wrecks, and a ship from blueprints
+    for level in (1, 5, 10):
+        part = ask("SELECT sf_ShipPartFound(%s, %s)", NOBODY, level)
+        check("a found part of level %d" % level, part > 0 and ask("SELECT c.level FROM items i INNER JOIN item_types t ON (t.id = i.item_type) INNER JOIN ship_components c ON (c.model = t.object_string) WHERE i.id = %s", part) == level
+              and ask("SELECT COUNT(*) FROM item_attributes v INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name IN ('mass', 'hitpointsmax', 'armorhpmax')) WHERE v.item_id = %s", part) == 3)
+    prints = ask("SELECT sf_DefaultItemCreate(26, (SELECT id FROM item_types WHERE object_string LIKE '%%shared_xwing_chassis_token.iff'), %s, 0, 99, 0, 0, 0, '')", NOBODY)
+    with connection.cursor() as cursor:
+        cursor.execute("INSERT INTO item_attributes (item_id, attribute_id, value, `order`) SELECT %s, id, IF(name = 'hp', '2100', '101000'), 3 FROM attributes WHERE name IN ('hp', 'massmax')", (prints,))
+    ship = ask("SELECT sf_ShipFromBlueprint(%s, %s, %s, 8, 'Mos Eisley Starport')", NOBODY, prints, NOBODY)
+    check("a ship as the blueprints say, which are gone", ship > 0 and ask("SELECT CONCAT(kit, ' ', hull, ' ', max_hull, ' ', max_mass) FROM ships WHERE id = %s", ship) == "xwing 2100 2100 101000"
+          and ask("SELECT COUNT(*) FROM items WHERE id = %s", prints) == 0)
+    check("only once", ask("SELECT sf_ShipFromBlueprint(%s, %s, %s, 8, 'x')", NOBODY, prints, NOBODY) == 0)
     connection.rollback()
     check("nothing is left of it", ask("SELECT COUNT(*) FROM ships WHERE owner = %s", NOBODY) == 0)
 
