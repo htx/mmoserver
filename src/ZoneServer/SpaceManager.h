@@ -52,6 +52,7 @@ class ObjectControllerCmdProperties;
 class PlayerObject;
 class ShipDevice;
 class ShipObject;
+class SpaceTerminal;
 
 #define gSpaceManager SpaceManager::Instance()
 
@@ -88,6 +89,16 @@ public:
     void					tellPlaces(PlayerObject* player, Object* terminal);
     bool					handleLaunch(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
     void					showDevice(PlayerObject* player, ShipDevice* device);
+
+    // One of the parts that can be carried (docs/SPACE.md, "Parts").
+    struct Component
+    {
+        std::string		name, fits;
+        int				level = 0;		// the certificate it needs
+    };
+    const Component*		componentOf(Object* thing) const;	// null: that is none
+    bool					handleInstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+    bool					handleUninstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
 
     // The connection server knows whether the other zone runs. False: it wasn't a ship's journey.
     bool					transferApproved(PlayerObject* player, uint32 planet);
@@ -201,7 +212,13 @@ private:
         int					aimedAt = 0;
     };
 
+    bool					_canUse(PlayerObject* player, SpaceTerminal* terminal) const;
+    ShipDevice*				_shipToChange(PlayerObject* player, Object* target, uint64 shipId) const;
+    uint64					_askParts(const std::string& call) const;
+    void					_partChanged(PlayerObject* player, ShipObject* ship, int slot);
+
     void					_loadStations();
+    void					_loadComponents();
     void					_processMovement(Message* message, DispatchClient* client);
     void					_processBolt(Message* message, DispatchClient* client);
     void					_loadHaunts();
@@ -236,6 +253,8 @@ private:
     bool					mInSpace = false;
     uint32					mZoneId = 0;
     std::vector<std::unique_ptr<Station>>	mStations;			// here; on a planet those that land on it
+    std::map<std::string, Component>	mComponents;			// by model
+    std::map<std::pair<std::string, int>, std::string>	mPlaces;	// what fits, by chassis and slot
     std::map<uint64, Flyer>	mFlyers;							// by player
     std::set<uint64>		mGiving;							// players a new ship is made for
     std::map<uint64, uint64>	mLaunching;						// player, ship

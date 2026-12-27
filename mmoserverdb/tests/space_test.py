@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of space (migrations 280 to 283, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
+"""Tests that everything of space (migrations 280 to 288, docs/SPACE.md) is in the database and fits together, and what sf_ShipCreate and
 sf_ShipComeHome do. Leaves nothing behind.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -21,10 +21,19 @@ QUESTIONS = {
     "parts that exist, where the chassis has room": "SELECT COUNT(*) = 0 FROM ship_kit_parts p INNER JOIN ship_kits k ON (k.kit = p.kit) LEFT JOIN ship_components c ON (c.name = p.component)"
                                                      " LEFT JOIN ship_chassis_slots s ON (s.chassis = k.chassis AND s.slot = p.slot) WHERE c.name IS NULL OR s.slot IS NULL",
     "no parts without a ship": "SELECT COUNT(*) = 0 FROM ship_kit_parts p WHERE NOT EXISTS (SELECT 1 FROM ship_kits k WHERE k.kit = p.kit)",
-    "ships that can fly and shoot": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE (SELECT COUNT(*) FROM ship_kit_parts p WHERE p.kit = k.kit AND ((p.slot = 0 AND p.output > 0)"
+    "ships that can fly and shoot, unless they come empty": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE EXISTS (SELECT 1 FROM ship_kit_parts p WHERE p.kit = k.kit) AND (SELECT COUNT(*) FROM ship_kit_parts p WHERE p.kit = k.kit AND ((p.slot = 0 AND p.output > 0)"
                                     " OR (p.slot = 1 AND p.speed > 0 AND p.yaw > 0) OR (p.slot = 12 AND p.max_damage >= p.min_damage AND p.min_damage > 0))) <> 3",
     "reactors that are enough": "SELECT COUNT(*) = 0 FROM (SELECT SUM(energy) > SUM(output) AS bad FROM ship_kit_parts GROUP BY kit) v WHERE bad",
-    "engines and guns that the client has a model for": "SELECT COUNT(*) = 0 FROM ship_kit_parts WHERE (slot IN (1, 12) AND component LIKE '%%\\_generic') OR (kit = 'basic_hutt_light' AND component NOT LIKE '%%z95\\_basic')".replace("%%", "%"),
+    "engines and guns that the client has a model for": "SELECT COUNT(*) = 0 FROM ship_kit_parts WHERE (slot IN (1, 12) AND component LIKE '%\\_generic') OR (kit = 'basic_hutt_light' AND component NOT LIKE '%z95\\_basic')",
+    "a new pilot's ship is a prototype, whose parts can be changed": "SELECT COUNT(*) = 9 FROM pilot_trainers t INNER JOIN ship_kits k ON (k.kit = t.kit) WHERE k.kit LIKE 'prototype\\_%' AND k.starter = 0 AND k.hyperdrive = 1",
+    "nobody has one of the old first ships": "SELECT COUNT(*) = 0 FROM ships WHERE kit LIKE 'basic\\_%'",
+    "ships no heavier than they may be": "SELECT COUNT(*) = 0 FROM (SELECT SUM(p.mass) > k.max_mass AS bad FROM ship_kits k INNER JOIN ship_kit_parts p ON (p.kit = k.kit) GROUP BY k.kit) v WHERE bad",
+    "parts that can be carried, with a name": "SELECT COUNT(*) = 0 FROM ship_components c LEFT JOIN item_types t ON (t.object_string = c.model) WHERE c.model <> '' AND c.type <> 'weapon' AND t.id IS NULL",
+    "one kind of thing for each": "SELECT COUNT(*) = 0 FROM (SELECT object_string FROM item_types WHERE object_string LIKE 'object/tangible/ship/%' GROUP BY 1 HAVING COUNT(*) > 1) v",
+    "lines of parts that exist": "SELECT COUNT(*) = 0 FROM ship_part_lines l WHERE NOT EXISTS (SELECT 1 FROM attributes a WHERE a.name = l.attribute AND a.internal = 0)",
+    "schematics that write no lines nobody knows": "SELECT COUNT(*) = 0 FROM draft_schematics d INNER JOIN draft_weights w ON (w.id = d.weightsbatch_id) INNER JOIN draft_craft_batches b ON (b.id = w.craft_batch_id)"
+                                                   " INNER JOIN draft_craft_item_attribute_link l ON (l.list_id = b.list_id) INNER JOIN attributes a ON (a.id = l.item_attribute) WHERE d.object_string LIKE 'object/draft_schematic/space/%'"
+                                                   " AND a.name IN ('exp_mass', 'exp_armor_hp', 'absorption')",
     "certificates that a skill brings": "SELECT COUNT(*) = 0 FROM ship_kits k WHERE k.certificate <> '' AND NOT EXISTS (SELECT 1 FROM skillcommands c INNER JOIN skills_skillcommands s ON (s.skillcommand_id = c.id) WHERE c.name = k.certificate)",
     "ten stations in space, each above another planet": "SELECT COUNT(*) = 10 AND COUNT(DISTINCT lands_on) = 10 AND SUM(p.name LIKE 'space\\_%') = 10 AND SUM(q.planet_id < 10) = 10 FROM space_stations s"
                                                         " INNER JOIN planet p ON (p.planet_id = s.zone) INNER JOIN planet q ON (q.planet_id = s.lands_on)",
@@ -43,6 +52,7 @@ QUESTIONS = {
     "none of them beside a station": "SELECT COUNT(*) = 0 FROM space_spawns s INNER JOIN space_stations t ON (t.zone = s.zone) WHERE POW(s.x - t.x, 2) + POW(s.y - t.y, 2) + POW(s.z - t.z, 2) < POW(1800, 2)",
     "the scripts": "SELECT SUM(file = 'script/space/trainers.cs') = 10 AND SUM(file = 'script/space/stations.cs') = 8 FROM config_zone_scripts",
     "the commands": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('launchIntoSpace', 'escapePod')",
+    "the commands for parts": "SELECT COUNT(*) = 2 FROM command_table WHERE commandname IN ('installShipComponent', 'uninstallShipComponent')",
 }
 NOBODY = 987654321012  # no character has this number
 
@@ -73,9 +83,20 @@ def main():
 
     # in one transaction that is taken back
     check("no ship of a kind that isn't for players", ask("SELECT sf_ShipCreate(%s, 'blacksun_fighter_s01_tier1', 8, 'x')", NOBODY) == 0)
-    first, second = (ask("SELECT sf_ShipCreate(%s, 'basic_z95', 5, 'Keren Starport')", NOBODY) for _ in range(2))
+    first, second = (ask("SELECT sf_ShipCreate(%s, 'prototype_z95', 5, 'Keren Starport')", NOBODY) for _ in range(2))
     check("two ships, room for their control devices", first >= 38654705664 and second == first + 2)
     check("with all their parts, whole", ask("SELECT COUNT(*) = 9 AND SUM(armor_now = armor AND hits_now = hits) = 9 FROM ship_parts WHERE ship_id = %s", first) == 1)
+    # a part out, broken as it is, and in again
+    with connection.cursor() as cursor:
+        cursor.execute("UPDATE ship_parts SET hits_now = hits / 4 WHERE ship_id = %s AND slot = 12", (first,))
+    before = ask("SELECT CONCAT_WS(' ', component, ROUND(armor), ROUND(hits), ROUND(hits_now), energy, mass, min_damage, max_damage, ROUND(on_shields, 3), shot_energy, ROUND(shot_seconds, 3)) FROM ship_parts WHERE ship_id = %s AND slot = 12", first)
+    gun = ask("SELECT sf_ShipPartUninstall(%s, 12, %s)", first, NOBODY)
+    check("a part taken out is a thing", gun > 0 and ask("SELECT parent_id FROM items WHERE id = %s", gun) == NOBODY and ask("SELECT COUNT(*) FROM ship_parts WHERE ship_id = %s", first) == 8)
+    check("not where something is", ask("SELECT sf_ShipPartInstall(%s, 1, %s, %s)", first, gun, NOBODY) == 0)
+    check("not somebody else's", ask("SELECT sf_ShipPartInstall(%s, 12, %s, %s)", first, gun, NOBODY + 1) == 0)
+    check("in again as it was", ask("SELECT sf_ShipPartInstall(%s, 12, %s, %s)", first, gun, NOBODY) == 1 and before == ask(
+        "SELECT CONCAT_WS(' ', component, ROUND(armor), ROUND(hits), ROUND(hits_now), energy, mass, min_damage, max_damage, ROUND(on_shields, 3), shot_energy, ROUND(shot_seconds, 3)) FROM ship_parts WHERE ship_id = %s AND slot = 12", first))
+    check("and the same thing when it is taken out once more", ask("SELECT sf_ShipPartUninstall(%s, 12, %s)", first, NOBODY) == gun)
     ask("SELECT 1 FROM ships WHERE id = %s FOR UPDATE", first)
     with connection.cursor() as cursor:
         cursor.execute("UPDATE ships SET flies = 20 WHERE id = %s", (first,))

@@ -64,12 +64,13 @@ public:
         for (unsigned char c : value) add<uint16>(c);
         return *this;
     }
-    // A list by slot: how many, how often it has changed, and for each 0, slot, value.
-    template <typename Get> Body& slots(const ShipObject& ship, Get get)
+    // A list by slot, which is one of the fields of a package: how many, how often it has changed, and for each 0, slot, value.
+    template <typename Get> Body& slots(const ShipObject& ship, uint8 package, uint16 field, Get get, bool isChange = false)
     {
         uint32 count = 0;
         for (const auto& p : ship.body().parts) count += get(p.first, p.second, nullptr);
-        add<uint32>(count).add<uint32>(count);
+        const uint32 before = ship.countChanges(package, field, 0);
+        add<uint32>(count).add<uint32>(ship.countChanges(package, field, isChange ? count : before < count ? count - before : 0));
         for (const auto& p : ship.body().parts)
         {
             char bytes[4];
@@ -80,6 +81,15 @@ public:
             }
         }
         return *this;
+    }
+    // The change of such a list: the entry of a slot is gone.
+    Body& gone(const ShipObject& ship, uint8 package, uint16 field, int slot)
+    {
+        return add<uint16>(field).add<uint32>(1).add<uint32>(ship.countChanges(package, field, 1)).add<uint8>(1).add<int32>(slot).add<uint32>(0);
+    }
+    template <typename Get> Body& change(const ShipObject& ship, uint8 package, uint16 field, Get get)
+    {
+        return add<uint16>(field).slots(ship, package, field, get, true);
     }
     Body& empty() { return add<uint32>(0).add<uint32>(0); }
 
@@ -142,11 +152,11 @@ std::string shipCommon(const ShipObject& ship)
 
     d.add<float>(1.1f);     // how much it slides in turns
     d.add<float>(b.hull).add<float>(b.maxHull).add<uint32>(ship.chassisCrc());
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxArmor); });
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxHits); });
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+    d.slots(ship, 3, 15, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxArmor); });
+    d.slots(ship, 3, 16, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
+    d.slots(ship, 3, 17, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
+    d.slots(ship, 3, 18, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxHits); });
+    d.slots(ship, 3, 19, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
     d.add<float>(b.maxShield[0]).add<float>(b.maxShield[1]);
     return d.data();
 }
@@ -180,7 +190,7 @@ std::string shipShared(const ShipObject& ship)
     d.add<uint32>(bytes).add<uint32>(count);
     for (uint32 i = 0; i < bytes; ++i) d.add<uint8>(static_cast<uint8>(bits >> (8 * i)));
 
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.crc); });
+    d.slots(ship, 6, 15, [] (int, const common::ShipPart& p, char* to) { return give(to, p.crc); });
     d.text(kNoSide).text(ship.kind).text(kNoSide).text(ship.side);
     d.add<float>(b.shield[0]).add<float>(b.shield[1]);
     d.add<uint32>(0);
@@ -195,23 +205,23 @@ std::string shipOwner(const ShipObject& ship)
     Body d;
     d.add<uint16>(41);
     d.add<uint32>(0).add<uint32>(0);
-    d.slots(ship, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
-    d.slots(ship, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.energy); });
-    d.slots(ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.mass); });
-    d.slots(ship, [] (int, const common::ShipPart&, char* to) { return give(to, uint32(0)); });
+    d.slots(ship, 1, 2, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    d.slots(ship, 1, 3, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    d.slots(ship, 1, 4, [] (int, const common::ShipPart& p, char* to) { return give(to, p.energy); });
+    d.slots(ship, 1, 5, [] (int, const common::ShipPart& p, char* to) { return give(to, p.mass); });
+    d.slots(ship, 1, 6, [] (int, const common::ShipPart&, char* to) { return give(to, uint32(0)); });
     d.empty();
-    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.maxDamage); });
-    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.minDamage); });
-    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onShields); });
-    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onArmor); });
-    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotEnergy); });
-    d.slots(ship, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotSeconds); });
-    for (int i = 0; i < 3; ++i)     // ammunition: now, most, which kind
+    d.slots(ship, 1, 8, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.maxDamage); });
+    d.slots(ship, 1, 9, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.minDamage); });
+    d.slots(ship, 1, 10, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onShields); });
+    d.slots(ship, 1, 11, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onArmor); });
+    d.slots(ship, 1, 12, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotEnergy); });
+    d.slots(ship, 1, 13, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotSeconds); });
+    for (uint16 i = 14; i < 17; ++i)    // ammunition: now, most, which kind
     {
-        d.slots(ship, [] (int s, const common::ShipPart&, char* to) { return isWeapon(s) && give(to, uint32(0)); });
+        d.slots(ship, 1, i, [] (int s, const common::ShipPart&, char* to) { return isWeapon(s) && give(to, uint32(0)); });
     }
-    d.add<float>(100000).add<float>(b.shieldRecharge).add<float>(b.maxCapacitor).add<float>(b.capacitorRecharge);
+    d.add<float>(b.maxMass).add<float>(b.shieldRecharge).add<float>(b.maxCapacitor).add<float>(b.capacitorRecharge);
     d.add<float>(f.acceleration).add<float>(f.braking);
     d.add<float>(f.turnAcceleration.x).add<float>(f.turnAcceleration.y).add<float>(f.turnAcceleration.z);
     d.add<float>(f.turn.x).add<float>(f.turn.y).add<float>(f.turn.z);
@@ -292,9 +302,9 @@ void MessageLib::sendShipChange(ShipObject* ship, ShipChange what, const PlayerO
         package = 3;
         d.add<uint16>(4);
         d.add<uint16>(12).add<float>(b.hull);
-        d.add<uint16>(16).slots(*ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
-        d.add<uint16>(17).slots(*ship, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
-        d.add<uint16>(19).slots(*ship, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+        d.change(*ship, 3, 16, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
+        d.change(*ship, 3, 17, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
+        d.change(*ship, 3, 19, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
         break;
 
     case ShipChange_Capacitor:
@@ -303,6 +313,79 @@ void MessageLib::sendShipChange(ShipObject* ship, ShipChange what, const PlayerO
         break;
     }
     _sendShip(opDeltasMessage, ship, package, d.data(), target);
+}
+
+//======================================================================================================================
+//
+// Something was put into a slot of a ship in the datapad, or taken out: all that depends on it. The lists are sent whole, the
+// one of the parts' names only what has changed. An entry that is gone is named first, by itself.
+//
+void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObject* target) const
+{
+    const common::ShipBody& b = ship->body();
+    const ShipObject::Flight f = ship->flight();
+    const common::ShipPart* part = b.part(slot);
+    const bool weapon = isWeapon(slot);
+    auto send = [&] (uint8 package, const Body& d) { _sendShip(opDeltasMessage, ship, package, d.data(), target); };
+
+    if (!part)
+    {
+        Body common, owner;
+        common.add<uint16>(5);
+        for (uint16 field = 15; field <= 19; ++field) common.gone(*ship, 3, field, slot);
+        send(3, common);
+        owner.add<uint16>(weapon ? 14 : 5);
+        for (uint16 field = 2; field <= 6; ++field) owner.gone(*ship, 1, field, slot);
+        for (uint16 field = 8; weapon && field <= 16; ++field) owner.gone(*ship, 1, field, slot);
+        send(1, owner);
+    }
+
+    Body common;
+    common.add<uint16>(9).add<uint16>(12).add<float>(b.hull).add<uint16>(13).add<float>(b.maxHull);
+    common.change(*ship, 3, 15, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxArmor); });
+    common.change(*ship, 3, 16, [] (int, const common::ShipPart& p, char* to) { return give(to, p.armor); });
+    common.change(*ship, 3, 17, [] (int, const common::ShipPart& p, char* to) { return give(to, p.hits); });
+    common.change(*ship, 3, 18, [] (int, const common::ShipPart& p, char* to) { return give(to, p.maxHits); });
+    common.change(*ship, 3, 19, [] (int, const common::ShipPart& p, char* to) { return give(to, flagsOf(p)); });
+    common.add<uint16>(20).add<float>(b.maxShield[0]).add<uint16>(21).add<float>(b.maxShield[1]);
+    send(3, common);
+
+    Body shared;
+    shared.add<uint16>(12);
+    const float flight[] = {f.acceleration, f.braking, f.turnAcceleration.x, f.turnAcceleration.y, f.turnAcceleration.z, f.turn.x, f.turn.y, f.turn.z, f.speed};
+    for (uint16 i = 0; i < 9; ++i) shared.add<uint16>(3 + i).add<float>(flight[i]);
+    shared.add<uint16>(15).add<uint32>(1).add<uint32>(ship->countChanges(6, 15, 1)).add<uint8>(part ? 0 : 1).add<int32>(slot).add<uint32>(part ? part->crc : 0);
+    shared.add<uint16>(20).add<float>(b.shield[0]).add<uint16>(21).add<float>(b.shield[1]);
+    send(6, shared);
+
+    Body owner;
+    owner.add<uint16>(weapon ? 26 : 17);
+    owner.change(*ship, 1, 2, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    owner.change(*ship, 1, 3, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    owner.change(*ship, 1, 4, [] (int, const common::ShipPart& p, char* to) { return give(to, p.energy); });
+    owner.change(*ship, 1, 5, [] (int, const common::ShipPart& p, char* to) { return give(to, p.mass); });
+    if (weapon)
+    {
+        owner.change(*ship, 1, 8, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.maxDamage); });
+        owner.change(*ship, 1, 9, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.minDamage); });
+        owner.change(*ship, 1, 10, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onShields); });
+        owner.change(*ship, 1, 11, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.onArmor); });
+        owner.change(*ship, 1, 12, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotEnergy); });
+        owner.change(*ship, 1, 13, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, p.shotSeconds); });
+        for (uint16 field = 14; field <= 16; ++field)
+        {
+            owner.change(*ship, 1, field, [] (int s, const common::ShipPart&, char* to) { return isWeapon(s) && give(to, uint32(0)); });
+        }
+    }
+    const float numbers[] = {b.shieldRecharge, b.maxCapacitor, b.capacitorRecharge, f.acceleration, f.braking, f.turnAcceleration.x, f.turnAcceleration.y, f.turnAcceleration.z,
+                             f.turn.x, f.turn.y, f.turn.z, f.speed};
+    for (uint16 i = 0; i < 12; ++i) owner.add<uint16>(18 + i).add<float>(numbers[i]);
+    owner.add<uint16>(30).add<float>(b.reactor);
+    send(1, owner);
+
+    Body pilot;
+    pilot.add<uint16>(2).add<uint16>(0).add<float>(b.mass()).add<uint16>(2).add<float>(b.capacitor);
+    send(4, pilot);
 }
 
 //======================================================================================================================

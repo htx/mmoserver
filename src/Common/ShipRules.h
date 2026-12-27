@@ -71,7 +71,9 @@ struct ShipPart
     int   projectile = 0;
     float reach = 0, boltSpeed = 0;
 
-    bool works() const { return hits > 0; }
+    bool  powered = true;       // ShipBody::power
+
+    bool works() const { return hits > 0 && powered; }
 };
 
 // How a ship is and what is left of it.
@@ -82,6 +84,7 @@ struct ShipBody
     float shieldRecharge = 0;                           // a second, both together
     float capacitor = 0, maxCapacitor = 0, capacitorRecharge = 0;
     float reactor = 0;                                  // the energy it makes
+    float maxMass = 0;                                  // what the parts may weigh together
     std::map<int, ShipPart> parts;                      // by slot
 
     ShipPart* part(int slot)
@@ -97,6 +100,23 @@ struct ShipBody
         return p && p->works();
     }
 
+    // The reactor's energy goes to the engine first, then to shields, capacitor, weapons, the droid interface and the booster. A part that
+    // needs more than is left has none and doesn't work.
+    void power()
+    {
+        static const int order[] = {ShipSlot_Engine, ShipSlot_Shield, ShipSlot_Shield2, ShipSlot_Capacitor, ShipSlot_Weapon0, ShipSlot_Weapon0 + 1, ShipSlot_Weapon0 + 2,
+                                    ShipSlot_Weapon0 + 3, ShipSlot_Weapon0 + 4, ShipSlot_Weapon0 + 5, ShipSlot_Weapon0 + 6, ShipSlot_Weapon7, ShipSlot_DroidInterface, ShipSlot_Booster};
+        float left = reactor;
+        for (int slot : order)
+        {
+            if (ShipPart* p = part(slot))
+            {
+                p->powered = p->energy <= left;
+                left -= p->powered ? p->energy : 0;
+            }
+        }
+    }
+
     // Without either it can't move, shoot or be flown away.
     bool disabled() const { return !works(ShipSlot_Reactor) || !works(ShipSlot_Engine); }
     bool destroyed() const { return hull <= 0; }
@@ -108,6 +128,26 @@ struct ShipBody
         return sum;
     }
 };
+
+// Whether a part goes where a chassis has room for 'place' ("wpn_0"): it names all the places it goes into, with commas.
+inline bool shipPartFits(const std::string& place, const std::string& part)
+{
+    if (place.empty())
+    {
+        return false;
+    }
+    auto isWordAt = [&part] (size_t from, size_t to) {
+        return (from == 0 || part[from - 1] == ',' || part[from - 1] == ' ') && (to == part.size() || part[to] == ',' || part[to] == ' ');
+    };
+    for (size_t at = part.find(place); at != std::string::npos; at = part.find(place, at + 1))
+    {
+        if (isWordAt(at, at + place.size()))
+        {
+            return true;
+        }
+    }
+    return false;
+}
 
 // What a hit has done to one thing: the client shows it.
 struct ShipHitEffect

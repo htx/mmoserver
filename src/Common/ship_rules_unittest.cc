@@ -159,3 +159,29 @@ TEST(ShipRulesTest, AStationMendsAShareOfTheDamage)
     mendShip(&s, 1);
     EXPECT_FLOAT_EQ(0, shipDamagePoints(s));
 }
+
+TEST(ShipRulesTest, APartGoesWhereTheChassisHasRoomForIt)
+{
+    EXPECT_TRUE(shipPartFits("wpn_0", "wpn_0"));
+    EXPECT_TRUE(shipPartFits("eng_0", "eng_1, eng_0"));
+    EXPECT_FALSE(shipPartFits("wpn_1", "wpn_0"));
+    EXPECT_FALSE(shipPartFits("wpn_0", "wpn_01"));
+    EXPECT_FALSE(shipPartFits("", "wpn_0"));
+}
+
+TEST(ShipRulesTest, TheReactorsEnergyGoesToTheEngineFirst)
+{
+    ShipBody s = Fighter();
+    for (auto& p : s.parts) p.second.energy = 0;
+    s.reactor = 1000;
+    s.part(ShipSlot_Engine)->energy = 600;
+    s.part(ShipSlot_Shield)->energy = 500;
+    s.part(ShipSlot_Capacitor)->energy = 400;
+    s.power();
+    EXPECT_TRUE(s.works(ShipSlot_Engine));
+    EXPECT_FALSE(s.works(ShipSlot_Shield));
+    EXPECT_TRUE(s.works(ShipSlot_Capacitor));
+    s.reactor = 1500;
+    s.power();
+    EXPECT_TRUE(s.works(ShipSlot_Shield));
+}

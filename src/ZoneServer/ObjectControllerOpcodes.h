@@ -361,6 +361,8 @@ enum object_controller_generic_functions
     opHarvesterSelectResource			= 0xff549d14,
     opOCLaunchIntoSpace					= 0x41151DBE,
     opOCEscapePod						= 0xB38F5F2C,
+    opOCInstallShipComponent			= 0x031BA726,
+    opOCUninstallShipComponent			= 0x44449488,
     opHarvesterActivate					= 0xCE645C94,
     opHarvesterDeActivate				= 0x2C61CB03,
     opDiscardHopper						= 0xC89B9E26,

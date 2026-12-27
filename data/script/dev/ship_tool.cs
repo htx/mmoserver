@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Scripts.Dev;
 
 /// <summary>
-/// Ships by chat, for tests: "ship give" ("ship give basic_tiefighter": a kit of the table ship_kits), and in space "ship state",
+/// Ships by chat, for tests: "ship give" ("ship give prototype_tiefighter": a kit of the table ship_kits), and in space "ship state",
 /// "ship mend", "ship land 8 Mos Eisley Starport". Whoever says it gets it, so not for live servers.
 /// </summary>
 [Script]
@@ -31,7 +31,7 @@ public sealed class ShipTool : Script
                 player.Tell("There is a ship in the datapad already.");
                 break;
             case ["give", .. string[] kit]:
-                ships.Give(kit.FirstOrDefault() ?? "basic_z95");
+                ships.Give(kit.FirstOrDefault() ?? "prototype_z95");
                 player.Tell("A ship, at the nearest starport. It takes the certificate of its pilots to fly it.");
                 break;
             case ["mend"]:

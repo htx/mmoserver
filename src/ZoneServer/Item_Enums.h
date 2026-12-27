@@ -53,6 +53,7 @@ enum ItemFamily
     ItemFamily_Mission					= 23,
     ItemFamily_Powerup					= 24,
     ItemFamily_Scout					= 25,
+    ItemFamily_Ship						= 26,
     ItemFamily_Slicing					= 27,
     ItemFamily_Hopper					= 29,
     ItemFamily_FactoryCrate				= 30,

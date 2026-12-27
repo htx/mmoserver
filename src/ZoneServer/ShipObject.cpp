@@ -77,6 +77,12 @@ void ShipObject::addRow(sql::ResultSet* row)
         mNameKey	= row->getString("name_key").c_str();
         setModelString(row->getString("model").c_str());
         mBody.maxHull = number("max_hull");
+        mBody.maxMass = number("max_mass");
+        mIsStarter = row->getInt("starter") != 0;
+        // how a hull turns and gains speed is its own, how fast it is, its engine's
+        mFlight.acceleration	= number("gain");
+        mFlight.braking			= number("brake");
+        mFlight.turnAcceleration = glm::radians(glm::vec3(number("yaw_gain"), number("pitch_gain"), number("roll_gain")));
         mBody.hull = std::min(mBody.maxHull, number("hull"));
         mRadius = number("radius");
     }
@@ -105,17 +111,21 @@ void ShipObject::addRow(sql::ResultSet* row)
         break;
 
     case common::ShipSlot_Engine:
-        mFlight.speed				= number("speed");
-        mFlight.acceleration		= number("acceleration");
-        mFlight.braking				= number("braking");
+        mFlight.speed				= number("speed") * number("speed_share");
         mFlight.turn				= glm::vec3(number("yaw"), number("pitch"), number("roll"));
-        mFlight.turnAcceleration	= glm::vec3(number("yaw_acceleration"), number("pitch_acceleration"), number("roll_acceleration"));
+        if(mFlight.acceleration <= 0)
+        {
+            mFlight.acceleration		= number("acceleration");
+            mFlight.braking				= number("braking");
+            mFlight.turnAcceleration	= glm::vec3(number("yaw_acceleration"), number("pitch_acceleration"), number("roll_acceleration"));
+        }
         break;
 
     case common::ShipSlot_Shield:
     case common::ShipSlot_Shield2:
-        mBody.maxShield[0]		+= number("front");
-        mBody.maxShield[1]		+= number("back");
+        // a generator that is better on one side is as good as the middle of both on each ("Piloting tips for beginners", SWG wiki)
+        mBody.maxShield[0]		+= (number("front") + number("back")) / 2;
+        mBody.maxShield[1]		+= (number("front") + number("back")) / 2;
         mBody.shield[0]			= mBody.maxShield[0];
         mBody.shield[1]			= mBody.maxShield[1];
         mBody.shieldRecharge	+= number("recharge");
@@ -142,6 +152,14 @@ void ShipObject::addRow(sql::ResultSet* row)
         part.boltSpeed		= row->isNull("bolt_speed") ? 0 : number("bolt_speed");
     }
     mBody.parts[slot] = part;
+    mBody.power();
+}
+
+void ShipObject::clear()
+{
+    mBody = common::ShipBody();
+    mFlight = Flight();
+    mChassis.clear();
 }
 
 //=============================================================================

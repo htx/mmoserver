@@ -12,16 +12,16 @@ that comes from, what the messages look like, and what is still missing. `docs/J
 3. In a starport, use a *Starship Terminal*: Select, Launch Ship. A ship can be launched only where it stands.
 4. Fly to the station (it is ahead after the launch), hail it (Shift+C) nearer than 1,500 m, land or have the ship mended.
 
-For tests: `SELECT sf_ShipCreate(<character>, 'basic_z95', 8, 'Mos Eisley Starport')` makes a ship in the database; the character has it at the next login.
-`basic_tiefighter` and `basic_hutt_light` are the other two. Without the database: `script/dev/ship_tool.cs`, not for live servers, started with
+For tests: `SELECT sf_ShipCreate(<character>, 'prototype_z95', 8, 'Mos Eisley Starport')` makes a ship in the database; the character has it at the next login.
+`prototype_tiefighter` and `prototype_hutt_light` are the other two. Without the database: `script/dev/ship_tool.cs`, not for live servers, started with
 `INSERT INTO config_zone_scripts (planet_id, file) VALUES (8, 'script/dev/ship_tool.cs'), (22, 'script/dev/ship_tool.cs')`. Then "ship give" in the chat gives a ship, and in space
 "ship state", "ship mend" and "ship land 8 Mos Eisley Starport" do what they say.
 
 | Side | Tatooine | Naboo | Corellia, Talus | Skill | Ship |
 |---|---|---|---|---|---|
-| Rebel | Da'la Socuna, Mos Espa | V3-FX, Moenia | Captain Kreezo, Tyrena | `pilot_rebel_navy_novice` | Z-95 |
-| Imperial | Lt. Akal Colzet, Bestine | Lt. Barn Sinkko, Kaadara | Hakasha Sireen, Talus Imperial Outpost | `pilot_imperial_navy_novice` | TIE Light Duty |
-| Freelance | Dravis, Mos Eisley cantina | Captain Dinge, Theed palace | Sergeant Rhea, Coronet | `pilot_neutral_novice` | Scyk |
+| Rebel | Da'la Socuna, Mos Espa | V3-FX, Moenia | Captain Kreezo, Tyrena | `pilot_rebel_navy_novice` | Prototype Z95 Headhunter |
+| Imperial | Lt. Akal Colzet, Bestine | Lt. Barn Sinkko, Kaadara | Hakasha Sireen, Talus Imperial Outpost | `pilot_imperial_navy_novice` | Prototype TIE Light Fighter |
+| Freelance | Dravis, Mos Eisley cantina | Captain Dinge, Theed palace | Sergeant Rhea, Coronet | `pilot_neutral_novice` | Prototype Scyk M3-A Fighter |
 
 A pilot flies for one side only; members of the other faction are not taken. Who has destroyed his ship's control device gets another ship from his trainer.
 
@@ -36,7 +36,8 @@ A pilot flies for one side only; members of the other faction are not taken. Who
   on than his engine allows. A damaged engine is slower, a dead one stands.
 - **What is seen of a ship** besides its hull is its parts, by their names: the client has a model for a part only on the hulls it knows it on (`datatables/space/ship_chassis_<hull>.iff`).
   A name that isn't in that hull's table is flown without a word, and without an engine to be seen (migration 285).
-- **The starter ships** have no hyperdrive and can't be changed: the client itself says so.
+- **The first ships** are the client's prototypes: ordinary parts that can be changed, and a hyperdrive (patch notes of 7 December 2004: "Replaced the non-upgradeable newbie ships with new
+  'Prototype Ships'"). Where the hyperdrive goes isn't there yet. The ships of before that day (`basic_*`) are still in the tables, for nobody: the client itself doesn't let their parts be changed.
 - **Stations** let people land at each starport of their planet and mend a quarter, half, three quarters or all of the damage. Dantooine's and Dathomir's say themselves that they can't do everything.
 - **`/escapePod yes`** brings the pilot home after 30 seconds.
 
@@ -65,6 +66,30 @@ Naboo, Corellia and Tatooine have the weakest, Dantooine and Lok the second of f
 
 Experience (Starship Combat) goes to everybody by his share of the damage, the credits to whoever has done most.
 
+### Parts
+
+At the terminal where the ship stands, *Manage* takes parts out and puts others in (`installShipComponent` "&lt;ship&gt; &lt;slot&gt; &lt;part&gt;", `uninstallShipComponent` "&lt;ship&gt; &lt;slot&gt;", the terminal as target).
+The client's window offers what fits; the zone looks itself:
+
+| Refused | Text of the client |
+|---|---|
+| too far from the terminal | `error_message:target_out_of_range` |
+| the ship stands somewhere else | `space/space_interaction:wrong_parking_location` |
+| a ship of before December 2004 | `ui_shipcomponents:err_cannot_open_newbie_ship` |
+| no certificate for the ship | `ui_shipcomponents:err_cannot_open_ship_not_certified` |
+| none for the part (`cert_ordnance_level1` to `levelten`: `ship_components.level`) | `ui_shipcomponents:err_component_not_certified` |
+| more mass than the chassis carries | `ui_shipcomponents:err_too_heavy` |
+| the inventory is full | `error_message:inv_full` |
+| it isn't in the inventory, or is offered in a trade; doesn't fit; the place is taken | plain text: the client has none, its window doesn't let it come to that |
+
+- **A part is a thing** (item family 26) with the lines that shipwrights experiment with; `ship_part_lines` says what they are in a ship. While it is in one, its `items.parent_id` is the ship and `ship_parts.item_id`
+  the thing: it comes out as the same thing, with its maker, its name and its damage. A part that came with the ship becomes a thing when it is taken out. Who examines one gets the client's lines
+  (`ship_component_...`, `src/ZoneServer/ShipComponent.cpp`).
+- **The reactor's energy** goes to the engine first, then to shields, capacitor, weapons, droid interface and booster; what needs more than is left doesn't work. The client only shows the sum; that
+  overburdened weapons are off is in "Ship weapon" (SWG wiki), the order is reconstructed.
+- **Speed and turns** are the engine's; how much of the speed a hull reaches, how fast it gains speed and starts to turn is the hull's (`ship_kits`, from the ships' pages on the SWG wiki; the numbers fit a recording of a later
+  client in every digit). A shield generator that is stronger on one side counts as the middle of both.
+
 ## Where it comes from
 
 | What | From |
@@ -74,11 +99,16 @@ Experience (Starship Combat) goes to everybody by his share of the damage, the c
 | what stations and trainers say | the client: `string/en/conversation/station_*.stf`, `*_trainer_1.stf`; **who says which line when is reconstructed** (migration 282, `tools/reference/space_talks_sql.py`) |
 | which models a hull shows for its parts | the client: `datatables/space/ship_chassis_<hull>.iff` (migration 285, `tools/reference/space_pirates_sql.py <folder> looks`); which of those a pirate has is our own choice |
 | starter ships for free, one for each side; the way into space and back; parked ships | the client: `string/en/kb/kb_space_d.stf`, `ui_shipchoose.stf`, `space/space_interaction.stf` |
+| the first ships and their parts | the client: `player_prototype_*`, `*_prototype`; swganh wiki, "Update Notes: 7 December 04" (migration 287) |
+| parts as things: names, certificates | the client: `object/tangible/ship` (migration 286, `tools/client/ship_parts_sql.py`) |
 | who the trainers are and where | the server had them already; swganh wiki, pages of the three pilot professions |
 | how a hit is worked out | SWG wiki, "Jump to Lightspeed basics" |
 | the messages | swganh wiki (`SHIP01`, `SHIP03`, `SHIP04`, `SHIP06`, `JTLShipLocationList`), and the Publish 14 client itself: what it accepts and sends |
 
-**Our own choice**, because no source has it: every number of a ship (hull, shields, armour, damage, speed, turns, mass, energy), the share of hits on the hull (half), prices of repairs (2 credits a point), experience
+**What a part is worth** goes by the shipwrights' schematics that the server's tables have had from the start (`draft_schematics`, `object/draft_schematic/space`): Mark I to V of everything, with least and most.
+Migrations 287 and 288 brought the first ships and the pirates to that measure.
+
+**Our own choice**, because no source has it: the parts of the first ships (a little below Mark I), every number of NPCs' ships, the share of hits on the hull (half), prices of repairs (0.4 credits a point), experience
 and credits for NPCs' ships, who is where and how many, how far everybody sees, the state of a rescued ship, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
 
 ## The messages
@@ -112,10 +142,13 @@ Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3
 
 The original client begins 1,200 m behind the place its ship is created at, whatever that is, and flies on from there: the first place it names is believed.
 
+**Changes of a list by slot** (packages 1, 3, 6): how many changes come, how many there have been altogether (the client leaves out what it has had: the number has to grow), then for each 0 (new or another), 1 (gone) or
+2, the slot, the value. When a part is taken out, the zone sends first what is gone, then each list whole; of the parts' names (package 6, field 15) only the one that has changed.
+
 Times are the server's clock in milliseconds, which clients know from the answers to their network statistics.
 
 ## Still to do
 
-Travel to other planets by one's own ship, hyperspace, shipwrights and their parts, missiles and countermeasures, boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
-ships with rooms and turrets, looted parts, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
+Travel to other planets by one's own ship, hyperspace, chassis dealers, parts from destroyed ships, missiles and countermeasures (their launchers can be put in, but don't fire), boosters, droids' programs, wings, the pilots' quests and later trainers, retiring, duty missions,
+ships with rooms and turrets, repair kits, reverse engineering, droids in ships, `/follow` for NPCs' ships, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
 the wing of friends one can call. `docs/KNOWN_ISSUES.md` #251.

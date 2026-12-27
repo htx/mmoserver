@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_SHIP_OBJECT_H
 #define ANH_ZONESERVER_SHIP_OBJECT_H
 
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -64,6 +65,8 @@ public:
 
     // What the database has of it (ships or ship_kits): every row has the ship, and one of its parts.
     void                addRow(sql::ResultSet* row);
+    // As before the first: its parts were changed.
+    void                clear();
 
     common::ShipBody&           body() { return mBody; }
     const common::ShipBody&     body() const { return mBody; }
@@ -80,6 +83,11 @@ public:
     float               reach() const;          // its furthest weapon's
     float               radius() const { return mRadius; }
     void                setRadius(float radius) { mRadius = radius; }
+    // one of the first ships: the client doesn't let anybody change its parts, and neither does the server
+    bool                isStarter() const { return mIsStarter; }
+
+    // The client counts the changes of a ship's lists and leaves out those it has had: how many there have been, after 'more' of them.
+    uint32              countChanges(uint8 package, uint16 field, uint32 more) const { return mChanges[{package, field}] += more; }
 
     // in space: its number in the zone, for the short messages
     uint16              number() const { return mNumber; }
@@ -104,6 +112,8 @@ private:
     uint32              mChassisCrc = 0;
     Flight              mFlight;
     float               mRadius = 8;
+    bool                mIsStarter = false;
+    mutable std::map<std::pair<uint8, uint16>, uint32>  mChanges;
     uint16              mNumber = 0;
     common::ShipMovement mMovement;
     PlayerObject*       mPilot = nullptr;

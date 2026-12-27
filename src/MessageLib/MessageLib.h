@@ -210,6 +210,7 @@ public:
     // ships, ShipMessages.cpp
     void				sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, const PlayerObject* target, bool owner) const;
     void				sendShipChange(ShipObject* ship, ShipChange what, const PlayerObject* target) const;
+    void				sendShipPart(const ShipObject* ship, int slot, const PlayerObject* target) const;
     void				sendShipPlaces(uint64 terminalId, const std::string& here, const std::vector<std::pair<uint64, std::string>>& ships, const PlayerObject* target) const;
     void				sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const;
     void				sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const;

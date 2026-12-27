@@ -15,7 +15,7 @@ public sealed class Stations : Script, IConversation
     // Metres from its middle: it is 600 wide itself.
     private const double Reach = 1500;
     // Credits for a point of damage: our own choice.
-    private const double Price = 2;
+    private const double Price = 0.4;
 
     private readonly Dictionary<int, Dictionary<int, string>> mPorts = [];
 

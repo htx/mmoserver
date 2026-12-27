@@ -46,6 +46,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactoryCallback.h"
 #include "TangibleFactory.h"
 #include "Scout.h"
+#include "ShipComponent.h"
 #include "BugJar.h"
 #include "SurveyTool.h"
 #include "TravelTicket.h"
@@ -408,6 +409,9 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
         break;
     case ItemFamily_Component:
         item	= new Item();
+        break;
+    case ItemFamily_Ship:
+        item	= new ShipComponent();
         break;
     case ItemFamily_Slicing:
         item	= new Item();

@@ -3,6 +3,7 @@
 
     python3 -I tools/reference/space_pirates_sql.py <extracted folder> > mmoserverdb/migrations/283_space_pirates.sql
     python3 -I tools/reference/space_pirates_sql.py <extracted folder> looks > mmoserverdb/migrations/285_ship_looks.sql
+    python3 -I tools/reference/space_pirates_sql.py <extracted folder> numbers > mmoserverdb/migrations/288_pirates_worth.sql
 
 <extracted folder> has the client's datatables/space (`tools/client/tre.py extract`). From the client: which ships there are, in five
 strengths ("tier1" to "tier5"), their names, and the asteroid fields they hide at. Reconstructed, our own choice: what the ships are
@@ -55,8 +56,17 @@ SPACES = {
     24: ("space_yavin4", [("blacksun_fighter_s01", 4, 2, 3), ("blacksun_bomber_s01", 4, 1, 2), ("imp_tie_fighter", 4, 2, 3), ("reb_xwing", 4, 1, 2)]),
 }
 
-# what a strength is: points, damage, speed in m/s, turn in rad/s, experience, credits
+# what a strength is: points, damage, speed in m/s, turn in rad/s, experience, credits. So strong that somebody with parts of the level that belongs to it
+# (2 for each) needs about ten hits.
 TIERS = {
+    1: (750, (55, 90), 36, 0.75, 60, (15, 45)),
+    2: (1800, (120, 190), 41, 0.85, 200, (40, 110)),
+    3: (3300, (200, 330), 46, 0.95, 700, (90, 240)),
+    4: (5200, (320, 520), 52, 1.05, 2200, (180, 480)),
+    5: (7500, (450, 720), 58, 1.15, 6000, (350, 900)),
+}
+# as migration 283 had it, when parts had no measure yet
+FIRST_TIERS = {
     1: (90, (16, 28), 36, 0.75, 60, (15, 45)),
     2: (170, (26, 44), 41, 0.85, 200, (40, 110)),
     3: (300, (42, 70), 46, 0.95, 700, (90, 240)),
@@ -151,6 +161,25 @@ REPLACE INTO ship_kit_parts (kit, slot, component, armor, hits, energy, mass, mi
 DROP TEMPORARY TABLE more;""" % (",\n  ".join(names), ",\n  ".join(more)))
 
 
+def numbers(parts):
+    print("""-- What NPCs' ships are worth, in the measure of the parts that shipwrights make and that are found (docs/SPACE.md, "Fighting"). Written by
+-- tools/reference/space_pirates_sql.py: edit that, not this. Reconstructed, our own choice.
+--
+-- Needs migrations 283, 285 and 287. Safe to run twice.
+USE swganh;
+
+DROP TEMPORARY TABLE IF EXISTS worth;
+CREATE TEMPORARY TABLE worth LIKE ship_kit_parts;
+INSERT INTO worth (%s) VALUES\n  %s;
+UPDATE ship_kits k INNER JOIN worth w ON (w.kit = k.kit AND w.slot = 4) SET k.hull = ROUND(w.armor / 0.3);
+UPDATE ship_kit_parts p INNER JOIN worth w ON (w.kit = p.kit AND w.slot = p.slot) SET p.armor = w.armor, p.hits = w.hits, p.front = w.front, p.back = w.back,
+  p.recharge = w.recharge, p.min_damage = w.min_damage, p.max_damage = w.max_damage;
+-- boosters and second guns as the engine and the first gun
+UPDATE ship_kit_parts p INNER JOIN worth w ON (w.kit = p.kit AND w.slot = IF(p.slot = 13, 12, 1)) SET p.armor = w.armor, p.hits = w.hits,
+  p.min_damage = IF(p.max_damage > 0, w.min_damage, 0), p.max_damage = IF(p.max_damage > 0, w.max_damage, 0) WHERE p.slot IN (7, 13);
+DROP TEMPORARY TABLE worth;""" % (", ".join(PART_COLUMNS), ",\n  ".join(parts)))
+
+
 def main():
     if len(sys.argv) not in (2, 3):
         print(__doc__)
@@ -159,6 +188,7 @@ def main():
     if sys.argv[2:] == ["looks"]:
         looks(folder)
         return
+    tiers = TIERS if sys.argv[2:] == ["numbers"] else FIRST_TIERS
     stations = {}
     for space, _ in SPACES.values():
         columns, rows = datatable.read(os.path.join(folder, "datatables/space/spacestation/%s.iff" % space))
@@ -188,7 +218,7 @@ def main():
             done.add(kit)
             if "%s_tier%d" % (chassis, tier) not in known:
                 sys.exit("no chassis %s_tier%d" % (chassis, tier))
-            points, damage, speed, turning, experience, credits = TIERS[tier]
+            points, damage, speed, turning, experience, credits = tiers[tier]
             p = points * weight
             speed, turning = speed / weight ** 0.25, turning / weight ** 0.4
             kits.append("(%s, %s, %s, '', '', 'space/ship_names', %s, %d, %d, '', 0)" % (
@@ -206,6 +236,9 @@ def main():
                      shot_energy=12, shot_seconds=0.9 - tier * 0.05, **small)]
             npcs.append("(%s, %s, %s, %s, 1100, %d, %d, %d)" % (text(kit), text("%s_tier%d" % (model, tier)), text(side), text(enemy), experience * weight, credits[0] * weight, credits[1] * weight))
 
+    if tiers is TIERS:
+        numbers(parts)
+        return
     print("""-- NPCs' ships, and where in space they are (docs/SPACE.md). Written by tools/reference/space_pirates_sql.py: edit that, not this.
 -- The kinds, their names and the asteroid fields are the client's; what they are worth and who is where is reconstructed.
 --

@@ -4442,13 +4442,27 @@ Not tested: fights and landings anywhere but above Tatooine, two players fightin
 
 ### 251. Open: what ships can't do yet
 
-- **No journeys to other planets by one's own ship,** no hyperspace. The starter ships have no hyperdrive, and the client says so.
-- **No shipwrights,** no parts to buy, loot or put in, so no other ships than the three first ones.
+- **No journeys to other planets by one's own ship,** no hyperspace, though the first ships have a hyperdrive.
+- **No other ships** than the three first ones, and no parts but what shipwrights make.
 - **No quests of the pilots,** no trainers after the first, no retiring; experience adds up and buys nothing yet.
 - No missiles, countermeasures, boosters, droids' programs, wings, group launches, ships with rooms and turrets, fights between players, nebulas, collisions, Kessel and Deep Space.
-- **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283.
+- **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283. What parts are worth is from the shipwrights' schematics (#252).
 - **After a crash of a space zone** it takes a minute until the ConnectionServer notices; whoever logs in before that waits for a zone that doesn't answer, as with every other zone.
 - **The window for the ship says "Systems 0%"** and the station's shields "N/A" in the original client.
+
+### 252. Parts of ships could not be changed, and the first ships were the wrong ones — fixed, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Parts", migrations 286 to 288. **ZoneServer and migrations belong together. Stop the zones before the update:** a space zone that still runs would write its old numbers over the new ones.
+
+- **New pilots get the upgradeable prototypes** that replaced the first "basic" ships on 7 December 2004. Who has a basic one has the prototype after the update, with name, starport and share of damage.
+- **Manage at the starship terminal** takes parts out and puts others in, with certificates, mass and energy.
+- **All ships in the measure of the shipwrights' schematics:** hull and damage are five to eight times as high as before on both sides; a fight takes about as long.
+
+Tested with scripted players: every refusal but the inventory's; a ship filled from empty, part by part; what it weighs, needs and how it flies; out and in again with its damage; login; launch; the three prototypes; a pirate
+destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the window with what one owns, loaded and not certified, unloading, loading, the engine gone from the picture.
+`ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`.
+
+Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
 ### 218. No Hero of Tatooine — the hermit, the four marks and the ring, to test in play
 

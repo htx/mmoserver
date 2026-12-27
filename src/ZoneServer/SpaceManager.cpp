@@ -41,14 +41,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/clock.h"
 #include "Utils/rand.h"
 
+#include "ContainerManager.h"
 #include "CreatureEnums.h"
 #include "Datapad.h"
+#include "Inventory.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "ShipObject.h"
 #include "SpatialIndexManager.h"
+#include "Trade.h"
 #include "TravelMapHandler.h"
 #include "WorldManager.h"
 #include "ZoneOpcodes.h"
@@ -108,12 +111,49 @@ void SpaceManager::Init(Database* database, MessageDispatch* dispatch, uint32 zo
     mSingleton->mZoneId = zoneId;
     mSingleton->mInSpace = isSpaceZone(zoneName);
     mSingleton->_loadStations();
+    mSingleton->_loadComponents();
     if(mSingleton->mInSpace)
     {
         mSingleton->_loadHaunts();
         dispatch->RegisterMessageCallback(opCreateProjectileMessage, std::bind(&SpaceManager::_processBolt, mSingleton, std::placeholders::_1, std::placeholders::_2));
         dispatch->RegisterMessageCallback(opShipUpdateTransformMessage, std::bind(&SpaceManager::_processMovement, mSingleton, std::placeholders::_1, std::placeholders::_2));
     }
+}
+
+//=============================================================================
+
+// What fits where: the client's (migration 280).
+void SpaceManager::_loadComponents()
+{
+    const std::string g = mDatabase->galaxy();
+    mDatabase->executeAsyncSql("SELECT name, model, fits, level FROM " + g + ".ship_components WHERE model <> ''", [this] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        while(row && row->next())
+        {
+            Component component;
+            component.name = row->getString("name").c_str();
+            component.fits = row->getString("fits").c_str();
+            component.level = row->getInt("level");
+            mComponents[row->getString("model").c_str()] = component;
+        }
+        if(mComponents.empty())
+        {
+            LOG(WARNING) << "No parts of ships (migration 286)";
+        }
+    });
+    mDatabase->executeAsyncSql("SELECT chassis, slot, fits FROM " + g + ".ship_chassis_slots", [this] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        while(row && row->next())
+        {
+            mPlaces[{row->getString("chassis").c_str(), row->getInt("slot")}] = row->getString("fits").c_str();
+        }
+    });
+}
+
+const SpaceManager::Component* SpaceManager::componentOf(Object* thing) const
+{
+    auto it = thing ? mComponents.find(thing->getModelString().getAnsi()) : mComponents.end();
+    return it == mComponents.end() ? nullptr : &it->second;
 }
 
 //=============================================================================
@@ -176,8 +216,9 @@ SpaceManager::Station* SpaceManager::stationById(uint64 objectId)
 std::string SpaceManager::_shipQuery(const std::string& where) const
 {
     const std::string g = mDatabase->galaxy();
-    return "SELECT s.id, s.name AS custom_name, s.planet, s.port, IFNULL(s.flies, 0) AS flies, s.hull, k.hull AS max_hull, k.chassis, k.model, k.device_model, k.device_name,"
-           " k.name_file, k.name_key, k.radius, k.certificate, p.*, cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed"
+    return "SELECT s.id, s.name AS custom_name, s.planet, s.port, IFNULL(s.flies, 0) AS flies, s.hull, IFNULL(s.max_hull, k.hull) AS max_hull, IFNULL(s.max_mass, k.max_mass) AS max_mass,"
+           " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.speed_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
+           " k.roll_gain, p.*, cs.hit_weight, cs.targetable, c.projectile, c.reach, c.speed AS bolt_speed"
            " FROM " + g + ".ships s JOIN " + g + ".ship_kits k ON k.kit = s.kit"
            " LEFT JOIN " + g + ".ship_parts p ON p.ship_id = s.id"
            " LEFT JOIN " + g + ".ship_chassis_slots cs ON cs.chassis = k.chassis AND cs.slot = p.slot"
@@ -235,8 +276,11 @@ void SpaceManager::loadShips(PlayerObject* player, bool comesBack)
                 device->setModelString(row->getString("device_model").c_str());
                 device->setNameFile("space_item_n");
                 device->setName(row->getString("device_name").c_str());
-                device->setDetailFile("space_item_d");
-                device->setDetail("newbie_ship");
+                if(row->getInt("starter"))
+                {
+                    device->setDetailFile("space_item_d");
+                    device->setDetail("newbie_ship");
+                }
                 device->setCertificate(row->getString("certificate").c_str());
                 device->park(row->getUInt("planet"), row->getString("port").c_str());
             }
@@ -335,6 +379,187 @@ void SpaceManager::tellPlaces(PlayerObject* player, Object* terminal)
 
 // "<control device> 0": up into space. With a planet and a place after that: a journey to another
 // starport, for ships with a hyperdrive.
+// Near enough, and able to. If not, he is told why.
+bool SpaceManager::_canUse(PlayerObject* player, SpaceTerminal* terminal) const
+{
+    if(!terminal || glm::distance(terminal->getWorldPosition(), player->getWorldPosition()) > kTerminalReach)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("error_message", "target_out_of_range"), player);
+        return false;
+    }
+    const char* key = player->isDead() ? "no_use_terminal_dead" : player->isIncapacitated() ? "no_use_terminal_incapacitated"
+        : player->states.checkState(CreatureState_Combat) ? "no_use_terminal_combat" : nullptr;
+    if(key)
+    {
+        gMessageLib->SendSystemMessage(say(key), player);
+    }
+    return !key;
+}
+
+//=============================================================================
+
+// The parts of a ship are changed at a terminal of the starport where it stands: "<ship> <slot> <part>", "<ship> <slot>". The client's window
+// does this only for who may; the texts are the window's.
+//
+// Null: he may not, and has been told why.
+ShipDevice* SpaceManager::_shipToChange(PlayerObject* player, Object* target, uint64 shipId) const
+{
+    auto refuse = [player] (const char* file, const char* key) -> ShipDevice* { gMessageLib->SendSystemMessage(OutOfBand(file, key), player); return nullptr; };
+
+    SpaceTerminal* terminal = dynamic_cast<SpaceTerminal*>(target);
+    if(!_canUse(player, terminal))
+    {
+        return nullptr;
+    }
+    Datapad* datapad = player->getDataPad();
+    ShipDevice* device = datapad ? dynamic_cast<ShipDevice*>(datapad->getDataById(shipId + 1)) : nullptr;
+    if(!device || !device->ship())
+    {
+        return refuse("space/space_interaction", "no_ship");
+    }
+    if(device->ship()->isStarter())
+    {
+        return refuse("ui_shipcomponents", "err_cannot_open_newbie_ship");
+    }
+    if(!device->certificate().empty() && !player->verifyAbility(BString(device->certificate().c_str()).getCrc()))
+    {
+        return refuse("ui_shipcomponents", "err_cannot_open_ship_not_certified");
+    }
+    const TravelPoint* here = gTravelMapHandler->nearestStarport(mZoneId, terminal->getWorldPosition());
+    if(device->planet() != mZoneId || !here || device->port() != here->descriptor)
+    {
+        return refuse("space/space_interaction", "wrong_parking_location");
+    }
+    return device;
+}
+
+// The database does both halves of it, the ship's and the thing's, or neither. It is waited for: until then nothing may happen to the thing.
+uint64 SpaceManager::_askParts(const std::string& call) const
+{
+    uint64 answer = 0;
+    if(DatabaseResult* result = mDatabase->executePrepared("SET STATEMENT innodb_lock_wait_timeout = 2, lock_wait_timeout = 2 FOR SELECT " + std::string(mDatabase->galaxy()) + "." + call, {}))
+    {
+        if(result->getResultSet() && result->getResultSet()->next())
+        {
+            answer = result->getResultSet()->getUInt64(1);
+        }
+        mDatabase->destroyResult(result);
+    }
+    return answer;
+}
+
+// The ship is again as the database has it.
+void SpaceManager::_partChanged(PlayerObject* player, ShipObject* ship, int slot)
+{
+    if(DatabaseResult* result = mDatabase->executePrepared(_shipQuery("s.id = " + std::to_string(ship->getId())), {}))
+    {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        ship->clear();
+        while(row && row->next())
+        {
+            ship->addRow(row.get());
+        }
+        mDatabase->destroyResult(result);
+    }
+    gMessageLib->sendShipPart(ship, slot, player);
+}
+
+bool SpaceManager::handleInstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+    BString words;
+    message->getStringUnicode16(words);
+    words.convert(BSTRType_ANSI);
+    unsigned long long shipId = 0, thingId = 0;
+    int slot = -1;
+    if(!player || mInSpace || sscanf(words.getAnsi(), "%llu %d %llu", &shipId, &slot, &thingId) != 3)
+    {
+        return false;
+    }
+    ShipDevice* device = _shipToChange(player, target, shipId);
+    if(!device)
+    {
+        return false;
+    }
+    ShipObject* ship = device->ship();
+
+    Inventory* inventory = player->getInventory();
+    TangibleObject* thing = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(thingId));
+    const Component* component = componentOf(thing);
+    if(!inventory || !component || thing->getParentId() != inventory->getId() || player->getTrade()->isOffered(thing))
+    {
+        gMessageLib->SendSystemMessage(L"That has to be in your inventory.", player);
+        return false;
+    }
+    auto place = mPlaces.find({ship->chassis(), slot});
+    if(place == mPlaces.end() || !common::shipPartFits(place->second, component->fits))
+    {
+        gMessageLib->SendSystemMessage(L"That doesn't fit there.", player);
+        return false;
+    }
+    if(ship->body().part(slot))
+    {
+        gMessageLib->SendSystemMessage(L"There is something in that place already.", player);
+        return false;
+    }
+    if(component->level && !player->verifyAbility(BString(("cert_ordnance_level" + (component->level == 10 ? std::string("ten") : std::to_string(component->level))).c_str()).getCrc()))
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("ui_shipcomponents", "err_component_not_certified"), player);
+        return false;
+    }
+    const float mass = thing->hasAttribute("mass") ? static_cast<float>(atof(thing->getAttribute<std::string>("mass").c_str())) : 0;
+    if(ship->body().mass() + mass > ship->body().maxMass)
+    {
+        gMessageLib->SendSystemMessage(OutOfBand("ui_shipcomponents", "err_too_heavy"), player);
+        return false;
+    }
+
+    if(!_askParts("sf_ShipPartInstall(" + std::to_string(shipId) + ", " + std::to_string(slot) + ", " + std::to_string(thingId) + ", " + std::to_string(inventory->getId()) + ")"))
+    {
+        LOG(ERR) << "Player " << player->getId() << " couldn't put " << thingId << " into slot " << slot << " of ship " << shipId;
+        gMessageLib->SendSystemMessage(L"Nothing has been changed. Please try again later.", player);
+        return false;
+    }
+    LOG(INFO) << "Player " << player->getId() << " puts " << component->name << " (" << thingId << ") into slot " << slot << " of ship " << shipId;
+    gContainerManager->removeObject(thing, inventory);
+    gWorldManager->destroyObject(thing);
+    _partChanged(player, ship, slot);
+    return true;
+}
+
+bool SpaceManager::handleUninstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+    BString words;
+    message->getStringUnicode16(words);
+    words.convert(BSTRType_ANSI);
+    unsigned long long shipId = 0;
+    int slot = -1;
+    if(!player || mInSpace || sscanf(words.getAnsi(), "%llu %d", &shipId, &slot) != 2)
+    {
+        return false;
+    }
+    ShipDevice* device = _shipToChange(player, target, shipId);
+    Inventory* inventory = player->getInventory();
+    if(!device || !inventory || !device->ship()->body().part(slot) || !inventory->checkCapacity(1, player))
+    {
+        return false;
+    }
+    const uint64 thing = _askParts("sf_ShipPartUninstall(" + std::to_string(shipId) + ", " + std::to_string(slot) + ", " + std::to_string(inventory->getId()) + ")");
+    if(!thing)
+    {
+        LOG(ERR) << "Player " << player->getId() << " couldn't take out what is in slot " << slot << " of ship " << shipId;
+        gMessageLib->SendSystemMessage(L"Nothing has been changed. Please try again later.", player);
+        return false;
+    }
+    LOG(INFO) << "Player " << player->getId() << " takes " << thing << " out of slot " << slot << " of ship " << shipId;
+    gObjectFactory->createIteminInventory(inventory, thing, TanGroup_Item);
+    _partChanged(player, device->ship(), slot);
+    return true;
+}
+
+//=============================================================================
+
 bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);
@@ -352,22 +577,9 @@ bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message
     auto refuse = [player] (const char* key) { gMessageLib->SendSystemMessage(say(key), player); return false; };
 
     SpaceTerminal* terminal = dynamic_cast<SpaceTerminal*>(target);
-    if(!terminal || glm::distance(terminal->getWorldPosition(), player->getWorldPosition()) > kTerminalReach)
+    if(!_canUse(player, terminal))
     {
-        gMessageLib->SendSystemMessage(OutOfBand("error_message", "target_out_of_range"), player);
         return false;
-    }
-    if(player->isDead())
-    {
-        return refuse("no_use_terminal_dead");
-    }
-    if(player->isIncapacitated())
-    {
-        return refuse("no_use_terminal_incapacitated");
-    }
-    if(player->states.checkState(CreatureState_Combat))
-    {
-        return refuse("no_use_terminal_combat");
     }
 
     // The client names the control device; older notes have the ship itself.
@@ -392,7 +604,12 @@ bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message
     }
     if(planet[0])
     {
-        return refuse("no_travel_basic");
+        if(device->ship()->isStarter())
+        {
+            return refuse("no_travel_basic");
+        }
+        gMessageLib->SendSystemMessage(L"Nobody can travel with a ship of his own yet.", player);
+        return false;
     }
     if(mStations.empty())
     {

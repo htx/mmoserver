@@ -852,7 +852,9 @@ void ObjectFactory::deleteObjectFromDB(Object* object)
         {
         case ItnoGroup_Ship:
         {
-            // the control device has the number after its ship's
+            // the control device has the number after its ship's; the parts that were things are in the ship
+            query_stream << "DELETE FROM " << mDatabase->galaxy() << ".items WHERE parent_id = " << object->getId() - 1;
+            mDatabase->executeAsyncSql(query_stream);
             for(const char* table : {"ship_parts WHERE ship_id", "ships WHERE id"})
             {
                 query_stream.str(std::string());
