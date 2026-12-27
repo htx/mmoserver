@@ -65,7 +65,16 @@ As in a theme park: the offer, a place, a waypoint, whoever has to be there when
 - **Borvo the Hutt:** in 2004 he only spoke to those on the quest for the Krayt dragon's skull, which isn't here yet.
 - **Surlin Rolei** (Royal Security Forces): seven jobs, but no source says where or for what.
 - **Seven on Naboo** who stand there and have only a goodbye.
-- **Heralds**, who tell of a place, the townspeople with random names (`random_quest/`), Huff Darklighter and the others of longer stories: other kinds of quests.
+- **Heralds**, who tell of a place: only the old man in Mos Eisley (Fort Tusken) is here (below). The client has the talk of 49 more (`spawning/static_npc/herald_*`), each a row of `heralds` and somebody who stands there. The townspeople with random names (`random_quest/`), Huff Darklighter and the others of longer stories: other kinds of quests.
+
+## Heralds
+
+They ask somebody to look at a place and give a waypoint; within 80 m of it the errand is over and the waypoint gone. It pays nothing and can be had again (swganh wiki, "Herald NPC").
+`data/script/quests/heralds.cs`, table `heralds` (migration 284). In the game one could be on one such errand at a time; here on several.
+
+The first is in Mos Eisley, where Lorne Prestar stood until migration 284: the wiki's list has him in both towns, but his own talk ("Welcome to Mos Taike!") and the
+game's wiki (3827 2368) say Mos Taike. The other 158 were compared the same way (towns in their talk, the lists of both wikis): nobody else is in the wrong town. Not settled: Joz Jodhul,
+whom the swganh wiki lists under Tyrena, stands in the hills at 764 5866, where a quest database of 2004 has him.
 
 ## Reconstructed, or our own choice
 
