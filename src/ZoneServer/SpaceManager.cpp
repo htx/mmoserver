@@ -38,9 +38,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/DispatchClient.h"
 #include "NetworkManager/Message.h"
 #include "NetworkManager/MessageDispatch.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "Utils/clock.h"
 #include "Utils/rand.h"
 
+#include "CellObject.h"
 #include "ContainerManager.h"
 #include "CreatureEnums.h"
 #include "Datapad.h"
@@ -50,6 +52,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "ShipObject.h"
+#include "ShipRooms.h"
 #include "SpatialIndexManager.h"
 #include "Trade.h"
 #include "TravelMapHandler.h"
@@ -74,6 +77,8 @@ const float kTooFast = 1.7f, kTooFar = 80.0f;
 const uint64 kBoosterFades = 10000;
 // Clients of the time begin so far behind the place they come out at.
 const float kArrival = SpaceManager::kBehind + 100;
+// A guest waits so long for the ship he is in: the zones load both of them at the same time.
+const uint64 kWaitsForHost = 40000;
 
 // What station n says: conversation 2700 + n (tools/reference/space_talks_sql.py), data/script/space/stations.cs.
 const uint32 kStationTalk = 2700;
@@ -120,6 +125,7 @@ void SpaceManager::Init(Database* database, MessageDispatch* dispatch, uint32 zo
     mSingleton->_loadStations();
     mSingleton->_loadComponents();
     mSingleton->_loadOrdnance();
+    mSingleton->_loadPlans();
     if(mSingleton->mInSpace)
     {
         mSingleton->_loadHaunts();
@@ -306,7 +312,7 @@ std::string SpaceManager::_shipQuery(const std::string& where) const
 {
     const std::string g = mDatabase->galaxy();
     return "SELECT s.id, s.name AS custom_name, s.planet, s.port, IFNULL(s.flies, 0) AS flies, s.hull, IFNULL(s.max_hull, k.hull) AS max_hull, IFNULL(s.max_mass, k.max_mass) AS max_mass,"
-           " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.hyperdrive, s.exit_x, s.exit_y, s.exit_z, s.exit_front, s.exit_back, s.exit_capacitor, s.exit_turn_w, s.exit_turn_x, s.exit_turn_y, s.exit_turn_z, s.exit_booster, s.exit_wings, s.exit_behind, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
+           " k.chassis, k.model, k.device_model, k.device_name, k.name_file, k.name_key, k.radius, k.certificate, k.starter, k.hyperdrive, k.missions, s.exit_x, s.exit_y, s.exit_z, s.exit_front, s.exit_back, s.exit_capacitor, s.exit_turn_w, s.exit_turn_x, s.exit_turn_y, s.exit_turn_z, s.exit_booster, s.exit_wings, s.exit_behind, k.speed_share, k.turn_share, k.gain, k.brake, k.yaw_gain, k.pitch_gain,"
            " k.roll_gain, k.wing_speed, p.*, cs.hit_weight, cs.targetable, c.ordnance, c.projectile, c.reach, c.speed AS bolt_speed"
            " FROM " + g + ".ships s JOIN " + g + ".ship_kits k ON k.kit = s.kit"
            " LEFT JOIN " + g + ".ship_parts p ON p.ship_id = s.id"
@@ -420,16 +426,25 @@ int SpaceManager::countShips(PlayerObject* player) const
     return !datapad ? 0 : static_cast<int>(std::count_if(datapad->getData()->begin(), datapad->getData()->end(), [] (IntangibleObject* data) { return dynamic_cast<ShipDevice*>(data) != nullptr; }));
 }
 
-void SpaceManager::giveShip(PlayerObject* player, const std::string& kit, std::function<void (bool)> done)
+void SpaceManager::giveShip(PlayerObject* player, const std::string& kit, std::function<void (bool)> done, bool ready)
 {
+    if(ready && !player->getInventory())
+    {
+        return;
+    }
     if(!mGiving.insert(player->getId()).second)
     {
         return;	// one is on its way to him
     }
     const TravelPoint* port = gTravelMapHandler->nearestStarport(mZoneId, player->getWorldPosition());
     std::stringstream sql;
-    sql << "SELECT " << mDatabase->galaxy() << ".sf_ShipCreate(" << player->getId() << ", '" << mDatabase->escapeString(kit) << "', " << mZoneId << ", '"
-        << mDatabase->escapeString(port ? port->descriptor : "") << "')";
+    sql << "SELECT " << mDatabase->galaxy() << (ready ? ".sf_ShipReady(" : ".sf_ShipCreate(") << player->getId() << ", '" << mDatabase->escapeString(kit) << "', " << mZoneId << ", '"
+        << mDatabase->escapeString(port ? port->descriptor : "") << "'";
+    if(ready)
+    {
+        sql << ", " << player->getInventory()->getId();
+    }
+    sql << ")";
     const uint64 playerId = player->getId();
     mDatabase->executeAsyncSql(sql, [this, playerId, kit, done] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
@@ -681,8 +696,8 @@ bool SpaceManager::_travel(PlayerObject* player, ShipDevice* device, const std::
     return true;
 }
 
-// "<control device> 0": up into space. With a planet and a place after that: a journey to another
-// starport, for ships with a hyperdrive.
+// "<control device> 0": up into space, or with how many come along and who they are ("2 <id> <id>"). With a planet and a place after that: a journey to
+// another starport, for ships with a hyperdrive.
 bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);
@@ -695,7 +710,15 @@ bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message
     words.convert(BSTRType_ANSI);
     unsigned long long deviceId = 0;
     char planet[64] = "", place[64] = "";
-    sscanf(words.getAnsi(), "%llu %*s %63s %63s", &deviceId, planet, place);
+    int count = 0, begins = 0;
+    std::vector<uint64> named;
+    sscanf(words.getAnsi(), "%llu %d %n%63s %63s", &deviceId, &count, &begins, planet, place);
+    if(count > 0 && begins)
+    {
+        std::stringstream ids(words.getAnsi() + begins);
+        for(uint64 id = 0; static_cast<int>(named.size()) < std::min(count, 20) && ids >> id;) named.push_back(id);
+        planet[0] = place[0] = 0;
+    }
 
     auto refuse = [player] (const char* key) { gMessageLib->SendSystemMessage(say(key), player); return false; };
 
@@ -736,7 +759,9 @@ bool SpaceManager::handleLaunch(Object* object, Object* target, Message* message
     }
 
     LOG(INFO) << "Player " << player->getId() << " launches ship " << device->ship()->getId();
-    mLaunching[player->getId()] = device->ship()->getId();
+    Start& start = mLaunching[player->getId()];
+    start.ship = device->ship()->getId();
+    start.guests = _planOf(device->ship()) ? _whoComes(player, terminal, start.ship, named) : std::vector<uint64>();
     gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), mStations.front()->planet);
     return true;
 }
@@ -756,11 +781,30 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
     std::string shipSql, port;
     uint32 onPlanet = planet;
     const std::string g = mDatabase->galaxy();
+    std::vector<PlayerObject*> along;	// and the ship they are in on the other side: none if there they get out
+    uint64 theirShip = 0;
 
+    if(landing != mLanding.end() && landing->second.planet == planet && isGuest(player))
+    {
+        // only he goes
+        const std::string home = landing->second.port;
+        mLanding.erase(landing);
+        _takeAlong(player, planet, planet, home, 0);
+        return true;
+    }
     if(launching != mLaunching.end())
     {
-        const uint64 ship = launching->second;
+        const uint64 ship = launching->second.ship;
+        for(uint64 guest : launching->second.guests)
+        {
+            PlayerObject* member = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(guest));
+            if(member && member->isConnected() && !_isBusy(member))
+            {
+                along.push_back(member);
+            }
+        }
         mLaunching.erase(launching);
+        theirShip = ship;
         ShipDevice* device = dynamic_cast<ShipDevice*>(player->getDataPad()->getDataById(ship + 1));
         if(!device || !device->ship() || device->planet() != mZoneId)
         {
@@ -779,6 +823,7 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
         {
             return true;
         }
+        along = _guestsOf(id);
         _saveShip(*flyer, true);
         flyer->saved = true;
         shipSql = "UPDATE " + g + ".ships SET flies = NULL, exit_x = NULL, planet = " + std::to_string(planet) + ", port = '" + mDatabase->escapeString(port) + "' WHERE id = " + std::to_string(flyer->ship->getId());
@@ -802,6 +847,8 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
             return true;	// it only begins
         }
         Flyer* flyer = _flyer(player);
+        along = _guestsOf(id);
+        theirShip = flyer->ship->getId();
         _saveShip(*flyer, true);
         flyer->saved = true;
         shipSql = "UPDATE " + g + ".ships SET " + shipSql + " WHERE id = " + std::to_string(flyer->ship->getId());
@@ -819,6 +866,15 @@ bool SpaceManager::transferApproved(PlayerObject* player, uint32 planet)
     mDatabase->destroyResult(mDatabase->executeSynchSql("%s", shipSql.c_str()));
     mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.characters SET parent_id = 0, x = %f, y = %f, z = %f, planet_id = %u WHERE id = %" PRIu64,
                               g.c_str(), place.x + (gRandom->getRand() % 5 - 2), place.y, place.z + (gRandom->getRand() % 5 - 2), planet, id));
+
+    for(PlayerObject* guest : along)
+    {
+        // whose connection is gone is at the starport already, for the database
+        if(guest->isConnected())
+        {
+            _takeAlong(guest, planet, onPlanet, port, theirShip);
+        }
+    }
 
     LOG(INFO) << "Player " << id << " goes to zone " << planet << " with his ship: from " << (mInSpace ? "space" : "a starport") << ", it belongs to " << port << " of planet " << onPlanet;
     gMessageLib->sendClusterZoneTransferCharacter(player, planet);
@@ -859,6 +915,7 @@ void SpaceManager::prepareArrival(PlayerObject* player, std::function<void (bool
     mDatabase->executeAsyncSql(_shipQuery("s.owner = " + std::to_string(playerId) + " AND s.flies = " + std::to_string(mZoneId)), [this, playerId, done] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         Arrival arrival;
+        uint64 hostShip = 0;
         while(row && row->next())
         {
             const uint64 id = row->getUInt64("id");
@@ -869,6 +926,7 @@ void SpaceManager::prepareArrival(PlayerObject* player, std::function<void (bool
                 arrival.ship->setCustomName(row->getString("custom_name").c_str());
                 arrival.planet = row->getUInt("planet");
                 arrival.port = row->getString("port").c_str();
+                arrival.certificate = row->getString("certificate").c_str();
                 if(!row->isNull("exit_x"))
                 {
                     auto number = [&row] (const char* column) { return static_cast<float>(row->getDouble(column)); };
@@ -897,14 +955,32 @@ void SpaceManager::prepareArrival(PlayerObject* player, std::function<void (bool
         if(found)
         {
             mArriving[playerId] = std::move(arrival);
+            done(true);
+            return;
         }
-        done(found);
+        // a guest of somebody else's: that counts once
+        const std::string from = std::string(" FROM ") + mDatabase->galaxy() + ".ship_passengers WHERE character_id = " + std::to_string(playerId);
+        if(DatabaseResult* passenger = mDatabase->executePrepared("SELECT ship_id" + from, {}))
+        {
+            if(passenger->getResultSet() && passenger->getResultSet()->next())
+            {
+                hostShip = passenger->getResultSet()->getUInt64(1);
+            }
+            mDatabase->destroyResult(passenger);
+        }
+        if(!hostShip)
+        {
+            done(false);
+            return;
+        }
+        mDatabase->executeAsyncSql("DELETE" + from);
+        mWaiting[playerId] = Waiting{hostShip, Anh_Utils::Clock::getSingleton()->getLocalTime() + kWaitsForHost, done};
     });
 }
 
 bool SpaceManager::isExpected(const PlayerObject* player) const
 {
-    return mArriving.count(player->getId()) != 0;
+    return mArriving.count(player->getId()) != 0 || mBoarding.count(player->getId()) != 0;
 }
 
 //=============================================================================
@@ -931,6 +1007,22 @@ void SpaceManager::_toStation(Flyer& flyer)
 
 void SpaceManager::enter(PlayerObject* player)
 {
+    auto boarding = mBoarding.find(player->getId());
+    if(boarding != mBoarding.end())
+    {
+        Guest& guest = mGuests[player->getId()];
+        guest = Guest();
+        guest.player = player;
+        guest.host = boarding->second;
+        mBoarding.erase(boarding);
+        Flyer& host = mFlyers[guest.host];
+        const Plan::Fixture* entrance = host.rooms->plan->find(common::ShipFixture_Entrance);
+        entrance = entrance ? entrance : host.rooms->plan->find(common::ShipFixture_Pilot);
+        auto off = [] () { return (gRandom->getRand() % 101 - 50) / 100.0f; };
+        _standIn(host, player, entrance->room, entrance->stand + glm::vec3(off(), 0, off()), glm::quat(1, 0, 0, 0));
+        LOG(INFO) << "Player " << player->getId() << " is aboard ship " << host.ship->getId();
+        return;
+    }
     auto arriving = mArriving.find(player->getId());
     if(arriving == mArriving.end())
     {
@@ -942,6 +1034,7 @@ void SpaceManager::enter(PlayerObject* player)
     flyer.ship = arriving->second.ship.release();
     flyer.planet = arriving->second.planet;
     flyer.port = arriving->second.port;
+    flyer.certificate = arriving->second.certificate;
     const Exit exit = arriving->second.exit;
     mArriving.erase(arriving);
 
@@ -962,13 +1055,28 @@ void SpaceManager::enter(PlayerObject* player)
     player->setParentId(ship->getId());
     player->mPosition = glm::vec3(0);
     player->mDirection = glm::quat(1, 0, 0, 0);
-    player->states.toggleActionOn(CreatureState_PilotingShip);
+    _makeRooms(flyer);
+    if(flyer.rooms)
+    {
+        _sit(flyer, player, common::ShipSeat_Pilot);
+    }
+    else
+    {
+        player->states.toggleActionOn(CreatureState_PilotingShip);
+    }
     LOG(INFO) << "Player " << player->getId() << " is in space with ship " << ship->getId() << ", number " << ship->number();
 }
 
-void SpaceManager::_show(ShipObject* ship, PlayerObject* player, bool owner)
+void SpaceManager::_show(ShipObject* ship, PlayerObject* player, bool aboard)
 {
-    gMessageLib->sendCreateShip(ship, 0, 0, player, owner);
+    // The rooms are everybody's, also of a ship that is only seen from outside: the client falls over without them. What is in them is for who is aboard.
+    const Flyer* flyer = _flyer(ship->pilot());
+    const bool rooms = flyer && flyer->rooms;
+    gMessageLib->sendCreateShip(ship, 0, 0, player, aboard, rooms ? flyer->rooms->cells : std::vector<CellObject*>());
+    if(rooms && aboard)
+    {
+        for(ShipFixture* thing : flyer->rooms->things) gMessageLib->sendCreateTano(thing, player);
+    }
     // whether it can be shot at, and whether it shoots by itself
     auto npc = mNpcs.find(ship->getId());
     gMessageLib->sendShipStatus(ship->getId(), npc == mNpcs.end() ? 0 : 1 | (npc->second.kind->enemy.empty() ? 0 : 2), player);
@@ -976,14 +1084,20 @@ void SpaceManager::_show(ShipObject* ship, PlayerObject* player, bool owner)
 
 void SpaceManager::showShip(PlayerObject* player)
 {
-    if(Flyer* flyer = _flyer(player))
+    Viewer* viewer = _viewer(player);
+    Flyer* flyer = _hostOf(player);
+    if(viewer && flyer)
     {
         // his client starts anew, also when he comes back after his connection was lost
-        flyer->knows.clear();
-        flyer->saved = false;
-        flyer->ready = false;
-        flyer->waits = true;
-        if(!flyer->loads)
+        viewer->knows.clear();
+        viewer->ready = false;
+        if(flyer->player == player)
+        {
+            flyer->saved = false;
+        }
+        const bool flies = _pilotOf(*flyer) == player;
+        flyer->waits = flyer->waits || flies;
+        if(flies && !flyer->loads)
         {
             // where it is now
             ShipMovement& movement = flyer->ship->movement();
@@ -995,25 +1109,61 @@ void SpaceManager::showShip(PlayerObject* player)
             flyer->arrives = true;
         }
         _show(flyer->ship, player, true);
-        flyer->knows.insert(flyer->ship->getId());
+        viewer->knows.insert(flyer->ship->getId());
+        if(flyer->rooms)
+        {
+            _showThings(*flyer, player);
+        }
     }
 }
 
 void SpaceManager::showSurroundings(PlayerObject* player)
 {
-    if(Flyer* flyer = _flyer(player))
+    Viewer* viewer = _viewer(player);
+    Flyer* flyer = _hostOf(player);
+    if(!viewer || !flyer)
     {
-        _look(*flyer);
+        return;
     }
+    _look(*viewer, flyer->ship);
+    // and who is aboard with him; they get him, too, unless he only comes back
+    _forEachAboard(*flyer, [player] (Viewer& other) {
+        if(other.player == player)
+        {
+            return;
+        }
+        gSpatialIndexManager->sendCreatePlayer(other.player, player);
+        if(!player->checkRegisteredWatchers(other.player))
+        {
+            gSpatialIndexManager->sendCreatePlayer(player, other.player);
+            gContainerManager->registerPlayerToContainer(other.player, player);
+        }
+    });
 }
 
 void SpaceManager::sceneReady(PlayerObject* player)
 {
-    if(Flyer* flyer = _flyer(player))
+    Viewer* viewer = _viewer(player);
+    Flyer* flyer = _hostOf(player);
+    if(!viewer || !flyer)
     {
-        flyer->ready = true;
+        return;
+    }
+    viewer->ready = true;
+    if(flyer->player == player)
+    {
         flyer->loads = false;
-        gMessageLib->sendPlace(player->getId(), --flyer->counter, glm::quat(1, 0, 0, 0), glm::vec3(0), player);
+    }
+    if(_seatOf(player) == common::ShipSeat_None)
+    {
+        gMessageLib->sendDataTransformWithParent0B(player);
+    }
+    else
+    {
+        gMessageLib->sendPlace(player->getId(), --viewer->counter, player->mDirection, player->mPosition, player);
+    }
+    if(_pilotOf(*flyer) == player)
+    {
         _put(*flyer, flyer->ship->movement().place, flyer->ship->movement().rotation);
     }
 }
@@ -1025,16 +1175,24 @@ void SpaceManager::_put(Flyer& flyer, const glm::vec3& place, const glm::quat& r
     movement.place = place;
     movement.rotation = rotation;
     movement.velocity = movement.turning = glm::vec3(0);
-    flyer.waits = true;
-    gMessageLib->sendPlace(flyer.ship->getId(), --flyer.counter, rotation, place, flyer.player);
+    PlayerObject* pilot = _pilotOf(flyer);
+    if(Viewer* viewer = _viewer(pilot))
+    {
+        flyer.waits = true;
+        gMessageLib->sendPlace(flyer.ship->getId(), --viewer->counter, rotation, place, pilot);
+    }
 }
 
 bool SpaceManager::handleShipController(PlayerObject* player, uint64 shipId, uint32 opcode, Message* message)
 {
-    Flyer* flyer = _flyer(player);
+    Flyer* flyer = _hostOf(player);
     if(!flyer || flyer->ship->getId() != shipId)
     {
         return false;
+    }
+    if(_pilotOf(*flyer) != player)
+    {
+        return true;
     }
     message->getUint32();	// ticks
     ShipObject* ship = flyer->ship;
@@ -1073,12 +1231,48 @@ void SpaceManager::leave(PlayerObject* player)
     mLanding.erase(player->getId());
     mTravelling.erase(player->getId());
     mArriving.erase(player->getId());
+    mWaiting.erase(player->getId());
+    mBoarding.erase(player->getId());
+    for(auto invitation = mInvitations.begin(); invitation != mInvitations.end();)
+    {
+        const bool his = invitation->first.first == player->getId() || invitation->first.second == player->getId();
+        invitation = his ? mInvitations.erase(invitation) : std::next(invitation);
+    }
+    auto guest = mGuests.find(player->getId());
+    if(guest != mGuests.end())
+    {
+        if(Flyer* host = _hostOf(player))
+        {
+            _freeSeat(*host, player);
+            _forgetThings(*host, player);
+        }
+        if(CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId())))
+        {
+            cell->removeObject(player);
+        }
+        mGuests.erase(player->getId());
+        player->setParentId(0);
+        return;
+    }
     auto it = mFlyers.find(player->getId());
     if(it == mFlyers.end())
     {
         return;
     }
+    // Nobody stays out here without a ship.
+    for(PlayerObject* other : _guestsOf(player->getId()))
+    {
+        if(other->isConnected())
+        {
+            _takeAlong(other, it->second.planet, it->second.planet, it->second.port, 0);
+        }
+        else
+        {
+            leave(other);
+        }
+    }
     ShipObject* ship = it->second.ship;
+    _removeRooms(it->second);
     if(!it->second.saved)
     {
         _saveShip(it->second);
@@ -1086,21 +1280,23 @@ void SpaceManager::leave(PlayerObject* player)
     mFlyers.erase(it);
     player->setParentId(0);
     player->states.toggleActionOff(CreatureState_PilotingShip);
-
-    for(auto& other : mFlyers)
-    {
-        if(other.second.knows.erase(ship->getId()))
-        {
-            gMessageLib->sendDestroyObject(ship->getId(), other.second.player);
-        }
-    }
-    gWorldManager->eraseObject(ship->getId());
+    _removeShip(ship);
 }
 
 void SpaceManager::connectionLost(PlayerObject* player)
 {
-    Flyer* flyer = _flyer(player);
+    Flyer* flyer = _hostOf(player);
     if(!flyer)
+    {
+        return;
+    }
+    if(flyer->rooms && !flyer->isAway() && (flyer->player != player || !_guestsOf(player->getId()).empty()))
+    {
+        // the others go on without him: his chair is free
+        _leaveSeat(*flyer, player);
+        return;
+    }
+    if(_pilotOf(*flyer) != player)
     {
         return;
     }
@@ -1112,13 +1308,7 @@ void SpaceManager::connectionLost(PlayerObject* player)
     ShipMovement& movement = flyer->ship->movement();
     movement.velocity = movement.turning = glm::vec3(0);
     movement.time = clockNow();
-    for(auto& other : mFlyers)
-    {
-        if(&other.second != flyer && other.second.ready && other.second.knows.count(flyer->ship->getId()))
-        {
-            gMessageLib->sendShipMovement(movement, other.second.player);
-        }
-    }
+    _tellMovement(*flyer);
 }
 
 // Where it is and how, for its pilot when he comes back. Only while it flies here: a statement that comes late changes nothing any more.
@@ -1176,30 +1366,54 @@ void SpaceManager::rest(PlayerObject* player)
     LOG(INFO) << "Player " << player->getId() << " leaves space with ship " << flyer->ship->getId() << ", which stays where it is";
 }
 
+// By the escape pod: whose ship it is takes it and everybody aboard with him.
 void SpaceManager::goHome(PlayerObject* player)
 {
-    if(Flyer* flyer = _flyer(player))
+    if(Flyer* flyer = _hostOf(player))
     {
-        land(player, flyer->planet, flyer->port);
+        const uint32 planet = flyer->planet;
+        const std::string port = flyer->port;
+        mLanding[player->getId()] = Landing{planet, port};
+        gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), planet);
     }
 }
 
 void SpaceManager::land(PlayerObject* player, uint32 planet, const std::string& port)
 {
+    Flyer* flyer = _flownBy(player);
+    if(!flyer)
+    {
+        return;
+    }
+    if(!flyer->player->isConnected())
+    {
+        gMessageLib->SendSystemMessage(L"The starport wants to hear the owner of this ship, and nobody answers.", player);
+        return;
+    }
+    for(PlayerObject* guest : _guestsOf(flyer->player->getId()))
+    {
+        if(_isBusy(guest))
+        {
+            const std::string name = guest->getFirstName().getAnsi();
+            gMessageLib->SendSystemMessage(std::wstring(name.begin(), name.end()) + L" has something to finish first.", player);
+            return;
+        }
+    }
+    player = flyer->player;
     mLanding[player->getId()] = Landing{planet, port};
     gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), planet);
 }
 
 void SpaceManager::mend(PlayerObject* player, float share)
 {
-    if(Flyer* flyer = _flyer(player))
+    if(Flyer* flyer = _flownBy(player))
     {
         common::mendShip(&flyer->ship->body(), share);
         _changed(flyer->ship, ShipChange_Damage);
         _changed(flyer->ship, ShipChange_Flight);
         _changed(flyer->ship, ShipChange_Shields);
-        gMessageLib->sendShipChange(flyer->ship, ShipChange_Capacitor, player);
-        gMessageLib->sendShipChange(flyer->ship, ShipChange_Booster, player);
+        _tellCrew(flyer->ship, ShipChange_Capacitor);
+        _tellCrew(flyer->ship, ShipChange_Booster);
         _saveShip(*flyer);
     }
 }
@@ -1239,12 +1453,6 @@ SpaceManager::Flyer* SpaceManager::_flyer(const PlayerObject* player)
     return it == mFlyers.end() ? nullptr : &it->second;
 }
 
-ShipObject* SpaceManager::shipOf(const PlayerObject* player) const
-{
-    auto it = player ? mFlyers.find(player->getId()) : mFlyers.end();
-    return it == mFlyers.end() ? nullptr : it->second.ship;
-}
-
 // The short messages name a ship by a number of its own in the zone; 0 is none.
 uint16 SpaceManager::_newNumber()
 {
@@ -1279,46 +1487,45 @@ void SpaceManager::_forEachShip(const std::function<void (ShipObject*)>& what)
 // To everybody whose client has this ship.
 void SpaceManager::_broadcast(uint64 shipId, const std::function<void (PlayerObject*)>& what)
 {
-    for(auto& flyer : mFlyers)
-    {
-        if(flyer.second.player->isConnected() && flyer.second.knows.count(shipId))
+    _forEachViewer([shipId, &what] (Viewer& viewer) {
+        if(viewer.player->isConnected() && viewer.knows.count(shipId))
         {
-            what(flyer.second.player);
+            what(viewer.player);
         }
-    }
+    });
 }
 
 // What has come near enough to be seen, and what has gone.
-void SpaceManager::_look(Flyer& flyer)
+void SpaceManager::_look(Viewer& viewer, ShipObject* own)
 {
-    if(!flyer.player->isConnected())
+    if(!viewer.player->isConnected())
     {
         return;
     }
-    const glm::vec3 here = flyer.ship->movement().place;
-    std::set<uint64> gone = flyer.knows;
+    const glm::vec3 here = own->movement().place;
+    std::set<uint64> gone = viewer.knows;
     _forEachShip([&] (ShipObject* ship) {
         const uint64 id = ship->getId();
-        const bool known = flyer.knows.count(id) != 0;
-        const Flyer* his = ship->pilot() && ship != flyer.ship ? _flyer(ship->pilot()) : nullptr;
+        const bool known = viewer.knows.count(id) != 0;
+        const Flyer* his = ship->pilot() && ship != own ? _flyer(ship->pilot()) : nullptr;
         if(his && his->jump.gone)
         {
             return;	// in hyperspace
         }
-        if(ship == flyer.ship || stationById(id) || glm::distance(here, ship->movement().place) < (known ? kUnseen : kSeen))
+        if(ship == own || stationById(id) || glm::distance(here, ship->movement().place) < (known ? kUnseen : kSeen))
         {
             gone.erase(id);
             if(!known)
             {
-                _show(ship, flyer.player, false);
-                flyer.knows.insert(id);
+                _show(ship, viewer.player, false);
+                viewer.knows.insert(id);
             }
         }
     });
     for(uint64 id : gone)
     {
-        flyer.knows.erase(id);
-        gMessageLib->sendDestroyObject(id, flyer.player);
+        viewer.knows.erase(id);
+        gMessageLib->sendDestroyObject(id, viewer.player);
     }
 }
 
@@ -1328,7 +1535,8 @@ void SpaceManager::_look(Flyer& flyer)
 //
 void SpaceManager::_processMovement(Message* message, DispatchClient* client)
 {
-    Flyer* flyer = _flyer(gWorldManager->getPlayerByAccId(client->getAccountId()));
+    PlayerObject* pilot = gWorldManager->getPlayerByAccId(client->getAccountId());
+    Flyer* flyer = _flownBy(pilot);
     if(!flyer || message->getSize() - message->getIndex() < ShipMovement::kSize)
     {
         return;
@@ -1360,7 +1568,7 @@ void SpaceManager::_processMovement(Message* message, DispatchClient* client)
     }
     if(!arrives && far > most * kTooFast * seconds + kTooFar)
     {
-        LOG(WARNING) << "Player " << flyer->player->getId() << " says his ship has flown " << far << " m in " << seconds << " s: put back";
+        LOG(WARNING) << "Player " << pilot->getId() << " says his ship has flown " << far << " m in " << seconds << " s: put back";
         _put(*flyer, movement.place, movement.rotation);
         return;
     }
@@ -1371,16 +1579,9 @@ void SpaceManager::_processMovement(Message* message, DispatchClient* client)
     if(flyer->ship->setSpeed(glm::length(said.velocity)))
     {
         // his client turns the ship; the others see it turn
-        gMessageLib->sendShipChange(flyer->ship, ShipChange_Turn, flyer->player);
+        gMessageLib->sendShipChange(flyer->ship, ShipChange_Turn, pilot);
     }
-
-    for(auto& other : mFlyers)
-    {
-        if(&other.second != flyer && other.second.ready && other.second.knows.count(flyer->ship->getId()))
-        {
-            gMessageLib->sendShipMovement(said, other.second.player);
-        }
-    }
+    _tellMovement(*flyer);
 }
 
 //=============================================================================
@@ -1405,6 +1606,7 @@ void SpaceManager::process(uint64 now)
     }
 
     _jumps(now);
+    _waiting(now);
 
     // a zone that is stopped or falls over says nothing before: who flies is back where he was a moment ago
     if(now - mLastSave >= kSaveEvery)
@@ -1428,24 +1630,29 @@ void SpaceManager::process(uint64 now)
         {
             _rescue(flyer);
         }
-        if(flyer.ejectAt)
+    }
+    _forEachViewer([this, now, &home] (Viewer& viewer) {
+        _stepOff(viewer, now);
+        if(!viewer.ejectAt)
         {
-            const int left = flyer.ejectAt > now ? static_cast<int>((flyer.ejectAt - now + 999) / 1000) : 0;
-            for(int at : {20, 10, 5, 0})
+            return;
+        }
+        const int left = viewer.ejectAt > now ? static_cast<int>((viewer.ejectAt - now + 999) / 1000) : 0;
+        for(int at : {20, 10, 5, 0})
+        {
+            if(left <= at && viewer.ejectSaid > at)
             {
-                if(left <= at && flyer.ejectSaid > at)
-                {
-                    flyer.ejectSaid = at;
-                    gMessageLib->SendSystemMessage(say(at == 0 ? "ejecting" : ("eject_in_" + std::to_string(at)).c_str()), flyer.player);
-                }
-            }
-            if(left == 0)
-            {
-                flyer.ejectAt = 0;
-                home.push_back(flyer.player);
+                viewer.ejectSaid = at;
+                gMessageLib->SendSystemMessage(say(at == 0 ? "ejecting" : ("eject_in_" + std::to_string(at)).c_str()), viewer.player);
             }
         }
-    }
+        if(left == 0)
+        {
+            viewer.ejectAt = 0;
+            gScriptEngine->raiseEvent(ScriptEvent("ship_ejected", viewer.player->getId()));
+            home.push_back(viewer.player);
+        }
+    });
     for(PlayerObject* player : home)
     {
         goHome(player);
@@ -1454,9 +1661,11 @@ void SpaceManager::process(uint64 now)
     if(now - mLastLook >= kLookEvery)
     {
         mLastLook = now;
-        for(auto& flyer : mFlyers)
-        {
-            _look(flyer.second);
-        }
+        _forEachViewer([this] (Viewer& viewer) {
+            if(Flyer* flyer = _hostOf(viewer.player))
+            {
+                _look(viewer, flyer->ship);
+            }
+        });
     }
 }

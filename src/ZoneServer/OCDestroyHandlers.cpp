@@ -46,6 +46,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SurveyTool.h"
 #include "WaypointObject.h"
 #include "Wearable.h"
+#include "SpaceManager.h"
+#include "ShipRooms.h"
 #include "WorldManager.h"
 #include "WorldConfig.h"
 #include "UIManager.h"
@@ -94,6 +96,10 @@ bool ObjectController::_mayDestroy(PlayerObject* player, uint64 objectId)
 		}
 		if(CellObject* cell = dynamic_cast<CellObject*>(parent))
 		{
+			if(gSpaceManager->shipAround(cell))
+			{
+				return !dynamic_cast<ShipFixture*>(object) && gSpaceManager->mayArrange(player, cell->getParentId());
+			}
 			BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(cell->getParentId()));
 			CellObject* playerCell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
 			return building && playerCell && playerCell->getParentId() == building->getId() && building->hasAdminRights(playerId);

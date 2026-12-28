@@ -188,11 +188,11 @@ ShipObject* SpaceManager::_shipById(uint64 id)
 }
 
 // His client has had its target long enough, as it sees it; what the zone can see of that it looks at, too.
-void SpaceManager::_fireMissile(Flyer& flyer, int slot, int aimedAt, uint64 now)
+void SpaceManager::_fireMissile(Flyer& flyer, PlayerObject* player, int slot, int aimedAt, uint64 now)
 {
     ShipObject* ship = flyer.ship;
     const ShipPart& launcher = *ship->body().part(slot);
-    auto refuse = [&flyer] (const char* key) { gMessageLib->SendSystemMessage(say(key), flyer.player); };
+    auto refuse = [player] (const char* key) { gMessageLib->SendSystemMessage(say(key), player); };
     if(!launcher.works())
     {
         return refuse("wpn_fire_fail_disabled");
@@ -225,17 +225,14 @@ void SpaceManager::_fireMissile(Flyer& flyer, int slot, int aimedAt, uint64 now)
         return refuse("wpn_fire_fail_missile_acquire");
     }
     flyer.fired[slot] = now;
-    _launch(ship, flyer.player->getId(), target, slot, aimedAt);
+    _launch(ship, player->getId(), target, slot, aimedAt);
 }
 
 void SpaceManager::_launch(ShipObject* ship, uint64 player, ShipObject* target, int slot, int aimedAt)
 {
     ShipPart& launcher = ship->body().parts[slot];
     --launcher.ammo;
-    if(ship->pilot())
-    {
-        gMessageLib->sendShipChange(ship, ShipChange_Ammunition, ship->pilot());
-    }
+    _tellCrew(ship, ShipChange_Ammunition);
 
     Missile missile;
     missile.id		= ++mLastMissile;
@@ -252,14 +249,12 @@ void SpaceManager::_launch(ShipObject* ship, uint64 player, ShipObject* target, 
     mMissiles.push_back(missile);
     LOG(INFO) << "Missile " << missile.id << " of kind " << launcher.ammoKind << " from ship " << missile.shooter << " at " << missile.target << ", " << seconds << " s, " << launcher.ammo << " left";
 
-    for(auto& f : mFlyers)
-    {
-        Flyer& other = f.second;
+    _forEachViewer([&] (Viewer& other) {
         if(other.player->isConnected() && (other.knows.count(missile.shooter) || other.knows.count(missile.target)))
         {
             gMessageLib->sendMissile(missile.id, missile.shooter, missile.target, missile.from, target->movement().place, seconds, launcher, slot - common::ShipSlot_Weapon0, aimedAt, other.player);
         }
-    }
+    });
 
     auto npc = mNpcs.find(target->getId());
     if(npc != mNpcs.end() && chance() * 100 < npc->second.kind->counterPercent)
@@ -273,10 +268,7 @@ void SpaceManager::_throw(ShipObject* ship, int slot)
 {
     ShipPart& launcher = ship->body().parts[slot];
     --launcher.ammo;
-    if(ship->pilot())
-    {
-        gMessageLib->sendShipChange(ship, ShipChange_Ammunition, ship->pilot());
-    }
+    _tellCrew(ship, ShipChange_Ammunition);
     const uint64 id = ship->getId();
     const uint32 kind = static_cast<uint32>(launcher.ammoKind);
     _broadcast(id, [id, kind] (PlayerObject* player) { gMessageLib->sendMissileEnd(0, id, kind, ShipMissileEnd_Thrown, player); });
@@ -298,14 +290,13 @@ void SpaceManager::_throw(ShipObject* ship, int slot)
 
 void SpaceManager::_missileEnds(const Missile& missile, uint64 thrower, int countermeasure, ShipMissileEnd what)
 {
-    for(auto& f : mFlyers)
-    {
+    _forEachViewer([&] (Viewer& viewer) {
         // also who has lost sight of both meanwhile: his client would keep it
-        if(f.second.player->isConnected())
+        if(viewer.player->isConnected())
         {
-            gMessageLib->sendMissileEnd(missile.id, thrower, static_cast<uint32>(countermeasure), what, f.second.player);
+            gMessageLib->sendMissileEnd(missile.id, thrower, static_cast<uint32>(countermeasure), what, viewer.player);
         }
-    }
+    });
 }
 
 void SpaceManager::_missiles(uint64 now)
@@ -404,9 +395,14 @@ void SpaceManager::_setBooster(Flyer& flyer, bool on)
 bool SpaceManager::handleBooster(Object* object, bool on)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-    Flyer* flyer = _flyer(player);
+    Flyer* flyer = _hostOf(player);
     if(!flyer || flyer->isAway())
     {
+        return false;
+    }
+    if(_pilotOf(*flyer) != player)
+    {
+        gMessageLib->SendSystemMessage(say("booster_pilot_only"), player);
         return false;
     }
     const common::ShipBody& body = flyer->ship->body();
@@ -443,7 +439,7 @@ void SpaceManager::_setWings(ShipObject* ship, bool open)
 bool SpaceManager::handleWings(Object* object, bool open)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-    Flyer* flyer = _flyer(player);
+    Flyer* flyer = _flownBy(player);
     if(!flyer || flyer->isAway())
     {
         return false;

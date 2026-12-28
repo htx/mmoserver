@@ -364,7 +364,16 @@ bool MessageLib::sendBaselinesCREO_4(PlayerObject* player)
     mMessageFactory->addFloat(player->getCurrentAcceleration()); // This is the walk speed, nothing else.
 
     mMessageFactory->addFloat(0.0125f);	// unknown
-    mMessageFactory->addUint64(0);	// unknown
+
+    //13 the objects his missions are about
+    const std::set<uint64>& objects = player->getMissionObjects();
+    mMessageFactory->addUint32(objects.size());
+    mMessageFactory->addUint32(player->countMissionObjectUpdates(objects.size()));
+    for(uint64 object : objects)
+    {
+        mMessageFactory->addUint64(player->getId());
+        mMessageFactory->addUint64(object);
+    }
 
     Message* data = mMessageFactory->EndMessage();
 
@@ -1409,6 +1418,29 @@ bool MessageLib::sendSkillDeltasCreo1(Skill* skill,uint8 action,PlayerObject* ta
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),targetObject->getAccountId(),CR_Client,5);
 
     return(true);
+}
+
+// The client marks these for him.
+void MessageLib::sendMissionObject(uint64 object, bool isOne, PlayerObject* player)
+{
+    if(!player->isConnected())
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDeltasMessage);
+    mMessageFactory->addUint64(player->getId());
+    mMessageFactory->addUint32(opCREO);
+    mMessageFactory->addUint8(4);
+    mMessageFactory->addUint32(4 + 8 + 17);
+    mMessageFactory->addUint16(1);
+    mMessageFactory->addUint16(13);
+    mMessageFactory->addUint32(1);
+    mMessageFactory->addUint32(player->countMissionObjectUpdates(1));
+    mMessageFactory->addUint8(isOne ? 1 : 0);
+    mMessageFactory->addUint64(player->getId());
+    mMessageFactory->addUint64(object);
+    player->getClient()->SendChannelA(mMessageFactory->EndMessage(), player->getAccountId(), CR_Client, 5);
 }
 
 //======================================================================================================================

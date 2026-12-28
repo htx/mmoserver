@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/Message.h"
 #include "NetworkManager/MessageFactory.h"
 
+#include "ZoneServer/CellObject.h"
 #include "ZoneServer/ObjectControllerOpcodes.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/ShipObject.h"
@@ -258,7 +259,7 @@ std::string shipPilot(const ShipObject& ship)
 
 //======================================================================================================================
 
-void MessageLib::sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, const PlayerObject* target, bool owner) const
+void MessageLib::sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, PlayerObject* target, bool owner, const std::vector<CellObject*>& rooms)
 {
     if (!_checkPlayer(target))
     {
@@ -279,6 +280,9 @@ void MessageLib::sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slo
     {
         sendContainmentMessage(ship->getId(), containerId, slot, target);
     }
+    // The client puts the rooms together when the ship is complete, and falls over if one is missing then.
+    uint32 number = 0;
+    for (CellObject* room : rooms) sendShipRoom(room, ++number, target);
     sendEndBaselines(ship->getId(), target);
 }
 
@@ -478,6 +482,62 @@ void MessageLib::sendHyperspace(const std::string& scene, const glm::vec3& place
     mMessageFactory->addUint32(0);
     mMessageFactory->addString(scene);
     for (float v : {place.x, place.y, place.z}) mMessageFactory->addFloat(v);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+//======================================================================================================================
+
+// One of the rooms of a ship.
+void MessageLib::sendShipRoom(CellObject* cell, uint32 number, PlayerObject* target)
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    sendCreateObjectByCRC(cell, target, false);
+    sendContainmentMessage(cell->getId(), cell->getParentId(), 0xffffffff, target);
+    sendBaselinesSCLT_3(cell, number, target);
+    sendBaselinesSCLT_6(cell, target);
+    sendUpdateCellPermissionMessage(cell, 1, target);
+    sendEndBaselines(cell->getId(), target);
+}
+
+void MessageLib::sendShipInvitation(uint32 opcode, uint64 who, bool yes, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000000B);
+    mMessageFactory->addUint32(opcode);
+    mMessageFactory->addUint64(target->getId());
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint64(who);
+    if (opcode == opShipInviteAnswered)
+    {
+        mMessageFactory->addUint8(yes ? 1 : 0);
+    }
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+void MessageLib::sendPermissionList(const std::vector<std::string>& names, const std::string& list, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opSendPermissionList);
+    mMessageFactory->addUint32(static_cast<uint32>(names.size()));
+    for (const std::string& name : names)
+    {
+        mMessageFactory->addString(std::wstring(name.begin(), name.end()));
+    }
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addString(std::wstring(list.begin(), list.end()));
+    mMessageFactory->addUint32(0);
     target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
 }
 

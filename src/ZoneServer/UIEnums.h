@@ -177,6 +177,9 @@ unsigned int
     SUI_Window_CharacterBuilder_ListBox_TestKitMenu,
     SUI_Window_CharacterBuilder_ListBox_WarpPlanetMenu,
     SUI_Window_CharacterBuilder_ListBox_WarpDestinationMenu,
+    SUI_Window_CharacterBuilder_ListBox_ShipMenu,
+    SUI_Window_CharacterBuilder_ListBox_ShipListMenu,
+    SUI_Window_CharacterBuilder_ListBox_ShipPartMenu,
 
     //trade
     SUI_Window_Trade_BankTip_ConfirmSurcharge,

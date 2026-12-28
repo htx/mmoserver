@@ -228,6 +228,11 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `quests_loaded` | player | 0 | his quests are there, after `player_entered_zone`; `active`: how many he is on |
 | `quest_started`, `quest_advanced`, `quest_finished`, `quest_failed`, `quest_abandoned` | player | 0 | `quest` (its name), `from_step`, `step`: once it is saved |
 | `quest_wait_over` | player | 0 | `quest`, `step`: what it waited for is over, now or while he was away |
+| `ship_destroyed` | ship | player who has done most to it, or 0 | `kit`: what it was; `by`: the ids of all players who hit it, with spaces |
+| `ship_arrived` | ship | 0 | at the end of the way that `SpaceShip.Fly` gave it |
+| `ship_lost` | player | 0 | his ship is destroyed; a moment later he is at the station |
+| `ship_ejected` | player | 0 | the escape pod brings him home |
+| `ship_command` | player | the ship he targets, or 0 | `command`: `inspect`, `dock` or `undock` |
 | `follower_arrived`, `follower_lost`, `follower_found`, `follower_gone` | NPC | whom it follows | near the goal of `Follow`; he was too fast; he is back; he was away for 10 minutes |
 | `npc_arrived` | NPC | 0 | it is where `WalkTo` sent it |
 | `list_answered` | player | 0 | `window`, `line` (-1: none): a window of `Choose` |

@@ -475,6 +475,8 @@ class PlayerObject : public CreatureObject
 
         uint32				mXpUpdateCounter;
         QuestJournal		mQuestJournal;
+        std::set<uint64>	mMissionObjects;
+        uint32				mMissionObjectUpdates = 0;
 
         //Player Specific Buffs
 
@@ -512,6 +514,11 @@ class PlayerObject : public CreatureObject
         // an entertainer effect waits for the last one's duration (global tick, ms)
         uint64				getEffectReadyAt() const { return mEffectReadyAt; }
         void				setEffectReadyAt(uint64 tick) { mEffectReadyAt = tick; }
+
+        // What his missions are about: his client marks these objects. The client counts the changes.
+        const std::set<uint64>&	getMissionObjects() const { return mMissionObjects; }
+        bool				setMissionObject(uint64 id, bool isOne) { return isOne ? mMissionObjects.insert(id).second : mMissionObjects.erase(id) > 0; }
+        uint32				countMissionObjectUpdates(size_t more) { return mMissionObjectUpdates += static_cast<uint32>(more); }
     private:
 
         void				_verifyBadges();

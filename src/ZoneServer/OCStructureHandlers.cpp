@@ -57,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Vendor.h"
 #include "VendorManager.h"
 #include "ResourceManager.h"
+#include "SpaceManager.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
 
@@ -121,6 +122,12 @@ void	ObjectController::_handleModifyPermissionList(uint64 targetId,Message* mess
     if(playerStr.getLength() > 40)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "permission_40_char"), player);
+        return;
+    }
+
+    if(gWorldManager->isSpace())
+    {
+        gSpaceManager->modifyList(player, playerStr.getAnsi(), list.getAnsi(), action.getAnsi());
         return;
     }
 
@@ -537,13 +544,17 @@ void	ObjectController::HandleItemMoveForward_(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, object)) {
+            return;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleItemMoveForward_ no structure");
             return;
         }
@@ -553,7 +564,7 @@ void	ObjectController::HandleItemMoveForward_(
     }
 
     // Move the object forward 1/10th of a meter.
-    object->move(player->mDirection, MOVE_INCREMENT);
+    object->move(player->mDirection, 10 * MOVE_INCREMENT);
 
     gMessageLib->sendDataTransformWithParent053(object);
     object->updateWorldPosition();
@@ -616,13 +627,17 @@ void	ObjectController::HandleItemMoveBack_(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, object)) {
+            return;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleItemMoveBack_ no structure");
             return;
         }
@@ -632,7 +647,7 @@ void	ObjectController::HandleItemMoveBack_(
     }
 
     // Move the object back 1/10th of a meter.
-    object->move(player->mDirection, -MOVE_INCREMENT);
+    object->move(player->mDirection, -10 * MOVE_INCREMENT);
 
     gMessageLib->sendDataTransformWithParent053(object);
     object->updateWorldPosition();
@@ -695,13 +710,17 @@ void	ObjectController::HandleItemMoveUp_(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, object)) {
+            return;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleItemMoveUp_ no structure");
             return;
         }
@@ -773,13 +792,17 @@ void ObjectController::HandleItemMoveDown_(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, object)) {
+            return;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleItemMoveDown_ no structure");
             return;
         }
@@ -852,13 +875,17 @@ void	ObjectController::HandleItemRotateRight_(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, object)) {
+            return;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!vendor && !building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleItemRotateRight_ no structure");
             return;
         }
@@ -931,13 +958,17 @@ void ObjectController::HandleItemRotateLeft_(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, object)) {
+            return;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!vendor && !building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleItemRotateLeft_ no structure");
             return;
         }
@@ -1009,13 +1040,17 @@ void ObjectController::HandleRotateFurniture_(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, object)) {
+            return;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!vendor && !building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleRotateFurniture_ no structure");
             return;
         }
@@ -1106,7 +1141,7 @@ bool HandleMoveFurniture(
     }
     uint64 playerStructure = playerCell->getParentId();
 
-    CellObject* objectCell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(object->getParentId()));
+    CellObject* objectCell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(target->getParentId()));
     if(!objectCell)	{
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "move_what"), player);
         return false;
@@ -1124,13 +1159,17 @@ bool HandleMoveFurniture(
     }
 
     // Verify that the player has appropriate rights on this structure.
-    if (playerCell) {
+    if (gSpaceManager->shipAround(playerCell)) {
+        if (!gSpaceManager->mayMove(player, target)) {
+            return false;
+        }
+    } else if (playerCell) {
         if (BuildingObject* building = dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(playerCell->getParentId()))) {
             if (!building->hasAdminRights(player->getId())) {
                 gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "admin_move_only"), player);
                 return false;
             }
-        }	else {
+        } else {
             assert(false && "ObjectController::HandleItemMoveDown_ no structure");
             return false;
         }

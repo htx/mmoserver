@@ -912,6 +912,12 @@ bool MessageLib::sendBadges(PlayerObject* srcObject,PlayerObject* targetObject)
 //
 bool MessageLib::sendPlayMusicMessage(uint32 soundId,PlayerObject* targetObject)
 {
+    return sendPlayMusic(gWorldManager->getSound(soundId), targetObject);
+}
+
+// by the client's name of it: "sound/..."
+bool MessageLib::sendPlayMusic(const std::string& sound, PlayerObject* targetObject)
+{
     if(!targetObject || !targetObject->isConnected())
     {
         return(false);
@@ -919,7 +925,7 @@ bool MessageLib::sendPlayMusicMessage(uint32 soundId,PlayerObject* targetObject)
 
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opPlayMusicMessage);
-    mMessageFactory->addString(gWorldManager->getSound(soundId));
+    mMessageFactory->addString(sound);
     mMessageFactory->addUint64(0);
     mMessageFactory->addUint32(1);
     mMessageFactory->addUint8(0);

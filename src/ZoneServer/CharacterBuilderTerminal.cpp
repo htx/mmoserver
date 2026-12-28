@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "TreasuryManager.h"
 #include "TradeManager.h"
 #include "SkillManager.h"
+#include "SpaceManager.h"
 #include "StateManager.h"
 #include "Buff.h"
 #include "ResourceType.h"
@@ -75,6 +76,44 @@ const FrogFactionAction kFrogFactionActions[] = {
     {"Imperial standing -100", "imperial", -100},
     {"Rebel and Imperial standing to 0", NULL, 0},
 };
+
+// The frog's ships ("Manage Ships"): ship_kits.kit, by the pilots who can fly them. The names are the client's.
+struct FrogShip
+{
+    const char* label;
+    const char* kit;
+};
+struct FrogPilots
+{
+    const char* label;
+    const char* skill;	// their last one
+    std::vector<FrogShip> ships;
+};
+const std::vector<FrogPilots> kFrogPilots = {
+    {"Rebel", "pilot_rebel_navy_master", {
+        {"Z95 Headhunter", "z95"}, {"Y-Wing Fighter", "ywing"}, {"Y-Wing Longprobe", "ywing_longprobe"}, {"X-Wing Fighter", "xwing"}, {"A-Wing Fighter", "awing"},
+        {"B-Wing Fighter", "bwing"}, {"YKL-37R Nova Courier", "ykl37r"}, {"Prototype Z95 Headhunter", "prototype_z95"}, {"SoroSuub Luxury Yacht", "sorosuub_space_yacht"}}},
+    {"Imperial", "pilot_imperial_navy_master", {
+        {"TIE Light Duty Fighter", "tie_light_duty"}, {"TIE Fighter", "tiefighter"}, {"TIE/In Fighter", "tie_in"}, {"TIE Interceptor", "tieinterceptor"}, {"TIE Bomber", "tiebomber"},
+        {"TIE Advanced", "tieadvanced"}, {"TIE Aggressor", "tieaggressor"}, {"TIE Oppressor", "tieoppressor"}, {"VT-49 Decimator", "decimator"}, {"Prototype TIE Light Fighter", "prototype_tiefighter"}, {"SoroSuub Luxury Yacht", "sorosuub_space_yacht"}}},
+    {"Freelance", "pilot_neutral_master", {
+        {"Scyk M3-A Fighter, Style 1", "hutt_light_s01"}, {"Scyk M3-A Fighter, Style 2", "hutt_light_s02"}, {"Dunelizard Fighter, Style 1", "hutt_medium_s01"}, {"Dunelizard Fighter, Style 2", "hutt_medium_s02"},
+        {"Kimogila Fighter, Style 1", "hutt_heavy_s01"}, {"Kimogila Fighter, Style 2", "hutt_heavy_s02"}, {"M22-T \"Krayt\" Gunship", "hutt_turret_ship"},
+        {"Kihraxz Light Fighter, Style 1", "blacksun_light_s01"}, {"Kihraxz Light Fighter, Style 2", "blacksun_light_s02"}, {"Kihraxz Light Fighter, Style 3", "blacksun_light_s03"}, {"Kihraxz Light Fighter, Style 4", "blacksun_light_s04"},
+        {"Ixiyen Fast Attack Craft, Style 1", "blacksun_medium_s01"}, {"Ixiyen Fast Attack Craft, Style 2", "blacksun_medium_s02"}, {"Ixiyen Fast Attack Craft, Style 3", "blacksun_medium_s03"}, {"Ixiyen Fast Attack Craft, Style 4", "blacksun_medium_s04"},
+        {"Rihkxyrk Attack Ship, Style 1", "blacksun_heavy_s01"}, {"Rihkxyrk Attack Ship, Style 2", "blacksun_heavy_s02"}, {"Rihkxyrk Attack Ship, Style 3", "blacksun_heavy_s03"}, {"Rihkxyrk Attack Ship, Style 4", "blacksun_heavy_s04"},
+        {"YT-1300 Transport", "yt1300"}, {"Prototype Scyk M3-A Fighter", "prototype_hutt_light"}, {"SoroSuub Luxury Yacht", "sorosuub_space_yacht"}}},
+};
+// As many as a chassis dealer lets one have.
+const int kFrogMostShips = 8;
+
+// Things for them: sf_ShipThingMake's names. Before these come the parts of ten levels.
+const std::pair<const char*, const char*> kFrogShipThings[] = {
+    {"Proton launcher Mark I", "proton_launcher"}, {"Proton missiles Mark I", "proton_pack"}, {"Concussion launcher Mark I", "concussion_launcher"}, {"Concussion missiles Mark I", "concussion_pack"},
+    {"Chaff launcher", "chaff_launcher"}, {"Chaff packs", "chaff_pack"}, {"Repair kit for all parts", "repair_kit"},
+    {"Component analysis tool", "analysis_tool"},
+};
+const int kFrogPartLevels = 10;
 }
 
 CharacterBuilderTerminal::CharacterBuilderTerminal() : Terminal(), mSortedList(NULL)
@@ -95,6 +134,7 @@ void CharacterBuilderTerminal::InitMenus()
     mMainMenu.push_back("Manage Items");
     mMainMenu.push_back("Manage Resources");
     mMainMenu.push_back("Manage Professions");
+    mMainMenu.push_back("Manage Ships");
     mMainCsrMenu.push_back("Personal Blue Frog");
     mMainCsrMenu.push_back("Manage Experience");
     mMainCsrMenu.push_back("Manage Credits");
@@ -109,6 +149,7 @@ void CharacterBuilderTerminal::InitMenus()
     mMainCsrMenu.push_back("Warp to Planet");
     mMainCsrMenu.push_back("NPC Aggression On/Off");
     mMainCsrMenu.push_back("Mark Spawn Spot");
+    mMainCsrMenu.push_back("Manage Ships");
 
     // Step 2 test pass (docs/TEST_PLAN.md): experimenting needs a crafting
     // tool with its station within 25 m (the generic tool has no station),
@@ -816,6 +857,9 @@ void CharacterBuilderTerminal::_handleMainMenu(PlayerObject* playerObject, uint3
             _openList(playerObject,"handleGetProf","Select Profession to Master","Select from the list below.",mProfessionMenu,SUI_Window_CharacterBuilderProfessionMastery_ListBox);
         }
         break;
+    case 6: //Ships
+        _openShips(playerObject);
+        break;
     default:
         break;
     }
@@ -904,6 +948,9 @@ void CharacterBuilderTerminal::_handleMainCsrMenu(PlayerObject* playerObject, ui
         break;
     case 13: // Mark Spawn Spot
         _markSpawnSpot(playerObject);
+        break;
+    case 14: // Ships
+        _openShips(playerObject);
         break;
 
     default:
@@ -2540,6 +2587,15 @@ void CharacterBuilderTerminal::_dispatchUIEvent(PlayerObject* playerObject, uint
     case SUI_Window_CharacterBuilder_ListBox_WarpDestinationMenu:
         _handleWarpDestinationMenu(playerObject, element);
         break;
+    case SUI_Window_CharacterBuilder_ListBox_ShipMenu:
+        _handleShipMenu(playerObject, element);
+        break;
+    case SUI_Window_CharacterBuilder_ListBox_ShipListMenu:
+        _handleShipListMenu(playerObject, element);
+        break;
+    case SUI_Window_CharacterBuilder_ListBox_ShipPartMenu:
+        _handleShipPartMenu(playerObject, element);
+        break;
     case SUI_Window_CharacterBuilderMainMenu_ListBox:
         _handleMainMenu(playerObject, action, element, inputStr, window);
         break;
@@ -3157,4 +3213,95 @@ void CharacterBuilderTerminal::_markSpawnSpot(PlayerObject* player)
     }
     std::string s(text);
     gMessageLib->SendSystemMessage(std::wstring(s.begin(), s.end()), player);
+}
+
+//=============================================================================
+// Ships (docs/SPACE.md): the pilots' skills, ships that are ready to fly, parts and what goes with them.
+
+void CharacterBuilderTerminal::_openShips(PlayerObject* player)
+{
+    if (!player->isConnected())
+        return;
+    BStringVector menu;
+    for (const FrogPilots& pilots : kFrogPilots)
+        menu.push_back((std::string("Master Pilot, ") + pilots.label).c_str());
+    menu.push_back("Drop the Pilots' Skills");
+    for (const FrogPilots& pilots : kFrogPilots)
+        menu.push_back((std::string("Ships, ") + pilots.label).c_str());
+    menu.push_back("Parts, Missiles and Repair Kits");
+    _openList(player, "handleShipMenu", "Ships", "Select a category.", menu, SUI_Window_CharacterBuilder_ListBox_ShipMenu);
+}
+
+void CharacterBuilderTerminal::_handleShipMenu(PlayerObject* player, int32 element)
+{
+    const int32 sides = static_cast<int32>(kFrogPilots.size());
+    if (element < 0 || !player->isConnected())
+        return;
+    if (element <= sides)
+    {
+        // One flies for one side: the others' skills go first.
+        const std::string wanted = element < sides ? kFrogPilots[element].skill : "";
+        const std::string line = wanted.substr(0, wanted.rfind('_'));
+        std::vector<uint32> skills;
+        for (Skill* skill : *player->getSkills())
+        {
+            const std::string name = skill->mName.getAnsi();
+            if (name.compare(0, 6, "pilot_") == 0 && (line.empty() || name.compare(0, line.size(), line) != 0))
+                skills.push_back(skill->mId);
+        }
+        for (auto skill = skills.rbegin(); skill != skills.rend(); ++skill)
+            gSkillManager->dropSkill(*skill, player, false);
+        if (wanted.empty())
+        {
+            gMessageLib->SendSystemMessage(L"You are no pilot any more.", player);
+            return;
+        }
+        if (Skill* master = gSkillManager->getSkillByName(BString(wanted.c_str())))
+            gSkillManager->learnSkillLine(master->mId, player, false);
+        return;
+    }
+    element -= sides + 1;
+    if (element < sides)
+    {
+        mShipSide[player->getId()] = element;
+        BStringVector menu;
+        for (const FrogShip& ship : kFrogPilots[element].ships)
+            menu.push_back(ship.label);
+        _openList(player, "handleShipListMenu", "Ships", "They come with parts and full launchers, at the nearest starport.", menu, SUI_Window_CharacterBuilder_ListBox_ShipListMenu);
+        return;
+    }
+    if (element == sides)
+    {
+        BStringVector menu;
+        for (int level = 1; level <= kFrogPartLevels; ++level)
+            menu.push_back(("A part of level " + std::to_string(level)).c_str());
+        for (const auto& thing : kFrogShipThings)
+            menu.push_back(thing.first);
+        _openList(player, "handleShipPartMenu", "Parts, Missiles and Repair Kits", "Which part it is chance decides.", menu, SUI_Window_CharacterBuilder_ListBox_ShipPartMenu);
+    }
+}
+
+void CharacterBuilderTerminal::_handleShipListMenu(PlayerObject* player, int32 element)
+{
+    auto side = mShipSide.find(player->getId());
+    if (side == mShipSide.end() || element < 0 || element >= static_cast<int32>(kFrogPilots[side->second].ships.size()))
+        return;
+    if (gSpaceManager->countShips(player) >= kFrogMostShips)
+    {
+        gMessageLib->SendSystemMessage(L"You have as many ships as one can have.", player);
+        return;
+    }
+    const uint64 playerId = player->getId();
+    gSpaceManager->giveShip(player, kFrogPilots[side->second].ships[element].kit, [playerId] (bool given) {
+        if (PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId)))
+            gMessageLib->SendSystemMessage(given ? L"The ship is in your datapad." : L"There is no such ship.", player);
+    }, true);
+}
+
+void CharacterBuilderTerminal::_handleShipPartMenu(PlayerObject* player, int32 element)
+{
+    if (element >= 0 && element < kFrogPartLevels)
+        gSpaceManager->givePart(player, element + 1);
+    else if (element >= kFrogPartLevels && element < kFrogPartLevels + static_cast<int32>(sizeof(kFrogShipThings) / sizeof(kFrogShipThings[0])))
+        gSpaceManager->giveThing(player, kFrogShipThings[element - kFrogPartLevels].second);
 }

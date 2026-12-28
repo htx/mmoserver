@@ -80,6 +80,7 @@ void ShipObject::addRow(sql::ResultSet* row)
         mBody.maxMass = number("max_mass");
         mIsStarter = row->getInt("starter") != 0;
         mHasHyperdrive = row->getInt("hyperdrive") != 0;
+        mHasMissions = row->getInt("missions") != 0;
         mWingSpeed = row->isNull("wing_speed") ? 0 : number("wing_speed");
         // how a hull turns and gains speed is its own, how fast it is, its engine's
         mFlight.acceleration	= number("gain");

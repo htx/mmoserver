@@ -68,6 +68,8 @@ public:
 
 	// Into a bucket from which nobody else is in range, wherever it is.
 	uint32				AddObjectAlone(Object* newObject);
+	// Into one where somebody is.
+	uint32				AddObjectTo(Object* newObject, uint32 bucket);
 
 	// Remove object from zmap
 	void				RemoveObject(Object* removeObject);

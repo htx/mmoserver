@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "StateManager.h"
 #include "CellObject.h"
 #include "WorldManager.h"
+#include "SpaceManager.h"
 #include "SpatialIndexManager.h"
 #include "NetworkManager/Message.h"
 
@@ -90,6 +91,12 @@ void ObjectController::_handleSitServer(uint64 targetId,Message* message,ObjectC
         if(data.getLength())
         {
             elementCount = swscanf(data.getUnicode16().c_str(), L"%f,%f,%f,%" WidePRIu64, &chair_position.x, &chair_position.y, &chair_position.z, &chairCell);
+
+            // in space there are chairs only in the rooms of his ship
+            if(elementCount == 4 && gWorldManager->isSpace() && !gSpaceManager->mayWalk(playerObject, chairCell))
+            {
+                return;
+            }
 
             if(elementCount == 4)
             {

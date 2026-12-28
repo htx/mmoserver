@@ -134,11 +134,12 @@ bool SpatialIndexManager::_AddObject(Object *newObject)
 
 bool SpatialIndexManager::_AddObject(PlayerObject *player)
 {
-    // In space everybody is in a bucket of his own, far from all others: what is meant for him alone still finds
-    // him. Who sees whom there is SpaceManager's.
+    // In space everybody is in a bucket of his own, far from all others, or with those who are in the same ship: what is
+    // meant for him and those near him still finds them. Who sees whom there is SpaceManager's.
     if(gWorldManager->isSpace())
     {
-        return getGrid()->AddObjectAlone(player) != 0xffffffff;
+        const PlayerObject* mate = gSpaceManager->mateOf(player);
+        return (mate ? getGrid()->AddObjectTo(player, mate->getGridBucket()) : getGrid()->AddObjectAlone(player)) != 0xffffffff;
     }
 
     uint32 finalBucket = getGrid()->AddObject(player);

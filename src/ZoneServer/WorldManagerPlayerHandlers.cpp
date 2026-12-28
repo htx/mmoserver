@@ -328,12 +328,18 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject, bool proper
     {
         return;
     }
+    // He is being saved and goes when that is done. On the list his object would outlive itself, and the next player at
+    // the same place in memory would never be taken out of the zone.
+    if(playerObject->isBeingDestroyed())
+    {
+        return;
+    }
 
     uint32 timeOut = gWorldConfig->getConfiguration<uint32>("Zone_Player_Logout",300);
     if(mSpace)
     {
-        // who has said that he goes takes his ship with him, the others' stays
-        timeOut = properly ? 1 : timeOut;
+        // who has said that he goes takes his ship with him, the others' stays; a guest is at home at once
+        timeOut = properly || gSpaceManager->isGuest(playerObject) ? 1 : timeOut;
         gSpaceManager->connectionLost(playerObject);
         if(properly)
         {

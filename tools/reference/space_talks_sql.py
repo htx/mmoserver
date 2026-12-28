@@ -123,6 +123,10 @@ class Talk:
         self.names.append("(%d, %s)" % (number, text(name)))
         print("\n== %d %s" % (number, name), file=sys.stderr)
 
+    # the numbers of a conversation's answers begin after this one
+    def first_option(self, number):
+        return FIRST_OPTION + (number - FIRST_CONVERSATION) * 1000
+
     # 'answers': (key, event, next page)
     def page(self, page, key, answers=(), custom=""):
         batch = 0
@@ -130,7 +134,7 @@ class Talk:
         if answers:
             batch = FIRST_OPTION + (self.number - FIRST_CONVERSATION) * 100 + page
             for i, (answer, event, then) in enumerate(answers):
-                option = FIRST_OPTION + (self.number - FIRST_CONVERSATION) * 1000 + page * 10 + i
+                option = self.first_option(self.number) + page * 10 + i
                 words, file, name = ("", "conversation/" + self.file, answer) if not answer.startswith("=") else (answer[1:], "", "")
                 self.options.append("(%d, %s, %s, %s, %d, %d)" % (option, text(words), text(file), text(name), event, then))
                 self.batches.append("(%d, %d)" % (batch, option))

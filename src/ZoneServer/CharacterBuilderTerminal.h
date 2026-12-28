@@ -81,6 +81,13 @@ private:
     void _dispatchUIEvent(PlayerObject* player, uint32 action, int32 element, BString inputStr, UIWindow* window);
     void _handleTestKitMenu(PlayerObject* player, uint32 action, int32 element, BString inputStr, UIWindow* window);
 
+    // Ships, the pilots' skills and what goes with them (docs/SPACE.md). Which side's ships the player looks at.
+    void _openShips(PlayerObject* player);
+    void _handleShipMenu(PlayerObject* player, int32 element);
+    void _handleShipListMenu(PlayerObject* player, int32 element);
+    void _handleShipPartMenu(PlayerObject* player, int32 element);
+    std::map<uint64, int> mShipSide;
+
     std::map<uint64, std::vector<OpenMenu> > mMenuTrail;
 
     // CSR: warp to a planet's starports and points of interest; NPCs

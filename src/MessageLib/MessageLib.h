@@ -223,11 +223,17 @@ public:
     bool				sendDestroyObject(uint64 objectId, PlayerObject* const targetObject) const;
 
     // ships, ShipMessages.cpp
-    void				sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, const PlayerObject* target, bool owner) const;
+    // 'rooms' of a ship that has some: they come before it is complete.
+    void				sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, PlayerObject* target, bool owner, const std::vector<CellObject*>& rooms = {});
     void				sendShipChange(ShipObject* ship, ShipChange what, const PlayerObject* target) const;
     void				sendShipPart(const ShipObject* ship, int slot, const PlayerObject* target) const;
     void				sendShipPlaces(uint64 terminalId, const std::string& here, const std::vector<std::pair<uint64, std::string>>& ships, const PlayerObject* target) const;
     void				sendHyperspace(const std::string& scene, const glm::vec3& place, bool goes, const PlayerObject* target) const;
+    void				sendShipRoom(CellObject* cell, uint32 number, PlayerObject* target);
+    // Coming along in a ship with rooms (opShipInvite and what follows): 'who' is the other one.
+    void				sendShipInvitation(uint32 opcode, uint64 who, bool yes, const PlayerObject* target) const;
+    // The window with one of the lists of who may what: "ADMIN", "ENTRY", "BAN".
+    void				sendPermissionList(const std::vector<std::string>& names, const std::string& list, const PlayerObject* target) const;
     void				sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const;
     void				sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const;
     void				sendShipHit(uint64 shipId, const common::ShipHitEffect& effect, const glm::vec3& from, const PlayerObject* target) const;
@@ -275,6 +281,7 @@ public:
 
     ResourceLocation	sendSurveyMessage(uint16 range,uint16 points,CurrentResource* resource,PlayerObject* targetObject);
     bool				sendPlayMusicMessage(uint32 soundId,PlayerObject* targetObject);
+    bool				sendPlayMusic(const std::string& sound, PlayerObject* targetObject);
     bool				sendPlayMusicMessage(uint32 soundId,Object* creatureObject);	// To be used by non-player objects.
     bool				sendErrorMessage(PlayerObject* playerObject,BString errType,BString errMsg,uint8 fatal);
     bool				sendEnterTicketPurchaseModeMessage(TravelTerminal* terminal,PlayerObject* targetObject);
@@ -443,6 +450,7 @@ public:
     bool				sendBaselinesCREO_1(PlayerObject* player);
     bool				sendBaselinesCREO_3(CreatureObject* srcObject,PlayerObject* targetObject);
     bool				sendBaselinesCREO_4(PlayerObject* player);
+    void				sendMissionObject(uint64 object, bool isOne, PlayerObject* player);	// PlayerObject::getMissionObjects
     bool				sendBaselinesCREO_6(CreatureObject* creatureObject,PlayerObject* targetObject);
 
     // deltas

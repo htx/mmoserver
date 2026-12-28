@@ -470,7 +470,13 @@ void CharacterLoginHandler::handleObjectReady(Object* object,DispatchClient* cli
                 }
                 else
                 {
-                    LOG(ERR) << "Player " << object->getId() << " has no ship in this space, and can't be let in";
+                    PlayerObject* player = static_cast<PlayerObject*>(object);
+                    AccountClientMap::iterator current = mMessageDispatch->getClientMap()->find(client->getAccountId());
+                    if(current != mMessageDispatch->getClientMap()->end())
+                    {
+                        player->setClient(current->second);
+                        gSpaceManager->turnAway(player);
+                    }
                 }
             });
             break;

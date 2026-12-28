@@ -569,6 +569,15 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     command_map_.insert(std::make_pair(opOCEscapePod, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleEscapePod(object, target, message, properties);
     }));
+    command_map_.insert(std::make_pair(opOCPilotShip, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handlePilot(object);
+    }));
+    for(uint32 up : {opOCUnpilotShip, opOCLeaveStation})
+    {
+        command_map_.insert(std::make_pair(up, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+            return gSpaceManager->handleLeaveStation(object);
+        }));
+    }
     command_map_.insert(std::make_pair(opOCLaunchIntoSpace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleLaunch(object, target, message, properties);
     }));
@@ -578,6 +587,12 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     command_map_.insert(std::make_pair(opOCAbortHyperspace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleAbortHyperspace(object, target, message, properties);
     }));
+    for(const char* command : {"inspect", "dock", "undock"})
+    {
+        command_map_.insert(std::make_pair(BString(command).getCrc(), [command] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+            return gSpaceManager->handleShipCommand(object, target ? target->getId() : 0, command);
+        }));
+    }
     command_map_.insert(std::make_pair(opOCInstallShipComponent, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleInstall(object, target, message, properties);
     }));

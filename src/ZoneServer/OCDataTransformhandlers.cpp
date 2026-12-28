@@ -55,6 +55,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ObjectControllerOpcodes.h"
 #include "ZoneServer/ObjectControllerCommandMap.h"
 #include "ZoneServer/PlayerObject.h"
+#include "ZoneServer/SpaceManager.h"
 #include "ZoneServer/Tutorial.h"
 #include "ZoneServer/VehicleController.h"
 #include "ZoneServer/WorldConfig.h"
@@ -81,6 +82,12 @@ void ObjectController::handleDataTransform(Message* message,bool inRangeUpdate)
     // get tick and move counters
     tickCount	= message->getUint32();
     inMoveCount = message->getUint32();
+
+    // out there nobody walks but in the rooms of a ship
+    if(gWorldManager->isSpace())
+    {
+        return;
+    }
 
     // only process if its in sequence
     if(player->getInMoveCount() > inMoveCount)	{
@@ -250,6 +257,10 @@ void ObjectController::handleDataTransformWithParent(Message* message,bool inRan
 
     // get new direction, position, parent and speed
     parentId = message->getUint64();
+    if(gWorldManager->isSpace() && !gSpaceManager->mayWalk(player, parentId))
+    {
+        return;
+    }
     dir.x = message->getFloat();
     dir.y = message->getFloat();
     dir.z = message->getFloat();

@@ -315,6 +315,10 @@ void WorldManager::destroyObject(Object* object)
 		case ObjType_Player:
 		{
 			PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+			if(std::find(mPlayersToRemove.begin(), mPlayersToRemove.end(), player) != mPlayersToRemove.end())
+			{
+				removePlayerFromDisconnectedList(player);
+			}
 			gConversationManager->forget(player);
 			if(gDroidManager)
 			{

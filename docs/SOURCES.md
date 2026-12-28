@@ -29,7 +29,11 @@ original game used. `tools/client/` reads them:
 | `ships_sql.py` | writes the chassis, what fits into them, the parts, the bolts and the commands of ships (as `280_*.sql`), from the client's `datatables/space` and `datatables/command` |
 | `../reference/space_talks_sql.py` | writes what stations and the pilots' first trainers say and when (as `282_*.sql`): the lines are the client's, the order is reconstructed |
 | `../reference/space_pirates_sql.py` | writes the NPCs' ships and where they fly (as `283_space_pirates.sql`), which parts are seen on them (`285_*.sql`) and what they are worth (`288_*.sql`): names, models and asteroid fields are the client's, every number is our own choice |
+| `../reference/pilot_missions_sql.py` | writes the missions of the pilots' first trainers: their ships, places, waves and rewards, and what the trainers say (as `310_*.sql` to `312_*.sql`), from the client's `string/en/spacequest` and `conversation`; places, times and numbers are reconstructed |
+| `../reference/pilot_second_sql.py` | writes the same for the second trainers (as `320_*.sql` to `322_*.sql`) |
 | `../reference/ship_chassis_sql.py` | writes the ships that chassis dealers build (as `290_ship_chassis.sql`): certificates are the client's, how they fly is the SWG wiki's |
+| `../reference/ship_rooms_sql.py` | writes the ships with rooms, their cells and what stands in them (as `300_ship_rooms.sql`): cells and models are the client's, the YT-1300's places are measured, the others' reconstructed |
+| `aboard_commands_sql.py <extracted folder>` | writes what nobody can do aboard a ship and at its controls (as `301_aboard_ships.sql`), from the client's `datatables/command/command_table.iff` |
 | `ship_ordnance_sql.py` | writes the kinds of missiles, which pack goes into which launcher and the ships whose wings open (as `297_ship_ordnance.sql`), from the client's `datatables/space`; how well a kind does against shields and armour is our own choice |
 | `hyperspace_sql.py` | writes the points of the galaxy map (as `295_hyperspace.sql`), from the client's `datatables/space/hyperspace` |
 | `ship_parts_sql.py` | writes the names and certificates of ships' parts (as `286_ship_parts.sql`), from the client's `object/tangible/ship` |

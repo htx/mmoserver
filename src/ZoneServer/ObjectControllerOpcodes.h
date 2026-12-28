@@ -73,6 +73,10 @@ enum object_controller_opcodes
     opHyperspaceOrient					= 0x0000042d,	// the client turns the ship to the point and takes the controls
     opAboutToHyperspace					= 0x000003fe,	// it shows the jump
     opShipHit							= 0x00000433,
+    opShipInvite						= 0x00000436,	// "come along in my ship": the pilot says it. One higher in later clients, as the next three
+    opShipInvited						= 0x00000437,	// and the member hears it
+    opShipInviteAnswer					= 0x00000438,	// what he says to that
+    opShipInviteAnswered				= 0x00000439,	// and the pilot hears
     opWeaponRanges						= 0x00000140,
     opMissionAbort						= 0x00000142,
     opObjectMenuRequest					= 0x00000146,
@@ -363,6 +367,9 @@ enum object_controller_generic_functions
     opHarvesterSelectResource			= 0xff549d14,
     opOCLaunchIntoSpace					= 0x41151DBE,
     opOCEscapePod						= 0xB38F5F2C,
+    opOCPilotShip						= 0xF4F3ECFF,
+    opOCUnpilotShip						= 0x3F70A754,
+    opOCLeaveStation					= 0x24C502EA,
     opOCInstallShipComponent			= 0x031BA726,
     opOCHyperspace						= 0x85F5997C,
     opOCAbortHyperspace					= 0xF258A016,

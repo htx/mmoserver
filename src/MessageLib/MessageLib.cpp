@@ -64,6 +64,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ObjectFactory.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/ResourceContainer.h"
+#include "ZoneServer/SpaceManager.h"
 #include "ZoneServer/Tutorial.h"
 #include "ZoneServer/UIOpcodes.h"
 #include "ZoneServer/VehicleController.h"
@@ -534,9 +535,8 @@ bool MessageLib::sendCreatePlayer(PlayerObject* player, PlayerObject* target) {
     sendPostureMessage(player, target);
 
     if (player->getParentId()) {
-        // in a cell, or at the controls of his ship: which of a player's places that is, see the
-        // client's abstract/slot/arrangement/player.iff (the first one, a mount's, is 4)
-        sendContainmentMessage(player->getId(), player->getParentId(), gWorldManager->isSpace() ? 5 : 4, target);
+        // in a cell, or in his ship: which of a player's places that is, see common::ShipSeat
+        sendContainmentMessage(player->getId(), player->getParentId(), gWorldManager->isSpace() ? gSpaceManager->placeOf(player) : 4, target);
     }
 
     //===================================================================================

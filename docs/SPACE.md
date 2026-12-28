@@ -12,8 +12,8 @@ that comes from, what the messages look like, and what is still missing. `docs/J
 3. In a starport, use a *Starship Terminal*: Select, Launch Ship. A ship can be launched only where it stands.
 4. Fly to the station (it is ahead after the launch), hail it (Shift+C) nearer than 1,100 m from its middle, land or have the ship mended.
 
-For tests: `SELECT sf_ShipCreate(<character>, 'prototype_z95', 8, 'Mos Eisley Starport')` makes a ship in the database; the character has it at the next login.
-`prototype_tiefighter` and `prototype_hutt_light` are the other two. Without the database: `script/dev/ship_tool.cs`, not for live servers, started with
+For tests: `SELECT sf_ShipCreate(<character>, 'prototype_z95', 8, 'Mos Eisley Starport')` makes a ship in the database; the character has it at the next login. The character builder terminal has them all, ready to fly (`Manage Ships`, `docs/PUBLIC_TESTING.md`, migration 302: `sf_ShipReady`).
+`prototype_tiefighter` and `prototype_hutt_light` are the other two, `yt1300`, `ykl37r` and `decimator` those with rooms, which come without parts. Without the database: `script/dev/ship_tool.cs`, not for live servers, started with
 `INSERT INTO config_zone_scripts (planet_id, file) VALUES (8, 'script/dev/ship_tool.cs'), (22, 'script/dev/ship_tool.cs')`. Then "ship give" in the chat gives a ship, and in space
 "ship state", "ship mend" and "ship land 8 Mos Eisley Starport" do what they say.
 
@@ -102,6 +102,33 @@ while the booster is off, and can be lit again after five seconds (our own choic
 
 `openWings`, `closeWings`: only the X-wing and the B-wing have wings that open. With open wings they fly 5 % slower (`wing_open_speed_factor` of the client's `ship_chassis.iff`; `ship_kits.wing_speed`). NPCs open theirs in a fight.
 
+### Ships with rooms
+
+YT-1300 (freelance), YKL-37R (Rebel) and VT-49 Decimator (Imperial) are built from blueprints like the others, for who has finished the last pilots' skill (`cert_starships_yt1300`, `_ykl37r`, `_decimator`). Their rooms are cells, as in a house;
+places are the ship's own however it flies. Everybody who sees the ship is sent its rooms, before the ship is complete: the original client falls over without them. What is in them, and who, only those aboard are told. Migrations 300 and 301, `src/ZoneServer/SpaceRooms.cpp`.
+
+- **The pilot's chair** is where the owner is after a launch, a jump to another system and a login. `/leaveStation` gets him up: he stands beside it and walks about. The ship stops then, its booster goes out and a jump that is
+  calculated is aborted ("if the pilot leaves the pilot's chair, the ship automatically stops"). The chair's menu, or `/pilotShip` in the same room, seats him again, or anybody else who has the ship's certificate.
+- **Who has the controls** flies, jumps, hails and lands, lights the booster and fires the launchers. The other places don't.
+- **Two turrets** are behind one ladder ("Enter upper turret.", "Enter lower turret."). They are the first two places for weapons, 12 and 13, and only who sits there fires them. Experience and what is found are the gunner's by his share of the
+  damage; what was shot at attacks the ship. The turrets of three fighters (Y-Wing, TIE Aggressor, Krayt; `ship_turrets`) are not their pilot's either ("only a gunner can fire it"), and nobody can come along in a fighter yet. Without a weapon, or with a broken one, nobody gets in. Who gets out stands at the door of the ladder's room; the original client puts him on the ladder first, whose
+  floor has no way off it, so he is told once more then. The operations station can be sat at and does nothing yet.
+- **Guests:** the pilot asks members of his group in the launch window, and who says yes comes along, if he is within 64 m of the terminal and not in a fight, crafting or trading. A landing, a jump and a rescue take everybody aboard along. A landing and a
+  jump to another system wait for who has something to finish.
+- **Nobody is left in space without a ship.** For the database a guest is at the starport the ship came from all the time. He is there when he logs out or loses his connection, when the owner logs out or is taken out of space after his
+  connection was lost (300 seconds; the others can fly on so long), and when the ship doesn't arrive within 40 seconds. One row in `ship_passengers` takes him through the change of zones, and is gone when he is in.
+- **The hatch of the escape pod** brings a guest home alone, 30 seconds later, and the owner with everything. `/escapePod` is the owner's only.
+- **The SoroSuub Luxury Yacht** needs no certificate: everybody can fly it. It has eleven rooms, two lifts (kinds 10 and 11 of `ship_fixtures`; `stand_*` is where they let somebody out, in the same room), one chair for the pilot, no weapons, no
+  operations station and no panels: only a station repairs it. Its parts can't be changed. It was a veteran's reward for 180 days; as there are none here, the character builder terminal gives it (migration 305).
+- **The terminal's three lists** are changed as a house's, by the owner and who is on the first one: administrators, entry, banned. Who is banned is not taken along, and is sent off by the pod if he is aboard. The entry list is kept but says nothing,
+  as only guests who were asked come aboard anyway.
+- **The panels** of reactor, engine, shield, capacitor, booster, droid interface, turrets, launchers and hull mend what they are for, with a shipwright's repair kits: "Repair - 1 Kit" or "Repair - Full". A charge is a point, first of what makes the part work, then of its
+  armour; a kit without charges is gone. The kit made for a part goes before the one for all, which an artisan makes. The hull's panel is that of the two armour plates, too. It takes a pilot of any side.
+- **Refused**, with the client's words: `no_ship_certification`, `no_moving` (and `_turret`, `_operations`), `too_far` (7 m, or another room), `no_action_station` (from one chair to another), `turret_occupied`, `turret_disabled`, `no_turret`, `booster_pilot_only`,
+  `use_escape_hatch`, `no_kits`, `no_damage_to_repair`.
+- **Things** are put down, picked up, moved and turned as in a house, by the owner and who is on the terminal's first list, standing in the same room; everybody aboard sees it. A ship holds 75 ("still hold a maximum of 75 items on board", SWG wiki,
+  "Ship"), what is in chests counted. Its rooms keep their numbers (`structure_cells`, migration 303: `sf_ShipCells`), so the things are there again with it. What belongs to the ship can't be moved ("You cannot move that object.").
+
 ### NPCs' ships
 
 Pirates, Imperials and Rebels keep near asteroid fields, away from the stations (`space_spawns`), and roam there. Pirates attack every player within 1,100 m; Imperials attack Rebel pilots and Rebels
@@ -116,7 +143,7 @@ Naboo, Corellia and Tatooine have the weakest, Dantooine and Lok the second of f
 | `spread`: by how much their shots miss at most, in radians | 0.035 (14 m at 400 m) | 0.022 (9 m) |
 | `pause_seconds`: nobody attacks a player for so long after he has destroyed one | 20 | 0 |
 
-Whoever is shot at fights back all the same, so somebody who starts a second fight has two against him. How it is meant: a new pilot in a prototype who shoots reasonably wins against one with more than half of his hull
+They also leave a pilot alone while the ships of a mission of his are about. Whoever is shot at fights back all the same, so somebody who starts a second fight has two against him. How it is meant: a new pilot in a prototype who shoots reasonably wins against one with more than half of his hull
 left, and has a fair chance against two. Measured with a scripted pilot
 in the prototype Z-95 (guns on the enemy two thirds of the time, missing by up to 14 m each way, always flying straight at him, 150 seconds at most):
 
@@ -129,6 +156,97 @@ in the prototype Z-95 (guns on the enemy two thirds of the time, missing by up t
 A pilot who hits next to nothing (misses by up to 45 m) wasn't destroyed in 150 seconds either.
 
 Experience (Starship Combat) goes to everybody by his share of the damage, the credits to whoever has done most.
+
+### Missions
+
+Each of the nine first trainers has four assignments, one after the other (`pilot_missions`). He gives one, the pilot flies it, comes back and reports; then there are credits, experience, faction points for Rebels and
+Imperials, and the next one. An assignment is one mission in space or two, the second of which begins by itself (`space_missions`):
+
+| | What | Credits, faction, experience | Besides |
+|---|---|---|---|
+| 1 | a patrol of three or four points; at its end some attack | 100, 25, 250 | |
+| 2 | four of a kind to destroy, wherever they are in this space; the waypoints are where some are found | 200, 50, 500 | |
+| 3 | another patrol, called off for a freighter that has to be brought to the end of its way, four to five minutes, through four waves of one or two weak ships (Hakasha Sireen: only the freighter) | 500, 50, 1,000 | Rebels a fighter flightsuit, Imperials a TIE pilot bodysuit, freelancers a mercenary bandolier; Wookiees and Ithorians a bandolier that fits |
+| 4 | an ace and his guard, before he gets away | 1,000, 75, 1,500 | Rebels an armour plating, Imperials a TIE pilot helmet, freelancers a light blaster |
+
+After the fourth the pilot chooses one of the first four skills of his profession, the others cost 7,500 experience (Starship Combat) each; then the trainer names the next one.
+
+- **How hard they are:** a scripted pilot in the ship that the trainer gives, unchanged, with his guns on the enemy two thirds of the time, misses by up to 14 m and never dodges. He flew the third and the fourth for a trainer of each side (Da'la
+  Socuna, Akal Colzet, Sergeant Rhea) four times each, and won all 24; the freighters needed 4.5 to 5 minutes, one 7, the whole assignment 7 to 15 minutes, the ace 2 to 4.
+- **The ships of a mission** are marked for its pilot by the client, on the radar and with a frame around them (`CREO` 4, field 13).
+- **In the journal** each is a quest of the client's own, with its tasks; the messages, the names of the waypoints and what freighters and enemies say are the client's (`string/en/spacequest`).
+- **What fails begins again** after 15 seconds, with what the client has to say about it: the freighter or the pilot's own ship is destroyed, the pilot is more than 2,000 m away from the freighter for 40 seconds or from those who attack him, the ace
+  reaches the end of his way. After a lost ambush the patrol is to be flown again. The escape pod counts as a lost ship.
+- **Who leaves in the middle,** by landing, a jump or a logout, begins the mission in space anew when he is back; the ships destroyed for the second assignment stay counted.
+- **In the SoroSuub yacht** no mission begins or goes on (`ship_kits.missions` = 0); it waits until the pilot comes with another ship.
+- **Whoever is hit counts,** by the pilot, by somebody aboard his ship or by a member of his group.
+- **The ships** come for the mission and go with it, everybody sees them, and they are worth the same as others (parts, credits, experience). Freighters can't be hit by players, and only those who come for them attack them. Of those only one at a time turns to
+  the pilot who shoots at them, the others keep to the freighter (`space_missions.attackers`).
+
+`data/script/space/missions.cs` flies them. A new mission needs no code: rows in `space_missions`, `space_mission_points` and `space_mission_ships`, a quest in `quest_definitions`, ships in `ship_kits` and `space_npcs`, and an
+assignment in `pilot_missions`. `tools/reference/pilot_missions_sql.py` writes all of them (migrations 310 to 312), and what the trainers say. The kinds there are (`space_missions.kind`):
+
+| Kind | What | In the client's quests |
+|---|---|---|
+| `patrol` | from one point to the next | `patrol` |
+| `ambush` | some attack the pilot where he is | `destroy_surpriseattack` |
+| `destroy` | so many of a kind, wherever they are in this space | `destroy` |
+| `escort` | a ship is met and brought to the end of its way through waves of attackers | `escort` |
+| `assassinate` | one ship among its guards before it gets away; `goal` 1: the guards too | `assassinate` |
+| `inspect` | a ship at one of the marked places is disabled and inspected; `goal` 1: its cargo (`cargo`) is fetched by docking | `inspect` |
+| `recovery` | a ship that flies its round is disabled and captured (`seconds`, while the pilot is within 350 m), then it is an escort: it changes sides, and half of what it lacked is mended | `recovery` |
+| `survival` | the pilot stays within 1,500 m of a place for so long (`seconds`), whatever comes; the time stands still while he is further away, for 30 seconds at most | `survival` |
+
+The client also has quests to deliver something and to rescue somebody; no trainer up to the second has one of those, so nothing flies them yet.
+
+### The second trainers
+
+Eleven people (`pilot_trainers.tier` = 2, `after` says whose pilots they take) go on where the first ones have ended. It goes by turns here: one of the next four skills, for 60,000 experience, then a mission, then the next skill
+(`pilot_missions.skills`: so many of them one has before). A mission brings 5,000 credits, 5,000 experience, 75 faction points and a ship part of level 4 that nobody makes, if nothing else is said.
+
+| Who, and after whom | Missions |
+|---|---|
+| Major Eker, Yavin 4 (Da'la Socuna) | escort a freighter (Yavin); inspect a shuttle and dock (Yavin); inspect another, then an ambush (Lok); escort a smuggler (Lok) |
+| Brother Vrovel, Dantooine (V3-FX) | meet an agent, inspect a shuttle, then an ambush (Lok); escort a scientist (Yavin); capture a prison transport (Yavin); inspect a shuttle and dock (Dantooine) |
+| Lady Viopa, Lok (Kreezo) | inspect a shuttle and dock, then an ambush (Lok); **speak to Vrak in Tyrena**, then escort the hacker he knows (Dantooine); capture a shuttle (Lok); **speak to Vrak again**, then destroy a freighter (Lok) |
+| Commander Oberhaur, Bestine (Akal Colzet) | inspect a lieutenant of Nym's and dock, no part; capture a transport; destroy a gunboat and its escort (all Lok). Three skills |
+| Field Commander Alozen, Yavin 4 (Oberhaur) | the fourth skill; inspect an agent and dock, no part; escort a survey ship; capture a gunboat (all Yavin) |
+| Inquisitor Fa'Zoll, Theed (Barn Sinkko) | inspect a courier and dock (Naboo); hold a place for five minutes (Dantooine); capture a shuttle (Naboo); destroy one and its escort (Dantooine) |
+| Prisk Kith'Vys, Talus (Hakasha Sireen) | capture a freighter, before any skill and for experience only; destroy a diplomat's ship and its escort; a bomber leader and his; a patrol with an ambush; inspect a smuggler and dock, for experience only; destroy a drone, then hold a place for five minutes (all Corellia) |
+| Talon Karrde, Mos Eisley (Dravis) | a patrol, then a pirate and his escort (Lok); no skill, no part |
+| Shamdon Kree, Mos Eisley (Karrde) | destroy a pirate (Lok), an Imperial patrol (Dantooine), a Black Sun ace (Yavin); escort a freighter (Tatooine) |
+| Captain Kaydine, Theed (Dinge) | hunt eight (Naboo); three duels one after the other; capture a yacht; escort a prison ship (all Naboo) |
+| Captain Rikkh, Coronet (Rhea) | hunt two (Lok); inspect a gunship and dock (Lok); destroy a transport (Dantooine); escort a freighter (Yavin) |
+
+Nobody else of the same side takes a pilot who has begun with one of them. After the last mission the trainer names the third trainer, who has nothing to do for him yet.
+
+**Errands on the ground** (`pilot_errands`, `data/script/space/errands.cs`): an assignment can begin with somebody who has to be spoken to, on any planet. The pilot gets a waypoint, hears him out, goes back to the trainer and flies then. Its quest has the steps to him, back, in space, to report; the
+others have only the last two. A quest pays only for a step after those it has paid for, so they have to come in this order.
+
+### Inspecting and docking
+
+`data/script/space/cargo.cs`, the client's `/inspect` and `/dock` with the ship targeted; its texts are `string/en/space/cargo`.
+
+- **`/inspect`** within 500 m takes four seconds and says what the ship has aboard.
+- **Disabled** is a ship whose engine or reactor is destroyed: one targets that part (the client's keys `[` and `]`) and shoots. It doesn't fly any more, but it still shoots with its turrets.
+- **`/dock`** within 300 m, at a disabled ship: six seconds of manoeuvre, then eight of transfer. Who is further away than that in the meantime has to begin anew. Not in the yacht.
+- Any NPC's ship can be inspected and docked with; what it has beside a mission is made up and can't be taken.
+
+Shuttles, gunboats and some freighters have **turrets** (`ship_turrets`): they shoot at what the ship attacks or at who has hit it, within the degrees they can turn, wherever it flies.
+
+What scripts can do with ships of their own is in `docs/SCRIPTING.md`: `CallShip`, `SpaceShip`.
+
+### Reverse engineering
+
+Parts that were found show their level, 1 to 10. As many parts of one kind as their level says go into a component analysis tool (a novice shipwright makes it), "Analyze Component" in its menu, a name: one part comes out that has the best of each value and
+1 to 6 % more (level 1: 1, 2 and 3: 2, 4 and 5: 3, 6 and 7: 4, 8 and 9: 5, 10: 6). It looks like the first that was put in and needs its certificate. The others are gone. What came out of a tool can't be analysed again.
+
+- **One kind** is armour, booster, capacitor, droid interface, engine, reactor, shield or weapon, whoever built it.
+- **The skill** has to be as high as the level: `engineering_reverse` for armour, `propulsion_reverse` for engines and boosters, `defense_reverse` for shields and weapons, `systems_reverse` for the rest. The skills are there: 1 for a novice, 2 more with each skill of the line, 10 for a master.
+- **Lower is better** for mass, energy, refire rate, a droid's command speed and what a booster burns. What a capacitor takes from the reactor gets no bonus.
+- Not there: rare parts that turn up on the way, and the eight fragments of a schematic. No experience is given; nobody has written down any.
+
+`src/Common/PartAnalysis.h` has the rules, `src/ZoneServer/AnalysisTool.cpp` the tool, migration 306 the rest.
 
 ### Parts
 
@@ -184,7 +302,6 @@ The client asks for the starports with the message of the ticket terminals (`0x9
   at the starport. They ask before they build what one may not fly. Eight ships are the most that somebody can have.
 - **Wrecks:** the pilot who has done most to an NPC's ship finds a part in 15 of 100: level 1 or 2 of the weakest ships, 7 or 8 of the strongest there are here. A dealer pays 1,000 credits for each level.
   A found part is like a shipwright's of its level, up to 15 % worse and 12 % better in each line, and has a name of its own: there are 1,000 of them, with their certificates, in the client.
-- YT-1300, YKL-37R and VT-49 have rooms, which nobody can walk about in yet: a dealer doesn't build them.
 
 ## Where it comes from
 
@@ -203,14 +320,27 @@ The client asks for the starports with the message of the ticket terminals (`0x9
 | the points of the galaxy map | the client: `datatables/space/hyperspace` (migration 295, `tools/client/hyperspace_sql.py`) |
 | how a jump goes, and the seconds at its end | a recording of a later client; 40 seconds for the drive: SWG wiki, "Pilot command" |
 | who the trainers are and where | the server had them already; swganh wiki, pages of the three pilot professions |
+| the missions, their texts and names, how many points a patrol has, the ships' names, what trainers say about them | the client: `string/en/spacequest`, `string/en/space/quest.stf`, `ship_names.stf`, `string/en/conversation/*_trainer_1.stf` |
+| no missions in the yacht | the game's update notes of 16 November 2004 |
+| the order of a trainer's missions, who is met in them, credits, faction points, things, the 7,500 experience | swganh wiki, the pages of the pilots' missions; the client's skill table |
+| where the missions' points are, what their ships are worth, the waves' times, experience, how far is too far, which line is said when | **reconstructed** (migrations 310 to 312, `tools/reference/pilot_missions_sql.py`) |
+| the missions of the second trainers, whom one meets, what they bring, the 60,000 experience | swganh wiki, the trainers' pages; the texts and words are the client's; **places, strengths, how many come (fewer than on the wiki), experience: reconstructed** (migrations 320 to 322, `tools/reference/pilot_second_sql.py`) |
+| the texts of inspecting and docking | the client: `string/en/space/cargo`; distances and seconds are our own choice |
 | how a hit is worked out | SWG wiki, "Jump to Lightspeed basics" |
+| rooms of ships and their numbers | the client: `appearance/yt1300.pob`, `ykl37r.pob`, `vt49.pob` (migration 300, `tools/reference/ship_rooms_sql.py`) |
+| what stands in the YT-1300 | measured in the game's later version, whose layout is the same; no client file says it. **In the other two it is reconstructed**: chairs and ladders from the pilot's view (`cockpit/*.iff`), consoles and shafts, panels where a wall is flat |
+| reverse engineering | the client: `kb/kb_space_d.stf` ("shipwrightreverse"), `reverse_engineering_tool.stf`, `stat_d.stf`; the bonus, which values are better when they are lower: SWG wiki, "Reverse engineering", update notes of 7 December 2004. Which skill is for which part goes by what the skills of that line make |
+| the yacht: what stands in it, its hull and parts, how it flies | measured in the game's later version; that it was a reward for 180 days and has no weapons: SWG wiki, "Sorosuub Luxury Yacht", update notes of 26 October 2004 |
+| what the pilot of such a ship can and can't do | SWG wiki, "Piloting Tips for Beginners"; the client's texts |
+| what nobody can do aboard | the client's command table, the column `S:shipInterior` (migration 301, `tools/client/aboard_commands_sql.py`) |
+| repair kits | SWG wiki, "Booster Repair Kit" and the others; the charges are the schematics' (6,000 to 12,000) |
 | the messages | swganh wiki (`SHIP01`, `SHIP03`, `SHIP04`, `SHIP06`, `JTLShipLocationList`), and the Publish 14 client itself: what it accepts and sends |
 
 **What a part is worth** goes by the shipwrights' schematics that the server's tables have had from the start (`draft_schematics`, `object/draft_schematic/space`): Mark I to V of everything, with least and most.
 Migrations 287 and 288 brought the first ships and the pirates to that measure.
 
 **Our own choice**, because no source has it: the parts of the first ships (a little below Mark I), every number of NPCs' ships, the share of hits on the hull (half), prices of repairs (0.4 credits a point), experience,
-credits and parts from NPCs' ships, the dealers' fees, how many ships one can have, how long a jump is calculated (20 seconds), how far off the point one comes out, who is where and how many, how far everybody sees, the state of a rescued ship, how much worse damaged parts work, the 20 seconds after a lost connection. They are in the tables and at the top of the files.
+credits and parts from NPCs' ships, the dealers' fees, how many ships one can have, how long a jump is calculated (20 seconds), how far off the point one comes out, who is where and how many, how far everybody sees, the state of a rescued ship, how much worse damaged parts work, the 20 seconds after a lost connection, and of the ships with rooms how near one has to be to a terminal or a chair, that guests need no pilot's skill, and the 100,000 credits for building one. They are in the tables and at the top of the files.
 
 ## The messages
 
@@ -229,6 +359,9 @@ Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3
 
 **The control device** is an ordinary thing of the datapad; the ship is in it at place 4. **The pilot** is in his ship at place 5 (`abstract/slot/arrangement/player.iff`: a mount's is the first, 4).
 
+**A ship with rooms** holds its cells, those what stands in them. The pilot is in his chair at place 15, at the operations station at 16, in the upper and lower turret, whose ladder they are both in, at 17 and 18, and in a cell at 4, as in a house
+(`src/Common/ShipRooms.h`). His state says the same: bit 33 flies, 30 operations, 31 a turret, 32 about in a room. Everybody aboard gets packages 1 and 4 of the ship. Walking is a house's: movements with the cell as parent.
+
 | Message | What |
 |---|---|
 | controller `0x41C`, from the client | the terminal's window wants to know where the ships stand: the terminal |
@@ -239,6 +372,11 @@ Slots are numbered in the order of `ship_chassis.iff`: 0 reactor, 1 engine, 2, 3
 | controller `0x433` | a hit: where on the ship, what took it (0 shield, 1 armour, 2 part, 3 hull), its share now and before |
 | `0x721CF08B` | a missile starts: u32 its number, u64 the ship that launches it, u64 its target, the two places, u32 seconds until it is there, u32 its kind, u32 the weapon, u32 the slot it is meant for |
 | `0x1228CD01` | what became of it: u32 its number, u64 a ship, u32 a kind of countermeasure, u32 what: 0 lost, 1 hit (both with 0 for ship and kind), 2 thrown off by a countermeasure, 3 no missile: that ship throws countermeasures |
+| controller `0x436`, from the client | the pilot asks whether somebody comes along: u64 the member. That one gets `0x437`: u64 the pilot. Later clients have all four one higher |
+| controller `0x438`, from the client | the answer: u64 the pilot, u8 1 for yes. The pilot gets `0x439`: u64 the member, u8 |
+| `launchIntoSpace` | "&lt;control device&gt; 2 &lt;member&gt; &lt;member&gt;": those who come along |
+| `pilotShip`, `unpilotShip`, `leaveStation` | commands without anything else |
+| controller `0xF1` | where somebody stands who has got up, and a guest when his scene is ready: the cell, and as `0x71`, but numbered as on the ground, from 1 up: with a number below 0 the client acknowledges it and stays where it is |
 | `boosterOn`, `boosterOff`, `openWings`, `closeWings` | commands without anything else |
 | `0x5C680884` | a ship is destroyed; the client blows it up. The object goes four seconds later |
 | controller `0x71`, `0x13F` | after the scene is ready the zone puts the player and his ship in place, and the client acknowledges both, each in its own name. The client only acknowledges it for the ship: it doesn't move it |
@@ -257,6 +395,6 @@ Times are the server's clock in milliseconds, which clients know from the answer
 
 ## Still to do
 
-Droids' programs, `/inspacereload`, the pilots' quests and later trainers, retiring, duty missions,
-ships with rooms and turrets, repair kits, reverse engineering, droids in ships, `/follow` for NPCs' ships, group launches, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
+Droids' programs, `/inspacereload`, the third trainers and those after them, retiring, duty missions, missions that deliver or rescue,
+in ships with rooms: a loot box, the operations station, burst conduits, plasma leaks and hull breaches; a gunner in the fighters that have a turret; repair kits outside of them, droids in ships, `/follow` for NPCs' ships, players against players, nebulas and what they do, collisions, taunts, the beginners' zones (`space_tatooine_2` and others), Kessel and Deep Space,
 the wing of friends one can call. `docs/KNOWN_ISSUES.md` #251.

@@ -83,7 +83,7 @@ void SpaceManager::_loadPoints()
 bool SpaceManager::handleHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-    Flyer* flyer = _flyer(player);
+    Flyer* flyer = _flownBy(player);
     if(!flyer || flyer->rescueAt)
     {
         return false;
@@ -140,14 +140,14 @@ bool SpaceManager::handleHyperspace(Object* object, Object* target, Message* mes
     }
     // whether there is anybody: the connection server knows (_jumpAnswered)
     jump.asks = true;
-    gMessageLib->sendClusterZoneTransferRequestByPosition(player, glm::vec3(0), jump.zone);
+    gMessageLib->sendClusterZoneTransferRequestByPosition(flyer->player, glm::vec3(0), jump.zone);
     return true;
 }
 
 bool SpaceManager::handleAbortHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(object);
-    Flyer* flyer = _flyer(player);
+    Flyer* flyer = _flownBy(player);
     if(!flyer)
     {
         return false;
@@ -174,7 +174,7 @@ void SpaceManager::_abortJump(Flyer& flyer)
         _stand(flyer, flyer.ship->movement().place, common::noseOf(flyer.ship->movement().rotation));
         _beginScene(flyer);
     }
-    gMessageLib->SendSystemMessage(say("hyperspace_aborted"), flyer.player);
+    _tellCrew(flyer, say("hyperspace_aborted"));
 }
 
 // Every step of everybody who is on his way.
@@ -186,7 +186,7 @@ void SpaceManager::_jumps(uint64 now)
         if(flyer.driveReadyAt && flyer.driveReadyAt <= now)
         {
             flyer.driveReadyAt = 0;
-            gMessageLib->SendSystemMessage(say("hyperdrive_recharged"), flyer.player);
+            _tellCrew(flyer, say("hyperdrive_recharged"));
         }
         Jump& jump = flyer.jump;
         if(!jump.begunAt || jump.asks)
@@ -202,10 +202,22 @@ void SpaceManager::_jumps(uint64 now)
             }
             continue;
         }
-        if(!jump.gone && (flyer.rescueAt || flyer.ship->body().disabled()))
+        PlayerObject* pilot = _pilotOf(flyer);
+        if(!jump.gone && (flyer.rescueAt || flyer.ship->body().disabled() || !pilot))
         {
             _abortJump(flyer);
             continue;
+        }
+        if(!jump.gone && jump.said == common::HyperspaceStep_Gone - 1 && jump.zone != mZoneId)
+        {
+            // everybody aboard has to be able to leave this zone
+            const std::vector<PlayerObject*> guests = _guestsOf(f.first);
+            if(_isBusy(flyer.player) || std::any_of(guests.begin(), guests.end(), [this] (PlayerObject* guest) { return _isBusy(guest); }))
+            {
+                gMessageLib->SendSystemMessage(L"Somebody aboard has something to finish first.", pilot);
+                _abortJump(flyer);
+                continue;
+            }
         }
 
         const uint64 since = now - jump.begunAt;
@@ -214,10 +226,10 @@ void SpaceManager::_jumps(uint64 now)
             static const char* const kSaid[] = {"hyperspace_route_begin", "hyperspace_route_calculation_1", "hyperspace_route_calculation_2", "hyperspace_route_calculation_3",
                 "hyperspace_route_calculation_4", "hyperspace_route_calculation_5", "hyperspace_route_calculation_6", "hyperspace_route_calculation_7", "hyperspace_route_calculation_8"};
             ++jump.said;
-            gMessageLib->SendSystemMessage(say(kSaid[jump.said]), flyer.player);
+            _tellCrew(flyer, say(kSaid[jump.said]));
             if(jump.said == common::HyperspaceStep_Ready)
             {
-                gMessageLib->sendHyperspace(jump.scene, jump.point, false, flyer.player);
+                gMessageLib->sendHyperspace(jump.scene, jump.point, false, pilot);
             }
             else if(jump.said == common::HyperspaceStep_Gone)
             {
@@ -225,7 +237,7 @@ void SpaceManager::_jumps(uint64 now)
                 const float edge = common::kSpaceEdge - 200;
                 jump.exit = glm::clamp(jump.point + glm::vec3(off(), off(), off()), glm::vec3(-edge), glm::vec3(edge));
                 jump.gone = true;
-                gMessageLib->sendHyperspace(jump.scene, jump.exit, true, flyer.player);
+                _forEachAboard(flyer, [&jump] (Viewer& viewer) { gMessageLib->sendHyperspace(jump.scene, jump.exit, true, viewer.player); });
                 _hide(flyer);
             }
         }
@@ -272,7 +284,7 @@ bool SpaceManager::_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, s
             _stand(*flyer, flyer->ship->movement().place, common::noseOf(flyer->ship->movement().rotation));
             _beginScene(*flyer);
         }
-        gMessageLib->SendSystemMessage(L"Nobody answers from there: hyperspace to that system is closed at this time.", player);
+        _forEachAboard(*flyer, [] (Viewer& viewer) { gMessageLib->SendSystemMessage(L"Nobody answers from there: hyperspace to that system is closed at this time.", viewer.player); });
         return true;
     }
     if(!jump.begunAt)
@@ -354,23 +366,25 @@ void SpaceManager::_stand(Flyer& flyer, const glm::vec3& place, const glm::vec3&
 // The others don't have his ship any more.
 void SpaceManager::_hide(Flyer& flyer)
 {
-    for(auto& other : mFlyers)
-    {
-        if(&other.second != &flyer && other.second.knows.erase(flyer.ship->getId()))
+    const uint64 id = flyer.ship->getId();
+    _forEachViewer([this, &flyer, id] (Viewer& viewer) {
+        if(_hostOf(viewer.player) != &flyer && viewer.knows.erase(id))
         {
-            gMessageLib->sendDestroyObject(flyer.ship->getId(), other.second.player);
+            gMessageLib->sendDestroyObject(id, viewer.player);
         }
-    }
+    });
 }
 
-// His client begins the scene anew, with his ship where it stands now.
+// The clients of all aboard begin the scene anew, with their ship where it stands now.
 void SpaceManager::_beginScene(Flyer& flyer)
 {
     _hide(flyer);
-    if(flyer.player->isConnected())
-    {
-        gMessageLib->sendStartScene(mZoneId, flyer.player);
-        gMessageLib->sendServerTime(gWorldManager->getServerTime(), flyer.player->getClient());
-        gSpatialIndexManager->sendCreatePlayer(flyer.player, flyer.player);
-    }
+    _forEachAboard(flyer, [this] (Viewer& viewer) {
+        if(viewer.player->isConnected())
+        {
+            gMessageLib->sendStartScene(mZoneId, viewer.player);
+            gMessageLib->sendServerTime(gWorldManager->getServerTime(), viewer.player->getClient());
+            gSpatialIndexManager->sendCreatePlayer(viewer.player, viewer.player);
+        }
+    });
 }

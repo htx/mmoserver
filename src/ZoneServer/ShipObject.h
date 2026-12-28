@@ -92,6 +92,7 @@ public:
     // one of the first ships: the client doesn't let anybody change its parts, and neither does the server
     bool                isStarter() const { return mIsStarter; }
     bool                hasHyperdrive() const { return mHasHyperdrive; }
+    bool                hasMissions() const { return mHasMissions; }     // whether pilots' missions go on in it
     // wings that open (S-foils): few have them
     bool                hasWings() const { return mWingSpeed > 0; }
     bool                areWingsOpen() const { return mWingsOpen; }
@@ -123,7 +124,7 @@ private:
     uint32              mChassisCrc = 0;
     Flight              mFlight;
     float               mRadius = 8;
-    bool                mIsStarter = false, mHasHyperdrive = false, mWingsOpen = false;
+    bool                mIsStarter = false, mHasHyperdrive = false, mHasMissions = true, mWingsOpen = false;
     float               mWingSpeed = 0;             // its share of its speed with open wings
     float               mTurnShare = common::shipTurnShare(0);
     mutable std::map<std::pair<uint8, uint16>, uint32>  mChanges;

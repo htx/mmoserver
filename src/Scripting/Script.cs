@@ -164,6 +164,22 @@ public abstract class Script
     /// <summary>A thing in one of the script's containers (<see cref="OnTake"/>).</summary>
     protected WorldObject Put(string template, (string File, string Key) name, WorldObject inside) => Put(template, name, new Place(inside.Id, default));
 
+    /// <summary>
+    /// In space: a ship of a kit (table space_npcs) for something that this player has to do. It goes when the script stops. It looks towards
+    /// <paramref name="to"/>. A <paramref name="ward"/> flies with the player: it doesn't fight, no player hits it, and only what the script sends attacks it.
+    /// Of the others at most <paramref name="attackers"/> attack him at a time (0: all). Null: there is no such kit.
+    /// </summary>
+    protected SpaceShip? CallShip(Player player, string kit, Vector3 place, Vector3 to, bool ward = false, int attackers = 0)
+    {
+        SpaceShip ship = new(Zone.Call("ship_call", player.Id, kit, place.X, place.Y, place.Z, to.X, to.Y, to.Z, ward, attackers).Integer);
+        if (ship.Id == 0)
+        {
+            return null;
+        }
+        ScriptHost.Own(this, ship).Ready = true;
+        return ship;
+    }
+
     /// <summary>Raises an event for every script; delivered with the next tick.</summary>
     protected static void Raise(ScriptEvent e) => ScriptHost.Raise(e);
 

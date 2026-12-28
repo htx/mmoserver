@@ -92,6 +92,12 @@ void ObjectControllerDispatch::_dispatchMessage(Message* message, DispatchClient
         message->setPendingDelete(true);
         return;
     }
+    // whether somebody comes along in a ship
+    if(gSpaceManager->handleInvitation(sender, subOp2, message))
+    {
+        message->setPendingDelete(true);
+        return;
+    }
 
     if(CreatureObject* object = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(objId)))
     {

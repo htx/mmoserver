@@ -673,6 +673,22 @@ uint32 zmap::AddObjectAlone(Object *newObject)
     return 0xffffffff;
 }
 
+uint32 zmap::AddObjectTo(Object *newObject, uint32 bucket)
+{
+    auto cell = ZMapCells.find(bucket);
+    if(cell == ZMapCells.end())
+    {
+        return 0xffffffff;
+    }
+    ObjectListType& players = cell->second->Players;
+    if(std::find(players.begin(), players.end(), newObject) == players.end())
+    {
+        players.push_back(newObject);
+    }
+    newObject->setGridBucket(bucket);
+    return bucket;
+}
+
 void zmap::UpdateObject(Object *updateObject)
 {
     glm::vec3   position;

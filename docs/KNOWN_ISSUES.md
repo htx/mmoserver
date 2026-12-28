@@ -4442,8 +4442,8 @@ Not tested: fights and landings anywhere but above Tatooine, two players fightin
 
 ### 251. Open: what ships can't do yet
 
-- **No quests of the pilots,** no trainers after the first, no retiring; experience adds up and buys nothing yet.
-- No missiles, countermeasures, boosters, droids' programs, wings, group launches, ships with rooms and turrets, fights between players, nebulas, collisions, Kessel and Deep Space.
+- **No missions after those of the first trainers** (#260), no trainers after them, no duty missions, no retiring.
+- No droids' programs, fights between players, nebulas, collisions, Kessel and Deep Space.
 - **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283. What parts are worth is from the shipwrights' schematics (#252).
 - **After a crash of a space zone** it takes a minute until the ConnectionServer notices; whoever logs in before that waits for a zone that doesn't answer, as with every other zone.
 - **The window for the ship says "Systems 0%"** and the station's shields "N/A" in the original client.
@@ -4461,6 +4461,93 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 `ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`.
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
+
+### 263. After the first trainers a pilot had nothing to do — the second trainers, inspecting and docking, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "The second trainers" and "Inspecting and docking", migrations 320 to 322. **ZoneServer, scripts and migrations belong together.**
+
+- **Eleven trainers, 41 assignments,** the second one of each of the nine lines (two lines have two people): the next four skills for 60,000 experience each, by turns with the missions; credits, faction points, experience and ship parts of
+  level 4. After the last one the pilot is sent to the third trainer, who has nothing for him yet.
+- **New kinds of missions:** inspect a ship (and dock with it), capture one and bring it away, hold a place for some minutes. No trainer up to here has one that delivers or rescues, so those kinds don't exist.
+- **An errand on the ground** before a mission: Lady Viopa sends one to Vrak in Tyrena, twice, with a waypoint.
+- **`/inspect`, `/dock`,** ships that are disabled (engine or reactor destroyed), and NPCs' turrets, which shoot by themselves.
+
+Tested with scripted players: with each of the eleven the whole talk, from somebody whom nobody has sent to the next trainer: skills before the missions, experience taken, too little of it, what he says meanwhile. **All 41 assignments taken at the
+trainer, flown to the end in space, reported and paid,** in a ship with six times the damage of a first ship, 80 times its hull and three times its speed; only the ways between ground and space were set in the database. With the Publish 14 client: a
+ship inspected, disabled by shooting at its reactor, docked with and its cargo fetched to the end of the mission; another one captured, up to the escort. `mmoserverdb/tests/space_test.py`, on MariaDB 10.11 and 11.8, as an update and new.
+
+**How hard they are wants playing.** Two pilots who miss by up to 10 m and never dodge, in a prototype with half as much again of damage and hull: one brought Major Eker's freighter home and docked with the shuttle, and was destroyed by two or three of
+the interceptors of the third assignment's ambush; the other fetched Inquisitor Fa'Zoll's cargo and lasted 140 of the 300 seconds of the second. A pilot of this level can have a better ship than that. The numbers: `SECOND`, `THIRD` and `TRAINERS` in
+`tools/reference/pilot_second_sql.py`.
+
+Not tested: a place to hold and an errand with the original client; a group; two pilots on the same mission in one space (any player can shoot down another one's target).
+
+Open: the third and fourth trainers, duty missions, the talk of the beggar in Coronet and of the spy whom Commander Oberhaur names (the client has no words for him). **Places, strengths, how many come, experience and who says which line when are
+reconstructed:** `tools/reference/pilot_second_sql.py`.
+
+### 262. Parts from wrecks could not be reverse engineered — they can, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Reverse engineering", migration 306. **ZoneServer and migration belong together:** without the migration no part has a level and the tool holds nothing.
+
+Tested with a scripted player: an engine of level 1, two plates of level 2, the window cancelled, a name with an `@`; refused: too little skill, a shipwright's own part, one part too few and one too many, a part that came out of the tool before. The new engine in a ship.
+Not tested: the original client, making the tool, another kind of part beside the first, high levels, weapons.
+
+### 261. No luxury yacht — there, from the character builder terminal, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Ships with rooms", migration 305. **ZoneServer and migration belong together.**
+
+Tested with our own client: launching, flying, all rooms, both lifts up and down, the pilot's chair, the terminal's and the hatch's menus, something put down that is there after the next login, the terminal that gives it.
+Not tested: guests aboard, a jump, a landing and repairs with it, the original client. Open: no veterans' rewards, so no deed; it takes no lot. Pilots' missions don't go on in it (#260).
+
+### 260. Pilots had nothing to do for their trainers — the first trainers' missions, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Missions", migrations 310 to 312. **ZoneServer, scripts and migrations belong together,** the ZoneServer needs the new column of 310.
+
+- **Four assignments from each of the nine first trainers:** a patrol that ends in an ambush, a hunt, a freighter to bring through waves of attackers, an ace. The client's own journal entries, messages, waypoints and voices of
+  freighters and trainers; credits, faction points, experience, clothes and a ship part.
+- **The first skills of a pilot:** one for the four missions, the others for 7,500 experience each.
+- **What fails begins again by itself,** what is left in the middle begins anew.
+- **NPCs' ships that do as a script tells them:** attack somebody, also each other, fly a way, go. New missions are rows.
+
+Tested with scripted players: all 36 assignments flown to the end in space, with a ship much stronger and faster than a new pilot's. The three trainers on Tatooine from the first offer to "go to the next trainer": reports, credits,
+experience, faction points, things, skills, experience taken, somebody else's pilot; the other six: the first assignment, the third as a Wookiee or an Ithorian, the first skill. A lost ambush and the patrol after it, a freighter left alone, an ace
+that is hit, left alone, met again and gets away; a logout in the middle, the escape pod; the yacht, and a fighter after it. With the Publish 14 client, unchanged: a patrol up to its ambush, a hunt, a freighter and an ace to the end (a
+second ship helped to shoot), the waypoints, messages and the journal, the talk with a trainer. `mmoserverdb/tests/space_test.py`, on MariaDB 10.11 and 11.8, as an update and new.
+
+**Easier since (28 December):** each wave around a freighter is one or two of the weakest ships with 35 seconds between them, the ace has one guard, the way is 4 to 5 minutes, one may be 2,000 m away from the freighter for 40 seconds, and the
+weakest pirates of the space leave a pilot alone while ships of a mission of his are about. A scripted pilot in the first prototype who misses by up to 14 m and never dodges won the third and the fourth assignment in all of 24 tries, eight for each side
+(`docs/SPACE.md`). An earlier measurement here, in which he lost both, was wrong: his ship had 250 points of hull instead of 1,300 to 1,500. How the assignments of before go with the right hull wasn't measured, so they may be easier now than they
+have to be: `CADET_SHIP`, `LEADER` and `waves` in `tools/reference/pilot_missions_sql.py`.
+
+**The client marks the ships of a mission** for its pilot (`CREO` 4, field 13; seen in the Publish 14 client).
+
+Not tested: a group on one mission, an inventory that is full, a real new pilot's whole way, the ambush to its end with the original client.
+
+Open: duty missions; missions for a whole group (its members' hits count, but each has his own journal). **Where everything is and how strong
+is reconstructed:** `tools/reference/pilot_missions_sql.py`.
+
+### 259. Nobody could build or walk about in the ships with rooms, and nobody could take somebody along — both there, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Ships with rooms", migrations 300 and 301. **ZoneServer and migrations belong together.**
+
+- **YT-1300, YKL-37R and VT-49 Decimator** from the chassis dealers, for who has finished his side's last skill.
+- **Up from the pilot's chair and back,** through all rooms; the ship stops when nobody flies it. The operations station, two turrets with their own guns.
+- **Group launches:** members of the group come along, and land, jump and are towed to the station with the ship. Nobody is left in space without one.
+- **Repair kits** mend parts and hull at the panels aboard, the escape pod's hatch brings one home, and the terminal has the lists of who may do what.
+- **A player could stay in a zone for good:** whose connection was closed while he was being saved for his logout was put on the list of those who leave once more, after he was gone. The next one whose data came to the same place
+  in memory was never taken out when his connection was lost. This was so on the ground, too.
+
+Tested with scripted players, one to three at a time: each of the three ships bought from the dealer, launched, flown; every chair and every refusal; walking, chat and sitting down seen by the other; asked, answered yes and no; a landing, a jump within
+the system and to another one, a rescue and logouts with a guest; a guest who flies, also when the owner's connection is lost; a gunner who destroys a pirate and gets the credits; the lists; the kits. `ship_rooms_unittest.cc`, `mmoserverdb/tests/space_test.py`.
+
+With the Publish 14 client, unchanged: the YT-1300 as its owner and as a guest; "Leave Ship Station" and back; walking through four rooms; the group's launch window and the question to the guest; both turrets, from the ladder's menu to the shots; the guest's way
+home when the owner is gone; somebody else's YT-1300 from outside. YKL-37R and VT-49: launched, up from the chair and a few steps. It fell over at three things: a room without a rotation, rooms that come after the ship is complete, and a ship seen from outside without its rooms.
+Two of the client's own models are missing or misnamed in Publish 14: the alarm lamps, which are left out here, and the booster's panel, which has another one's.
+
+Things can be put down in them (migration 303), by the owner and his administrators, 75 at most: tested with two players, with a chest, over a relaunch and a restart of the zone. With it, "Move Forward" and "Back" go 10 cm at a time, in houses too: it was 1 cm, against the comment beside it and the game's later version.
+
+Open: no loot box; the operations station does nothing; conduits don't burst and the hull doesn't leak; the entry list says nothing. Where things stand in the YKL-37R and the VT-49 is reconstructed: if one is in a wall, it is a line of
+`tools/reference/ship_rooms_sql.py`.
 
 ### 258. After a logout in space no skill worked on the ground, and one was back at the starport — fixed, one stays in space now
 

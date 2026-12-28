@@ -26,7 +26,7 @@ public class WorldObject(ulong id)
 {
     public ulong Id { get; } = id;
 
-    public bool Exists => Zone.Call("object_exists", Id).Yes;
+    public virtual bool Exists => Zone.Call("object_exists", Id).Yes;
 
     /// <summary>The cell (room) it is in, or whatever else holds it; 0 in the open.</summary>
     public ulong Parent => Zone.Call("object_parent", Id).Integer;
@@ -45,7 +45,7 @@ public class WorldObject(ulong id)
     /// <summary>By the positions of both: they have to be in the same room, or in none.</summary>
     public float DistanceTo(WorldObject other) => Vector3.Distance(Position, other.Position);
 
-    public void Destroy() => Zone.Call("object_destroy", Id);
+    public virtual void Destroy() => Zone.Call("object_destroy", Id);
 
     /// <summary>A text of the client's string files that rises from it, for one player.</summary>
     public void FlyText(Player player, string file, string key, byte red = 255, byte green = 255, byte blue = 255, int display = 0) =>
@@ -110,6 +110,20 @@ public enum WaypointColor
     White = 6
 }
 
+public enum Species
+{
+    Human = 0,
+    Rodian = 1,
+    Trandoshan = 2,
+    MonCalamari = 3,
+    Wookiee = 4,
+    Bothan = 5,
+    Twilek = 6,
+    Zabrak = 7,
+    Ithorian = 33,
+    Sullustan = 49
+}
+
 /// <summary>What a player performs: a dance or a song, by its name.</summary>
 public readonly record struct Performance(bool Music, string Name);
 
@@ -130,6 +144,9 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>One of the client's sounds, by its number.</summary>
     public void Play(int sound) => Zone.Call("player_sound", Id, sound);
 
+    /// <summary>One of the client's sounds or pieces of music by its name ("sound/...").</summary>
+    public void Play(string sound) => Zone.Call("player_music", Id, sound);
+
     /// <summary>The commands of its skills and those it has learned: "startdance+basic".</summary>
     public string[] Commands => Zone.Call("player_commands", Id).Text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
@@ -148,7 +165,8 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>Whether the player has learned a skill ("pilot_imperial_navy_novice").</summary>
     public bool HasSkill(string name) => Zone.Call("player_has_skill", Id, name).Yes;
     /// <summary>Teaches a skill for nothing; false if the player has it, or lacks what it needs.</summary>
-    public bool Teach(string skill) => Zone.Call("player_teach", Id, skill).Yes;
+    /// <param name="paid">For the experience that the skill costs; the script sees to it that there is so much.</param>
+    public bool Teach(string skill, bool paid = false) => Zone.Call("player_teach", Id, skill, paid).Yes;
     public int SkillPointsLeft => Zone.Call("player_skill_points", Id).Int;
 
     public Performance? Performing => Zone.Call("player_performing", Id).Text is { Length: > 0 } what
@@ -175,7 +193,10 @@ public sealed class Player(ulong id) : Creature(id)
 
     public Ships Ships => new(this);
 
+    public Species Species => (Species)Zone.Call("player_race", Id).Int;
+
     /// <summary>Experience of a type ("combat_general"), as far as the player's limit for it allows.</summary>
+    public int Experience(string type) => Zone.Call("player_experience_points", Id, type).Int;
     public void AddExperience(string type, int amount) => Zone.Call("player_experience", Id, type, amount);
 
     /// <summary>The standing with a faction ("jabba"), 0 if there is none.</summary>
@@ -193,10 +214,10 @@ public sealed class Player(ulong id) : Creature(id)
 
     /// <summary>
     /// A waypoint in the datapad, for this planet or another one. The name is also
-    /// what it is taken away by; one of that name is replaced.
+    /// what it is taken away by; those of that name are replaced, unless this is <paramref name="another"/> one.
     /// </summary>
-    public void AddWaypoint(string name, Vector3 place, string planet = "", WaypointColor color = WaypointColor.Blue) =>
-        Zone.Call("player_waypoint", Id, name, planet, place.X, place.Y, place.Z, (int)color);
+    public void AddWaypoint(string name, Vector3 place, string planet = "", WaypointColor color = WaypointColor.Blue, bool another = false) =>
+        Zone.Call("player_waypoint", Id, name, planet, place.X, place.Y, place.Z, (int)color, another);
     public void RemoveWaypoint(string name) => Zone.Call("player_waypoint_remove", Id, name);
 
     /// <summary>One of the client's effects somewhere in the world, for this player ("clienteffect/...").</summary>

@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <set>
 #include "OCCommonHandlers.h"
+#include "AnalysisTool.h"
 #include "DroidManager.h"
 #include "AttachmentManager.h"
 #include "Bank.h"
@@ -70,6 +71,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "VendorManager.h"
 //#include "Wearable.h"
 #include "WorldConfig.h"
+#include "SpaceManager.h"
+#include "ShipRooms.h"
 #include "WorldManager.h"
 #include "ContainerManager.h"
 #include "ZoneOpcodes.h"
@@ -351,6 +354,18 @@ bool ObjectController::checkContainingContainer(uint64 containingContainer, uint
 		return player && droid->owner() == playerId && glm::distance(player->getWorldPosition(), droid->getWorldPosition()) <= 10.0f;
 	}
 
+	// in a room of a ship, or in something there
+	if(uint64 ship = gSpaceManager->shipAround(container))
+	{
+		PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+		if(player && !gSpaceManager->mayArrange(player, ship))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), player);
+			return false;
+		}
+		return player != nullptr;
+	}
+
 	uint64 ownerId = gSpatialIndexManager->getObjectMainParent(container);
 
 	Object* object = dynamic_cast<Object*>(gWorldManager->getObjectById(ownerId));
@@ -491,6 +506,20 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 			return false;
 		}
 		return true;
+	}
+
+	// only parts of ships, all of one kind
+	if(AnalysisTool* tool = dynamic_cast<AnalysisTool*>(targetContainer))
+	{
+		if(!tool->takes(playerObject, object))
+		{
+			return false;
+		}
+	}
+
+	if(gSpaceManager->shipAround(targetContainer))
+	{
+		return gSpaceManager->mayPutInto(playerObject, targetContainer, tangibleItem);
 	}
 
 	// Into somebody else's hands or inventory: no creature takes anything this way. Players
@@ -941,6 +970,13 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 		{
 			gScriptEngine->dotNet().ask(ScriptQuestion::TakeThing, {thing->getId(), playerObject->getId()}, done);
 		}
+		return;
+	}
+
+	// What belongs to a ship stays where it is.
+	if(dynamic_cast<ShipFixture*>(itemObject))
+	{
+		LOG(INFO) << "Transfer of " << targetId << " refused: it is a part of its ship";
 		return;
 	}
 
@@ -1597,7 +1633,7 @@ void ObjectController::handleObjectMenuRequest(Message* message)
             // a house of one's own (admin rights), not any building: in a cantina an item has
             // no move / rotate menu, and an instrument placed there keeps its play menu
             PlayerStructure* pS = dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(playerCell->getParentId()));
-            if(pS && pS->hasAdminRights(playerObject->getId()))
+            if((pS && pS->hasAdminRights(playerObject->getId())) || (gSpaceManager->shipAround(playerCell) && gSpaceManager->mayArrange(playerObject, playerCell->getParentId())))
                 requestedObject->prepareCustomRadialMenuInCell(playerObject,static_cast<uint8>(itemCount));
         }
     }

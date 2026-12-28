@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 
+#include "AnalysisTool.h"
 #include "ItemFactory.h"
 #include "ScriptedItem.h"
 
@@ -411,7 +412,7 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
         item	= new Item();
         break;
     case ItemFamily_Ship:
-        item	= new ShipComponent();
+        item	= itemIdentifier.mTypeId == AnalysisTool::kType ? static_cast<Item*>(new AnalysisTool()) : new ShipComponent();
         break;
     case ItemFamily_Slicing:
         item	= new Item();

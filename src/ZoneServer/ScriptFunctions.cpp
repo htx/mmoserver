@@ -114,6 +114,7 @@ public:
     int32		integer(int32_t i) const { return static_cast<int32>(static_cast<int64_t>(at(i).integer)); }
     float		number(int32_t i) const { return static_cast<float>(at(i).number); }
     bool		yes(int32_t i) const { return at(i).integer != 0; }
+    int32_t		count() const { return mCount; }
     std::string	text(int32_t i) const { return at(i).text ? at(i).text : ""; }
 
     Object*		object(int32_t i) const { return id(i) ? gWorldManager->getObjectById(id(i)) : NULL; }
@@ -182,12 +183,17 @@ Tutorial* tutorialOf(const Values& in)
     return player ? player->getTutorial() : NULL;
 }
 
+// All of that name.
 void removeWaypoint(PlayerObject* player, const std::string& name)
 {
     Datapad* datapad = player->getDataPad();
-    WaypointObject* waypoint = datapad ? datapad->getWaypointByName(name.c_str()) : NULL;
-    if(waypoint)
+    for(size_t most = datapad ? datapad->getWaypoints()->size() : 0; most > 0; --most)
     {
+        WaypointObject* waypoint = datapad->getWaypointByName(name.c_str());
+        if(!waypoint)
+        {
+            return;
+        }
         gObjectFactory->deleteObjectFromDB(waypoint);
         gWorldManager->destroyObject(waypoint);
     }
@@ -537,6 +543,12 @@ const Named kFunctions[] = {
             gMessageLib->sendPlayMusicMessage(static_cast<uint32>(in.integer(1)), player);
         }
     }},
+    {"player_music", [] (const Values& in, Answer&) {
+        if(PlayerObject* player = in.as<PlayerObject>(0))
+        {
+            gMessageLib->sendPlayMusic(in.text(1), player);
+        }
+    }},
     {"player_commands", [] (const Values& in, Answer& out) {
         std::string names;
         if(PlayerObject* player = in.as<PlayerObject>(0))
@@ -600,6 +612,15 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         Skill* skill = gSkillManager->getSkillByName(in.text(1).c_str());
         out = player && skill && player->checkSkill(skill->mId);
+    }},
+    {"player_race", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player ? static_cast<int32>(player->getRaceId()) : -1;
+    }},
+    {"player_experience_points", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const uint32 type = gSkillManager->getXPTypeIdByName(in.text(1));
+        out = player && type ? player->getXpAmount(type) : 0;
     }},
     {"player_skill_points", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
@@ -673,7 +694,10 @@ const Named kFunctions[] = {
         const int32 planetId = gWorldManager->getPlanetIdByName(planet.c_str());
         if(player && player->getDataPad() && planetId >= 0)
         {
-            removeWaypoint(player, in.text(1));
+            if(!in.yes(7))
+            {
+                removeWaypoint(player, in.text(1));
+            }
             player->getDataPad()->requestNewWaypoint(BString(in.text(1).c_str()), glm::vec3(in.number(3), in.number(4), in.number(5)),
                                                      static_cast<uint16>(planetId), static_cast<uint8>(in.integer(6)));
         }
@@ -831,6 +855,33 @@ const Named kFunctions[] = {
             gSpaceManager->land(player, static_cast<uint32>(in.integer(1)), in.text(2));
         }
     }},
+    // Ships for a mission
+    {"ship_of", [] (const Values& in, Answer& out) {
+        ShipObject* ship = gSpaceManager->shipOf(in.as<PlayerObject>(0));
+        out = ship ? ship->getId() : uint64(0);
+    }},
+    {"ship_missions", [] (const Values& in, Answer& out) {
+        ShipObject* ship = gSpaceManager->shipOf(in.as<PlayerObject>(0));
+        out = ship && ship->hasMissions();
+    }},
+    {"ship_call", [] (const Values& in, Answer& out) {
+        out = gSpaceManager->callShip(in.as<PlayerObject>(0), in.text(1), glm::vec3(in.number(2), in.number(3), in.number(4)),
+                                      glm::vec3(in.number(5), in.number(6), in.number(7)), in.yes(8), in.integer(9));
+    }},
+    {"ship_attack", [] (const Values& in, Answer&) { gSpaceManager->orderAttack(in.id(0), in.id(1)); }},
+    {"ship_route", [] (const Values& in, Answer&) {
+        std::vector<glm::vec3> route;
+        for(int32_t i = 2; i < in.count(); i += 3)
+        {
+            route.push_back(glm::vec3(in.number(i), in.number(i + 1), in.number(i + 2)));
+        }
+        gSpaceManager->orderRoute(in.id(0), in.number(1), route);
+    }},
+    {"ship_dismiss", [] (const Values& in, Answer&) { gSpaceManager->dismissShip(in.id(0)); }},
+    {"ship_called", [] (const Values& in, Answer& out) { out = gSpaceManager->isCalled(in.id(0)); }},
+    {"ship_condition", [] (const Values& in, Answer& out) { out = gSpaceManager->conditionOf(in.id(0))[in.integer(1) == 1 ? 1 : 0]; }},
+    {"ship_crippled", [] (const Values& in, Answer& out) { out = gSpaceManager->isCrippled(in.id(0)); }},
+    {"ship_tend", [] (const Values& in, Answer&) { gSpaceManager->tendShip(in.id(0), in.yes(1), in.number(2)); }},
     {"ship_has", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player && gSpaceManager->hasShips(player);
@@ -863,7 +914,7 @@ const Named kFunctions[] = {
     {"player_teach", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
         Skill* skill = gSkillManager->getSkillByName(in.text(1).c_str());
-        out = player && skill && !player->checkSkill(skill->mId) && gSkillManager->learnSkill(skill->mId, player, false);
+        out = player && skill && !player->checkSkill(skill->mId) && gSkillManager->learnSkill(skill->mId, player, in.yes(2));
     }},
     // A window with a list to choose from: title, text, the lines, its two buttons. Its number;
     // the event list_answered has the line.
