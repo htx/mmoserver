@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PVHam.h"
 #include "PVPosture.h"
 #include "PVState.h"
+#include "SpaceManager.h"
 #include "StateManager.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -782,6 +783,12 @@ void ObjectController::enqueueCommandMessage(Message* message)
     uint64	targetId		= message->getUint64();
     uint32	reply1			= 0;
     uint32	reply2			= 0;
+
+    // the brawlers' on the ground, pilots' words in space
+    if (opcode == opOCtaunt && gSpaceManager->inSpace())
+    {
+        opcode = opOCSpaceTaunt;
+    }
 
     ObjectControllerCmdProperties* cmdProperties = NULL;
 

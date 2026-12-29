@@ -217,8 +217,8 @@ std::string shipOwner(const ShipObject& ship)
     Body d;
     d.add<uint16>(41);
     d.add<uint32>(0).add<uint32>(0);
-    d.slots(ship, 1, 2, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
-    d.slots(ship, 1, 3, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    d.slots(ship, 1, 2, [&b] (int slot, const common::ShipPart& p, char* to) { return give(to, b.generalOf(slot, p)); });
+    d.slots(ship, 1, 3, [&b] (int slot, const common::ShipPart& p, char* to) { return give(to, b.economyOf(slot, p)); });
     d.slots(ship, 1, 4, [] (int, const common::ShipPart& p, char* to) { return give(to, p.energy); });
     d.slots(ship, 1, 5, [] (int, const common::ShipPart& p, char* to) { return give(to, p.mass); });
     d.slots(ship, 1, 6, [] (int, const common::ShipPart&, char* to) { return give(to, uint32(0)); });
@@ -240,8 +240,9 @@ std::string shipOwner(const ShipObject& ship)
     d.add<float>(f.engineSpeed);
     d.add<float>(b.reactor);
     d.add<float>(b.maxBooster).add<float>(b.boosterRecharge).add<float>(b.boosterUse).add<float>(b.boosterGain).add<float>(b.boosterSpeed).add<float>(b.commandSpeed);
-    // the droid and the cargo: 6 numbers
-    for (int i = 0; i < 6; ++i) d.add<uint32>(0);
+    // the flight computer or astromech in it, and the cargo: 4 numbers
+    d.add<uint64>(ship.droid());
+    for (int i = 0; i < 4; ++i) d.add<uint32>(0);
     return d.data();
 }
 
@@ -259,13 +260,13 @@ std::string shipPilot(const ShipObject& ship)
 
 //======================================================================================================================
 
-void MessageLib::sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, PlayerObject* target, bool owner, const std::vector<CellObject*>& rooms)
+void MessageLib::sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, PlayerObject* target, bool owner, const std::vector<CellObject*>& rooms, bool hyperspace)
 {
     if (!_checkPlayer(target))
     {
         return;
     }
-    sendCreateObjectByCRC(ship, target, false);
+    sendCreateObjectByCRC(ship, target, false, hyperspace);
     _sendShip(opBaselinesMessage, ship, 3, shipCommon(*ship), target);
     _sendShip(opBaselinesMessage, ship, 6, shipShared(*ship), target);
     if (owner)
@@ -353,6 +354,23 @@ void MessageLib::sendShipChange(ShipObject* ship, ShipChange what, const PlayerO
         d.change(*ship, 1, 14, [] (int s, const common::ShipPart& p, char* to) { return isWeapon(s) && give(to, ammunition(p, 14)); });
         break;
 
+    case ShipChange_ShieldsMost:
+        package = 3;
+        d.add<uint16>(2).add<uint16>(20).add<float>(b.maxShield[0]).add<uint16>(21).add<float>(b.maxShield[1]);
+        break;
+
+    case ShipChange_Tuning:
+        package = 1;
+        d.add<uint16>(2);
+        d.change(*ship, 1, 2, [&body = ship->body()] (int slot, const common::ShipPart& p, char* to) { return give(to, body.generalOf(slot, p)); });
+        d.change(*ship, 1, 3, [&body = ship->body()] (int slot, const common::ShipPart& p, char* to) { return give(to, body.economyOf(slot, p)); });
+        break;
+
+    case ShipChange_Droid:
+        package = 1;
+        d.add<uint16>(1).add<uint16>(37).add<uint64>(ship->droid());
+        break;
+
     case ShipChange_Capacitor:
         package = 4;
         d.add<uint16>(1).add<uint16>(2).add<float>(b.capacitor);
@@ -407,8 +425,8 @@ void MessageLib::sendShipPart(const ShipObject* ship, int slot, const PlayerObje
 
     Body owner;
     owner.add<uint16>(weapon ? 32 : 23);
-    owner.change(*ship, 1, 2, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
-    owner.change(*ship, 1, 3, [] (int, const common::ShipPart&, char* to) { return give(to, 1.0f); });
+    owner.change(*ship, 1, 2, [&body = ship->body()] (int slot, const common::ShipPart& p, char* to) { return give(to, body.generalOf(slot, p)); });
+    owner.change(*ship, 1, 3, [&body = ship->body()] (int slot, const common::ShipPart& p, char* to) { return give(to, body.economyOf(slot, p)); });
     owner.change(*ship, 1, 4, [] (int, const common::ShipPart& p, char* to) { return give(to, p.energy); });
     owner.change(*ship, 1, 5, [] (int, const common::ShipPart& p, char* to) { return give(to, p.mass); });
     if (weapon)
@@ -584,10 +602,65 @@ void MessageLib::sendShipHit(uint64 shipId, const common::ShipHitEffect& effect,
     mMessageFactory->addUint32(opShipHit);
     mMessageFactory->addUint64(shipId);
     mMessageFactory->addUint32(0);
-    for (float v : {from.x, from.y, from.z, 0.0f, 0.0f, 0.0f}) mMessageFactory->addFloat(v);
+    for (float v : {from.x, from.y, from.z}) mMessageFactory->addFloat(v);
     mMessageFactory->addUint32(effect.what);
     mMessageFactory->addFloat(effect.now);
     mMessageFactory->addFloat(effect.before);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+// Who has hit the ship that he is in, where in space, and with how many points before shields and armour have taken theirs. The Publish 14 client flashes red, lets the
+// attacker blink on its radar and begins with the music for a fight.
+void MessageLib::sendShipDamage(uint64 shipId, uint64 attacker, const glm::vec3& place, float damage, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000001B);
+    mMessageFactory->addUint32(opShipDamage);
+    mMessageFactory->addUint64(shipId);
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint64(attacker);
+    for (float v : {place.x, place.y, place.z, damage}) mMessageFactory->addFloat(v);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+// A lightning in a nebula, of the client's own table: from when until when, by the zone's clock.
+void MessageLib::sendNebulaLightning(uint16 number, uint32 nebula, uint32 begins, uint32 ends, const glm::vec3& from, const glm::vec3& to, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opCreateNebulaLightningMessage);
+    mMessageFactory->addUint16(number);
+    mMessageFactory->addUint32(nebula);
+    mMessageFactory->addUint32(begins);
+    mMessageFactory->addUint32(ends);
+    for (float v : {from.x, from.y, from.z, to.x, to.y, to.z}) mMessageFactory->addFloat(v);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+// It has hit a ship.
+void MessageLib::sendLightningHit(uint64 shipId, uint16 number, bool back, float damage, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000001B);
+    mMessageFactory->addUint32(opLightningHit);
+    mMessageFactory->addUint64(shipId);
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint16(number);
+    mMessageFactory->addUint8(back ? 1 : 0);
+    mMessageFactory->addFloat(damage);
     target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
 }
 
@@ -640,8 +713,25 @@ void MessageLib::sendDestroyShip(uint64 shipId, const PlayerObject* target) cons
     target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
 }
 
-// bit 0: can be attacked, bit 1: attacks
-void MessageLib::sendShipStatus(uint64 shipId, uint32 status, const PlayerObject* target) const
+// Somebody calls out to him from a ship: the words, and what whoever says them looks like: the crc of a model, or 0 for the ship itself. The Publish 14 client shows both in the
+// window in which it talks to stations.
+void MessageLib::sendTaunt(uint64 shipId, const common::OutOfBand& words, uint32 looks, const PlayerObject* target) const
+{
+    if (!_checkPlayer(target))
+    {
+        return;
+    }
+    const common::ByteBuffer* text = words.Pack();
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opTauntMessage);
+    mMessageFactory->addUint64(shipId);
+    mMessageFactory->addData(text->data(), text->size());
+    mMessageFactory->addUint32(looks);
+    target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
+}
+
+// bit 0: can be attacked, bit 1: attacks, bit 2: its pilot has declared for his side, bit 5: an enemy
+void MessageLib::sendShipStatus(uint64 shipId, uint32 status, const PlayerObject* target, const std::string& side) const
 {
     if (!_checkPlayer(target))
     {
@@ -650,7 +740,7 @@ void MessageLib::sendShipStatus(uint64 shipId, uint32 status, const PlayerObject
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opUpdatePvpStatusMessage);
     mMessageFactory->addUint32(status);
-    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint32(side.empty() ? 0 : BString(side.c_str()).getCrc());
     mMessageFactory->addUint64(shipId);
     target->getClient()->SendChannelA(mMessageFactory->EndMessage(), target->getAccountId(), CR_Client, 5);
 }

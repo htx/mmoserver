@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "UIManager.h"
 #include "Heightmap.h"
 #include "WaypointObject.h"
+#include "SpaceManager.h"
 #include "WorldManager.h"
 #include "ContainerManager.h"
 #include "DatabaseManager/Database.h"
@@ -61,6 +62,13 @@ void PlayerObject::onLogout(const LogOutEvent* event)
 
     if(!this->checkPlayerCustomFlag(PlayerCustomFlag_LogOut))
     {
+        return;
+    }
+    // nobody slips out of a fight with another player in space
+    if(gSpaceManager->isFighting(this))
+    {
+        this->togglePlayerCustomFlagOff(PlayerCustomFlag_LogOut);
+        gMessageLib->SendSystemMessage(OutOfBand("logout", "aborted"), this);
         return;
     }
     //is it time for logout yet ?

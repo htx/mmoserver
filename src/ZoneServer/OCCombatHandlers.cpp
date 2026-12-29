@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "StateManager.h"
+#include "SpaceManager.h"
 #include "WorldManager.h"
 #include "ContainerManager.h"
 #include "CombatManager.h"
@@ -61,6 +62,13 @@ void ObjectController::_handleDuel(uint64 targetId,Message* message,ObjectContro
 {
     PlayerObject*		player	= dynamic_cast<PlayerObject*>(mObject);
     Object*				target	= gWorldManager->getObjectById(targetId);
+
+    // out there ships fight
+    if(player && gSpaceManager->inSpace())
+    {
+        gSpaceManager->handleDuel(player, targetId, true);
+        return;
+    }
 
     // make sure we got a target and that its a player
     if(target && target->getType() == ObjType_Player)
@@ -140,6 +148,12 @@ void ObjectController::_handleEndDuel(uint64 targetId,Message* message,ObjectCon
 {
     PlayerObject*		player	= dynamic_cast<PlayerObject*>(mObject);
     Object*				target	= gWorldManager->getObjectById(targetId);
+
+    if(player && gSpaceManager->inSpace())
+    {
+        gSpaceManager->handleDuel(player, targetId, false);
+        return;
+    }
 
     // make sure we got a target and that its a player
     if(target && target->getType() == ObjType_Player)

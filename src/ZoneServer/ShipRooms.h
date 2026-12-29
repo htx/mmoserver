@@ -31,6 +31,10 @@ public:
     int				kind() const { return mKind; }
     int				slot() const { return mSlot; }
 
+    // A conduit: whether it has burst. The client shows it by the lowest bit of the thing's state.
+    bool			isBurst() const { return (getTypeOptions() & 1) != 0; }
+    void			setBurst(bool burst) { setTypeOptions(burst ? getTypeOptions() | 1 : getTypeOptions() & ~1u); }
+
     // Where a lift takes somebody, in the same room.
     const glm::vec3&	leadsTo() const { return mLeadsTo; }
     void			setLeadsTo(const glm::vec3& place) { mLeadsTo = place; }

@@ -72,7 +72,10 @@ enum object_controller_opcodes
     opShipPlaces						= 0x0000041d,
     opHyperspaceOrient					= 0x0000042d,	// the client turns the ship to the point and takes the controls
     opAboutToHyperspace					= 0x000003fe,	// it shows the jump
-    opShipHit							= 0x00000433,
+    opShipDamage						= 0x000003f5,	// to those aboard: who has hit them
+    opLightningHit						= 0x000003f8,	// 0x3f9 is damage by the nebula itself, which none of the client's does
+    opShipHit							= 0x00000432,	// one higher in later clients, and longer there
+    opDroidProgramming					= 0x00000435,	// what the client's window for flight computers has changed (docs/SPACE_DROIDS.md)
     opShipInvite						= 0x00000436,	// "come along in my ship": the pilot says it. One higher in later clients, as the next three
     opShipInvited						= 0x00000437,	// and the member hears it
     opShipInviteAnswer					= 0x00000438,	// what he says to that
@@ -374,6 +377,7 @@ enum object_controller_generic_functions
     opOCHyperspace						= 0x85F5997C,
     opOCAbortHyperspace					= 0xF258A016,
     opOCUninstallShipComponent			= 0x44449488,
+    opOCSpaceTaunt						= 0x7D412E1E,	// "taunt" in space, which is something else there
     opOCInsertItemIntoShipComponentSlot	= 0x67CF2A82,	// a pack into a launcher
     opOCBoosterOn						= 0xB1673D93,
     opOCBoosterOff						= 0x535E8BF5,

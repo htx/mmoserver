@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 
 #include "PlayerObject.h"
+#include "RadialMenu.h"
 #include "SpaceManager.h"
 #include "WorldManager.h"
 #include "ZoneOpcodes.h"
@@ -182,4 +183,32 @@ void ShipComponent::sendAttributes(PlayerObject* player)
         gMessageFactory->addString(text);
     }
     player->getClient()->SendChannelAUnreliable(gMessageFactory->EndMessage(), player->getAccountId(), CR_Client, 9);
+}
+
+//=============================================================================
+
+std::string RepairKit::kind()
+{
+    const std::string model = getModelString().getAnsi(), begins = "repair_kit_";
+    const size_t at = model.rfind(begins), end = model.rfind(".iff");
+    return at == std::string::npos || end == std::string::npos ? "" : model.substr(at + begins.size(), end - at - begins.size());
+}
+
+void RepairKit::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
+{
+    mRadialMenu = RadialMenuPtr(new RadialMenu());
+    mRadialMenu->addItem(1, 0, radId_itemUse, radAction_ObjCallback, "");
+    mRadialMenu->addItem(2, 0, radId_examine, radAction_Default, "");
+    mRadialMenu->addItem(3, 0, radId_itemDestroy, radAction_Default, "");
+}
+
+void RepairKit::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(srcObject);
+    if(player && messageType == radId_itemUse)
+    {
+        gSpaceManager->useKit(this, player);
+        return;
+    }
+    Item::handleObjectMenuSelect(messageType, srcObject);
 }

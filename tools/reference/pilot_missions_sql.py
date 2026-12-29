@@ -4,6 +4,7 @@
     python3 -I tools/reference/pilot_missions_sql.py <extracted folder> ships    > mmoserverdb/migrations/310_mission_ships.sql
     python3 -I tools/reference/pilot_missions_sql.py <extracted folder> missions > mmoserverdb/migrations/311_pilot_missions.sql
     python3 -I tools/reference/pilot_missions_sql.py <extracted folder> talks    > mmoserverdb/migrations/312_pilot_mission_talks.sql
+    python3 -I tools/reference/pilot_missions_sql.py <extracted folder> aces     > mmoserverdb/migrations/337_first_aces.sql
 
 <extracted folder> has the client's datatables/space, string/en/spacequest and string/en/conversation (`tools/client/tre.py extract`).
 
@@ -30,7 +31,8 @@ from space_talks_sql import FIRST_CONVERSATION, FIRST_OPTION, TRAINERS, Talk  # 
 
 # kit, which is also its name in string/en/space/ship_names if there is no other at the end: chassis, model, side, how heavy, how far away a bolt hits it, strength
 WEAK = (750, (55, 90), 36, 0.75, 60, (15, 45), 0.035)
-LEADER = (1000, (50, 80), 38, 0.75, 250, (60, 150), 0.035)
+# The aces of the fourth missions: a pilot of modest skill in the first ship wins about two times of three (docs/SPACE.md, "Missions").
+LEADER = (2000, (110, 170), 40, 0.8, 250, (60, 150), 0.03)
 # Whom a new pilot meets around a freighter or an ace, in a ship that has only what his trainer gave him.
 CADET_SHIP = (420, (32, 52), 34, 0.7, 45, (10, 30), 0.045)
 SHIPS = {
@@ -154,23 +156,23 @@ def waves(one, other=None):
 
 SERIES = [
     series("tatooine", "rebel", "1", "3", "2", "2", "4", [(TIE, 3)], [TIE, "imp_tie_fighter_tier2", VETERAN, "cadet_tie_fighter_tier1"], "reb_freightermedium_tier1",
-           waves("cadet_tie_fighter_tier1", "cadet_tie_bomber_tier1"), VETERAN, [("cadet_tie_fighter_tier1", 1)]),
+           waves("cadet_tie_fighter_tier1", "cadet_tie_bomber_tier1"), VETERAN, [("cadet_tie_fighter_tier1", 2)]),
     series("naboo", "rebel", "1", "2", "3", "3", "4", [(TIE, 3)], [TIE, "imp_tie_fighter_tier2", VETERAN, "cadet_tie_fighter_tier1"], "reb_freightermedium_tier1",
-           waves("cadet_tie_fighter_tier1", "cadet_tie_bomber_tier1"), VETERAN, [("cadet_tie_fighter_tier1", 1)]),
+           waves("cadet_tie_fighter_tier1", "cadet_tie_bomber_tier1"), VETERAN, [("cadet_tie_fighter_tier1", 2)]),
     series("corellia", "rebel", "1", "2", "3", "3", "4", [(TIE, 3)], [TIE, "imp_tie_fighter_tier2", VETERAN, "cadet_tie_fighter_tier1"], "reb_freightermedium_tier1",
-           waves("cadet_tie_fighter_tier1", "cadet_tie_bomber_tier1"), VETERAN, [("cadet_tie_fighter_tier1", 1)]),
+           waves("cadet_tie_fighter_tier1", "cadet_tie_bomber_tier1"), VETERAN, [("cadet_tie_fighter_tier1", 2)]),
     series("tatooine", "imperial", "1", "2", "3", "3", "4", [(RAIDER, 3)], [RAIDER, "bestine_pirate_leader_tier2", "cadet_raider_tier1"], "imp_freighterheavy_tatooine_tier1",
-           waves("cadet_raider_tier1"), "bestine_pirate_leader_tier2", [("cadet_raider_tier1", 1)]),
+           waves("cadet_raider_tier1"), "bestine_pirate_leader_tier2", [("cadet_raider_tier1", 2)]),
     series("naboo", "imperial", "1", "2", "3", "3", "4", [(XWING, 2)], [CADET, XWING, "reb_xwing_tier2", "reb_xwing_leader_tier2", "cadet_xwing_tier1"], "imp_freighterheavy_e62_tier1",
-           waves("cadet_z95_tier1", "cadet_xwing_tier1"), "reb_xwing_leader_tier2", [("cadet_xwing_tier1", 1)]),
+           waves("cadet_z95_tier1", "cadet_xwing_tier1"), "reb_xwing_leader_tier2", [("cadet_xwing_tier1", 2)]),
     series("corellia", "imperial", "1", "2", None, "3", "4", [(XWING, 2)], [CADET, XWING, "reb_xwing_tier2", "reb_xwing_leader_tier2", "cadet_xwing_tier1"], "imp_freightermedium_explosives_tier1",
-           waves("cadet_z95_tier1"), "reb_bwing_prototype_tier2", [("cadet_xwing_tier1", 1)]),
+           waves("cadet_z95_tier1"), "reb_bwing_prototype_tier2", [("cadet_xwing_tier1", 2)]),
     series("tatooine", "privateer", "1", "2", "3", "3", "tier1_4a", [(SUN, 3)], [SUN, SUNBOMBER, "blacksun_ace_s04_tier2", "cadet_blacksun_fighter_tier1"], "smuggler_freightermedium_tier1",
-           waves("cadet_blacksun_fighter_tier1"), "blacksun_ace_s04_tier2", [("cadet_blacksun_fighter_tier1", 1)]),
+           waves("cadet_blacksun_fighter_tier1"), "blacksun_ace_s04_tier2", [("cadet_blacksun_fighter_tier1", 2)]),
     series("naboo", "privateer", "1", "2", "3", "3", "tier1_4a", [(SUN, 3)], [SUN, SUNBOMBER, "blacksun_ace_s04_tier2", "cadet_blacksun_fighter_tier1"], "freightermedium_tier1",
-           waves("cadet_blacksun_fighter_tier1", "cadet_blacksun_bomber_tier1"), "blacksun_ace_s04_tier2", [("cadet_blacksun_fighter_tier1", 1)]),
+           waves("cadet_blacksun_fighter_tier1", "cadet_blacksun_bomber_tier1"), "blacksun_ace_s04_tier2", [("cadet_blacksun_fighter_tier1", 2)]),
     series("corellia", "privateer", "1", "2", "3", "3", "tier1_4a", [(SUN, 3)], [SUN, SUNBOMBER, "blacksun_ace_s04_tier2", "cadet_blacksun_fighter_tier1"], "freighterheavy_tier1",
-           waves("cadet_blacksun_fighter_tier1"), "hidden_daggers_eliminator_tier2", [("cadet_hidden_dagger_tier1", 1)]),
+           waves("cadet_blacksun_fighter_tier1"), "hidden_daggers_eliminator_tier2", [("cadet_hidden_dagger_tier1", 2)]),
 ]
 
 CREDITS, FACTION, EXPERIENCE = (100, 200, 500, 1000), (25, 50, 50, 75), (250, 500, 1000, 1500)
@@ -189,6 +191,9 @@ WORDS += ["%s_%d" % (w, i) for w in ("reason", "panic", "goodbye", "taunt", "tha
 
 
 FREIGHTER_WORDS = ("hello", "shields_depleted", "hull_half")
+# the later trainers add to these: lines that name who speaks before a colon; kinds that have another name in the client's files
+NAME_THEMSELVES = set()
+KIND_NAMES = {"destroy_surpriseattack": "ambush"}
 
 
 class Places:
@@ -237,20 +242,22 @@ class Missions:
         """'more': the values of further columns of space_missions."""
         path = "%s/%s" % (kind, name)
         words = dict(stf.read(os.path.join(self.folder, "string/en/spacequest", path + ".stf")))
-        speaks = "%TO" in words.get("quest_update", "")
+        # a duty can have both, then the first of them speaks
+        speaker = next((w for w in ("quest_update", "duty_update") if "%TO" in words.get(w, "")), None) if kind.endswith("_duty") else "quest_update"
+        speaks = "%TO" in words.get(speaker, "")
         has = []
         for w in WORDS:
             line = words.get(w, "").strip()
-            if line and (w != "quest_update" or speaks):
+            if line and (w not in ("quest_update", "duty_update") or (speaks and w == speaker)):
                 # one that doesn't say who speaks
-                named = "<" in line or w[:6] == "quest_" or w[:-1] in ("reason_", "panic_", "goodbye_", "thanks_") or w in FREIGHTER_WORDS
-                has.append(w if named or not speaks or w[:-1] == "taunt_" else w + "*")
+                named = "<" in line or w[:6] == "quest_" or w[:-1] in ("reason_", "panic_", "goodbye_", "thanks_", "capture_phase_1_", "capture_phase_2_", "rescue_phase_1_", "rescue_phase_2_") or w in FREIGHTER_WORDS or (
+                    w in NAME_THEMSELVES and re.match(r"[^:<]{3,40}: ", line) is not None)
+                has.append(w if named or not speaks or w[:-1] in ("taunt_", "dd_boss_taunt_") or w == speaker else w + "*")
         if kind == "patrol":
             wanted = sum(1 for w in has if w[:12] == "quest_patrol") or len(where)
             where = where[:wanted]
         quest = "spacequest/" + path
-        kinds = dict(destroy_surpriseattack="ambush")
-        self.rows.append("(%s)" % ", ".join([text(quest), text(kinds.get(kind, kind)), text(zone), text(then and "spacequest/" + then), text("spacequest/" + again), str(goal), str(attackers),
+        self.rows.append("(%s)" % ", ".join([text(quest), text(KIND_NAMES.get(kind, kind)), text(zone), text(then and "spacequest/" + then), text("spacequest/" + again), str(goal), str(attackers),
                                              str(pause), text(" ".join(prey)), text(" ".join(has)), *(str(m) if isinstance(m, int) else text(m) for m in more)]))
         self.points.extend("(%s, %d, %d, %d, %d)" % (text(quest), i + 1, *p) for i, p in enumerate(where))
         self.called.extend("(%s, %d, %s, %s, %d)" % (text(quest), wave, text(role), text(kit), count) for wave, role, kit, count in there)
@@ -280,12 +287,16 @@ class Missions:
             for n, (kind, what, family, item, amount, group, chosen) in enumerate(brings):
                 bundle += chosen
                 lines.append("(%d, %d, %d, %s, %s, %d, %d, %d, %d, %d, %d)" % (ids[q], step, n, text(kind), text(what), family, item, amount, group, chosen, bundle if chosen else 0))
-        print("INSERT INTO quest_rewards (quest_id, step, place, kind, what, item_family, item_type, amount, one_of, chosen, bundle) VALUES\n  %s;\n" % ",\n  ".join(lines))
+        if lines:
+            print("INSERT INTO quest_rewards (quest_id, step, place, kind, what, item_family, item_type, amount, one_of, chosen, bundle) VALUES\n  %s;\n" % ",\n  ".join(lines))
         mine = "mission IN (%s)" % ", ".join(text(m) for m in self.missions)
         for table, names, rows, which in (("space_missions", ", ".join(("mission, kind, zone, next, again, goal, attackers, pause_seconds, prey, words", *columns)), self.rows, mine),
                                           ("space_mission_points", "mission, number, x, y, z", self.points, mine), ("space_mission_ships", "mission, wave, role, kit, ships", self.called, mine),
                                           ("pilot_missions", ", ".join(("trainer, number, quest, first, report", *given)), self.given, "trainer IN (%s)" % ", ".join(map(str, self.trainers)))):
-            print("DELETE FROM %s WHERE %s;\nINSERT INTO %s (%s) VALUES\n  %s;\n" % (table, which, table, names, ",\n  ".join(rows)))
+            if rows or self.trainers:
+                print("DELETE FROM %s WHERE %s;" % (table, which))
+            if rows:
+                print("INSERT INTO %s (%s) VALUES\n  %s;\n" % (table, names, ",\n  ".join(rows)))
 
 
 def missions(folder):
@@ -594,7 +605,20 @@ USE swganh;
     write_talk(talk, numbers, BUSY)
 
 
+def aces(folder):
+    print("""-- The fourth missions of the first trainers were too easy: a scripted pilot of modest skill in the first ship won every one of them. Their aces are stronger, and have two
+-- guards (docs/SPACE.md, "Missions"). 310 and 311 have the same for new databases. Written by tools/reference/pilot_missions_sql.py: edit that, not this.
+--
+-- Needs migration 311. Safe to run twice.
+USE swganh;
+""")
+    write_ships(folder, {kit: ship for kit, ship in SHIPS.items() if ship[5] is LEADER})
+    for s in SERIES:
+        for kit, count in s["guards"]:
+            print("UPDATE space_mission_ships SET ships = %d WHERE mission = %s AND role = 'guard' AND kit = %s;" % (count, text("spacequest/assassinate/" + s["kill"]), text(kit)))
+
+
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[2] not in ("ships", "missions", "talks"):
+    if len(sys.argv) != 3 or sys.argv[2] not in ("ships", "missions", "talks", "aces"):
         sys.exit(__doc__)
     globals()[sys.argv[2]](sys.argv[1])

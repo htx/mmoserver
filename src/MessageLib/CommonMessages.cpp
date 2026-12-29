@@ -80,7 +80,7 @@ using ::common::OutOfBand;
 //
 // create function, used for all objects
 //
-bool MessageLib::sendCreateObjectByCRC(Object* object,const PlayerObject* const targetObject,bool player) const
+bool MessageLib::sendCreateObjectByCRC(Object* object,const PlayerObject* const targetObject,bool player,bool hyperspace) const
 {
     if(!object || !targetObject || !targetObject->isConnected())
     {
@@ -111,7 +111,7 @@ bool MessageLib::sendCreateObjectByCRC(Object* object,const PlayerObject* const 
     else
         mMessageFactory->addUint32(0x619bae21); // shared_player.iff
 
-    mMessageFactory->addUint8(0);
+    mMessageFactory->addUint8(hyperspace ? 1 : 0);
 
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetObject->getAccountId(), CR_Client, 5);
 
@@ -143,7 +143,7 @@ bool MessageLib::sendEndBaselines(uint64 objectId,const PlayerObject* const targ
 // Scene Destroy Object
 //
 //
-bool MessageLib::sendDestroyObject(uint64 objectId, PlayerObject* const targetObject) const
+bool MessageLib::sendDestroyObject(uint64 objectId, PlayerObject* const targetObject, bool hyperspace) const
 {
     if(!targetObject || !targetObject->isConnected())
     {
@@ -153,7 +153,7 @@ bool MessageLib::sendDestroyObject(uint64 objectId, PlayerObject* const targetOb
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opSceneDestroyObject);
     mMessageFactory->addUint64(objectId);
-    mMessageFactory->addUint8(0);
+    mMessageFactory->addUint8(hyperspace ? 1 : 0);
 
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetObject->getAccountId(), CR_Client, 3);
 

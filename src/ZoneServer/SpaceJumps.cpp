@@ -75,6 +75,20 @@ void SpaceManager::_loadPoints()
         }
         LOG(INFO) << "Loaded " << mPoints.size() << " hyperspace points";
     });
+    mDatabase->executeAsyncSql("SELECT name, planet_id FROM " + g + ".planet WHERE name LIKE 'space%'", [this] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        while(row && row->next())
+        {
+            mSystems[row->getString(1).c_str()] = row->getUInt(2);
+        }
+    });
+    mDatabase->executeAsyncSql("SELECT zone, side FROM " + g + ".space_stations WHERE lands_on = " + std::to_string(mZoneId) + " AND zone <> lands_on ORDER BY id", [this] (DatabaseResult* result) {
+        std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
+        while(row && row->next())
+        {
+            mEntrances.push_back(Entrance{row->getUInt(1), row->getString(2).c_str()});
+        }
+    });
 }
 
 //=============================================================================
@@ -127,21 +141,65 @@ bool SpaceManager::handleHyperspace(Object* object, Object* target, Message* mes
         return refuse(OutOfBand("shared_hyperspace", "already_at_point"));
     }
 
-    Jump& jump = flyer->jump;
-    jump = Jump();
-    jump.zone = point->second.zone;
-    jump.scene = point->second.scene;
-    jump.point = point->second.place;
     LOG(INFO) << "Player " << player->getId() << " wants to jump to " << name;
+    _beginJump(*flyer, point->second);
+    return true;
+}
+
+void SpaceManager::_beginJump(Flyer& flyer, const Point& point)
+{
+    Jump& jump = flyer.jump;
+    jump = Jump();
+    jump.zone = point.zone;
+    jump.scene = point.scene;
+    jump.point = point.place;
     if(jump.zone == mZoneId)
     {
-        jump.begunAt = now;
-        return true;
+        jump.begunAt = clockMs();
+        return;
     }
     // whether there is anybody: the connection server knows (_jumpAnswered)
     jump.asks = true;
-    gMessageLib->sendClusterZoneTransferRequestByPosition(flyer->player, glm::vec3(0), jump.zone);
+    gMessageLib->sendClusterZoneTransferRequestByPosition(flyer.player, glm::vec3(0), jump.zone);
+}
+
+// For a system that isn't on the galaxy map: somebody opens the way there for him, and his ship needs no drive.
+bool SpaceManager::openJump(PlayerObject* player, const std::string& scene, const glm::vec3& place)
+{
+    Flyer* flyer = _flownBy(player);
+    auto zone = mSystems.find(scene);
+    if(!flyer || zone == mSystems.end() || flyer->rescueAt || flyer->ejectAt || flyer->jump.zone || flyer->ship->body().disabled())
+    {
+        return false;
+    }
+    LOG(INFO) << "Player " << player->getId() << " is let through to " << scene;
+    _beginJump(*flyer, Point{zone->second, scene, place});
     return true;
+}
+
+// From a system without a station a wreck is brought to the one it has come from.
+void SpaceManager::_toEntrance(Flyer& flyer)
+{
+    const std::string side = _sideOf(flyer.player);
+    const Entrance* way = nullptr;
+    for(const Entrance& entrance : mEntrances)
+    {
+        if(!way || entrance.side == (side.empty() ? "neutral" : side)) way = &entrance;
+    }
+    _tellCrew(flyer, OutOfBand("space/space_interaction", "your_ship_esploded"));
+    _stand(flyer, flyer.ship->movement().place, common::noseOf(flyer.ship->movement().rotation));
+    if(!way)
+    {
+        _beginScene(flyer);
+        return;
+    }
+    Jump& jump = flyer.jump;
+    jump = Jump();
+    jump.zone = way->zone;
+    jump.begunAt = clockMs();
+    jump.gone = jump.asks = jump.isRescue = true;
+    _hide(flyer, false);
+    gMessageLib->sendClusterZoneTransferRequestByPosition(flyer.player, glm::vec3(0), jump.zone);
 }
 
 bool SpaceManager::handleAbortHyperspace(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties)
@@ -238,7 +296,7 @@ void SpaceManager::_jumps(uint64 now)
                 jump.exit = glm::clamp(jump.point + glm::vec3(off(), off(), off()), glm::vec3(-edge), glm::vec3(edge));
                 jump.gone = true;
                 _forEachAboard(flyer, [&jump] (Viewer& viewer) { gMessageLib->sendHyperspace(jump.scene, jump.exit, true, viewer.player); });
-                _hide(flyer);
+                _hide(flyer, true);
             }
         }
         if(!common::isThroughHyperspace(since))
@@ -256,6 +314,7 @@ void SpaceManager::_jumps(uint64 now)
         jump = Jump();
         flyer.driveReadyAt = now + kRecharge;
         _stand(flyer, exit, -exit);
+        flyer.ship->comesOut(now);
         _beginScene(flyer);
     }
 }
@@ -282,6 +341,7 @@ bool SpaceManager::_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, s
         {
             flyer->driveReadyAt = clockMs() + kRecharge;
             _stand(*flyer, flyer->ship->movement().place, common::noseOf(flyer->ship->movement().rotation));
+            flyer->ship->comesOut(flyer->told);
             _beginScene(*flyer);
         }
         _forEachAboard(*flyer, [] (Viewer& viewer) { gMessageLib->SendSystemMessage(L"Nobody answers from there: hyperspace to that system is closed at this time.", viewer.player); });
@@ -294,6 +354,11 @@ bool SpaceManager::_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, s
     }
     const common::ShipBody& body = flyer->ship->body();
     std::stringstream sql;
+    if(jump.isRescue)
+    {
+        *exitSql = "flies = " + std::to_string(zone) + ", exit_x = NULL";	// to the station there
+        return true;
+    }
     sql << "flies = " << zone << ", exit_x = " << jump.exit.x << ", exit_y = " << jump.exit.y << ", exit_z = " << jump.exit.z << ", exit_front = " << body.shield[0]
         << ", exit_back = " << body.shield[1] << ", exit_capacitor = " << body.capacitor << ", exit_turn_w = NULL";
     *exitSql = sql.str();
@@ -319,6 +384,7 @@ void SpaceManager::_comeOut(Flyer& flyer, const Exit& exit)
     }
     flyer.driveReadyAt = clockMs() + kRecharge;
     _stand(flyer, _freePlace(flyer.ship, exit.place), -exit.place);
+    flyer.ship->comesOut(flyer.told);
     mDatabase->executeAsyncSql(std::string("UPDATE ") + mDatabase->galaxy() + ".ships SET exit_x = NULL WHERE id = " + std::to_string(flyer.ship->getId()));
 }
 
@@ -364,13 +430,13 @@ void SpaceManager::_stand(Flyer& flyer, const glm::vec3& place, const glm::vec3&
 }
 
 // The others don't have his ship any more.
-void SpaceManager::_hide(Flyer& flyer)
+void SpaceManager::_hide(Flyer& flyer, bool hyperspace)
 {
     const uint64 id = flyer.ship->getId();
-    _forEachViewer([this, &flyer, id] (Viewer& viewer) {
+    _forEachViewer([this, &flyer, id, hyperspace] (Viewer& viewer) {
         if(_hostOf(viewer.player) != &flyer && viewer.knows.erase(id))
         {
-            gMessageLib->sendDestroyObject(id, viewer.player);
+            gMessageLib->sendDestroyObject(id, viewer.player, hyperspace);
         }
     });
 }

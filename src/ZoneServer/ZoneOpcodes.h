@@ -144,7 +144,9 @@ enum zone_opcodes
     opShipUpdateTransformMessage		=	0x76026FB9,
     opCreateProjectileMessage			=	0xB88AF9A5,
     opDestroyShipMessage				=	0x5C680884,
+    opTauntMessage						=	0xCA2A548B,
     opCreateMissileMessage				=	0x721CF08B,
+    opCreateNebulaLightningMessage		=	0x65F27987,
     opUpdateMissileMessage				=	0x1228CD01,	// what became of it; also: countermeasures are thrown
     opMISO								=   0x4d49534f,
     opITNO								=   0x49544e4f,

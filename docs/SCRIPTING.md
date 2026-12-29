@@ -34,7 +34,7 @@ it would put the project and everyone who hosts it at legal risk.
 | `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
-| `space/` | what space stations, the pilots' first trainers and chassis dealers answer (`docs/SPACE.md`): `Ships`, `Station` in `src/Scripting/Space.cs` | the talk, `Teach` and `FillTalk` |
+| `space/` | what space stations, the pilots' trainers, recruiters and chassis dealers answer, the missions in space and the corvettes of the Kessel system (`docs/SPACE.md`): `Ships`, `SpaceShip`, `Station` in `src/Scripting/Space.cs` | the talk, `Teach` and `FillTalk` |
 | `medicine/` | the medicine rules: what food does, how healers heal | asked for every bite and heal |
 | `dev/` | tests and tools, not for live servers: `event_logger` writes every event to the zone's log (`grep 'event:'`), `quest_tool` does quests by chat, `ship_tool` gives ships | `config_zone_scripts` |
 
@@ -106,6 +106,7 @@ false (`IsDead` true), telling it does nothing.
 | followers | `Npc.Follow(player, until)`, `Stay`, `ComeAlong`, `PartWays` ([Followers](#followers)) |
 | places | `World.ClearGround` finds one where nothing stands (`besideTowns`: also in the open ground that belongs to a town), `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used, opened (a container) or spoken to (an intercom); `FreeWay`: whether one can walk there straight |
 | speaking to an NPC | `OnTalk` for one of its own |
+| space | `CallShip`: a ship of a kit, for a mission of a player or, without one, for everybody; `SpaceShip`: fly a way, attack, call out to somebody (`Taunt`), mend, go. `Player.Ships`: what he has and flies, `Jump` to a system that isn't on the galaxy map, `Land`. `Player.DropSkills` takes skills away |
 | conversations | `Converse(number, IConversation)`, see below |
 | using an item | `OnUse(item type, ...)`; with an entry of its own in the menu also for clothes and jewelry, and for a dead player |
 | containers | `OnOpen(thing, ...)`, `OnPut`, `OnTake`: what goes into a script's container and out of it; `OnTake` also for something that lies on a corpse (`Npc.Carry`) |

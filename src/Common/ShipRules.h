@@ -49,6 +49,7 @@ enum ShipSlot
     ShipSlot_Capacitor      = 6,
     ShipSlot_Booster        = 7,
     ShipSlot_DroidInterface = 8,
+    ShipSlot_Bridge         = 9,    // only what is too big for a pilot alone has one
     ShipSlot_Weapon0        = 12,
     ShipSlot_Weapon7        = 19,
     ShipSlot_Hull           = 111,  // the ship itself, for what is hit
@@ -61,7 +62,9 @@ struct ShipPart
     uint32_t    crc = 0;        // of the name
     float armor = 0, maxArmor = 0;
     float hits = 0, maxHits = 0;
-    float energy = 0;           // what it needs of the reactor
+    float energy = 0;           // what it needs of the reactor, as it was made
+    float general = 1;          // how well it does what it does while a droid's program has changed it (Common/DroidPrograms.h)
+    float economy = 1;          // and how far it gets with its energy
     float mass = 0;
     int   weight = 10;          // how often it is hit, against the others
     bool  targetable = false;
@@ -79,6 +82,8 @@ struct ShipPart
     bool  powered = true;       // ShipBody::power
 
     bool works() const { return hits > 0 && powered; }
+    float needs() const { return energy / std::max(0.1f, economy); }
+    float shotNeeds() const { return shotEnergy / std::max(0.1f, economy); }
     bool isGun() const { return ordnance == NoOrdnance && maxDamage > 0; }
     // How well it does what it is for: half as well just before it breaks as when it is whole.
     float performance() const { return !works() ? 0 : maxHits > 0 ? 0.5f + 0.5f * std::min(1.0f, hits / maxHits) : 1; }
@@ -97,7 +102,24 @@ struct ShipBody
     bool  boosts = false;                               // it burns
     float commandSpeed = 0;                             // the droid interface's
     float maxMass = 0;                                  // what the parts may weigh together
+    bool  capital = false;                              // too big to break as a whole: only when every part that can be aimed at is destroyed
     std::map<int, ShipPart> parts;                      // by slot
+
+    // What a pilot's command does to it for a while (Common/PilotCommands.h).
+    struct Strain
+    {
+        float reactor = 1, speed = 1, shields = 1, capacitor = 1;   // how much more of it there is, how much faster it comes back
+        float thrift = 1;                               // how far the engine gets with its energy
+        bool  noWeapons = false, noShields = false;     // they have no energy
+        bool  down = false;                             // nothing works
+    } strain;
+
+    // a part's share, with what a pilot's command does to it, as the client is told it
+    float generalOf(int slot, const ShipPart& p) const { return p.general * (slot == ShipSlot_Engine ? strain.speed : slot == ShipSlot_Reactor ? strain.reactor : 1); }
+    float economyOf(int slot, const ShipPart& p) const { return p.economy * (slot == ShipSlot_Engine ? strain.thrift : 1); }
+
+    float mostCapacitor() const { const ShipPart* p = part(ShipSlot_Capacitor); return maxCapacitor * (p ? p->general : 1); }
+    float reactorOutput() const { const ShipPart* p = part(ShipSlot_Reactor); return reactor * (p ? p->general : 1) * strain.reactor; }
 
     ShipPart* part(int slot)
     {
@@ -105,6 +127,13 @@ struct ShipBody
         return it == parts.end() ? nullptr : &it->second;
     }
     const ShipPart* part(int slot) const { return const_cast<ShipBody*>(this)->part(slot); }
+
+    // Whether there is something left of it, also if it has no energy.
+    bool holds(int slot) const
+    {
+        const ShipPart* p = part(slot);
+        return p && p->hits > 0;
+    }
 
     bool works(int slot) const
     {
@@ -118,13 +147,16 @@ struct ShipBody
     {
         static const int order[] = {ShipSlot_Engine, ShipSlot_Shield, ShipSlot_Shield2, ShipSlot_Capacitor, ShipSlot_Weapon0, ShipSlot_Weapon0 + 1, ShipSlot_Weapon0 + 2,
                                     ShipSlot_Weapon0 + 3, ShipSlot_Weapon0 + 4, ShipSlot_Weapon0 + 5, ShipSlot_Weapon0 + 6, ShipSlot_Weapon7, ShipSlot_DroidInterface, ShipSlot_Booster};
-        float left = reactor;
+        float left = strain.down ? -1 : reactorOutput();
+        if (ShipPart* p = part(ShipSlot_Reactor)) p->powered = !strain.down;
         for (int slot : order)
         {
             if (ShipPart* p = part(slot))
             {
-                p->powered = p->energy <= left;
-                left -= p->powered ? p->energy : 0;
+                const float needs = p->needs() / (slot == ShipSlot_Engine ? strain.thrift : 1);
+                p->powered = needs <= left && !(strain.noWeapons && slot >= ShipSlot_Weapon0 && slot <= ShipSlot_Weapon7) &&
+                             !(strain.noShields && (slot == ShipSlot_Shield || slot == ShipSlot_Shield2));
+                left -= p->powered ? needs : 0;
             }
         }
     }
@@ -209,7 +241,7 @@ inline std::vector<ShipHitEffect> hitShip(ShipBody* ship, const ShipPart& weapon
 
     // which part: the one aimed at while there is something left of it
     int slot = ShipSlot_Hull;
-    if (aimedAt != ShipSlot_None && ship->works(aimedAt))
+    if (aimedAt != ShipSlot_None && ship->holds(aimedAt))
     {
         slot = aimedAt;
     }
@@ -219,12 +251,12 @@ inline std::vector<ShipHitEffect> hitShip(ShipBody* ship, const ShipPart& weapon
         int all = 0;
         for (const auto& p : ship->parts)
         {
-            if (p.second.works()) all += p.second.weight;
+            if (p.second.hits > 0) all += p.second.weight;
         }
         float at = chance * 2 * all;
         for (const auto& p : ship->parts)
         {
-            if (!p.second.works()) continue;
+            if (p.second.hits <= 0) continue;
             if ((at -= p.second.weight) < 0)
             {
                 slot = p.first;
@@ -236,6 +268,21 @@ inline std::vector<ShipHitEffect> hitShip(ShipBody* ship, const ShipPart& weapon
     {
         take(&part->armor, part->maxArmor, 1, ShipHitEffect::Part, slot);
         take(&part->hits, part->maxHits, 1, ShipHitEffect::Part, slot);
+    }
+    if (ship->capital)
+    {
+        // its hull shows what is left of the parts
+        float left = 0, all = 0;
+        for (const auto& p : ship->parts)
+        {
+            if (!p.second.targetable) continue;
+            left += p.second.hits;
+            all += p.second.maxHits;
+        }
+        const float before = ship->hull;
+        ship->hull = std::min(before, all > 0 ? ship->maxHull * left / all : 0);
+        if (ship->hull < before) effects.push_back(ShipHitEffect{ShipHitEffect::Hull, ShipSlot_Hull, ship->hull / ship->maxHull, before / ship->maxHull});
+        return effects;
     }
     // More than the part could take goes through it.
     take(&ship->hull, ship->maxHull, 1, ShipHitEffect::Hull, ShipSlot_Hull);
@@ -251,7 +298,7 @@ inline bool rechargeShip(ShipBody* ship, float seconds)
     const bool powered = ship->works(ShipSlot_Reactor);
     if (powered && generator && generator->works())
     {
-        float energy = ship->shieldRecharge * generator->performance() * seconds;
+        float energy = ship->shieldRecharge * ship->strain.shields * generator->performance() * seconds;
         for (int side = 0; side < 2; ++side)
         {
             const float room = ship->maxShield[side] - ship->shield[side];
@@ -267,9 +314,9 @@ inline bool rechargeShip(ShipBody* ship, float seconds)
         }
     }
     const ShipPart* capacitor = ship->part(ShipSlot_Capacitor);
-    if (powered && capacitor && capacitor->works() && ship->capacitor < ship->maxCapacitor)
+    if (powered && capacitor && capacitor->works() && ship->capacitor < ship->mostCapacitor() && ship->strain.capacitor > 0)
     {
-        ship->capacitor = std::min(ship->maxCapacitor, ship->capacitor + ship->capacitorRecharge * capacitor->performance() * seconds);
+        ship->capacitor = std::min(ship->mostCapacitor(), ship->capacitor + ship->capacitorRecharge * capacitor->general * ship->strain.capacitor * capacitor->performance() * seconds);
         changed = true;
     }
     if (powered && ship->works(ShipSlot_Booster) && !ship->boosts && ship->booster < ship->maxBooster)
@@ -327,7 +374,7 @@ inline void mendShip(ShipBody* ship, float share)
         mend(&p.second.armor, p.second.maxArmor);
     }
     // it stands at the station meanwhile
-    ship->capacitor = ship->maxCapacitor;
+    ship->capacitor = ship->mostCapacitor();
     ship->shield[0] = ship->maxShield[0];
     ship->shield[1] = ship->maxShield[1];
     ship->booster = ship->maxBooster;
@@ -342,7 +389,7 @@ inline void rescueShip(ShipBody* ship)
         p.second.hits = std::max(p.second.hits, p.second.maxHits * 0.5f);
     }
     ship->shield[0] = ship->shield[1] = 0;
-    ship->capacitor = ship->maxCapacitor;
+    ship->capacitor = ship->mostCapacitor();
     ship->booster = ship->maxBooster;
     ship->boosts = false;
 }

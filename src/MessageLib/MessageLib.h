@@ -115,9 +115,12 @@ enum ShipChange
     ShipChange_Damage,
     ShipChange_Switched,	// what of its parts works and is on: the booster
     ShipChange_Wings,
+    ShipChange_ShieldsMost,
     // only for its owner
     ShipChange_Capacitor,
     ShipChange_Booster,		// its energy
+    ShipChange_Tuning,		// how well its parts do what they do, and what they need for it (docs/SPACE_DROIDS.md)
+    ShipChange_Droid,
     ShipChange_Ammunition
 };
 
@@ -211,7 +214,7 @@ public:
     bool				sendEquippedItems(PlayerObject* srcObject,PlayerObject* targetObject);
 
     // common messages, commonmessages.cpp
-    bool				sendCreateObjectByCRC(Object* object,const PlayerObject* const targetObject,bool player) const;
+    bool				sendCreateObjectByCRC(Object* object,const PlayerObject* const targetObject,bool player,bool hyperspace = false) const;	// 'hyperspace': a ship that comes out of it
     bool				sendContainmentMessage(uint64 objectId,uint64 parentId,uint32 linkType,const PlayerObject* const targetObject) const;
     bool				sendContainmentMessage_InRange(uint64 objectId,uint64 parentId,uint32 linkType,PlayerObject* targetObject);
     bool				sendContainmentMessage_InRange(uint64 objectId,uint64 parentId,uint32 linkType,CreatureObject* targetObject);
@@ -220,11 +223,11 @@ public:
     bool				sendOpenedContainer(uint64 objectId, PlayerObject* targetObject);
     bool				sendPostureMessage(CreatureObject* creatureObject,PlayerObject* targetObject);
     bool				sendEndBaselines(uint64 objectId,const PlayerObject* const targetObject) const;
-    bool				sendDestroyObject(uint64 objectId, PlayerObject* const targetObject) const;
+    bool				sendDestroyObject(uint64 objectId, PlayerObject* const targetObject, bool hyperspace = false) const;	// ... or goes into it
 
     // ships, ShipMessages.cpp
     // 'rooms' of a ship that has some: they come before it is complete.
-    void				sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, PlayerObject* target, bool owner, const std::vector<CellObject*>& rooms = {});
+    void				sendCreateShip(ShipObject* ship, uint64 containerId, uint32 slot, PlayerObject* target, bool owner, const std::vector<CellObject*>& rooms = {}, bool hyperspace = false);
     void				sendShipChange(ShipObject* ship, ShipChange what, const PlayerObject* target) const;
     void				sendShipPart(const ShipObject* ship, int slot, const PlayerObject* target) const;
     void				sendShipPlaces(uint64 terminalId, const std::string& here, const std::vector<std::pair<uint64, std::string>>& ships, const PlayerObject* target) const;
@@ -237,10 +240,14 @@ public:
     void				sendShipMovement(const common::ShipMovement& movement, const PlayerObject* target) const;
     void				sendShipBolt(const common::ShipBolt& bolt, const PlayerObject* target) const;
     void				sendShipHit(uint64 shipId, const common::ShipHitEffect& effect, const glm::vec3& from, const PlayerObject* target) const;
+    void				sendShipDamage(uint64 shipId, uint64 attacker, const glm::vec3& place, float damage, const PlayerObject* target) const;
+    void				sendNebulaLightning(uint16 number, uint32 nebula, uint32 begins, uint32 ends, const glm::vec3& from, const glm::vec3& to, const PlayerObject* target) const;
+    void				sendLightningHit(uint64 shipId, uint16 number, bool back, float damage, const PlayerObject* target) const;
     void				sendMissile(uint32 id, uint64 shooter, uint64 at, const glm::vec3& from, const glm::vec3& to, uint32 seconds, const common::ShipPart& launcher, int weapon, int aimedAt, const PlayerObject* target) const;
     void				sendMissileEnd(uint32 id, uint64 shipId, uint32 countermeasure, ShipMissileEnd what, const PlayerObject* target) const;
+    void				sendTaunt(uint64 shipId, const common::OutOfBand& words, uint32 looks, const PlayerObject* target) const;
     void				sendDestroyShip(uint64 shipId, const PlayerObject* target) const;
-    void				sendShipStatus(uint64 shipId, uint32 status, const PlayerObject* target) const;
+    void				sendShipStatus(uint64 shipId, uint32 status, const PlayerObject* target, const std::string& side = "") const;
     void				sendPlace(uint64 objectId, uint32 counter, const glm::quat& rotation, const glm::vec3& place, const PlayerObject* target) const;
 
     bool				sendDestroyObject(uint64 objectId, CreatureObject* const owner) const;

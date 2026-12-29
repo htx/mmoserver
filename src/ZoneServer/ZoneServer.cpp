@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ZoneServer.h"
 #include "DroidManager.h"
+#include "PilotDroids.h"
 
 #include "Utils/logger.h"
 
@@ -310,6 +311,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     JunkManager::Init(mDatabase);
     VendorManager::Init(mDatabase);
     DroidManager::Init(mDatabase);
+    gPilotDroids->setDatabase(mDatabase);
     SlicingManager::Init(mDatabase);
     AttachmentManager::Init(mDatabase);
     LearnedSchematics::Init(mDatabase);

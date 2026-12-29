@@ -32,7 +32,8 @@ test pass needs, including Rebel and Imperial faction standing.
 others' pilots' skills go), and has all their ships, up to eight. They come with
 parts in every place, loaded launchers and enough power, and stand at the
 nearest starport; the starship terminal there launches them. Parts of ten
-levels, missiles, chaff and repair kits are in the same menu.
+levels, missiles, chaff, repair kits, a flight computer and empty memory chips
+are in the same menu.
 
 Please use it: a report about a Master Rifleman's special attack is worth
 more than a fortnight's grinding to get there.

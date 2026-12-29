@@ -49,6 +49,7 @@ enum ItemFamily
     ItemFamily_FireWork					= 19,
     ItemFamily_Deed						= 15,
     ItemFamily_Dice						= 16,
+    ItemFamily_DroidPart				= 17,
     ItemFamily_Medicine					= 22,
     ItemFamily_Mission					= 23,
     ItemFamily_Powerup					= 24,

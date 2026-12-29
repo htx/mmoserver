@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <set>
 #include "OCCommonHandlers.h"
 #include "AnalysisTool.h"
+#include "PilotDroids.h"
 #include "DroidManager.h"
 #include "AttachmentManager.h"
 #include "Bank.h"
@@ -1429,6 +1430,11 @@ void ObjectController::_handleGetAttributesBatch(uint64 targetId,Message* messag
             if(data != NULL)
             {
                 data->sendAttributes(playerObject);
+                continue;
+            }
+
+            if(gPilotDroids->sendProgramAttributes(playerObject, itemId))
+            {
                 continue;
             }
 

@@ -210,9 +210,9 @@ void SpaceManager::_fireMissile(Flyer& flyer, PlayerObject* player, int slot, in
     {
         return refuse("wpn_fire_fail_missile_self");
     }
-    // players don't hit each other yet
     ShipObject* target = _shipById(ship->target());
-    if(!target || target->pilot())
+    const Flyer* his = target && target->pilot() ? _flyer(target->pilot()) : nullptr;
+    if(!target || (target->pilot() && !(his && _mayFight(flyer, *his))))
     {
         return refuse("wpn_fire_fail_missile_target");
     }
@@ -311,7 +311,8 @@ void SpaceManager::_missiles(uint64 now)
             continue;
         }
         ShipObject* target = _shipById(missile.target);
-        if(!target || !common::missileArrives(missile.kind, missile.from, target->movement().place, target->radius()))
+        const Flyer* his = target && target->pilot() ? _flyer(target->pilot()) : nullptr;
+        if(!target || (missile.player && target->pilot() && !(his && _canBeHitBy(*his, missile.shooter))) || !common::missileArrives(missile.kind, missile.from, target->movement().place, target->radius()))
         {
             _missileEnds(missile, 0, 0, ShipMissileEnd_Lost);
             continue;

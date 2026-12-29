@@ -104,12 +104,18 @@ public:
     // in space: its number in the zone, for the short messages
     uint16              number() const { return mNumber; }
     void                setNumber(uint16 number) { mNumber = number; }
+    // When it has come out of hyperspace (Utils/clockMs): whoever is told of it right then sees how. 0: it came another way.
+    uint64              cameOutAt() const { return mCameOutAt; }
+    void                comesOut(uint64 now) { mCameOutAt = now; }
     common::ShipMovement&   movement() { return mMovement; }
     PlayerObject*       pilot() const { return mPilot; }
     void                setPilot(PlayerObject* pilot) { mPilot = pilot; }
     uint64              target() const { return mTarget; }
     void                setTarget(uint64 target, uint32 slot) { mTarget = target; mTargetSlot = slot; }
     uint32              targetSlot() const { return mTargetSlot; }
+    // the flight computer or astromech that is in it: a device in its owner's datapad (docs/SPACE_DROIDS.md); 0: none
+    uint64              droid() const { return mDroid; }
+    void                setDroid(uint64 device) { mDroid = device; }
 
     // who speaks for it: a station's
     NPCObject*          voice() const { return mVoice.get(); }
@@ -129,9 +135,11 @@ private:
     float               mTurnShare = common::shipTurnShare(0);
     mutable std::map<std::pair<uint8, uint16>, uint32>  mChanges;
     uint16              mNumber = 0;
+    uint64              mCameOutAt = 0;
     common::ShipMovement mMovement;
     PlayerObject*       mPilot = nullptr;
     uint64              mTarget = 0;
+    uint64              mDroid = 0;
     uint32              mTargetSlot = common::ShipSlot_None;
     std::unique_ptr<NPCObject>  mVoice;
 };

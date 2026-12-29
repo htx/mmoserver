@@ -62,13 +62,17 @@ void Furniture::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
 
 //=============================================================================
-// Make the custom radial for sit and examine of an item
+// Make the custom radial for sit and examine of an item. A chest is opened, too, whoever may (_handleOpenContainer).
 
 void Furniture::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
     uint8 count = 1;
     RadialMenu* radial	= new RadialMenu();
 
+    if(getCapacity())
+    {
+        radial->addItem(count++,0,radId_itemOpen,radAction_Default,"");
+    }
     radial->addItem(count++,0,radId_examine,radAction_ObjCallback,"");
     RadialMenuPtr radialPtr(radial);
     mRadialMenu = radialPtr;

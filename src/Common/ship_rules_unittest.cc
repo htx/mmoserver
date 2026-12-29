@@ -122,6 +122,45 @@ TEST(ShipRulesTest, HalfOfTheRestHitsTheHull)
     EXPECT_NEAR(50, hull, 1);
 }
 
+// Without energy a part does nothing, but it is still there to be hit.
+TEST(ShipRulesTest, APartWithoutEnergyCanBeAimedAt)
+{
+    ShipBody s = Fighter();
+    s.shield[0] = 0;
+    s.part(ShipSlot_ArmorFront)->armor = 0;
+    s.part(ShipSlot_Engine)->powered = false;
+    hitShip(&s, Blaster(), 45, false, ShipSlot_Engine, 0.99f);
+    EXPECT_FLOAT_EQ(25, s.part(ShipSlot_Engine)->hits);
+}
+
+// A corvette is hit where one aims, and only gone with the last part that can be aimed at.
+TEST(ShipRulesTest, ACapitalShipBreaksPartByPart)
+{
+    ShipBody s;
+    s.capital = true;
+    s.hull = s.maxHull = 1000;
+    for (int slot : {int(ShipSlot_Reactor), int(ShipSlot_Bridge), ShipSlot_Weapon0 + 1})
+    {
+        ShipPart p;
+        p.hits = p.maxHits = 100;
+        p.targetable = true;
+        s.parts[slot] = p;
+    }
+    s.parts[ShipSlot_Shield2].hits = s.parts[ShipSlot_Shield2].maxHits = 100;    // can't be aimed at: it doesn't count
+
+    auto effects = hitShip(&s, Blaster(), 5000, false, ShipSlot_Reactor, 0.5f);
+    EXPECT_FLOAT_EQ(0, s.part(ShipSlot_Reactor)->hits);
+    EXPECT_NEAR(667, s.hull, 1);
+    EXPECT_EQ(ShipHitEffect::Hull, effects.back().what);
+    EXPECT_TRUE(s.disabled());
+
+    hitShip(&s, Blaster(), 5000, false, ShipSlot_Weapon0 + 1, 0.5f);
+    hitShip(&s, Blaster(), 60, false, ShipSlot_Bridge, 0.5f);
+    EXPECT_FALSE(s.destroyed());
+    hitShip(&s, Blaster(), 60, false, ShipSlot_Bridge, 0.5f);
+    EXPECT_TRUE(s.destroyed());
+}
+
 TEST(ShipRulesTest, ItIsDestroyedWithoutHull)
 {
     ShipBody s = Fighter();

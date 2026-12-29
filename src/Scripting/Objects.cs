@@ -167,6 +167,9 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>Teaches a skill for nothing; false if the player has it, or lacks what it needs.</summary>
     /// <param name="paid">For the experience that the skill costs; the script sees to it that there is so much.</param>
     public bool Teach(string skill, bool paid = false) => Zone.Call("player_teach", Id, skill, paid).Yes;
+
+    /// <summary>Takes all skills away whose names begin so; how many they were.</summary>
+    public int DropSkills(string beginning) => Zone.Call("player_drop_skills", Id, beginning).Int;
     public int SkillPointsLeft => Zone.Call("player_skill_points", Id).Int;
 
     public Performance? Performing => Zone.Call("player_performing", Id).Text is { Length: > 0 } what

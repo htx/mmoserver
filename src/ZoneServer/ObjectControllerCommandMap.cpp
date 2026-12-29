@@ -587,6 +587,28 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     command_map_.insert(std::make_pair(opOCAbortHyperspace, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleAbortHyperspace(object, target, message, properties);
     }));
+    for(const char* command : {"associatedroidcontroldevicewithship", "unassociatedroidcontroldevicewithship"})
+    {
+        command_map_.insert(std::make_pair(BString(command).getCrc(), [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+            return gSpaceManager->handleAssociate(object, target, message);
+        }));
+    }
+    command_map_.insert(std::make_pair(BString("droid").getCrc(), [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleDroid(object, message);
+    }));
+    for(const common::PilotCommand& command : common::pilotCommands())
+    {
+        command_map_.insert(std::make_pair(BString(command.name).getCrc(), [&command] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+            return gSpaceManager->handlePilotCommand(object, target, command);
+        }));
+    }
+    // "taunt", in space (ObjectController::enqueueCommandMessage)
+    command_map_.insert(std::make_pair(opOCSpaceTaunt, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleTaunt(object, target, message);
+    }));
+    command_map_.insert(std::make_pair(BString("togglecombattaunts").getCrc(), [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleToggleTaunts(object);
+    }));
     for(const char* command : {"inspect", "dock", "undock"})
     {
         command_map_.insert(std::make_pair(BString(command).getCrc(), [command] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
@@ -610,6 +632,9 @@ void ObjectControllerCommandMap::RegisterCppHooks_()
     }));
     command_map_.insert(std::make_pair(opOCCloseWings, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleWings(object, false);
+    }));
+    command_map_.insert(std::make_pair(BString("repairshipcomponentinslot").getCrc(), [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
+        return gSpaceManager->handleMend(object, target, message);
     }));
     command_map_.insert(std::make_pair(opOCUninstallShipComponent, [] (Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties) {
         return gSpaceManager->handleUninstall(object, target, message, properties);

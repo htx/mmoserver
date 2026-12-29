@@ -8,6 +8,13 @@ internal sealed class Hold(ulong ship, string what, bool canBeTaken) : IDisposab
     public bool WasInspected { get; set; }
     public bool IsTaken { get; set; }
 
+    /// <summary>It waits for a pilot to dock with it (<see cref="Cargo.Meet"/>): it needn't be disabled, and what goes from one to the other is the mission's to say.</summary>
+    public bool IsOpen { get; init; }
+
+    /// <summary>He is at it, and he was, to the end.</summary>
+    public bool IsDocking { get; set; }
+    public bool WasDocked { get; set; }
+
     public void Dispose() => Cargo.Unload(ship);
 }
 
@@ -29,6 +36,7 @@ public sealed class Cargo : Script
     private readonly Dictionary<ulong, ulong> mDocked = [];     // players, and with what
 
     internal static Hold Load(SpaceShip ship, string what, bool canBeTaken) => mHolds[ship.Id] = new Hold(ship.Id, what, canBeTaken);
+    internal static Hold Meet(SpaceShip ship) => mHolds[ship.Id] = new Hold(ship.Id, "nothing", false) { IsOpen = true };
     internal static void Unload(ulong ship) => mHolds.Remove(ship);
 
     protected override Task Run()
@@ -102,8 +110,9 @@ public sealed class Cargo : Script
             Tell(player, "not_in_suub");
             return;
         }
+        Hold? open = mHolds.GetValueOrDefault(target) is { IsOpen: true } waiting ? waiting : null;
         string? why = Target(target) == null ? "target_required" : mDocked.ContainsKey(player.Id) ? "dock_already" : mDocked.ContainsValue(target) ? "dock_target_already"
-            : player.Ships.DistanceTo(target) > DockFrom ? "dock_too_far" : !new SpaceShip(target).IsCrippled ? "transfer_not_disabled" : null;
+            : player.Ships.DistanceTo(target) > DockFrom ? "dock_too_far" : open == null && !new SpaceShip(target).IsCrippled ? "transfer_not_disabled" : null;
         if (why != null)
         {
             Tell(player, why);
@@ -117,7 +126,15 @@ public sealed class Cargo : Script
         {
             Tell(player, "dock_achieved");
             Tell(player, "transferring");
+            if (open != null)
+            {
+                open.IsDocking = true;
+            }
             there = await Stays(player, ship, mTransfers);
+        }
+        if (open != null)
+        {
+            open.IsDocking = false;
         }
         if (!there)
         {
@@ -129,7 +146,11 @@ public sealed class Cargo : Script
             return;
         }
         mDocked.Remove(player.Id);
-        if (mHolds.GetValueOrDefault(target) is { CanBeTaken: true, IsTaken: false } hold)
+        if (open != null)
+        {
+            open.WasDocked = true;
+        }
+        else if (mHolds.GetValueOrDefault(target) is { CanBeTaken: true, IsTaken: false } hold)
         {
             hold.WasInspected = true;
             hold.IsTaken = true;

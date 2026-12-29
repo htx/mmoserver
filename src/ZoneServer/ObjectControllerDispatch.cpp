@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "RadialEnums.h"
 #include "ScriptEngine/ScriptEngine.h"
 #include "ScriptedItem.h"
+#include "PilotDroids.h"
 #include "SpaceManager.h"
 #include "WorldManager.h"
 #include "CraftingManager.h"
@@ -188,6 +189,14 @@ void ObjectControllerDispatch::_dispatchMessage(Message* message, DispatchClient
                 ObjController->handleSecureTradeInvitation(objId,message);
             }
             break;
+
+            case opDroidProgramming:
+                message->getUint32();	// ticks
+                if(PlayerObject* player = dynamic_cast<PlayerObject*>(object))
+                {
+                    gPilotDroids->handleProgramming(player, message);
+                }
+                break;
 
             default:
                 DLOG(INFO) << "ObjectControllerDispatch: Unhandled Cmd(0x00000023) " << subOp2;

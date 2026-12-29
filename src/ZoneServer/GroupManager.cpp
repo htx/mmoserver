@@ -54,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/MissionObject.h"
 #include "ZoneServer/ObjectFactory.h"
 #include "ZoneServer/PlayerObject.h"
+#include "ZoneServer/SpaceManager.h"
 #include "ZoneServer/SkillEnums.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/UIManager.h"
@@ -542,7 +543,7 @@ void GroupManager::_processIsmGroupInviteInRangeRequest(Message *message, Dispat
         return;
     }
 
-    if (glm::distance(sender->getWorldPosition(), target->getWorldPosition()) < 90)
+    if (gSpaceManager->inSpace() ? gSpaceManager->canSee(sender, target) : glm::distance(sender->getWorldPosition(), target->getWorldPosition()) < 90)
     {
         gMessageLib->sendIsmGroupInviteInRangeResponse(sender, target, true);
     }

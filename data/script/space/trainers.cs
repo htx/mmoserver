@@ -17,18 +17,21 @@ public sealed class Trainers : Script, IConversation
 
     // Of each of the first four that begins with an errand: what he says when one is back, still there?, and back.
     private const int FirstErrand = 50, PagesOfErrand = 3, StillThere = 1, BackFromThere = 2;
-    private const int FifthMission = 62;
+    private const int FifthMission = 62, SendsOn = 62;
 
-    private const int Meet = 170, Sign = 171, WhereIsTheShip = 172, Accept = 173, Report = 174, Learn = 175, Fly = 183;
+    // Duties (duties.cs): which would you like, and what he says to each
+    private const int Duties = 76, FirstDuty = 77, MostDuties = 4;
 
-    // What a skill costs, by the trainer's tier.
-    private static readonly int[] mCosts = [0, 7500, 60000, 200000];
+    private const int Meet = 170, Sign = 171, WhereIsTheShip = 172, Accept = 173, Report = 174, Learn = 175, Fly = 183, AskDuty = 189, TakeDuty = 190;
+
+    // What a skill costs, by the trainer's tier. The third ones teach one for each mission and want nothing for it.
+    private static readonly int[] mCosts = [0, 7500, 60000, 0, 1000000];
     private const string Experience = "space_combat_general";
 
     private static readonly string[] mFirstSkills = ["pilot_rebel_navy_novice", "pilot_imperial_navy_novice", "pilot_neutral_novice"];
     private static readonly string[] mBranches = ["starships", "weapons", "procedures", "droid"];
 
-    private sealed record Trainer(string Side, string Skill, string Kit, int Tier, ulong After, int Teaches)
+    private sealed record Trainer(string Side, string Skill, string Kit, int Tier, ulong After, int Teaches, ulong ComesFrom)
     {
         public int Cost => mCosts[Tier];
 
@@ -38,16 +41,22 @@ public sealed class Trainers : Script, IConversation
     }
 
     private readonly Dictionary<ulong, Trainer> mTrainers = [];
+    private readonly Dictionary<(ulong Trainer, int Number), string> mDuties = [];
     private MissionBook mBook = new();
 
     protected override async Task Run()
     {
         mBook = await MissionBook.Read();
-        foreach (Row row in await Db.Query($"SELECT npc, conversation, side, skill, kit, tier, after, teaches FROM {Db.Table("pilot_trainers")}"))
+        foreach (Row row in await Db.Query($"SELECT npc, conversation, side, skill, kit, tier, after, teaches, sends_on FROM {Db.Table("pilot_trainers")}"))
         {
-            mTrainers[row.Id(0)] = new Trainer(row.Text(2), row.Text(3), row.Text(4), row.Int(5), row.Id(6), row.Int(7));
+            mTrainers[row.Id(0)] = new Trainer(row.Text(2), row.Text(3), row.Text(4), row.Int(5), row.Id(6), row.Int(7), row.Id(8));
             Converse(row.Int(1), this);
         }
+        foreach (Row row in await Db.Query($"SELECT trainer, number, mission FROM {Db.Table("pilot_duties")}"))
+        {
+            mDuties[(row.Id(0), row.Int(1))] = row.Text(2);
+        }
+        On("quests_loaded", e => mBook.EndDuties(new Player(e.Subject)));   // whoever has landed
     }
 
     public int Greeting(Player player, Npc npc) => Greeting(player, npc, false);
@@ -72,7 +81,7 @@ public sealed class Trainers : Script, IConversation
             return Busy;
         }
         // one of the others of his side has him under his wing, or he isn't so far
-        if (mBook.Assignments.Any(a => mTrainers.TryGetValue(a.Trainer, out Trainer? other) && other.Side == trainer.Side && other.Tier == trainer.Tier && a.Quest.Of(player) != null
+        if (mBook.Assignments.Any(a => mTrainers.TryGetValue(a.Trainer, out Trainer? other) && other.Side == trainer.Side && other.Tier == trainer.Tier && HasBegun(player, a)
                                        && FirstOf(a.Trainer) != FirstOf(npc.Id))
             || (trainer.After != 0 && !IsThrough(player, trainer.After)))
         {
@@ -82,7 +91,7 @@ public sealed class Trainers : Script, IConversation
         int learned = trainer.Learned(player);
         Assignment? assignment = Current(player, npc);
         // he presents himself until his first mission is taken
-        if (!met && trainer.After != 0 && assignment is { Number: 1 } && assignment.Quest.Of(player) == null)
+        if (!met && trainer.After != 0 && assignment is { Number: 1 } && !HasBegun(player, assignment))
         {
             return New;
         }
@@ -110,8 +119,16 @@ public sealed class Trainers : Script, IConversation
             }
         }
 
-        return mBook.Assignments.Any(a => mTrainers.TryGetValue(a.Trainer, out Trainer? next) && next.After == npc.Id && a.Quest.Of(player) != null) ? Away : Transfer;
+        // his pilots come back from another trainer, and he knows where they go now
+        if (trainer.ComesFrom != 0 && IsThrough(player, trainer.ComesFrom))
+        {
+            return SendsOn;
+        }
+        return mBook.Assignments.Any(a => mTrainers.TryGetValue(a.Trainer, out Trainer? next) && next.After == npc.Id && HasBegun(player, a)) ? Away : Transfer;
     }
+
+    // What a pilot who has retired (recruiters.cs) had done before doesn't count.
+    private static bool HasBegun(Player player, Assignment assignment) => assignment.Quest.Of(player) is { State: not QuestState.Abandoned };
 
     // Before a mission one has some of the tier's skills, after the last all that this trainer teaches.
     private static bool IsToLearn(Player player, Trainer trainer, Assignment? assignment) =>
@@ -127,7 +144,14 @@ public sealed class Trainers : Script, IConversation
     // The one with whom his line of trainers begins.
     private ulong FirstOf(ulong trainer) => mTrainers.TryGetValue(trainer, out Trainer? his) && his.After != 0 ? FirstOf(his.After) : trainer;
 
-    public bool Offers(Player player, Npc npc, int answer) =>
+    public bool Offers(Player player, Npc npc, int answer) => answer switch
+    {
+        AskDuty => mDuties.ContainsKey((npc.Id, 1)),
+        >= TakeDuty and < TakeDuty + MostDuties => mDuties.ContainsKey((npc.Id, answer - TakeDuty + 1)),
+        _ => Teaches(player, npc, answer)
+    };
+
+    private bool Teaches(Player player, Npc npc, int answer) =>
         answer is < Learn or >= Learn + 4 || !mTrainers.TryGetValue(npc.Id, out Trainer? trainer) || !player.HasSkill(trainer.SkillOf(answer - Learn));
 
     public int Answered(Player player, Npc npc, int answer, int page)
@@ -160,8 +184,12 @@ public sealed class Trainers : Script, IConversation
                 {
                     return 0;
                 }
+                mBook.EndDuties(player, true);
                 _ = Begin(player, assignment);
                 return page;
+
+            case >= TakeDuty and < TakeDuty + MostDuties:
+                return Take(player, npc, trainer, answer - TakeDuty + 1) ? page : 0;
 
             case Fly:
                 if (Current(player, npc) is not { } told || told.StageOf(player) != Stage.Told)
@@ -181,6 +209,9 @@ public sealed class Trainers : Script, IConversation
                 return page;
         }
     }
+
+    private bool Take(Player player, Npc npc, Trainer trainer, int number) =>
+        player.HasSkill(trainer.Skill) && mDuties.TryGetValue((npc.Id, number), out string? name) && mBook.TakeDuty(player, name);
 
     // The first of his missions that isn't done.
     private Assignment? Current(Player player, Npc npc) =>

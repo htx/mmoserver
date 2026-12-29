@@ -27,7 +27,28 @@ internal enum MissionKind
     Recovery,
 
     /// <summary>The pilot holds a place for a while.</summary>
-    Survival
+    Survival,
+
+    /// <summary>He docks with a ship and then with another one, which gets what the first gave him (flights.cs).</summary>
+    Delivery,
+
+    /// <summary>The same without the first: he has it already.</summary>
+    Bring,
+
+    /// <summary>A ship that can't fly any more: he docks with it, and flies with it to the end of its way.</summary>
+    Rescue,
+
+    /// <summary>Ships of his side and of the other meet, and he helps his.</summary>
+    Battle,
+
+    /// <summary>
+    /// Duties (duties.cs), which go on until the pilot has had enough: wave after wave, one ship after the other to be brought home, to be captured, to be
+    /// rescued. Each time it gets a bit harder.
+    /// </summary>
+    DestroyDuty,
+    EscortDuty,
+    RecoveryDuty,
+    RescueDuty
 }
 
 /// <summary>A ship of a mission (space_mission_ships); the wave of an escort's attackers, or the place of those to destroy.</summary>
@@ -46,6 +67,17 @@ internal sealed class Mission(Row row)
     public TimeSpan Pause { get; } = TimeSpan.FromSeconds(row.Number(7));
     public string Cargo { get; } = row.Text(10);
     public TimeSpan Lasts { get; } = TimeSpan.FromSeconds(row.Number(11));
+
+    /// <summary>A delivery that ends in another system: from this step of the journal on it goes on there.</summary>
+    public string ToZone { get; } = row.Text(12);
+    public const int Delivers = 4;
+
+    /// <summary>A duty: credits for each ship destroyed, or for each that is brought home; and how many waves there are at a place, or on the way.</summary>
+    public int Pay { get; } = row.Int(13);
+    public int Waves { get; } = row.Int(14);
+    public bool IsDuty => Kind >= MissionKind.DestroyDuty;
+
+    public string ZoneAt(int step) => ToZone != "" && step >= Delivers ? ToZone : Zone;
     public string[] Prey { get; } = row.Text(8).Split(' ', StringSplitOptions.RemoveEmptyEntries);
     private readonly HashSet<string> mWords = [.. row.Text(9).Split(' ', StringSplitOptions.RemoveEmptyEntries)];
 
@@ -59,7 +91,8 @@ internal sealed class Mission(Row row)
     public bool Has(string key) => mWords.Contains(key) || mWords.Contains(key + "*");
 
     /// <summary>Some of the client's texts don't say who speaks: another text of the file does it for them.</summary>
-    public bool NeedsSpeaker(string key) => mWords.Contains(key + "*") && Has("quest_update");
+    public string Speaker { get; } = row.Text(9).Split(' ').Contains("quest_update") ? "quest_update" : "duty_update";
+    public bool NeedsSpeaker(string key) => mWords.Contains(key + "*") && Has(Speaker);
 }
 
 /// <summary>
@@ -92,7 +125,7 @@ internal sealed class MissionBook
     public static async Task<MissionBook> Read()
     {
         MissionBook book = new();
-        foreach (Row row in await Db.Query($"SELECT mission, kind, zone, next, again, goal, attackers, pause_seconds, prey, words, cargo, seconds FROM {Db.Table("space_missions")}"))
+        foreach (Row row in await Db.Query($"SELECT mission, kind, zone, next, again, goal, attackers, pause_seconds, prey, words, cargo, seconds, to_zone, pay, waves FROM {Db.Table("space_missions")}"))
         {
             book.Missions[row.Text(0)] = new Mission(row);
         }
@@ -116,12 +149,90 @@ internal sealed class MissionBook
         return book;
     }
 
-    /// <summary>The missions of an assignment in their order.</summary>
-    public IEnumerable<Mission> Of(Assignment assignment)
+    /// <summary>The missions of an assignment: those after each other, and those that come in their place when one is lost.</summary>
+    public IReadOnlyList<Mission> Of(Assignment assignment)
     {
-        for (string name = assignment.First; Missions.TryGetValue(name, out Mission? mission); name = mission.Next)
+        List<Mission> all = [];
+        void Add(string name)
         {
-            yield return mission;
+            for (; Missions.TryGetValue(name, out Mission? mission) && !all.Contains(mission); name = mission.Next)
+            {
+                all.Add(mission);
+                if (mission.Again != mission.Name)
+                {
+                    Add(mission.Again);
+                }
+            }
+        }
+        Add(assignment.First);
+        return all;
+    }
+
+    /// <summary>The one whose turn it is, by what he has done since he took the assignment. Null: he has done all.</summary>
+    public Mission? NextOf(Assignment assignment, Player player)
+    {
+        DateTimeOffset since = assignment.Quest.Of(player)!.TakenAt;
+        HashSet<Mission> been = [];
+        for (string name = assignment.First; Missions.TryGetValue(name, out Mission? mission);)
+        {
+            been.Add(mission);
+            QuestState state = mission.Quest.Of(player) is { } log && log.FinishedAt >= since ? log.State : QuestState.None;
+            if (state == QuestState.Failed && Missions.TryGetValue(mission.Again, out Mission? other) && !been.Contains(other))
+            {
+                name = mission.Again;
+            }
+            else if (state == QuestState.Done)
+            {
+                name = mission.Next;
+            }
+            else
+            {
+                return mission;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>The duties a pilot has taken.</summary>
+    public IEnumerable<Mission> Duties(Player player) => Missions.Values.Where(m => m.IsDuty && m.Quest.StepOf(player) > 0);
+
+    /// <summary>A duty ends where the pilot leaves the system: by landing, a jump or the escape pod ("You can return to the ground at any time").</summary>
+    public void EndDuties(Player player, bool all = false)
+    {
+        foreach (Mission duty in Duties(player).Where(d => all || (d.Quest.StepOf(player) >= d.Work && d.Zone != World.Planet)).ToArray())
+        {
+            _ = duty.Quest.Abandon(player);
+            Flight.Wipe(player, duty);
+            player.Tell(new Message("space/quest", "duty_aborted") { OtherKey = (duty.Name, "title") });
+        }
+    }
+
+    /// <summary>He has an assignment: no duty beside it.</summary>
+    public bool IsBusy(Player player) => Assignments.Any(a => a.StageOf(player) != Stage.None);
+
+    /// <summary>One duty at a time; the one he has ends with it.</summary>
+    public bool TakeDuty(Player player, string name)
+    {
+        if (!Missions.TryGetValue(name, out Mission? duty) || IsBusy(player))
+        {
+            return false;
+        }
+        if (duty.Quest.StepOf(player) > 0)
+        {
+            player.Tell(new Message("space/quest", "duty_already"));
+            return true;
+        }
+        EndDuties(player, true);
+        _ = Start(player, duty);
+        return true;
+    }
+
+    private static async Task Start(Player player, Mission duty)
+    {
+        if (await duty.Quest.Start(player))
+        {
+            player.Tell(new Message("space/quest", "duty_received") { OtherKey = (duty.Name, "title") });
+            player.Play("sound/music_mission_accepted.snd");
         }
     }
 
@@ -166,19 +277,19 @@ public sealed class Missions : Script
 
     private void Begin(Player player, bool here = false)
     {
+        mBook.EndDuties(player);
         // The next one couldn't be given: the pilot had left, or the zone was stopped.
         foreach (Assignment assignment in mBook.Assignments.Where(a => a.StageOf(player) == Stage.AtWork))
         {
-            Mission[] missions = [.. mBook.Of(assignment)];
-            if (missions.Length > 0 && missions[0].Zone == World.Planet && missions.All(m => m.Quest.StepOf(player) == 0))
+            IReadOnlyList<Mission> missions = mBook.Of(assignment);
+            if (missions.Count > 0 && missions[0].Zone == World.Planet && missions.All(m => m.Quest.StepOf(player) == 0))
             {
-                DateTimeOffset since = assignment.Quest.Of(player)!.TakenAt;
-                Mission? next = missions.FirstOrDefault(m => m.Quest.Of(player) is not { State: QuestState.Done } done || done.FinishedAt < since);
+                Mission? next = mBook.NextOf(assignment, player);
                 _ = next != null ? next.Quest.Start(player) : assignment.Quest.Advance(player, assignment.StepOf(Stage.Back));
             }
         }
 
-        foreach (Mission mission in mBook.Missions.Values.Where(m => m.Zone == World.Planet && m.Quest.StepOf(player) > 0))
+        foreach (Mission mission in mBook.Missions.Values.Where(m => m.Quest.StepOf(player) is > 0 and int step && m.ZoneAt(step) == World.Planet))
         {
             if (!mFlights.TryGetValue(player.Id, out List<Flight>? flights))
             {
@@ -249,9 +360,17 @@ public sealed class Missions : Script
         {
             await Delay(mAgainAfter);
         }
-        if (mBook.OfPlayer(player, mission) != null && mBook.Missions.TryGetValue(mission.Again, out Mission? again))
+        else if (mission.IsDuty)
         {
-            if (mission.Kind != MissionKind.Patrol)     // there it is what is said before the next one
+            return;     // he has had enough of it
+        }
+        if ((mission.IsDuty || mBook.OfPlayer(player, mission) != null) && mBook.Missions.TryGetValue(mission.Again, out Mission? again))
+        {
+            if (again != mission && mission.Has("split_quest_alert_fail"))
+            {
+                flight.Say("split_quest_alert_fail");
+            }
+            else if (mission.Next == "")     // else it is what is said before the next one
             {
                 flight.Say("split_quest_alert");
             }
@@ -286,6 +405,13 @@ internal abstract class Flight(Player player, Mission mission, Missions missions
         MissionKind.Inspect => new InspectFlight(player, mission, missions),
         MissionKind.Recovery => new RecoveryFlight(player, mission, missions),
         MissionKind.Survival => new SurvivalFlight(player, mission, missions),
+        MissionKind.Delivery or MissionKind.Bring => new DeliveryFlight(player, mission, missions),
+        MissionKind.Rescue => new RescueFlight(player, mission, missions),
+        MissionKind.Battle => new BattleFlight(player, mission, missions),
+        MissionKind.DestroyDuty => new DestroyDuty(player, mission, missions),
+        MissionKind.EscortDuty => new EscortDuty(player, mission, missions),
+        MissionKind.RecoveryDuty => new RecoveryDuty(player, mission, missions),
+        MissionKind.RescueDuty => new RescueDuty(player, mission, missions),
         _ => new AssassinationFlight(player, mission, missions)
     };
 
@@ -307,12 +433,12 @@ internal abstract class Flight(Player player, Mission mission, Missions missions
         {
             await Mission.Quest.Advance(Player, Mission.Work);
         }
-        Tell(TakenHere ? "quest_received" : "quest_in_progress", "title");
+        Tell(TakenHere ? "quest_received" : Mission.IsDuty ? "duty_received" : "quest_in_progress", "title");
         if (TakenHere)
         {
             Player.Play("sound/music_mission_accepted.snd");
         }
-        Wipe();
+        Wipe(Player, Mission);
         bool won = await Fly();
         await missions.Over(this, won);
     }
@@ -332,22 +458,25 @@ internal abstract class Flight(Player player, Mission mission, Missions missions
     }
 
     // Those of a time before, when the pilot left in the middle.
-    private void Wipe()
+    public static void Wipe(Player player, Mission mission)
     {
-        string[] names = Mission.Kind switch
+        string[] names = mission.Kind switch
         {
-            MissionKind.Patrol => [.. Enumerable.Range(0, Mission.Points.Count).Select(i => PatrolFlight.NameOf(Mission, i))],
-            MissionKind.Destroy => ["quest_destroy_t"],
-            MissionKind.Escort => ["quest_rendezvous_t"],
+            MissionKind.Patrol => [.. Enumerable.Range(0, mission.Points.Count).Select(i => PatrolFlight.NameOf(mission, i))],
+            MissionKind.Destroy or MissionKind.DestroyDuty => ["quest_destroy_t"],
+            MissionKind.Escort or MissionKind.EscortDuty => ["quest_rendezvous_t"],
             MissionKind.Assassinate => ["quest_target_t"],
             MissionKind.Inspect => ["quest_inspect_t"],
-            MissionKind.Recovery => ["quest_disable_t"],
+            MissionKind.Recovery or MissionKind.RecoveryDuty => ["quest_disable_t"],
             MissionKind.Survival => ["quest_reachpoint_t"],
+            MissionKind.Delivery or MissionKind.Bring => ["quest_rendezvous1_t", "quest_rendezvous2_t"],
+            MissionKind.Rescue or MissionKind.RescueDuty => ["quest_dock_t"],
+            MissionKind.Battle => ["quest_findbattle_t"],
             _ => []
         };
         foreach (string name in names)
         {
-            Player.RemoveWaypoint($"@{File}:{name}");
+            player.RemoveWaypoint($"@{mission.Name}:{name}");
         }
     }
 
@@ -395,11 +524,21 @@ internal abstract class Flight(Player player, Mission mission, Missions missions
     {
         if (Mission.NeedsSpeaker(key))
         {
-            Player.Tell(new Message(File, "quest_update") { OtherKey = (File, key), Number = number });
+            Player.Tell(new Message(File, Mission.Speaker) { OtherKey = (File, key), Number = number });
         }
         else if (Mission.Has(key))
         {
             Player.Tell(new Message(File, key) { Number = number });
+        }
+    }
+
+    /// <summary>The first of them that is there calls out to him, if the client has words for it.</summary>
+    protected void Threaten(IEnumerable<SpaceShip> ships, string key = "taunt")
+    {
+        key = OneOf(key);
+        if (Mission.Has(key))
+        {
+            ships.FirstOrDefault(s => s.Exists)?.Taunt(Player, File, key);
         }
     }
 
@@ -432,8 +571,20 @@ internal abstract class Flight(Player player, Mission mission, Missions missions
                 }
             }
         }
+        mCalled.RemoveAll(s => !s.Exists);
+        mCalled.AddRange(called);
         return called;
     }
+
+    /// <summary>All who are there because of this mission.</summary>
+    protected void SendAway()
+    {
+        mCalled.ForEach(s => s.Destroy());
+        mCalled.Clear();
+        Clear();
+    }
+
+    private readonly List<SpaceShip> mCalled = [];
 
     /// <summary>Whether he has had a hand in it: he himself, or somebody of his group.</summary>
     protected bool IsHis(ScriptEvent ship)
@@ -555,15 +706,19 @@ internal abstract class WardFlight(Player player, Mission mission, Missions miss
 {
     private const float From = 1000, TooFar = 2000;
 
-    /// <summary>To the end of the mission's points; the waves come one after the other, the next a while after one is defeated.</summary>
-    protected async Task<bool> Accompany(SpaceShip ward)
+    /// <summary>What a mission's waves are, the first one first.</summary>
+    protected IReadOnlyList<MissionShip[]> MissionWaves =>
+        [.. Enumerable.Range(1, Mission.Ships.Max(s => s.Wave)).Select(n => Mission.Ships.Where(s => s.Wave == n).ToArray())];
+
+    /// <summary>To the end of the way; the waves come one after the other, the next a while after one is defeated.</summary>
+    protected async Task<bool> Accompany(SpaceShip ward, IEnumerable<Vector3> way, IReadOnlyList<MissionShip[]> comes)
     {
         bool arrived = false;
         using IDisposable arrives = On("ship_arrived", _ => { arrived = true; }, ward.Id);
-        ward.Fly(1, Mission.Points.Skip(1));
+        ward.Fly(1, way.Skip(1));
 
         List<SpaceShip> wave = [];
-        int waves = 0, last = Mission.Ships.Max(s => s.Wave), away = 0;
+        int waves = 0, last = comes.Count, away = 0;
         TimeSpan next = World.Time + Mission.Pause;
         bool shields = false, hull = false, attacked = false;
         while (!arrived)
@@ -599,10 +754,10 @@ internal abstract class WardFlight(Player player, Mission mission, Missions miss
             {
                 waves++;
                 attacked = true;
-                wave = Call(Mission.Ships.Where(s => s.Wave == waves), ward.Position + Somewhere() * From, ward.Position);
+                wave = Call(comes[waves - 1], ward.Position + Somewhere() * From, ward.Position);
                 wave.ForEach(s => s.Attack(ward));
                 Say("attack_notify");
-                Say(OneOf("taunt"));
+                Threaten(wave);
                 Speak(OneOf("panic"));
             }
 
@@ -614,6 +769,7 @@ internal abstract class WardFlight(Player player, Mission mission, Missions miss
             if (away >= 40)
             {
                 Update("escort_abandoned");
+                wave.ForEach(s => s.Destroy());
                 return false;
             }
         }
@@ -631,23 +787,25 @@ internal abstract class WardFlight(Player player, Mission mission, Missions miss
     }
 }
 
-internal sealed class EscortFlight(Player player, Mission mission, Missions missions) : WardFlight(player, mission, missions)
+internal class EscortFlight(Player player, Mission mission, Missions missions) : WardFlight(player, mission, missions)
 {
     private const int Escorting = 3;
     private const float Near = 400;
 
-    protected override async Task<bool> Fly()
+    protected override Task<bool> Fly() => Escort(Mission.Points, MissionWaves);
+
+    protected async Task<bool> Escort(IReadOnlyList<Vector3> way, IReadOnlyList<MissionShip[]> comes)
     {
         Say("found_loc");
-        Mark("quest_rendezvous_t", Mission.Points[0]);
+        Mark("quest_rendezvous_t", way[0]);
         Update("escort_new_waypoint");
-        await Reach(Mission.Points[0], Near);
+        await Reach(way[0], Near);
         Unmark("quest_rendezvous_t");
         Update("escort_waypoint_arrived");
         Say("arrived_at_loc");
         await Delay(TimeSpan.FromSeconds(4));
 
-        Vector3 meets = Mission.Points[0], first = Mission.Points[1];
+        Vector3 meets = way[0], first = way[1];
         if (Call(Mission.Ships.Where(s => s.Role == "ward"), meets - Vector3.Normalize(first - meets) * 500, first, true) is not [SpaceShip ward, ..])
         {
             LogError($"{Mission.Name} has nobody to escort");
@@ -657,8 +815,9 @@ internal sealed class EscortFlight(Player player, Mission mission, Missions miss
         await Delay(TimeSpan.FromSeconds(4));
         Speak(Mission.Has("hello") ? "hello" : OneOf("reason"));
         await Mission.Quest.Advance(Player, Escorting);
-        if (!await Accompany(ward))
+        if (!await Accompany(ward, way, comes))
         {
+            ward.Destroy();
             return false;
         }
         Speak(OneOf("goodbye"));
@@ -668,23 +827,25 @@ internal sealed class EscortFlight(Player player, Mission mission, Missions miss
     }
 }
 
-internal sealed class RecoveryFlight(Player player, Mission mission, Missions missions) : WardFlight(player, mission, missions)
+internal class RecoveryFlight(Player player, Mission mission, Missions missions) : WardFlight(player, mission, missions)
 {
     private const int Capturing = 3, Escorting = 4;
     private const float Attacked = 1100, Near = 350;
 
-    protected override async Task<bool> Fly()
+    protected override Task<bool> Fly() => Capture(Mission.Points, Mission.Ships.Where(s => s.Role == "guard"), MissionWaves);
+
+    protected async Task<bool> Capture(IReadOnlyList<Vector3> way, IEnumerable<MissionShip> guard, IReadOnlyList<MissionShip[]> comes)
     {
         Say("arrival_phase_1");
         await Delay(TimeSpan.FromSeconds(8));
         // they go round and round between the points until somebody comes
-        Vector3[] round = [.. Mission.Points];
+        Vector3[] round = [.. way];
         if (Call(Mission.Ships.Where(s => s.Role == "target"), round[0], round[1]) is not [SpaceShip target, ..])
         {
             LogError($"{Mission.Name} has nobody to capture");
             return false;
         }
-        List<SpaceShip> guards = Call(Mission.Ships.Where(s => s.Role == "guard"), round[0] + new Vector3(0, 150, 0), round[1]);
+        List<SpaceShip> guards = Call(guard, round[0] + new Vector3(0, 150, 0), round[1]);
         int at = 1, left = guards.Count, minutes = 0;
         bool turns = false, attacks = false, complained = false;
         using IDisposable arrives = On("ship_arrived", _ => { turns = true; }, target.Id);
@@ -763,7 +924,7 @@ internal sealed class RecoveryFlight(Player player, Mission mission, Missions mi
             {
                 if (done == Math.Floor(most * phase / 4))
                 {
-                    Speak($"capture_phase_{phase}");
+                    Speak(Mission.Has($"capture_phase_{phase}_1") ? OneOf($"capture_phase_{phase}") : $"capture_phase_{phase}");
                 }
             }
         }
@@ -772,8 +933,9 @@ internal sealed class RecoveryFlight(Player player, Mission mission, Missions mi
         Update("capture_complete");
         await Mission.Quest.Advance(Player, Escorting);
         guards.ForEach(g => g.Destroy());
-        if (!await Accompany(target))
+        if (!await Accompany(target, way, comes))
         {
+            target.Destroy();
             return false;
         }
         Say("complete");
@@ -991,7 +1153,7 @@ internal sealed class AssassinationFlight(Player player, Mission mission, Missio
                 attacks = true;
                 away = 0;
                 Log($"{Mission.Name}: the target attacks");
-                Say(OneOf("taunt"));
+                Threaten([target]);
                 target.Attack(Player);
                 guards.ForEach(g => g.Attack(Player));
             }

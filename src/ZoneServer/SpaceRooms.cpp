@@ -39,6 +39,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "SkillManager.h"
 #include "ObjectControllerOpcodes.h"
 #include "PlayerObject.h"
+#include "ShipComponent.h"
 #include "ShipObject.h"
 #include "ShipRooms.h"
 #include "SpatialIndexManager.h"
@@ -67,6 +68,8 @@ const uint64 kStepsOff = 4000;
 const float kLadder = 1.2f;
 // So many things a ship holds, those in chests counted ("still hold a maximum of 75 items on board").
 const uint32 kMostThings = 75;
+// item_types.id of the loot box (migration 342)
+const uint32 kLootBox = 9113;
 // So near to the terminal somebody has to be who comes along.
 const float kComesAlong = 64.0f;
 
@@ -76,12 +79,6 @@ OutOfBand sayName(const char* key, const std::string& name) { return OutOfBand("
 
 const uint64 kSeatStates = common::shipSeatState(common::ShipSeat_Fighter) | common::shipSeatState(common::ShipSeat_Operations) | common::shipSeatState(common::ShipSeat_UpperTurret)
     | common::shipSeatState(common::ShipSeat_Pilot) | common::shipSeatState(common::ShipSeat_None);
-
-void setSeatState(PlayerObject* player, uint32 seat)
-{
-    player->states.toggleActionOff(static_cast<CreatureState>(kSeatStates));
-    player->states.toggleActionOn(static_cast<CreatureState>(common::shipSeatState(seat)));
-}
 
 // What the client calls the place of a part.
 std::string slotName(int slot)
@@ -163,6 +160,11 @@ const SpaceManager::Plan* SpaceManager::_planOf(const ShipObject* ship) const
     return it == mPlans.end() || it->second.rooms.empty() || !it->second.find(common::ShipFixture_Pilot) ? nullptr : &it->second;
 }
 
+size_t SpaceManager::_guestRoom(const ShipObject* ship) const
+{
+    return _planOf(ship) ? SIZE_MAX : mTurrets.count({ship->chassis(), common::kFighterTurret}) ? 1 : 0;
+}
+
 //=============================================================================
 //
 // Who is where
@@ -227,7 +229,7 @@ uint32 SpaceManager::_seatOf(const PlayerObject* player)
     const Flyer* flyer = _hostOf(player);
     if(flyer && !flyer->rooms)
     {
-        return common::ShipSeat_Fighter;
+        return flyer->player == player ? common::ShipSeat_Fighter : common::ShipSeat_FighterGunner;
     }
     if(flyer)
     {
@@ -341,6 +343,14 @@ void SpaceManager::_makeRooms(Flyer& flyer)
         gWorldManager->addObject(cell, true);
         flyer.rooms->cells.push_back(cell);
     }
+    if(plan->find(common::ShipFixture_LootBox))
+    {
+        if(DatabaseResult* result = mDatabase->executePrepared(std::string("SELECT ") + mDatabase->galaxy() + ".sf_ShipLootBox(" + std::to_string(flyer.ship->getId()) + ", ?)", {flyer.ship->chassis()}))
+        {
+            if(result->getResultSet() && result->getResultSet()->next()) flyer.rooms->lootBox = result->getResultSet()->getUInt64(1);
+            mDatabase->destroyResult(result);
+        }
+    }
     for(const Plan::Fixture& one : plan->fixtures)
     {
         if(one.model.empty() || one.room < 1 || one.room > static_cast<int>(flyer.rooms->cells.size()))
@@ -406,6 +416,12 @@ ShipFixture* SpaceManager::_fixture(const Flyer& flyer, int kind) const
 // Chairs
 //
 
+void SpaceManager::_setSeatState(PlayerObject* player, uint32 seat)
+{
+    player->states.toggleActionOff(static_cast<CreatureState>(kSeatStates));
+    player->states.toggleActionOn(static_cast<CreatureState>(common::shipSeatState(seat)));
+}
+
 // He is in it from now on, and everybody aboard sees that.
 void SpaceManager::_sit(Flyer& flyer, PlayerObject* player, uint32 seat)
 {
@@ -424,7 +440,11 @@ void SpaceManager::_sit(Flyer& flyer, PlayerObject* player, uint32 seat)
         player->states.setPosture(CreaturePosture_Upright);
         player->states.setLocomotion(CreatureLocomotion_Standing);
     }
-    setSeatState(player, seat);
+    _setSeatState(player, seat);
+    if(seat == common::ShipSeat_Operations)
+    {
+        _givePrograms(flyer);
+    }
 }
 
 // Nobody is in his chair any more. A ship without a pilot stops.
@@ -436,6 +456,10 @@ void SpaceManager::_freeSeat(Flyer& flyer, PlayerObject* player)
         return;
     }
     flyer.rooms->seats.erase(seat);
+    if(seat == common::ShipSeat_Operations)
+    {
+        _setPrograms(player, nullptr);
+    }
     if(seat != common::ShipSeat_Pilot)
     {
         return;
@@ -467,7 +491,7 @@ void SpaceManager::_standIn(Flyer& flyer, PlayerObject* player, int room, const 
     player->mPosition = place;
     player->mDirection = rotation;
     player->setCurrentSpeed(0);
-    setSeatState(player, common::ShipSeat_None);
+    _setSeatState(player, common::ShipSeat_None);
 }
 
 bool SpaceManager::_leaveSeat(Flyer& flyer, PlayerObject* player)
@@ -645,15 +669,34 @@ void SpaceManager::_loadThings(Flyer& flyer)
 
 void SpaceManager::handleObjectReady(Object* object, DispatchClient* client)
 {
-    CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(object->getParentId()));
+    Object* parent = gWorldManager->getObjectById(object->getParentId());
+    if(_isLootBox(parent) && shipAround(parent))
+    {
+        // it was found just now
+        gWorldManager->addObject(object, true);
+        dynamic_cast<TangibleObject*>(parent)->addObjectSecure(object);
+        gContainerManager->createObjectToRegisteredPlayers(parent, object);
+        return;
+    }
+    CellObject* cell = dynamic_cast<CellObject*>(parent);
     if(!cell || !_flyerWithRooms(cell->getParentId()))
     {
         gWorldManager->destroyObject(object);	// the ship is gone again
         return;
     }
+    if(_isLootBox(object))
+    {
+        dynamic_cast<TangibleObject*>(object)->setStatic(true);		// it belongs to the ship
+    }
     gWorldManager->addObject(object, true);
     cell->addObjectSecure(object);
     gContainerManager->createObjectToRegisteredPlayers(cell, object);
+}
+
+bool SpaceManager::_isLootBox(Object* thing)
+{
+    const Item* item = dynamic_cast<const Item*>(thing);
+    return item && item->getItemType() == kLootBox;
 }
 
 void SpaceManager::_showThings(Flyer& flyer, PlayerObject* player)
@@ -677,6 +720,10 @@ void SpaceManager::_showThings(Flyer& flyer, PlayerObject* player)
 
 void SpaceManager::_forgetThings(Flyer& flyer, PlayerObject* player)
 {
+    if(!flyer.rooms)
+    {
+        return;
+    }
     for(CellObject* cell : flyer.rooms->cells)
     {
         if(!cell->checkRegisteredWatchers(player))
@@ -721,7 +768,7 @@ bool SpaceManager::mayArrange(PlayerObject* player, uint64 shipId)
 
 bool SpaceManager::mayMove(PlayerObject* player, Object* thing)
 {
-    if(!mayArrange(player, shipAround(thing)) || !isLoose(thing))
+    if(!mayArrange(player, shipAround(thing)) || !isLoose(thing) || _isLootBox(thing))
     {
         gMessageLib->SendSystemMessage(OutOfBand("player_structure", mayArrange(player, shipAround(thing)) ? "cant_move_item" : "admin_move_only"), player);
         return false;
@@ -751,10 +798,10 @@ bool SpaceManager::mayPutInto(PlayerObject* player, Object* container, TangibleO
         for(uint64 id : *room->getObjects())
         {
             Object* one = gWorldManager->getObjectById(id);
-            count += isLoose(one) ? 1u + one->getHeadCount() : 0u;
+            count += isLoose(one) && !_isLootBox(one) ? 1u + one->getHeadCount() : 0u;
         }
     }
-    if(count > kMostThings)
+    if(count > kMostThings && !_isLootBox(container))
     {
         return refuse("container03");		// full
     }
@@ -809,6 +856,9 @@ void SpaceManager::fixtureMenu(ShipFixture* fixture, PlayerObject* player)
         case common::ShipFixture_LiftDown:
             add(0, radId_elevatorDown, "@elevator_text:down");
             break;
+        case common::ShipFixture_Conduit:
+            add(0, radId_itemUse, "@space/space_interaction:repair");
+            break;
         case common::ShipFixture_Part:
             add(0, radId_itemUse, "@space/space_interaction:repair_single_kit");
             add(0, radId_serverMenu1, "@space/space_interaction:repair_all_kits");
@@ -849,7 +899,8 @@ void SpaceManager::useFixture(ShipFixture* fixture, PlayerObject* player, uint8 
     const bool lifts = (fixture->kind() == common::ShipFixture_LiftUp && what == radId_elevatorUp) || (fixture->kind() == common::ShipFixture_LiftDown && what == radId_elevatorDown);
     const bool ejects = fixture->kind() == common::ShipFixture_EscapePod && what == radId_itemUse;
     const bool mends = fixture->kind() == common::ShipFixture_Part && (what == radId_itemUse || what == radId_serverMenu1);
-    if(!ejects && !mends && !lifts && !(list && fixture->kind() == common::ShipFixture_Terminal))
+    const bool patches = fixture->kind() == common::ShipFixture_Conduit && what == radId_itemUse;
+    if(!ejects && !mends && !lifts && !patches && !(list && fixture->kind() == common::ShipFixture_Terminal))
     {
         return;
     }
@@ -861,6 +912,11 @@ void SpaceManager::useFixture(ShipFixture* fixture, PlayerObject* player, uint8 
     if(list)
     {
         _showList(flyer->ship, list, player);
+        return;
+    }
+    if(patches)
+    {
+        _patchConduit(*flyer, fixture, player);
         return;
     }
     if(mends)
@@ -883,31 +939,42 @@ void SpaceManager::useFixture(ShipFixture* fixture, PlayerObject* player, uint8 
 //
 // Repair kits, at the panel of a part. A charge is a point; a kit without charges is gone. The hull's panel is that of the two armour plates, too.
 //
-void SpaceManager::_mendAboard(Flyer& flyer, ShipFixture* panel, PlayerObject* player, bool all)
+void SpaceManager::_mendAboard(Flyer& flyer, ShipFixture* panel, PlayerObject* player, bool all, TangibleObject* with)
 {
-    auto tell = [player] (const OutOfBand& what) { gMessageLib->SendSystemMessage(what, player); };
-    Inventory* inventory = player->getInventory();
     common::ShipBody& body = flyer.ship->body();
-    if(!inventory || flyer.rescueAt || body.destroyed())
+    if(flyer.rescueAt || body.destroyed() || !_knowsShips(player))
     {
         return;
     }
-    bool isPilot = false;
-    for(const char* novice : {"pilot_rebel_navy_novice", "pilot_imperial_navy_novice", "pilot_neutral_novice"})
+    if(panel->slot() == common::ShipSlot_Hull && flyer.rooms->breached)
     {
-        Skill* skill = gSkillManager->getSkillByName(BString(novice));
-        isPilot = isPilot || (skill && player->checkSkill(skill->mId));
-    }
-    if(!isPilot)
-    {
-        gMessageLib->SendSystemMessage(L"Only a pilot knows what to do with this.", player);
+        _patchHull(flyer, player, with);
         return;
     }
-
     std::vector<int> slots(1, panel->slot());
     if(panel->slot() == common::ShipSlot_Hull)
     {
         slots.insert(slots.end(), {4, 5});
+    }
+    if(!_mendWithKits(player, body, slots, all, with))
+    {
+        return;
+    }
+    LOG(INFO) << "Player " << player->getId() << " mends slot " << panel->slot() << " of ship " << flyer.ship->getId();
+    body.power();
+    _changed(flyer.ship, ShipChange_Damage);
+    _changed(flyer.ship, ShipChange_Flight);
+    _saveShip(flyer.ship);
+}
+
+// What is in these slots, with one kit or with as many as it takes; with a certain one if he says so. He is told what became of it, or why nothing did.
+bool SpaceManager::_mendWithKits(PlayerObject* player, common::ShipBody& body, const std::vector<int>& slots, bool all, TangibleObject* with)
+{
+    auto tell = [player] (const OutOfBand& what) { gMessageLib->SendSystemMessage(what, player); };
+    Inventory* inventory = player->getInventory();
+    if(!inventory)
+    {
+        return false;
     }
     bool damaged = false, mended = false;
     for(int slot : slots)
@@ -930,23 +997,7 @@ void SpaceManager::_mendAboard(Flyer& flyer, ShipFixture* panel, PlayerObject* p
         damaged = true;
 
         const std::string name = isHull ? "" : slotName(slot);
-        // what is made for it first, and of those the one that is nearly used up
-        std::vector<std::tuple<bool, float, TangibleObject*>> kits;
-        for(uint64 id : *inventory->getObjects())
-        {
-            TangibleObject* kit = dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(id));
-            static const std::string kKit = "object/tangible/ship/crafted/repair/shared_repair_kit_";
-            const std::string model = kit ? kit->getModelString().getAnsi() : "";
-            if(model.compare(0, kKit.size(), kKit) == 0 && kit->hasAttribute("repaircharges") && !player->getTrade()->isOffered(kit))
-            {
-                const std::string kind = model.substr(kKit.size(), model.size() - kKit.size() - 4);
-                if(common::isKitFor(kind, slot))
-                {
-                    kits.emplace_back(kind == "ship", static_cast<float>(atof(kit->getAttribute<std::string>("repaircharges").c_str())), kit);
-                }
-            }
-        }
-        std::sort(kits.begin(), kits.end());
+        const auto kits = _kitsFor(player, slot, "", with);
         for(const auto& one : kits)
         {
             float charges = std::get<1>(one);
@@ -991,13 +1042,71 @@ void SpaceManager::_mendAboard(Flyer& flyer, ShipFixture* panel, PlayerObject* p
     if(!mended)
     {
         tell(say(damaged ? "no_kits" : "no_damage_to_repair"));
+    }
+    return mended;
+}
+
+// The window of the terminal has a button for it, too: "<ship> <slot>"; for the ship itself the number after the last slot. One kit each time.
+bool SpaceManager::handleMend(Object* object, Object* target, Message* message)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(object);
+    BString words;
+    message->getStringUnicode16(words);
+    words.convert(BSTRType_ANSI);
+    unsigned long long shipId = 0;
+    int slot = -1;
+    if(!player || mInSpace || sscanf(words.getAnsi(), "%llu %d", &shipId, &slot) != 2 || slot < 0)
+    {
+        return false;
+    }
+    slot = std::min(slot, static_cast<int>(common::ShipSlot_Hull));
+    ShipDevice* device = _shipToChange(player, target, shipId);
+    if(!device || !_mendWithKits(player, device->ship()->body(), {slot}, false))
+    {
+        return false;
+    }
+    LOG(INFO) << "Player " << player->getId() << " mends slot " << slot << " of ship " << shipId << " at a terminal";
+    device->ship()->body().power();
+    gMessageLib->sendShipChange(device->ship(), ShipChange_Damage, player);
+    _saveShip(device->ship());
+    return true;
+}
+
+// A kit is used on what he looks at: a panel or a conduit.
+void SpaceManager::useKit(RepairKit* kit, PlayerObject* player)
+{
+    auto tell = [player] (const char* key) { gMessageLib->SendSystemMessage(say(key), player); };
+    Flyer* flyer = mInSpace ? _hostOf(player) : nullptr;
+    ShipFixture* fixture = dynamic_cast<ShipFixture*>(player->getTarget());
+    if(!flyer || !flyer->rooms || flyer->isAway() || !player->getTarget())
+    {
+        tell("target_an_access_point");
         return;
     }
-    LOG(INFO) << "Player " << player->getId() << " mends slot " << panel->slot() << " of ship " << flyer.ship->getId();
-    body.power();
-    _changed(flyer.ship, ShipChange_Damage);
-    _changed(flyer.ship, ShipChange_Flight);
-    _saveShip(flyer);
+    if(!fixture || (fixture->kind() != common::ShipFixture_Part && fixture->kind() != common::ShipFixture_Conduit))
+    {
+        tell("target_not_access_point");
+        return;
+    }
+    if(_seatOf(player) != common::ShipSeat_None || player->getParentId() != fixture->getParentId() || glm::distance(player->mPosition, fixture->mPosition) > kReach)
+    {
+        tell("target_too_far");
+        return;
+    }
+    const std::string kind = kit->kind();
+    const bool isConduit = fixture->kind() == common::ShipFixture_Conduit;
+    const bool hasPlates = !isConduit && fixture->slot() == common::ShipSlot_Hull;
+    if(isConduit ? kind != "plasma_conduit" : !common::isKitFor(kind, fixture->slot()) && !(hasPlates && common::isKitFor(kind, common::ShipSlot_ArmorFront)))
+    {
+        tell("wrong_repair_kit");
+        return;
+    }
+    if(isConduit)
+    {
+        _patchConduit(*flyer, fixture, player, kit);
+        return;
+    }
+    _mendAboard(*flyer, fixture, player, false, kit);
 }
 
 //=============================================================================
@@ -1161,9 +1270,11 @@ bool SpaceManager::_isBusy(PlayerObject* player) const
 }
 
 // Those of whom he has named, that come: "launchIntoSpace <device> <how many> <id> ...".
-std::vector<uint64> SpaceManager::_whoComes(PlayerObject* player, Object* terminal, uint64 ship, const std::vector<uint64>& named)
+std::vector<uint64> SpaceManager::_whoComes(PlayerObject* player, Object* terminal, const ShipObject* itsShip, const std::vector<uint64>& named)
 {
     std::vector<uint64> come;
+    const uint64 ship = itsShip->getId();
+    const size_t room = _guestRoom(itsShip);
     for(uint64 id : named)
     {
         PlayerObject* member = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(id));
@@ -1173,7 +1284,7 @@ std::vector<uint64> SpaceManager::_whoComes(PlayerObject* player, Object* termin
         {
             continue;
         }
-        if(!member || !agreed || !member->isConnected() || !player->getGroupId() || member->getGroupId() != player->getGroupId() || member->isDead() || member->isIncapacitated()
+        if(come.size() >= room || !member || !agreed || !member->isConnected() || !player->getGroupId() || member->getGroupId() != player->getGroupId() || member->isDead() || member->isIncapacitated()
             || glm::distance(member->getWorldPosition(), terminal->getWorldPosition()) > kComesAlong || member->states.checkState(CreatureState_Combat) || _isBusy(member) || _isListed(ship, "BAN", id))
         {
             const std::string name = member ? member->getFirstName().getAnsi() : "One of your group";
@@ -1221,7 +1332,7 @@ void SpaceManager::_waiting(uint64 now)
         uint64 host = 0;
         for(const auto& flyer : mFlyers)
         {
-            if(flyer.second.ship->getId() == it->second.ship && flyer.second.rooms)
+            if(flyer.second.ship->getId() == it->second.ship && _guestsOf(flyer.first).size() < _guestRoom(flyer.second.ship))
             {
                 host = flyer.first;
             }

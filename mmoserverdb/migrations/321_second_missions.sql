@@ -5,7 +5,7 @@
 USE swganh;
 
 ALTER TABLE space_missions
-  MODIFY COLUMN kind ENUM('patrol','ambush','destroy','escort','assassinate','inspect','recovery','survival') NOT NULL,
+  MODIFY COLUMN kind ENUM('patrol','ambush','destroy','escort','assassinate','inspect','recovery','survival','delivery','bring','rescue','battle','destroyduty','escortduty','recoveryduty','rescueduty') NOT NULL,
   MODIFY COLUMN goal INT NOT NULL DEFAULT 0 COMMENT 'destroy: so many; assassinate: 1, the escort too; inspect: 1, one docks and fetches the cargo',
   ADD COLUMN IF NOT EXISTS cargo VARCHAR(40) NOT NULL DEFAULT '' COMMENT 'inspect: what the ship has, a key of string/en/space/cargo',
   ADD COLUMN IF NOT EXISTS seconds INT NOT NULL DEFAULT 0 COMMENT 'survival: so long; recovery: how long the capture takes';

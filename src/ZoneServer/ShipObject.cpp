@@ -88,6 +88,7 @@ void ShipObject::addRow(sql::ResultSet* row)
         mFlight.turnAcceleration = glm::radians(glm::vec3(number("yaw_gain"), number("pitch_gain"), number("roll_gain")));
         mBody.hull = std::min(mBody.maxHull, number("hull"));
         mRadius = number("radius");
+        mDroid = row->findColumn("droid") ? row->getUInt64("droid") : 0;
     }
     if(row->isNull("slot"))
     {
@@ -106,6 +107,8 @@ void ShipObject::addRow(sql::ResultSet* row)
     part.mass		= number("mass");
     part.weight		= row->isNull("hit_weight") ? 10 : row->getInt("hit_weight");
     part.targetable	= !row->isNull("targetable") && row->getInt("targetable") != 0;
+
+    mBody.capital	= mBody.capital || slot == common::ShipSlot_Bridge;
 
     switch(slot)
     {
@@ -193,9 +196,11 @@ ShipObject::Flight ShipObject::flight() const
     }
     const float left = mBody.part(common::ShipSlot_Engine)->performance();
     Flight f = mFlight;
-    f.speed *= left;
-    f.acceleration *= left;
-    f.turn *= left;
+    // and with what a droid's program or a pilot's command does to it
+    const float tuned = left * mBody.part(common::ShipSlot_Engine)->general;
+    f.speed *= tuned * mBody.strain.speed;
+    f.acceleration *= left * mBody.strain.speed;
+    f.turn *= tuned * mBody.strain.speed;
     if(mBody.boosts)
     {
         // what a hull makes of its engine's speed it makes of the booster's, too

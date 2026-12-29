@@ -58,6 +58,12 @@ TEST(ShipRoomsTest, AGunnerFiresTheWeaponOfHisTurret)
     EXPECT_EQ(12, shipTurretWeapon(ShipSeat_UpperTurret));
     EXPECT_EQ(13, shipTurretWeapon(ShipSeat_LowerTurret));
     EXPECT_EQ(-1, shipTurretWeapon(ShipSeat_Pilot));
+    // the gunner of a fighter: its second gun, which its pilot can't fire
+    EXPECT_EQ(13, shipTurretWeapon(ShipSeat_FighterGunner));
+    EXPECT_TRUE(mayFire(ShipSeat_FighterGunner, 13, true));
+    EXPECT_FALSE(mayFire(ShipSeat_FighterGunner, 12, false));
+    EXPECT_FALSE(mayFire(ShipSeat_Fighter, 13, true));
+    EXPECT_EQ(1ull << 31, shipSeatState(ShipSeat_FighterGunner));
     EXPECT_TRUE(mayFire(ShipSeat_UpperTurret, 12, true));
     EXPECT_FALSE(mayFire(ShipSeat_UpperTurret, 13, true));
     EXPECT_FALSE(mayFire(ShipSeat_LowerTurret, 12, true));
@@ -96,4 +102,18 @@ TEST(ShipRoomsTest, AChargeMendsAPoint)
     EXPECT_FLOAT_EQ(50, mendWith(500, &hits, 100));
     EXPECT_FLOAT_EQ(100, hits);
     EXPECT_FLOAT_EQ(0, mendWith(10, &hits, 100));
+}
+
+TEST(ShipRoomsTest, WhatFightsDoInside)
+{
+    using namespace common;
+    EXPECT_FLOAT_EQ(1, burstChance(0));
+    EXPECT_GT(0.2f, burstChance(0.01f));
+    EXPECT_FLOAT_EQ(0, breachChance(0));        // it is gone
+    EXPECT_NEAR(0.02f, breachChance(1), 0.001f);
+    EXPECT_GT(breachChance(0.2f), breachChance(0.6f));
+    EXPECT_EQ(50, insideDamage(1000, 1000, 0.05f));
+    EXPECT_EQ(20, insideDamage(120, 1000, 0.05f));  // down to a tenth
+    EXPECT_EQ(0, insideDamage(100, 1000, 0.05f));
+    EXPECT_EQ(0, insideDamage(30, 1000, 0.05f));    // he had less before
 }

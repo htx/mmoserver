@@ -34,6 +34,9 @@ public sealed class SpaceShip(ulong id) : WorldObject(id)
     /// <summary>Whom it goes for: a player's ship, or one that was called. Null: nobody any more.</summary>
     public void Attack(WorldObject? target) => Zone.Call("ship_attack", Id, target?.Id ?? 0);
 
+    /// <summary>Its pilot calls out to a player and who is with him, in the words of a text of the client.</summary>
+    public void Taunt(Player player, string file, string key) => Zone.Call("ship_taunt", Id, player.Id, file, key);
+
     /// <summary>Along these places, with a share of the speed it can do.</summary>
     public void Fly(double share, IEnumerable<Vector3> places) =>
         Zone.Call("ship_route", [Id, share, .. places.SelectMany(p => new Value[] { p.X, p.Y, p.Z })]);
@@ -84,8 +87,17 @@ public sealed class Ships(Player owner)
     /// <summary>In space: the points of damage to hull, armour and parts of the one he flies.</summary>
     public double Damage => Zone.Call("ship_damage", owner.Id).Number;
 
+    /// <summary>In space: whether he has declared for his side, so that declared pilots of the other can attack him and he them. Null: the ship he is in isn't his.</summary>
+    public bool? HasDeclared => Zone.Call("ship_declaration", owner.Id).Int switch { 0 => false, 1 => true, _ => null };
+
+    /// <summary>In space: he declares, half a minute from now and until he lands. False: he can't, or has already.</summary>
+    public bool Declare() => Zone.Call("ship_declare", owner.Id).Yes;
+
     /// <summary>Takes a share of the damage away: 1 is all of it.</summary>
     public void Mend(double share) => Zone.Call("ship_mend", owner.Id, share);
+
+    /// <summary>In space: through hyperspace to a system that isn't on the galaxy map, also without a drive. False: he flies nothing that can.</summary>
+    public bool Jump(string system, Vector3 place) => Zone.Call("ship_jump", owner.Id, system, place.X, place.Y, place.Z).Yes;
 
     /// <summary>Down to a starport of a planet.</summary>
     public void Land(int planet, string port) => Zone.Call("ship_land", owner.Id, planet, port);

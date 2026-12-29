@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "AnalysisTool.h"
+#include "PilotDroids.h"
 #include "ItemFactory.h"
 #include "ScriptedItem.h"
 
@@ -412,7 +413,8 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
         item	= new Item();
         break;
     case ItemFamily_Ship:
-        item	= itemIdentifier.mTypeId == AnalysisTool::kType ? static_cast<Item*>(new AnalysisTool()) : new ShipComponent();
+        item	= itemIdentifier.mTypeId == AnalysisTool::kType ? static_cast<Item*>(new AnalysisTool())
+            : RepairKit::isKit(itemIdentifier.mTypeId) ? new RepairKit() : new ShipComponent();
         break;
     case ItemFamily_Slicing:
         item	= new Item();
@@ -425,6 +427,9 @@ Item* ItemFactory::_createItem(DatabaseResult* result)
         break;
     case ItemFamily_Vendor:
         item	= new Vendor();
+        break;
+    case ItemFamily_DroidPart:
+        item	= itemIdentifier.mTypeId == CommandChip::kType ? static_cast<Item*>(new CommandChip()) : FlightComputerCore::is(itemIdentifier.mTypeId) ? new FlightComputerCore() : new Item();
         break;
     default:
     {
@@ -498,6 +503,13 @@ void ItemFactory::_postProcessAttributes(Object* object)
     {
         switch(item->getItemFamily())
         {
+        case ItemFamily_DroidPart:
+            if(CommandChip* chip = dynamic_cast<CommandChip*>(item))
+            {
+                chip->nameIt();
+            }
+            break;
+
         case ItemFamily_Weapon:
         {
             if(Weapon* weapon = dynamic_cast<Weapon*>(item))

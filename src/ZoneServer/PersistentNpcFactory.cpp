@@ -89,6 +89,11 @@ void PersistentNpcFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* r
     case PersistentNpcQuery_MainData:
     {
         NPCObject* npc = _createPersistentNpc(result);
+        if(!npc)
+        {
+            LOG(ERR) << "A person of persistent_npcs can't be loaded: does the faction exist?";
+            break;
+        }
 
         if(npc->getLoadState() == LoadState_Loaded && asyncContainer->mOfCallback)
             asyncContainer->mOfCallback->handleObjectReady(npc,asyncContainer->mClient);

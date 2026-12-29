@@ -198,7 +198,7 @@ void TangibleObject::prepareCustomRadialMenuInCell(CreatureObject* creatureObjec
     uint8 u = 1;
 
     // any object with callbacks needs to handle those (received with menuselect messages) !
-    if(this->getObjects()->size())
+    if(this->getObjects()->size() || getCapacity())
         radial->addItem(i++,0,radId_itemOpen,radAction_Default,"");
 
     radial->addItem(i++,0,radId_examine,radAction_Default,"");

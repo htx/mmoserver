@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
+#include "SpaceManager.h"
 #include "SurveyTool.h"
 #include "TravelMapHandler.h"
 #include "UIManager.h"
@@ -60,7 +61,12 @@ void ObjectController::_handleInvite(uint64 targetId,Message* message,ObjectCont
 
     // lets get the target player
     message->setIndex(32);
-    PlayerObject* target_player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(message->getUint64()));
+    const uint64 targeted = message->getUint64();
+    PlayerObject* target_player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(targeted));
+    if(!target_player && gSpaceManager->inSpace())
+    {
+        target_player = gSpaceManager->ownerOf(targeted);	// one sees ships there, not who is in them
+    }
 
     // if  target is valid
     if(target_player == NULL || target_player == player)

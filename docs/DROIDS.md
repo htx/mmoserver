@@ -103,7 +103,7 @@ The line is written when something changes, every five minutes and when the droi
 ## What is open
 
 - **Group:** the group list knows players only; the command shows that it isn't understood.
-- **In a ship:** astromechs, droid programs, the interplanetary survey droid and the bounty hunter's seeker and probe droids.
+- **In a ship:** astromechs and their programs are there (`docs/SPACE_DROIDS.md`); the interplanetary survey droid and the bounty hunter's seeker and probe droids.
 - **Data disks** in its memory: they belong to the warren, which isn't here.
 - **`/consent`** for painting, see above.
 

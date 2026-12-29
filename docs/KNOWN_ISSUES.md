@@ -4289,7 +4289,7 @@ scout's trap module came out as a drink container. Now the slots take what the c
 ### 240. Open: what droids can't do yet
 
 - **In the group list** they don't appear: the group object knows players only. The command for it shows that the droid doesn't understand.
-- **In a ship:** astromechs and droid programs wait for the space expansion, the interplanetary survey droid and the bounty hunter's seeker and probe droids for their professions.
+- **In a ship:** astromechs and droid programs are there now (#264); the interplanetary survey droid and the bounty hunter's seeker and probe droids for their professions.
 - **`/consent`:** a stranger's droid can be painted by somebody of the same group; in the game its master had to consent.
 - **Where one may be called:** everywhere outside a fight. The wiki knows limits outside of towns (`docs/DROIDS.md`, "Questions").
 
@@ -4442,8 +4442,7 @@ Not tested: fights and landings anywhere but above Tatooine, two players fightin
 
 ### 251. Open: what ships can't do yet
 
-- **No missions after those of the first trainers** (#260), no trainers after them, no duty missions, no retiring.
-- No droids' programs, fights between players, nebulas, collisions, Kessel and Deep Space.
+- No stories of the stations' own, no Deep Space.
 - **The numbers are our own:** how strong ships, parts and pirates are, what they pay and what repairs cost. They want playing, and then changing in `ship_kits`, `ship_kit_parts` and the tables of migration 283. What parts are worth is from the shipwrights' schematics (#252).
 - **After a crash of a space zone** it takes a minute until the ConnectionServer notices; whoever logs in before that waits for a zone that doesn't answer, as with every other zone.
 - **The window for the ship says "Systems 0%"** and the station's shields "N/A" in the original client.
@@ -4461,6 +4460,185 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 `ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`.
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
+
+### 281. The yacht's booster never went out — fixed
+
+It used no energy. It takes 12 a second now, as the basic ones do, also in the yachts there are: migration 347. Tested in the database, not in flight.
+
+### 280. Nobody could be invited into a group in space — fixed
+
+`/invite` needs a player as its target, and one sees only ships there; the distance was looked at as on the ground, too. The ship one aims at stands for its owner now, and who can be seen can be invited. `error_invite_range` was sent with a letter missing, everywhere.
+
+Tested with scripted players 200 m apart.
+
+### 279. Players couldn't fight each other in space — declared pilots and duels, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Players against players", migration 346. **ZoneServer, scripts and migration belong together.** Only who has agreed to it can be attacked: by declaring at one of 16 stations, or by a duel; the owner of a ship decides for it.
+The three stations that lead to the Kessel system stand where the client's map has them now; they had been guessed.
+
+Tested with scripted players: no hits between a declared and an undeclared one, two of a side, a freelance pilot, a civilian, two of one group; hits between declared ones and in a duel; every answer to a challenge; guns, a turret, missiles (refused, hit, lost with the duel's end), the energy pulse, the nebula blast,
+ramming; a conduit that bursts; a guest who can neither duel nor bring the ship into one; the destroyed one at the station; the ten seconds; the logout that is called off; a login, a lost connection, a jump from Yavin to Tatooine; a landing and the next launch. The talks at both stations of Lok, with pilots of all sides. `space_war_unittest.cc`,
+`mmoserverdb/tests/space_test.py`. With the Publish 14 client, unchanged: the enemy's red name with the emblem of his side, the hits, `/duel` and `/endduel` with the names.
+
+Not tested: the other 14 stations, more than two ships, declaring with the original client.
+
+### 278. Stations had no work for pilots — their 23 duties, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Duties", migration 345. **Scripts and migration belong together.** Nine of the ten stations offer pilots of the right side and rank what the client has for them; the pay, how far one has to be and who comes are our own choice.
+
+Tested with scripted players: every station with pilots of all sides and squadrons, far enough and not: who is asked, who isn't, each duty taken, busy pilots. Flown for some minutes each: to destroy above Lok and Yavin, an escort above Yavin, a capture above Tatooine, each paid; it ends
+with the escape pod. With the Publish 14 client, unchanged: the talk at Tatooine and a duty taken.
+
+Not tested: the other 19 in flight (they are of the same three kinds), one that is flown in another system after a jump, a whole destroy duty to its end.
+
+### 277. Nobody said a word in space — taunts, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Taunts", migration 344. **ZoneServer, scripts and migration belong together.** NPCs call out when they attack, hit, are hit and are destroyed; `/taunt` does it for players, `/toggleCombatTaunts` switches it all off. In space `/taunt` is no longer the
+brawlers' command. `/follow` was open, too: it works, the client does it alone.
+
+Tested with scripted players: every occasion, names, the pause, empty and too long words, nobody aimed at, a station, too soon; switched off, still so after a login, on again; from player to player. With the Publish 14 client, unchanged: the window with face and words, the chat, both commands,
+`/follow` behind a pirate.
+
+The ships of missions and duties speak, too (a script had to wait until they are there).
+
+Not tested: the gunners' and passengers' view.
+
+### 276. Chests that stood in a room had no "Open" — fixed
+
+The server's own menu for furniture had only "Examine", and took the client's "Open" away: the ships' loot box and chests in other people's houses could only be opened with a double click. In one's own house an empty chest had none, either.
+Who may open it is still asked when he does.
+
+### 275. The terminal's "Repair" did nothing, and repair kits had no use of their own — they do, to test in play
+
+"Repair" and "Repair Chassis" in the terminal's window for the parts mend with a kit from the inventory. "Use" on a kit mends what one looks at aboard a ship with rooms: a panel or a conduit.
+
+Tested with scripted players: part, hull, no kit, nothing broken, no terminal near, kept in the database; a kit used on the ground, on nothing, on a hatch, too far away, of the wrong kind, on its panel, on a whole conduit. The original client's buttons were not tried.
+
+### 274. A fight changed nothing inside a ship with rooms — conduits burst, hulls are breached, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Damage inside a ship", migration 343. **ZoneServer and migration belong together.** Conduits burst when a part is hit, scorch who stands beside them and wear their part down; a breached hull has no air. A plasma conduit repair kit
+mends the one, a kit for the hull at its panel the other; a station's repair and a rescue mend both. How often and how much is our own choice, as is where the conduits of the YKL-37R and the VT-49 are.
+
+Tested with scripted players in all three ships: conduits seen by both aboard, burst with the words, scorching and an end to it further away, the part worn; patched by the pilot and by nobody else, without a kit, with nothing to mend; the breach, no air
+for pilot and guest, the hull's panel, air again; a station's repair; a rescue. `ship_rooms_unittest.cc`, `mmoserverdb/tests/space_test.py`.
+
+With the Publish 14 client, unchanged: the burst conduit's plume, and all words of leak and breach. Its menu was not looked at there.
+
+Not tested: a whole fight with nobody at the panels.
+
+### 273. Commands from the operations station went for the pilot's target — for one's own, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Ships with rooms". ZoneServer only.
+
+Tested with scripted players in a VT-49: pilot and operator aim at two pirates, the operator's bombers go for his. With the Publish 14 client as the operator of a VT-49: it finds its own targets, and the pirate it aims at is destroyed by the bombers it calls.
+
+### 272. Ships with rooms had no loot box — there, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Ships with rooms", migration 342. **ZoneServer and migration belong together.** Every ship gets its box when it is entered for the first time. After migration 300 is run again, 342 has to be too.
+
+Tested with scripted players: in all three ships reached, opened and emptied by the owner, refused to a guest; in the YT-1300 a gunner's find in it, put back, not to be picked up or moved, the same one after a new launch, full (both aboard are told, nothing comes in). A fighter's pilot
+gets his finds as before. As with every chest aboard, a guest's client is told what is in it, although he can't open it. The Publish 14 client shows the box in a VT-49 and its name.
+
+Not tested: opening it with that client.
+
+### 271. Nobody aboard was told who shoots at him — new, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "The messages", controller `0x3F5`: to everybody aboard, with each hit by another ship. ZoneServer only.
+
+Tested with scripted players: a pilot alone and one with a guest, shot at by pirates; not for lightning. With the Publish 14 client: the whole picture flashes red with each hit and fades. Whether the game sent it for hits that only cost shields, too, no source says; the zone does.
+
+Not looked at: the mark on the radar, the music.
+
+### 270. Flying into something cost nothing — collisions, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Collisions", migration 340. **ZoneServer and migration belong together.**
+
+Tested with the Publish 14 client: into Tatooine's station and into an asteroid at Yavin; it bounces off by itself, and the zone sees both (56 and 33 m/s). With scripted players: station, asteroid, a gunboat, a pirate's fighter that fights then, the same way in empty space (nothing), a turn beside
+the station (nothing), twice in a second and a half (once).
+
+Not tested: ships with rooms, a slow connection (movements that come late count for less, never for more). A changed client that doesn't bounce flies through things as before.
+
+### 269. Nebulas were only pictures — lightning in them, and `/nblast`, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Nebulas", migration 339. **ZoneServer and migration belong together.**
+
+Tested with scripted players: lightnings and hits counted for 8 minutes in the worst places of Dantooine and Yavin, a ship lost to it, the command with three pirates near, its rest, outside of a nebula. With the Publish 14 client in Yavin's: its lightnings are seen where the zone has them.
+
+Not tested: a ship with rooms and guests in it; several players at one place.
+
+### 268. Hits on ships weren't seen — fixed
+
+The Publish 14 client never showed a hit: the message had a later client's number (`0x433`) and three floats too many. It is `0x432` now, `docs/SPACE.md`, "The messages". ZoneServer only. **Clients that know only `0x433` show no hits any more** until they learn the other one.
+
+Tested with the Publish 14 client from outside its ship, shot at by the same three pirates: 200 pictures with the old zone, not one flash; with the new one shields and hull flash with the shots.
+
+### 267. A pilot without the experience for his next skill had nothing to do — duties, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Duties", migration 338. **ZoneServer as before; scripts and migration belong together.** 28 trainers, 88 duties: destroy, escort, recovery, rescue. Taken at the trainer, flown as long as one likes, paid in space.
+
+- On most databases the leaders in Sergeant Rhea's destroy duty were missing (`hidden_daggers_enforcer_tier1`): the zone called nobody. Migration 341 brings them.
+- Migrations 321 and 332 can be run again after later ones now: they took the newer kinds of missions out of `space_missions.kind` and stopped there.
+
+Tested with scripted players: asking and choosing with trainers of all three tiers, another one instead, the same one twice, an assignment instead; all four kinds flown for 20 to 45 minutes, the ships' numbers growing, a destroy duty to its end, paid each time; the
+pilot's ship lost, the freighter lost; a duty of another system waits and begins after the jump; a logout, a jump away, a landing, the escape pod.
+
+Tested with the Publish 14 client: the talk with Dravis, the duty taken, its title, text and waypoint in space.
+
+Not tested: a duty flown with the original client; a group; most of the 88 one by one (20 were flown, the others have the same rows and pass `space_test.py`).
+
+### 266. The turrets of Y-Wing, TIE Aggressor and Krayt were nobody's — a gunner comes along, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "Fighters with a gunner". ZoneServer only. One member of the pilot's group is asked in the launch window, sits at place 8 and fires slot 13.
+
+Tested with scripted players in all three: a third one stays down, who sees whom, who can fire what, a pirate destroyed by the gunner with his credits and experience, jumps within the system and to Naboo, the escape pod, landing, logouts of both, a lost connection; a YT-1300 with a guest, as before.
+Tested with the Publish 14 client, unchanged, as the gunner of a TIE Aggressor: the question, the view from the turret, turning it, its shots.
+
+Not tested: the original client as the pilot of such a ship; a missile launcher in the turret's place; the way its angles feel.
+
+### 265. After the second trainers a pilot had nothing to do — everything up to the master, to test in play
+
+New (Dec 2026), `docs/SPACE.md`, "The third and fourth trainers", "Masters", "Joining and retiring", migrations 331 to 336. **ZoneServer, scripts and migrations belong together:** without migration 335 the space zones know no way to Kessel.
+There is a **new zone to start, `space_light1`**; without it nobody can become a master, everything else goes on.
+
+- **18 trainers with 72 assignments** and four new kinds of missions: deliveries, fetching somebody whose ship can't fly, battles beside ships of one's side. Parts can be in different systems.
+- **Two admirals, the Kessel system and its two corvettes;** then the master's skill, title and ships.
+- **Recruiters** of the three sides show the way to the first trainers and take a pilot's papers back.
+- **A capital ship** breaks part by part. **A part without energy** can be aimed at now; until now shots at one went somewhere else, for example at an engine whose reactor was gone.
+- **Ships that no player can hit,** to dock with, to escort, beside one in a battle, or called for repairs, were marked as ones to shoot at: clients showed them red and among the enemies. They aren't any more; the Publish 14 client finds them
+  with "closest friend" and docks with them.
+- **A ship without any parts** that is in space all the same was not written down (broken statement). Launching one was refused already: "This ship requires a working engine and reactor to be flyable."
+- **An NPC of a faction that doesn't exist** stopped the zone while it loaded; he is left out now, with a line in the log.
+- Inquisitor Vrke had the name of a hacker in Tyrena.
+
+- **The first trainers' aces are stronger** (migration 337): their fourth assignment was won every time, now about two times of three.
+
+Tested with scripted players on a server of its own: all 72 assignments flown to the end in space, with a ship much stronger and faster than a pilot has at that time, six of them (Dulios, Yiaso) from the trainer's word to his reward; what four of the trainers teach, for how much,
+and that they send on; both admirals' missions, by a Rebel and by a freelancer for Declann, up to the master's skill for 7,500,000 experience; whom the two send away, in 14 cases; a Rebel shot down after 21 of the 30 is at Dantooine's station; the three stations to Kessel, for each side, in a yacht, from afar, back by
+the galaxy map; retiring in the middle of a mission and joining again. `ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`, on MariaDB 10.11 and 11.8, as an update and new.
+
+Tested with the Publish 14 client, unchanged: the Kessel system, a corvette with its guards, targeting it and its parts.
+
+Not tested: the new kinds of missions, the admirals' and the recruiters' talks with the original client; several pilots at one corvette; two pilots with the same mission in one system.
+
+### 264. Astromechs, flight computers and most of the pilots' commands did nothing — they do, to test in play
+
+New (Dec 2026), `docs/SPACE_DROIDS.md`, migration 330. **ZoneServer and migration belong together:** without the migration no ship is loaded.
+
+- **Flight computers** out of what droid engineers make, **command chips** that a pilot writes a program on, and the client's window for loading and unloading ("Flight Commands"), for astromechs with a data storage module as well.
+- **At the starship terminal** the computer or astromech goes into a ship; X-wings, Y-wings and Z-95s take only an astromech, all others only a flight computer.
+- **52 programs** in space for reactor, engine, weapons, capacitor and shields; each keeps the droid busy for a time that goes by the droid interface.
+- **22 commands of the three professions:** scrambling the IFF, emergency shields, weapons and thrust, pumping the reactor, vampiric repair, jump starts, energy pulses, bombers, pirates, a repair and an ammunition ship. The nebula blast says that there is no nebula.
+- **In ships with rooms** whoever sits at the operations station does all this, not the pilot.
+
+Tested with scripted players on a server of its own: a flight computer and a chip made by a droid engineer, the computer set up, only one for each, the chip written on and used up, too little room, the same program twice, one that no skill gives, after the next login, destroyed with its programs;
+into a ship, out, without a droid interface, the wrong kind of droid, no certificate; an astromech in a Z-95; in space 13 programs with their numbers, busy, muted, after a lost connection; the emergencies, the reactor and what they leave behind, repairs on oneself and a friend, a jump start,
+a pulse, the scrambler, bombers, pirates, the repair ship and a launcher filled by it; pilot, owner and guest in a YT-1300; who has called ships logs out, jumps to another system or, as a guest, loses his connection: they are gone with him. `droid_programs_unittest.cc`, `mmoserverdb/tests/space_test.py`, on MariaDB 10.11 and 11.8, as an update and new.
+
+Tested with the Publish 14 client, unchanged: the device and what is in it, its own window with a program loaded and one taken out, the terminal's list, two programs and emergency thrust in space, and both in the command browser under "astromech" and "space".
+
+Not tested: the higher ones of the commands with three steps but the second jump start, two groups of helpers at once.
+
+Open: programs and pulses do nothing to other players yet; the pause after a command and what the droid is busy with are forgotten with a logout. **Many of the numbers are reconstructed;** the page says which.
 
 ### 263. After the first trainers a pilot had nothing to do — the second trainers, inspecting and docking, to test in play
 

@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include "Bank.h"
 
 #include "PlayerObject.h"
@@ -48,6 +49,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Resource.h"
 #include "Inventory.h"
 #include "ObjectFactory.h"
+#include "PilotDroids.h"
 #include "Heightmap.h"
 #include "Item_Enums.h"
 #include "DatabaseManager/Database.h"
@@ -112,6 +114,10 @@ const std::pair<const char*, const char*> kFrogShipThings[] = {
     {"Proton launcher Mark I", "proton_launcher"}, {"Proton missiles Mark I", "proton_pack"}, {"Concussion launcher Mark I", "concussion_launcher"}, {"Concussion missiles Mark I", "concussion_pack"},
     {"Chaff launcher", "chaff_launcher"}, {"Chaff packs", "chaff_pack"}, {"Repair kit for all parts", "repair_kit"},
     {"Component analysis tool", "analysis_tool"},
+};
+// And what needs no numbers: item types. The computer's level is the highest.
+const std::pair<const char*, uint32> kFrogComputerThings[] = {
+    {"Flight computer, level 6", FlightComputerCore::kFirstType + 5}, {"Droid memory chip, empty", CommandChip::kType},
 };
 const int kFrogPartLevels = 10;
 }
@@ -3277,6 +3283,8 @@ void CharacterBuilderTerminal::_handleShipMenu(PlayerObject* player, int32 eleme
             menu.push_back(("A part of level " + std::to_string(level)).c_str());
         for (const auto& thing : kFrogShipThings)
             menu.push_back(thing.first);
+        for (const auto& thing : kFrogComputerThings)
+            menu.push_back(thing.first);
         _openList(player, "handleShipPartMenu", "Parts, Missiles and Repair Kits", "Which part it is chance decides.", menu, SUI_Window_CharacterBuilder_ListBox_ShipPartMenu);
     }
 }
@@ -3300,8 +3308,28 @@ void CharacterBuilderTerminal::_handleShipListMenu(PlayerObject* player, int32 e
 
 void CharacterBuilderTerminal::_handleShipPartMenu(PlayerObject* player, int32 element)
 {
-    if (element >= 0 && element < kFrogPartLevels)
+    const int32 things = static_cast<int32>(std::size(kFrogShipThings)), computers = static_cast<int32>(std::size(kFrogComputerThings));
+    if (element < 0)
+        return;
+    if (element < kFrogPartLevels)
+    {
         gSpaceManager->givePart(player, element + 1);
-    else if (element >= kFrogPartLevels && element < kFrogPartLevels + static_cast<int32>(sizeof(kFrogShipThings) / sizeof(kFrogShipThings[0])))
-        gSpaceManager->giveThing(player, kFrogShipThings[element - kFrogPartLevels].second);
+        return;
+    }
+    element -= kFrogPartLevels;
+    if (element < things)
+    {
+        gSpaceManager->giveThing(player, kFrogShipThings[element].second);
+        return;
+    }
+    element -= things;
+    Inventory* inventory = player->getInventory();
+    if (element >= computers || !inventory || !player->isConnected())
+        return;
+    if (!inventory->checkSlots(1))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "inv_full"), player);
+        return;
+    }
+    gObjectFactory->requestNewDefaultItem(inventory, ItemFamily_DroidPart, kFrogComputerThings[element].second, inventory->getId(), 99, glm::vec3(), "");
 }

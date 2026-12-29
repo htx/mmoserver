@@ -167,11 +167,12 @@ public abstract class Script
     /// <summary>
     /// In space: a ship of a kit (table space_npcs) for something that this player has to do. It goes when the script stops. It looks towards
     /// <paramref name="to"/>. A <paramref name="ward"/> flies with the player: it doesn't fight, no player hits it, and only what the script sends attacks it.
-    /// Of the others at most <paramref name="attackers"/> attack him at a time (0: all). Null: there is no such kit.
+    /// Of the others at most <paramref name="attackers"/> attack him at a time (0: all). Without a player it is there for everybody: it flies as
+    /// the script says, and attacks whom its kind attacks. Null: there is no such kit.
     /// </summary>
-    protected SpaceShip? CallShip(Player player, string kit, Vector3 place, Vector3 to, bool ward = false, int attackers = 0)
+    protected SpaceShip? CallShip(Player? player, string kit, Vector3 place, Vector3 to, bool ward = false, int attackers = 0)
     {
-        SpaceShip ship = new(Zone.Call("ship_call", player.Id, kit, place.X, place.Y, place.Z, to.X, to.Y, to.Z, ward, attackers).Integer);
+        SpaceShip ship = new(Zone.Call("ship_call", player?.Id ?? 0, kit, place.X, place.Y, place.Z, to.X, to.Y, to.Z, ward, attackers).Integer);
         if (ship.Id == 0)
         {
             return null;

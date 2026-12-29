@@ -839,6 +839,15 @@ const Named kFunctions[] = {
         SpaceManager::Station* station = gSpaceManager->stationById(in.id(0));
         out = static_cast<float>(station ? station->planet : 0);
     }},
+    // 0 he hasn't declared for his side, 1 he has, 2 it isn't his to say
+    {"ship_declaration", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = static_cast<float>(player ? gSpaceManager->declaration(player) : 2);
+    }},
+    {"ship_declare", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gSpaceManager->declare(player);
+    }},
     {"ship_distance", [] (const Values& in, Answer& out) {
         ShipObject* ship = gSpaceManager->shipOf(in.as<PlayerObject>(0));
         Object* other = in.object(1);
@@ -865,10 +874,19 @@ const Named kFunctions[] = {
         out = ship && ship->hasMissions();
     }},
     {"ship_call", [] (const Values& in, Answer& out) {
+        if(in.id(0) && !in.as<PlayerObject>(0))
+        {
+            return;		// he has gone
+        }
         out = gSpaceManager->callShip(in.as<PlayerObject>(0), in.text(1), glm::vec3(in.number(2), in.number(3), in.number(4)),
                                       glm::vec3(in.number(5), in.number(6), in.number(7)), in.yes(8), in.integer(9));
     }},
+    {"ship_jump", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gSpaceManager->openJump(player, in.text(1), glm::vec3(in.number(2), in.number(3), in.number(4)));
+    }},
     {"ship_attack", [] (const Values& in, Answer&) { gSpaceManager->orderAttack(in.id(0), in.id(1)); }},
+    {"ship_taunt", [] (const Values& in, Answer&) { gSpaceManager->taunt(in.id(0), in.as<PlayerObject>(1), in.text(2), in.text(3)); }},
     {"ship_route", [] (const Values& in, Answer&) {
         std::vector<glm::vec3> route;
         for(int32_t i = 2; i < in.count(); i += 3)
@@ -915,6 +933,21 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         Skill* skill = gSkillManager->getSkillByName(in.text(1).c_str());
         out = player && skill && !player->checkSkill(skill->mId) && gSkillManager->learnSkill(skill->mId, player, in.yes(2));
+    }},
+    // All skills whose names begin so, the last ones first. How many they were.
+    {"player_drop_skills", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const std::string with = in.text(1);
+        std::vector<uint32> skills;
+        if(player && !with.empty())
+        {
+            for(Skill* skill : *player->getSkills())
+            {
+                if(std::string(skill->mName.getAnsi()).compare(0, with.size(), with) == 0) skills.push_back(skill->mId);
+            }
+        }
+        for(auto skill = skills.rbegin(); skill != skills.rend(); ++skill) gSkillManager->dropSkill(*skill, player, false);
+        out = uint64(skills.size());
     }},
     // A window with a list to choose from: title, text, the lines, its two buttons. Its number;
     // the event list_answered has the line.

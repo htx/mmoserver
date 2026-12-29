@@ -46,4 +46,17 @@ public:
     void			sendAttributes(PlayerObject* playerObject);
 };
 
+// A shipwright's repair kit. Using it mends what the pilot looks at.
+class RepairKit : public ShipComponent
+{
+public:
+    static bool		isKit(uint32 itemType) { return itemType >= 2140 && itemType <= 2150; }	// item_types.id
+
+    // What it is for: "engine", "armor", "chassis", "plasma_conduit", "ship" for every part.
+    std::string		kind();
+
+    virtual void	prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
+    virtual void	handleObjectMenuSelect(uint8 messageType, Object* srcObject);
+};
+
 #endif

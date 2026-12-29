@@ -33,14 +33,19 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+#include "Common/DroidPrograms.h"
+#include "Common/PilotCommands.h"
 #include "Common/ShipOrdnance.h"
 #include "Common/ShipRooms.h"
 #include "Common/ShipRules.h"
+#include "Common/SpaceHazards.h"
+#include "Common/SpaceWar.h"
 #include "Utils/typedefs.h"
 
 #include "MessageLib/MessageLib.h"
@@ -56,6 +61,7 @@ class Object;
 class ObjectControllerCmdProperties;
 class PlayerObject;
 class ShipDevice;
+class RepairKit;
 class ShipFixture;
 class ShipObject;
 class SpaceTerminal;
@@ -113,6 +119,7 @@ public:
     const Component*		componentOf(Object* thing) const;	// null: that is none
     bool					handleInstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
     bool					handleUninstall(Object* object, Object* target, Message* message, ObjectControllerCmdProperties* properties);
+    bool					handleMend(Object* object, Object* target, Message* message);
 
     // A pack of missiles or countermeasures into its launcher (docs/SPACE.md, "Missiles").
     struct Ammunition
@@ -188,6 +195,19 @@ public:
     void					handleObjectReady(Object* object, DispatchClient* client) override;
     void					fixtureMenu(ShipFixture* fixture, PlayerObject* player);
     void					useFixture(ShipFixture* fixture, PlayerObject* player, uint8 what);
+    void					useKit(RepairKit* kit, PlayerObject* player);
+    // What pilots call out to each other (SpaceTaunts.cpp): one that a script says, and a player's commands
+    void					taunt(uint64 ship, PlayerObject* player, const std::string& file, const std::string& key);
+    bool					handleTaunt(Object* object, Object* target, Message* message);
+    bool					handleToggleTaunts(Object* object);
+    // Players against players (SpaceWar.cpp)
+    void					handleDuel(PlayerObject* player, uint64 target, bool begins);
+    int						declaration(PlayerObject* player);
+    bool					declare(PlayerObject* player);
+    bool					isFighting(PlayerObject* player);
+    PlayerObject*			ownerOf(uint64 ship);
+    // Whether the one has the other's ship in sight, or is in it with him.
+    bool					canSee(PlayerObject* player, PlayerObject* other);
     // To the pilot's chair of the room he is in; up from where he sits.
     bool					handlePilot(Object* object);
     bool					handleLeaveStation(Object* object);
@@ -225,11 +245,14 @@ public:
     // One of a kit, looking towards 'to'. It is there a moment later, and takes orders at once. 0: there is no such kit.
     // 'ward': one that flies with the player. It doesn't fight, and no player hits it. 'attackers': so many of those who are called for
     // him attack him at a time at most; 0: all.
+    // Without a player it is the system's own.
     uint64					callShip(PlayerObject* player, const std::string& kit, const glm::vec3& place, const glm::vec3& to, bool ward, int attackers);
     void					orderAttack(uint64 ship, uint64 target);	// a player, or a ship
     // Along these places, with a share of what it can do; then ship_arrived is raised, and it keeps to the last one.
     void					orderRoute(uint64 ship, float share, const std::vector<glm::vec3>& route);
     void					dismissShip(uint64 ship);
+    // Through hyperspace to a system that isn't on the galaxy map, also without a drive. False: his ship can't, or he flies none.
+    bool					openJump(PlayerObject* player, const std::string& scene, const glm::vec3& place);
     bool					isCalled(uint64 ship) const;		// on its way, or here and not destroyed
     // Shares of what it had: hull and shields; 0 if there is no such ship.
     glm::vec2				conditionOf(uint64 ship) const;
@@ -239,6 +262,18 @@ public:
     void					tendShip(uint64 ship, bool ward, float share);
     // /inspect, /dock, /undock: scripts say what comes of it (event ship_command, with the command's name).
     bool					handleShipCommand(Object* object, uint64 target, const std::string& command);
+
+    // Flight computers, astromechs and pilots' commands (SpacePilots.cpp, docs/SPACE_DROIDS.md)
+    //=========================================================================
+
+    // "<ship> <device>" at a terminal; 0 takes out what is in it.
+    bool					handleAssociate(Object* object, Object* target, Message* message);
+    // The device is no longer there, or no longer his.
+    void					droidGone(PlayerObject* player, uint64 device);
+    // What the devices of a ship's owner hold is here.
+    void					programsReady(PlayerObject* player);
+    bool					handleDroid(Object* object, Message* message);
+    bool					handlePilotCommand(Object* object, Object* target, const common::PilotCommand& command);
 
 private:
     explicit SpaceManager(Database* database);
@@ -254,6 +289,7 @@ private:
         int					said = -1;		// common::HyperspaceStep
         bool				asks = false;	// whether the other zone runs
         bool				gone = false;	// nobody sees or hits him
+        bool				isRescue = false;	// his ship is a wreck, and this system has no station
     };
     // Where a ship is that has jumped here from another zone, or whose pilot comes back after a logout.
     struct Exit
@@ -265,6 +301,22 @@ private:
         bool				wings = false, behind = false;
     };
     struct Point { uint32 zone; std::string scene; glm::vec3 place; };
+    struct Entrance { uint32 zone; std::string side; };	// a station in another system that lets pilots of a side into this one
+
+    // Ships that a pilot's command has called (SpacePilots.cpp).
+    struct Help
+    {
+        enum State { None, Comes, Works, Waits, Leaves };
+        State				state = None;
+        std::vector<uint64>	ships;
+        std::set<uint64>	bombers;
+        uint64				target = 0;		// a ship
+        uint64				until = 0;		// of this state
+        uint64				looksAt = 0;
+        size_t				lost = 0;
+        bool				mends = false, reloads = false;
+        int					price = 0;
+    };
 
     // Somebody out here: with a ship of his own, or as a guest.
     struct Viewer
@@ -276,6 +328,15 @@ private:
         uint64				ejectAt = 0;	// the escape pod
         int					ejectSaid = 0;
         uint64				stepsOffUntil = 0;	// from the ladder to the turrets (_stepOff)
+
+        // Whoever runs a ship's programs and his own commands has waiting times of his own, whatever ship he is in (SpacePilots.cpp).
+        uint64				droidBusyUntil = 0;
+        bool				droidMuted = false;
+        uint64				restsUntil = 0, strainAgainAt = 0, scrambleAgainAt = 0;
+        Help				strike, raid, service;
+        bool				noTaunts = false;	// doesn't want to hear them (SpaceTaunts.cpp)
+        uint64				tauntAgainAt = 0;
+        std::map<uint64, uint32>	statuses;	// what his client was told of players' ships
     };
 
     // What is inside of a chassis one can walk about in (tables ship_rooms, ship_fixtures).
@@ -298,6 +359,10 @@ private:
         std::vector<CellObject*>	cells;		// the world's object map has them
         std::vector<ShipFixture*>	things;
         std::map<uint32, uint64>	seats;		// who sits where: common::ShipSeat
+        uint64				lootBox = 0;	// 0: it has none
+        bool				breached = false;	// the air leaks out
+        std::set<uint64>	scorched;		// who is beside a burst conduit
+        uint64				leaksAt = 0, chokesAt = 0, wearsAt = 0;
     };
 
     // A player's ship out here.
@@ -320,6 +385,20 @@ private:
         uint64				leftAloneUntil = 0;	// Kind::pause
         uint64				targetSince = 0;	// how long he has had his target
         uint64				boosterOffAt = 0;	// it can't be lit again at once, and the ship is still fast for a while
+        uint64				strainUntil = 0;	// what a pilot's command does to the ship; then it is as before
+        common::PilotCommand::What	strain = common::PilotCommand::Reactor;
+        bool				isDown = false;		// it has shut itself down
+        uint64				scrambledUntil = 0;	// NPCs take it for one of their own
+        uint64				pulseAt = 0;
+        int					pulse = 0;
+        uint64				pulseBy = 0;
+        uint64				blastAt = 0;	// in a nebula
+        float				blast = 0;		// how well it goes
+        uint64				blastBy = 0;
+        uint64				tauntedAt = 0;	// somebody has called out to him
+        // Players against players (SpaceWar.cpp)
+        bool				declared = false;
+        uint64				declaresAt = 0, safeUntil = 0, foughtAt = 0;
 
         // Nobody can do anything to him, nor he to anybody.
         bool				isAway() const { return rescueAt || jump.gone; }
@@ -358,14 +437,24 @@ private:
         uint64				pause = 0;		// ms: so long they leave him alone who has destroyed one of them
         float				counterPercent = 0;	// how often it throws countermeasures at a missile
     };
+    // How those of a side talk, and what they look like (space_taunts).
+    struct Voice
+    {
+        std::string			texts;
+        uint32				looks = 0;
+    };
+    enum class Occasion { Attacks, IsHit, Hits, Dies };
     // What a ship is told that a script has called: such a one has no haunt.
     struct Orders
     {
-        uint64				player = 0;		// for whom it is here
+        uint64				player = 0;		// for whom it is here; 0: it is the system's, and does what others of its kind do on their way
         bool				ward = false;
+        bool				isMissions = true;	// not one that a pilot's command has called
         int					attackers = 0;
         uint64				hunts = 0;		// a player
         uint64				prey = 0;		// a ship
+        uint64				callsTo = 0, callsAt = 0;	// what its script lets it call out (SpaceTaunts.cpp)
+        std::string			callsFile, callsKey;
         std::vector<glm::vec3>	route;
         float				share = 0.5f;	// of its speed
         glm::vec3			place = glm::vec3(0), to = glm::vec3(0);	// where it keeps to; where it looks at first
@@ -381,6 +470,7 @@ private:
         const Kind*			kind = nullptr;
         State				state = Roams;
         uint64				enemy = 0;		// a player; 0 while it attacks what its orders name
+        uint64				foe = 0;		// an NPC's ship that has shot at it
         glm::vec3			way = glm::vec3(0);		// where it is going
         uint64				until = 0, told = 0, fired = 0, goneAt = 0;
         float				speed = 0;
@@ -388,6 +478,7 @@ private:
         uint64				lockedSince = 0;	// its enemy is before its launcher
         std::map<int, uint64>	turretFired;	// by slot
         uint64				launched = 0, thrown = 0, throwsAt = 0;
+        bool				called = false;		// out to its enemy
     };
     // A bolt on its way.
     struct Shot
@@ -399,6 +490,16 @@ private:
         uint64				only = 0;		// the one ship it can hit; 0: any enemy
         common::ShipPart	weapon;
         int					aimedAt = 0;
+        int					lightning = -1;	// it is none, but a lightning of this number
+    };
+    // One in a nebula.
+    struct Lightning
+    {
+        uint16				number = 0;
+        const common::Nebula*	nebula = nullptr;
+        glm::vec3			from = glm::vec3(0), to = glm::vec3(0);
+        uint64				begins = 0, ends = 0;
+        std::set<uint64>	hit;			// ships
     };
 
     // A missile on its way (SpaceOrdnance.cpp). It is with its target when its time is up, wherever that is then.
@@ -437,10 +538,51 @@ private:
     // Whether one more of this kind attacks him who isn't shot at himself.
     bool					_mayJoin(const Npc& npc, const Flyer& flyer) const;
     void					_npcs(uint64 now, float seconds);
+    void					_clearNpcs(uint64 now);
     void					_shots(float seconds);
     void					_shoot(ShipObject* ship, uint64 player, int slot, const glm::vec3& from, const glm::vec3& way, int aimedAt, float late);
     void					_hit(ShipObject* ship, const Shot& shot);
     void					_destroyed(Npc& npc);
+    // Damage inside a ship with rooms (SpaceInside.cpp)
+    void					_hitInside(Flyer& flyer, const std::vector<common::ShipHitEffect>& effects);
+    void					_burst(Flyer& flyer, ShipFixture* conduit, bool burst);
+    void					_inside(Flyer& flyer, uint64 now);
+    void					_mendInside(Flyer& flyer);
+    // SpaceWar.cpp
+    Flyer*					_flyerWith(uint64 ship);
+    bool					_areDueling(uint64 one, uint64 other) const;
+    common::SpaceFighter	_fighter(const Flyer& flyer) const;
+    bool					_mayFight(const Flyer& one, const Flyer& other) const;
+    bool					_canBeHitBy(const Flyer& flyer, uint64 shooter);
+    void					_showStatus(ShipObject* ship, Viewer& viewer, bool anew);
+    void					_war(uint64 time);
+    void					_setDeclared(const Flyer& flyer, bool declared);
+    void					_endWar(Flyer& flyer);
+    void					_endDuels(uint64 player);
+    void					_fought(Flyer& flyer, uint64 shooter);
+    void					_comesIn(Flyer& flyer);
+    void					_beaten(Flyer& flyer, uint64 shooter);
+    // SpaceTaunts.cpp
+    void					_loadVoices();
+    const Voice*			_voiceOf(const Npc& npc) const;
+    void					_callOut(const Flyer& to, uint64 ship, uint32 looks, const std::function<common::OutOfBand (PlayerObject*)>& what);
+    void					_taunt(const Npc& npc, Flyer* to, Occasion occasion);
+    void					_say(const Npc& npc, Flyer& to, const std::string& file, const std::string& key);
+    void					_wantsTaunts(PlayerObject* player, const std::function<void (PlayerObject*, bool)>& then);
+    void					_patchConduit(Flyer& flyer, ShipFixture* conduit, PlayerObject* player, TangibleObject* with = nullptr);
+    bool					_patchHull(Flyer& flyer, PlayerObject* player, TangibleObject* with = nullptr);
+    bool					_knowsShips(PlayerObject* player) const;	// a pilot of any side; the others are told so
+    // His kits for a slot, those made for it first, and of those the one that is nearly used up: whether it is for all, its charges, it.
+    std::vector<std::tuple<bool, float, TangibleObject*>>	_kitsFor(PlayerObject* player, int slot, const std::string& only = "", const TangibleObject* with = nullptr) const;
+    void					_loadNebulas();
+    bool					_isInNebula(const glm::vec3& place) const;
+    void					_lightning(uint64 now, float seconds);
+    void					_nebulaBlast(Flyer& flyer);
+    void					_loadAsteroids();
+    bool					_crashAgain(uint64 ship, uint64 other);	// not again already
+    void					_crash(ShipObject* ship, const glm::vec3& way, float damage, uint64 player, uint64 other);
+    void					_checkBounce(Flyer& flyer, const common::ShipMovement& before, float seconds);
+    void					_touches(uint64 now, float seconds);
     void					_loadOrdnance();
     ShipObject*				_shipById(uint64 id);		// one that can be hit
     void					_fireMissile(Flyer& flyer, PlayerObject* player, int slot, int aimedAt, uint64 now);
@@ -450,26 +592,51 @@ private:
     void					_ordnance(Npc& npc, ShipObject* enemy, uint64 now);
     void					_turrets(Npc& npc, ShipObject* enemy, uint64 now);
     void					_markForPilot(const Npc& npc, bool isThere);
+    static uint32			_statusOf(const Npc& npc);
+    // Who runs its programs: whoever flies it, or sits at its operations station. Null: nobody.
+    PlayerObject*			_operatorOf(const Flyer& flyer);
+    // Some things anybody aboard can do but the pilot of a ship with rooms, others only its operator.
+    bool					_mayOperate(const Flyer& flyer, const PlayerObject* player, bool anywhere);
+    void					_givePrograms(const Flyer& flyer);
+    void					_setPrograms(PlayerObject* player, const Flyer* flyer);	// null: none any more
+    void					_showTuning(ShipObject* ship);
+    void					_strain(Flyer& flyer, common::PilotCommand::What what, uint64 until);
+    void					_shutDown(Flyer& flyer, bool badly);
+    void					_pilots(uint64 now);
+    void					_pulse(Flyer& flyer);
+    uint64					_callHelp(PlayerObject* player, const std::string& kit, const glm::vec3& place, const glm::vec3& to, bool ward);
+    void					_strike(Viewer& viewer, uint64 now);
+    void					_raid(Viewer& viewer, Flyer& flyer, uint64 now);
+    void					_service(Viewer& viewer, Flyer& flyer, uint64 now);
+    bool					_callService(Viewer& viewer, Flyer& flyer, bool mends, bool reloads);
+    void					_sendAway(Help& help, uint64 now);
+    void					_dismissHelp(Viewer& viewer);
+    bool					_isAttacked(const Flyer& flyer) const;
+    bool					_isShip(uint64 id) const;
+    uint64					_aimOf(const Flyer& flyer, const PlayerObject* player);
     int						_foreGun(const ShipObject* ship) const;	// its slot; -1: it has none that works
     void					_missileEnds(const Missile& missile, uint64 thrower, int countermeasure, ShipMissileEnd what);
     void					_setBooster(Flyer& flyer, bool on);
     void					_setWings(ShipObject* ship, bool open);
     void					_findPart(PlayerObject* player, int level);
-    void					_handOver(PlayerObject* player, const std::string& function, const std::string& what);
+    void					_handOver(PlayerObject* player, const std::string& function, const std::string& what, bool found = false);
+    static bool				_isLootBox(Object* thing);
     void					_recharge(float seconds);
     void					_rescue(Flyer& flyer);
     void					_toStation(Flyer& flyer);
     void					_stand(Flyer& flyer, const glm::vec3& place, const glm::vec3& way);
-    void					_hide(Flyer& flyer);
+    void					_hide(Flyer& flyer, bool hyperspace = false);
     void					_beginScene(Flyer& flyer);
     void					_loadPoints();
     void					_jumps(uint64 now);
+    void					_beginJump(Flyer& flyer, const Point& point);
     void					_abortJump(Flyer& flyer);
+    void					_toEntrance(Flyer& flyer);
     bool					_jumpAnswered(PlayerObject* player, uint32 zone, bool runs, std::string* exitSql);
     void					_comeOut(Flyer& flyer, const Exit& exit);
     glm::vec3				_freePlace(const ShipObject* ship, glm::vec3 place);
     std::string				_restStatement(const Flyer& flyer) const;
-    void					_removeShip(ShipObject* ship);
+    void					_removeShip(ShipObject* ship, bool hyperspace = false);
     static std::string		_sideOf(PlayerObject* player);
     Flyer*					_flyer(const PlayerObject* player);
     // Whose ship he is in, whether it is his own or not; the one he has the controls of; who has them.
@@ -486,6 +653,8 @@ private:
     void					_tellMovement(const Flyer& flyer);
     void					_loadPlans();
     const Plan*				_planOf(const ShipObject* ship) const;
+    size_t					_guestRoom(const ShipObject* ship) const;	// so many come along: as many as like in rooms, a gunner in a fighter with a turret, or nobody
+    static void				_setSeatState(PlayerObject* player, uint32 seat);
     void					_makeRooms(Flyer& flyer);
     void					_removeRooms(Flyer& flyer);
     void					_sit(Flyer& flyer, PlayerObject* player, uint32 seat);
@@ -497,11 +666,12 @@ private:
     void					_waiting(uint64 now);
     void					_stepOff(Viewer& viewer, uint64 now);
     bool					_isBusy(PlayerObject* player) const;
-    std::vector<uint64>		_whoComes(PlayerObject* player, Object* terminal, uint64 ship, const std::vector<uint64>& named);
+    std::vector<uint64>		_whoComes(PlayerObject* player, Object* terminal, const ShipObject* itsShip, const std::vector<uint64>& named);
     bool					_eject(PlayerObject* player);
     void					_takeAlong(PlayerObject* guest, uint32 zone, uint32 planet, const std::string& port, uint64 shipId);
     std::vector<PlayerObject*>	_guestsOf(uint64 host);
-    void					_mendAboard(Flyer& flyer, ShipFixture* panel, PlayerObject* player, bool all);
+    void					_mendAboard(Flyer& flyer, ShipFixture* panel, PlayerObject* player, bool all, TangibleObject* with = nullptr);
+    bool					_mendWithKits(PlayerObject* player, common::ShipBody& body, const std::vector<int>& slots, bool all, TangibleObject* with = nullptr);
     void					_loadThings(Flyer& flyer);
     // His client is told what lies about in the rooms, and of every change from then on; or it isn't any more.
     void					_showThings(Flyer& flyer, PlayerObject* player);
@@ -513,7 +683,8 @@ private:
     void					_forEachShip(const std::function<void (ShipObject*)>& what);
     void					_look(Viewer& viewer, ShipObject* own);
     void					_put(Flyer& flyer, const glm::vec3& place, const glm::quat& rotation);
-    void					_saveShip(const Flyer& flyer, bool waits = false);
+    void					_saveShip(const ShipObject* ship, bool waits = false);
+    void					_saveShip(const Flyer& flyer, bool waits = false) { _saveShip(flyer.ship, waits); }
     void					_changed(ShipObject* ship, ShipChange what);
     void					_show(ShipObject* ship, PlayerObject* player, bool owner);
     void					_broadcast(uint64 shipId, const std::function<void (PlayerObject*)>& what);
@@ -548,14 +719,23 @@ private:
     std::map<uint64, Landing>	mLanding;						// by player
     struct Journey { uint64 ship; uint32 planet; std::string port; };
     std::map<uint64, Journey>	mTravelling;					// from the ground to another starport, by player
-    struct Arrival { std::unique_ptr<ShipObject> ship; uint32 planet = 0; std::string port, certificate; Exit exit; };
+    struct Arrival { std::unique_ptr<ShipObject> ship; uint32 planet = 0; bool declared = false; std::string port, certificate; Exit exit; };
     std::map<uint64, Arrival>	mArriving;						// loaded, their players are not in yet
     std::map<std::string, Point>	mPoints;					// of the galaxy map, by name
+    std::map<std::string, uint32>	mSystems;					// all there are: zones by name
+    std::vector<Entrance>	mEntrances;
     std::map<std::string, Kind>	mKinds;
+    std::map<std::string, std::vector<Voice>>	mVoices;	// by side
+    std::set<std::pair<uint64, uint64>>	mChallenges;	// players: who has challenged whom; both ways it is a duel
     std::vector<std::unique_ptr<Haunt>>	mHaunts;
     std::map<uint64, Npc>	mNpcs;								// by ship
     std::map<uint64, std::unique_ptr<Orders>>	mCalled;			// by ship: they are being loaded
     std::vector<Shot>		mShots;
+    std::vector<common::Nebula>	mNebulas;						// they stay where they are: a lightning points to its own
+    std::vector<common::AsteroidField>	mAsteroids;
+    std::vector<Lightning>	mLightning;
+    uint16					mLastLightning = 0;
+    std::map<std::pair<uint64, uint64>, uint64>	mCrashes;		// ship, what it has met (0: an asteroid), when
     std::map<std::string, Ammunition>	mAmmunition;			// packs, by model
     std::map<int, common::MissileKind>	mMissileKinds;
     std::vector<Missile>	mMissiles;

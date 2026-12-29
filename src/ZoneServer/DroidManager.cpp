@@ -12,6 +12,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 */
 
 #include "DroidManager.h"
+#include "PilotDroids.h"
 
 #include "BuildingCollision.h"
 #include "CellObject.h"
@@ -239,6 +240,7 @@ void DroidManager::_loaded(uint64 playerId, DatabaseResult* result)
             _add(player, data, false);
         }
     }
+    gPilotDroids->load(player);
 }
 
 bool DroidManager::_read(DatabaseResult* result, DroidData& data) const
@@ -430,6 +432,7 @@ DroidDevice* DroidManager::_add(PlayerObject* player, const DroidData& data, boo
     if (isNew)
     {
         say(player, "device_added");
+        gPilotDroids->load(player);
     }
     return device;
 }
@@ -441,6 +444,7 @@ void DroidManager::_drawAnew(DroidDevice* device)
     {
         gMessageLib->sendDestroyObject(device->getId(), player);
         gMessageLib->sendCreateInTangible(device, device->getParentId(), player);
+        gPilotDroids->show(player, device->getId());
     }
 }
 
@@ -528,6 +532,7 @@ void DroidManager::destroy(PlayerObject* player, DroidDevice* device, bool explo
         + ".items g ON g.parent_id = c.id LEFT JOIN " + mDatabase->galaxy() + ".resource_containers r ON r.parent_id = i.id LEFT JOIN " + mDatabase->galaxy()
         + ".resource_containers s ON s.parent_id = c.id", {std::to_string(nr), std::to_string(id)},
         [id] (DatabaseResult* result) { if (!result) LOG(ERR) << "Droid " << id << " couldn't be deleted"; });
+    gPilotDroids->forget(player, id, true);
     gWorldManager->destroyObject(device);
 }
 
@@ -1163,6 +1168,7 @@ void DroidManager::handOver(PlayerObject* giver, PlayerObject* receiver, uint64 
         load(receiver);
         return;
     }
+    gPilotDroids->forget(giver, deviceId, false);
     giver->getDataPad()->removeData(device);
     gMessageLib->sendDestroyObject(deviceId, giver);
     device->data().parent = receiver->getDataPad()->getId();
@@ -1179,4 +1185,5 @@ void DroidManager::handOver(PlayerObject* giver, PlayerObject* receiver, uint64 
     say(giver, "pet_transfer_succeed");
     // What was on its way for its old owner hasn't been written.
     _save(device);
+    gPilotDroids->load(receiver);
 }

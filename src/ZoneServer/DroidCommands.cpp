@@ -12,6 +12,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 */
 
 #include "DroidManager.h"
+#include "PilotDroids.h"
 
 #include "CombatManager.h"
 #include "Datapad.h"
@@ -206,6 +207,10 @@ RadialMenuPtr DroidManager::deviceMenu(PlayerObject* player, DroidDevice* device
 	Menu menu;
 	menu.add(droid ? radId_petStore : radId_petCall, menuText(droid ? "menu_release" : "menu_call"));
 	menu.add(kMenu_List, menuText("menu_commandlist"));
+	if (gPilotDroids->memoryOf(player, device->getId()))
+	{
+		menu.add(radId_programDroid);	// the client's own window
+	}
 	if (device->data().vitality < device->data().mostVitality)
 	{
 		menu.add(kMenu_Vitality, menuText("menu_vitapack"));
@@ -740,6 +745,7 @@ void DroidManager::sendDeviceAttributes(PlayerObject* player, DroidDevice* devic
 	{
 		add("pet_command_" + std::to_string(word.first), word.second);
 	}
+	gPilotDroids->addAttributes(player, device->getId(), &rows);
 	sendRows(player, device->getId(), rows);
 }
 

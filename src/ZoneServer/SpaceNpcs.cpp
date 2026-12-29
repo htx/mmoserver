@@ -72,6 +72,7 @@ const float kFireFrom = 420.0f;
 const uint64 kTellEvery = 200;
 // How long the wreck of a ship stays for the clients to blow up.
 const uint64 kWreck = 4000;
+const uint64 kDismissed = 1;	// goneAt of one that a script or a command has sent away: it jumps
 // So near to a place that it was told to fly to a ship is there.
 const float kArrived = 120;
 // So far from whom it waits to attack a ship circles.
@@ -104,6 +105,7 @@ uint64 clockMs() { return Anh_Utils::Clock::getSingleton()->getLocalTime(); }
 
 void SpaceManager::_loadHaunts()
 {
+    _loadVoices();
     const std::string g = mDatabase->galaxy();
     mDatabase->executeAsyncSql("SELECT kit, side, enemy, sight, experience, min_credits, max_credits, type, part_level, part_percent, attackers, spread, pause_seconds, counter_percent FROM " + g + ".space_npcs", [this, g] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
@@ -232,14 +234,14 @@ SpaceManager::Npc& SpaceManager::_addNpc(ShipObject* ship, const std::string& ki
 uint64 SpaceManager::callShip(PlayerObject* player, const std::string& kit, const glm::vec3& place, const glm::vec3& to, bool ward, int attackers)
 {
     auto kind = mKinds.find(kit);
-    if(!player || !mInSpace || kind == mKinds.end())
+    if(!mInSpace || kind == mKinds.end())
     {
         LOG(ERR) << "The ship " << kit << " can't be called (table space_npcs)";
         return 0;
     }
     const uint64 id = gWorldManager->getRandomNpId();
     std::unique_ptr<Orders> orders(new Orders());
-    orders->player = player->getId();
+    orders->player = player ? player->getId() : 0;
     orders->ward = ward;
     orders->attackers = attackers;
     orders->place = inside(place);
@@ -261,9 +263,14 @@ uint64 SpaceManager::callShip(PlayerObject* player, const std::string& kit, cons
             return;
         }
         ships[0]->setId(id);
+        ships[0]->comesOut(clockMs());
         const glm::vec3 way = orders->to - orders->place;
         Npc& npc = _addNpc(ships[0], kit, *its, orders->place, glm::length(way) > 1 ? glm::normalize(way) : anywhere());
         npc.orders = std::move(orders);
+        if(npc.orders->callsAt)
+        {
+            npc.orders->callsAt = clockMs() + 2000;	// when his client has it
+        }
         npc.speed = ships[0]->flight().speed * 0.5f;	// it comes flying
         _markForPilot(npc, true);
     });
@@ -273,7 +280,7 @@ uint64 SpaceManager::callShip(PlayerObject* player, const std::string& kit, cons
 // The client of the pilot whose mission it is about shows it to him.
 void SpaceManager::_markForPilot(const Npc& npc, bool isThere)
 {
-    PlayerObject* player = npc.orders ? _player(npc.orders->player) : nullptr;
+    PlayerObject* player = npc.orders && npc.orders->isMissions ? _player(npc.orders->player) : nullptr;
     if(player && player->setMissionObject(npc.ship->getId(), isThere))
     {
         gMessageLib->sendMissionObject(npc.ship->getId(), isThere, player);
@@ -323,7 +330,7 @@ void SpaceManager::dismissShip(uint64 ship)
     auto npc = mNpcs.find(ship);
     if(npc != mNpcs.end() && npc->second.orders && !npc->second.goneAt)
     {
-        npc->second.goneAt = 1;
+        npc->second.goneAt = kDismissed;
     }
 }
 
@@ -351,6 +358,12 @@ bool SpaceManager::isCrippled(uint64 ship) const
     return npc != mNpcs.end() && !npc->second.goneAt && npc->second.ship->body().disabled();
 }
 
+// What clients are told about a ship: 1 it can be shot at, 2 it attacks by itself. 0 for one that no player can hit, or they would show it as an enemy.
+uint32 SpaceManager::_statusOf(const Npc& npc)
+{
+    return npc.orders && npc.orders->ward ? 0 : npc.kind->enemy.empty() ? 1 : 3;
+}
+
 void SpaceManager::tendShip(uint64 ship, bool ward, float share)
 {
     Orders* orders = _ordersOf(ship);
@@ -375,7 +388,7 @@ void SpaceManager::tendShip(uint64 ship, bool ward, float share)
         _changed(its, ShipChange_Flight);
         _changed(its, ShipChange_Shields);
     }
-    const uint32 status = 1 | (ward || npc->second.kind->enemy.empty() ? 0 : 2);
+    const uint32 status = _statusOf(npc->second);
     _broadcast(ship, [ship, status] (PlayerObject* player) { gMessageLib->sendShipStatus(ship, status, player); });
 }
 
@@ -395,6 +408,16 @@ void SpaceManager::_obey(Npc& npc, uint64 now, float seconds)
 {
     Orders& orders = *npc.orders;
     const glm::vec3 here = npc.ship->movement().place;
+
+    if(!orders.player && _foreGun(npc.ship) >= 0)
+    {
+        if(Flyer* flyer = _findEnemy(npc))
+        {
+            npc.enemy = flyer->player->getId();
+            npc.state = Npc::Attacks;
+            return;
+        }
+    }
 
     glm::vec3 centre = orders.place;
     float round = 250;
@@ -446,7 +469,8 @@ ShipObject* SpaceManager::_enemyOf(const Npc& npc)
         auto flyer = mFlyers.find(npc.enemy);
         return flyer != mFlyers.end() && flyer->second.canBeHit() ? flyer->second.ship : nullptr;
     }
-    return npc.orders && npc.orders->prey ? _shipById(npc.orders->prey) : nullptr;
+    const uint64 other = npc.orders && npc.orders->prey ? npc.orders->prey : npc.foe;
+    return other ? _shipById(other) : nullptr;
 }
 
 //=============================================================================
@@ -514,6 +538,10 @@ SpaceManager::Flyer* SpaceManager::_findEnemy(const Npc& npc)
 
 bool SpaceManager::_mayJoin(const Npc& npc, const Flyer& flyer) const
 {
+    if(flyer.scrambledUntil > clockMs())
+    {
+        return false;
+    }
     const int most = npc.orders ? npc.orders->attackers : npc.kind->attackers;
     if(!most)
     {
@@ -525,7 +553,7 @@ bool SpaceManager::_mayJoin(const Npc& npc, const Flyer& flyer) const
     }
     const uint64 player = flyer.player->getId();
     // The weakest leave a pilot alone who has to do with the ships of a mission.
-    if(!npc.orders && std::any_of(mNpcs.begin(), mNpcs.end(), [player] (const std::pair<const uint64, Npc>& n) { return n.second.orders && n.second.orders->player == player && !n.second.goneAt; }))
+    if(!npc.orders && std::any_of(mNpcs.begin(), mNpcs.end(), [player] (const std::pair<const uint64, Npc>& n) { return n.second.orders && n.second.orders->isMissions && n.second.orders->player == player && !n.second.goneAt; }))
     {
         return false;
     }
@@ -543,10 +571,11 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
     ShipObject* enemy = _enemyOf(npc);
     // one that was called follows its enemy as long as its script lets it
     if((npc.state == Npc::Attacks || npc.state == Npc::Breaks)
-        && (!enemy || (npc.haunt && (fromHome > kLeash || glm::distance(here, enemy->movement().place) > kLost))))
+        && (!enemy || (npc.haunt && fromHome > kLeash) || ((npc.haunt || !npc.orders->player) && glm::distance(here, enemy->movement().place) > kLost)))
     {
         npc.state = npc.haunt ? Npc::Returns : Npc::Roams;
-        npc.enemy = 0;
+        npc.enemy = npc.foe = 0;
+        npc.called = false;
         enemy = nullptr;
     }
     _setWings(ship, npc.state == Npc::Attacks || npc.state == Npc::Breaks);
@@ -595,6 +624,14 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
         const int slot = _foreGun(ship);
         const ShipPart* weapon = slot >= 0 ? ship->body().part(slot) : nullptr;
         const float to = glm::distance(here, his.place);
+        if(!npc.called && npc.enemy)
+        {
+            npc.called = true;
+            if(!npc.orders || !npc.orders->isMissions)	// those have words of their own
+            {
+                _taunt(npc, _flyer(enemy->pilot()), Occasion::Attacks);
+            }
+        }
         if(to < kTooNear + enemy->radius() || !weapon)
         {
             // past him and away, to come back at him
@@ -607,14 +644,14 @@ void SpaceManager::_think(Npc& npc, uint64 now, float seconds)
         _flyTo(npc, aim, to > 350 ? 1.0f : 0.65f, seconds);
 
         const glm::vec3 way = glm::normalize(aim - here), nose = common::noseOf(ship->movement().rotation);
-        if(to < kFireFrom && std::acos(glm::clamp(glm::dot(way, nose), -1.0f, 1.0f)) < kAim && ship->body().capacitor >= weapon->shotEnergy
+        if(to < kFireFrom && std::acos(glm::clamp(glm::dot(way, nose), -1.0f, 1.0f)) < kAim && ship->body().capacitor >= weapon->shotNeeds()
             && now - npc.fired >= weapon->shotSeconds * 1000)
         {
             npc.fired = now;
             _shoot(ship, 0, slot, here + nose * ship->radius(), glm::normalize(way + anywhere() * (npc.kind->spread * chance())), common::ShipSlot_None, 0);
             if(!npc.enemy)
             {
-                mShots.back().only = npc.orders->prey;	// what is meant for a freighter doesn't hit the pilot beside it
+                mShots.back().only = enemy->getId();	// what is meant for a freighter doesn't hit the pilot beside it
             }
         }
         break;
@@ -647,7 +684,7 @@ void SpaceManager::_turrets(Npc& npc, ShipObject* enemy, uint64 now)
     {
         auto turret = mTurrets.find({ship->chassis(), p.first});
         const ShipPart& gun = p.second;
-        if(turret == mTurrets.end() || !gun.works() || !gun.isGun() || ship->body().capacitor < gun.shotEnergy || now - npc.turretFired[p.first] < gun.shotSeconds * 1000)
+        if(turret == mTurrets.end() || !gun.works() || !gun.isGun() || ship->body().capacitor < gun.shotNeeds() || now - npc.turretFired[p.first] < gun.shotSeconds * 1000)
         {
             continue;
         }
@@ -656,6 +693,11 @@ void SpaceManager::_turrets(Npc& npc, ShipObject* enemy, uint64 now)
         {
             Flyer* flyer = _hostOf(_player(one->first));
             target = flyer && flyer->canBeHit() ? flyer->ship : nullptr;
+        }
+        if(!target && npc.orders && !npc.orders->player)
+        {
+            Flyer* flyer = _findEnemy(npc);
+            target = flyer ? flyer->ship : nullptr;
         }
         if(!target || glm::distance(here, target->movement().place) > kFireFrom)
         {
@@ -680,6 +722,7 @@ void SpaceManager::_turrets(Npc& npc, ShipObject* enemy, uint64 now)
 
 void SpaceManager::_npcs(uint64 now, float seconds)
 {
+    _clearNpcs(now);	// also when the last pilot has gone, whose helpers they were
     if(mFlyers.empty())
     {
         return;	// nobody is here to see them
@@ -689,17 +732,17 @@ void SpaceManager::_npcs(uint64 now, float seconds)
         _spawn(*haunt);
     }
 
-    std::vector<uint64> gone;
     for(auto& n : mNpcs)
     {
         Npc& npc = n.second;
         if(npc.goneAt)
         {
-            if(npc.goneAt <= now)
-            {
-                gone.push_back(n.first);
-            }
             continue;
+        }
+        if(npc.orders && npc.orders->callsAt && npc.orders->callsAt <= now)
+        {
+            npc.orders->callsAt = 0;
+            if(Flyer* to = _hostOf(_player(npc.orders->callsTo))) _say(npc, *to, npc.orders->callsFile, npc.orders->callsKey);
         }
         _think(npc, now, seconds);
         if(now - npc.told >= kTellEvery)
@@ -710,6 +753,19 @@ void SpaceManager::_npcs(uint64 now, float seconds)
             _broadcast(n.first, [&movement] (PlayerObject* player) { gMessageLib->sendShipMovement(movement, player); });
         }
     }
+}
+
+// Wrecks, and who has been sent away.
+void SpaceManager::_clearNpcs(uint64 now)
+{
+    std::vector<uint64> gone;
+    for(const auto& n : mNpcs)
+    {
+        if(n.second.goneAt && n.second.goneAt <= now)
+        {
+            gone.push_back(n.first);
+        }
+    }
     for(uint64 id : gone)
     {
         ShipObject* ship = mNpcs[id].ship;
@@ -717,19 +773,20 @@ void SpaceManager::_npcs(uint64 now, float seconds)
         {
             haunt->due.push_back(now + haunt->respawnSeconds * 1000ull);
         }
+        const bool dismissed = mNpcs[id].goneAt == kDismissed;
         _markForPilot(mNpcs[id], false);
         mNpcs.erase(id);
-        _removeShip(ship);
+        _removeShip(ship, dismissed);
     }
 }
 
-void SpaceManager::_removeShip(ShipObject* ship)
+void SpaceManager::_removeShip(ShipObject* ship, bool hyperspace)
 {
     const uint64 id = ship->getId();
-    _forEachViewer([id] (Viewer& viewer) {
+    _forEachViewer([id, hyperspace] (Viewer& viewer) {
         if(viewer.knows.erase(id))
         {
-            gMessageLib->sendDestroyObject(id, viewer.player);
+            gMessageLib->sendDestroyObject(id, viewer.player, hyperspace);
         }
     });
     gWorldManager->eraseObject(id);
@@ -756,6 +813,7 @@ void SpaceManager::_processBolt(Message* message, DispatchClient* client)
     const int slot = common::ShipSlot_Weapon0 + bolt.weapon;
     const ShipPart* weapon = ship->body().part(slot);
     const uint64 now = clockMs();
+    flyer->safeUntil = 0;
     if(!common::mayFire(_seatOf(player), slot, mTurrets.count({ship->chassis(), slot}) != 0))
     {
         return;
@@ -778,7 +836,7 @@ void SpaceManager::_processBolt(Message* message, DispatchClient* client)
     {
         return;
     }
-    if(ship->body().capacitor < weapon->shotEnergy)
+    if(ship->body().capacitor < weapon->shotNeeds())
     {
         gMessageLib->sendShipChange(ship, ShipChange_Capacitor, player);
         return;
@@ -803,7 +861,7 @@ void SpaceManager::_processBolt(Message* message, DispatchClient* client)
 void SpaceManager::_shoot(ShipObject* ship, uint64 player, int slot, const glm::vec3& from, const glm::vec3& way, int aimedAt, float late)
 {
     const ShipPart& weapon = *ship->body().part(slot);
-    ship->body().capacitor -= weapon.shotEnergy;
+    ship->body().capacitor -= weapon.shotNeeds();
     _tellCrew(ship, ShipChange_Capacitor);
 
     Shot shot;
@@ -813,6 +871,8 @@ void SpaceManager::_shoot(ShipObject* ship, uint64 player, int slot, const glm::
     shot.shooter = ship->getId();
     shot.player = player;
     shot.weapon = weapon;
+    shot.weapon.minDamage *= weapon.general;
+    shot.weapon.maxDamage *= weapon.general;
     shot.aimedAt = aimedAt;
     mShots.push_back(shot);
 
@@ -842,7 +902,7 @@ void SpaceManager::_shots(float seconds)
         ShipObject* hit = nullptr;
         float when = time;
         _forEachShip([&] (ShipObject* ship) {
-            // players don't hit each other yet, nor who flies with one of them, and NPCs only those
+            // players hit NPCs, but not who flies with one of them, and each other when both have agreed to it (SpaceWar.cpp); NPCs hit only those
             if(shot.only && ship->getId() != shot.only)
             {
                 return;
@@ -850,7 +910,8 @@ void SpaceManager::_shots(float seconds)
             const Orders* orders = _ordersOf(ship->getId());
             const bool his = ship->pilot() != nullptr || (orders && orders->ward);
             const Flyer* flyer = ship->pilot() ? _flyer(ship->pilot()) : nullptr;
-            if(ship->getId() == shot.shooter || his == (shot.player != 0) || ship->body().destroyed() || ship->voice() || (flyer && !flyer->canBeHit()))
+            const bool enemy = flyer && shot.player && ship->getId() != shot.shooter && _canBeHitBy(*flyer, shot.shooter);
+            if(ship->getId() == shot.shooter || (!shot.only && !enemy && his == (shot.player != 0)) || ship->body().destroyed() || ship->voice() || (flyer && !flyer->canBeHit()))
             {
                 return;
             }
@@ -881,7 +942,8 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
     const glm::vec3 way = glm::normalize(shot.velocity);
     const bool back = glm::dot(common::noseOf(turned), way) > 0;
     const bool worked = !ship->body().disabled();
-    const float damage = between(shot.weapon.minDamage, shot.weapon.maxDamage);
+    const bool byPlayer = ship->pilot() && shot.player && shot.shooter && shot.shooter != ship->getId();
+    const float damage = between(shot.weapon.minDamage, shot.weapon.maxDamage) * (byPlayer ? common::kAgainstPlayers : 1);
     const auto effects = common::hitShip(&ship->body(), shot.weapon, damage, back, shot.aimedAt, chance());
 
     const glm::vec3 from = glm::inverse(turned) * (-way * ship->radius());
@@ -890,7 +952,11 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
     {
         shields = shields || effect.what == common::ShipHitEffect::Shield;
         parts = parts || effect.what != common::ShipHitEffect::Shield;
-        _broadcast(ship->getId(), [&] (PlayerObject* player) { gMessageLib->sendShipHit(ship->getId(), effect, from, player); });
+        if(shot.lightning < 0) _broadcast(ship->getId(), [&] (PlayerObject* player) { gMessageLib->sendShipHit(ship->getId(), effect, from, player); });
+    }
+    if(shot.lightning >= 0)
+    {
+        _broadcast(ship->getId(), [&] (PlayerObject* player) { gMessageLib->sendLightningHit(ship->getId(), static_cast<uint16>(shot.lightning), back, damage, player); });
     }
     if(shields) _changed(ship, ShipChange_Shields);
     if(parts)
@@ -902,8 +968,31 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
     if(ship->pilot())
     {
         Flyer* flyer = _flyer(ship->pilot());
+        if(flyer && shot.shooter && shot.shooter != ship->getId())
+        {
+            const glm::vec3 place = ship->movement().place - way * ship->radius();
+            _forEachAboard(*flyer, [&] (Viewer& viewer) { gMessageLib->sendShipDamage(ship->getId(), shot.shooter, place, damage, viewer.player); });
+        }
+        if(flyer && flyer->rooms && !ship->body().destroyed())
+        {
+            _hitInside(*flyer, effects);
+        }
+        const auto by = mNpcs.find(shot.shooter);
+        if(flyer && by != mNpcs.end() && !by->second.goneAt && shot.lightning < 0)
+        {
+            _taunt(by->second, flyer, Occasion::Hits);
+        }
+        if(flyer && byPlayer)
+        {
+            _fought(*flyer, shot.shooter);
+        }
         if(flyer && ship->body().destroyed() && !flyer->rescueAt)
         {
+            if(byPlayer)
+            {
+                _beaten(*flyer, shot.shooter);
+            }
+            _endWar(*flyer);
             LOG(INFO) << "The ship of player " << flyer->player->getId() << " is destroyed";
             _broadcast(ship->getId(), [ship] (PlayerObject* player) { gMessageLib->sendDestroyShip(ship->getId(), player); });
             flyer->rescueAt = clockMs() + kRescue;
@@ -919,10 +1008,19 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
     }
     Npc& npc = it->second;
     npc.hurtBy[shot.player] += damage;
+    if(shot.player && !(npc.orders && npc.orders->ward))
+    {
+        _taunt(npc, _hostOf(_player(shot.player)), ship->body().destroyed() ? Occasion::Dies : Occasion::IsHit);
+    }
     if(ship->body().destroyed())
     {
         _destroyed(npc);
         return;
+    }
+    if(!shot.player && npc.state == Npc::Roams && !(npc.orders && (npc.orders->ward || npc.orders->prey)) && _foreGun(ship) >= 0)
+    {
+        npc.foe = shot.shooter;		// another NPC's ship
+        npc.state = Npc::Attacks;
     }
     if(shot.player && !(npc.orders && npc.orders->ward) && ((npc.state != Npc::Attacks && npc.state != Npc::Breaks) || !npc.enemy))
     {
@@ -941,8 +1039,8 @@ void SpaceManager::_hit(ShipObject* ship, const Shot& shot)
         for(auto& other : mNpcs)
         {
             const bool friends = npc.haunt ? other.second.haunt == npc.haunt
-                                           : other.second.orders && other.second.orders->player == npc.orders->player && !other.second.orders->ward && !other.second.orders->prey;
-            if(friends && !other.second.goneAt && other.second.state == Npc::Roams && shooter != mFlyers.end() && _mayJoin(other.second, shooter->second))
+                                           : other.second.orders && other.second.orders->player == npc.orders->player && other.second.kind->side == npc.kind->side && !other.second.orders->ward && !other.second.orders->prey;
+            if(friends && !other.second.goneAt && other.second.state == Npc::Roams && _foreGun(other.second.ship) >= 0 && shooter != mFlyers.end() && _mayJoin(other.second, shooter->second))
             {
                 other.second.enemy = foe;
                 other.second.state = Npc::Attacks;
@@ -1007,26 +1105,37 @@ void SpaceManager::_destroyed(Npc& npc)
     }
 }
 
-// A part from a wreck, into the inventory of the pilot who has done most to it.
+// A part from a wreck, for the pilot or gunner who has done most to it: into the loot box of the ship he is in, or into his inventory if it has none.
 void SpaceManager::_findPart(PlayerObject* player, int level)
 {
-    _handOver(player, "sf_ShipPartFound", std::to_string(level));
+    _handOver(player, "sf_ShipPartFound", std::to_string(level), true);
 }
 
 void SpaceManager::givePart(PlayerObject* player, int level) { _handOver(player, "sf_ShipPartFound", std::to_string(level)); }
 void SpaceManager::giveThing(PlayerObject* player, const std::string& name) { _handOver(player, "sf_ShipThingMake", "'" + mDatabase->escapeString(name) + "'"); }
 
 // What a function of the database makes in his inventory, which it is given first.
-void SpaceManager::_handOver(PlayerObject* player, const std::string& function, const std::string& what)
+void SpaceManager::_handOver(PlayerObject* player, const std::string& function, const std::string& what, bool found)
 {
-    if(!player->getInventory() || !player->getInventory()->checkCapacity(1, player, false))
+    if(!player->getInventory())
+    {
+        return;
+    }
+    Flyer* flyer = found ? _hostOf(player) : nullptr;
+    TangibleObject* box = flyer && flyer->rooms ? dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(flyer->rooms->lootBox)) : nullptr;
+    if(box && !box->checkCapacity(1))
+    {
+        _tellCrew(*flyer, OutOfBand("space/space_loot", "loot_box_full"));
+        return;
+    }
+    if(!box && !player->getInventory()->checkCapacity(1, player, false))
     {
         gMessageLib->SendSystemMessage(OutOfBand("space/space_loot", "no_more_loot"), player);
         return;
     }
     const uint64 playerId = player->getId();
     const std::string g = mDatabase->galaxy();
-    mDatabase->executeAsyncSql("SELECT " + g + "." + function + "(" + std::to_string(player->getInventory()->getId()) + ", " + what + ")", [this, playerId, g, what] (DatabaseResult* result) {
+    mDatabase->executeAsyncSql("SELECT " + g + "." + function + "(" + std::to_string(box ? box->getId() : player->getInventory()->getId()) + ", " + what + ")", [this, playerId, g, what, inBox = box != nullptr] (DatabaseResult* result) {
         std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
         const uint64 thing = row && row->next() ? row->getUInt64(1) : 0;
         LOG(INFO) << "Player " << playerId << " gets " << thing << " (" << what << ")";
@@ -1034,15 +1143,19 @@ void SpaceManager::_handOver(PlayerObject* player, const std::string& function, 
         {
             return;
         }
+        if(inBox)
+        {
+            gObjectFactory->requestObject(ObjType_Tangible, TanGroup_Item, 0, this, thing);
+        }
         mDatabase->executeAsyncSql("SELECT t.stf_file, t.stf_name FROM " + g + ".items i INNER JOIN " + g + ".item_types t ON t.id = i.item_type WHERE i.id = " + std::to_string(thing),
-                                   [playerId, thing] (DatabaseResult* result) {
+                                   [playerId, thing, inBox] (DatabaseResult* result) {
             std::unique_ptr<sql::ResultSet>& row = result->getResultSet();
             PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
             if(!player || !player->getInventory() || !row || !row->next())
             {
                 return;	// it is there when he comes back
             }
-            gObjectFactory->createIteminInventory(player->getInventory(), thing, TanGroup_Item);
+            if(!inBox) gObjectFactory->createIteminInventory(player->getInventory(), thing, TanGroup_Item);
             gMessageLib->SendSystemMessage(OutOfBand("space/space_loot", "looted_item_you", "", "", "", "", row->getString(1).c_str(), row->getString(2).c_str()), player);
         });
     });
@@ -1097,9 +1210,18 @@ void SpaceManager::_rescue(Flyer& flyer)
 {
     ShipObject* ship = flyer.ship;
     flyer.rescueAt = 0;
+    flyer.strainUntil = flyer.pulseAt = flyer.blastAt = 0;
+    common::resetShip(&ship->body());
     common::rescueShip(&ship->body());
+    _mendInside(flyer);
+    _comesIn(flyer);
     _saveShip(flyer);
 
+    if(mStations.empty())
+    {
+        _toEntrance(flyer);
+        return;
+    }
     _toStation(flyer);
     _beginScene(flyer);
     _tellCrew(flyer, OutOfBand("space/space_interaction", "your_ship_esploded"));
@@ -1113,7 +1235,7 @@ bool SpaceManager::handleEscapePod(Object* object, Object* target, Message* mess
         return false;
     }
     auto tell = [player] (const char* key) { gMessageLib->SendSystemMessage(OutOfBand("space/space_interaction", key), player); };
-    if(isGuest(player))
+    if(isGuest(player) && _hostOf(player)->rooms)
     {
         // only the hatch is for him, and it has no command
         tell("use_escape_hatch");
