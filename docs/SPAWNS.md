@@ -237,6 +237,30 @@ Camps, points of interest and lairs with a position of their own (the krayt
 graveyard) are in the world from the zone's start, as before.
 `Lair_Wild_Per_Area` 0 puts the creature lairs there too, as before.
 
+### About the towns
+
+The lairs keep out of the towns' circles, and those reach far beyond the houses:
+Coronet's is 1,100 m, with nearly all buildings within 580 m. So there was
+nothing between the last house and the first lair. The towns had areas for
+beginners from the start: the notes of Publish 1 (13 August 2003) expand them and
+add large harmless creatures, and the wiki names minor worrts and lesser womp
+rats outside Mos Eisley, Mos Espa and Mos Entha. How many, no source says; the
+numbers are ours (migration 366, `366_town_packs.sql`).
+
+- **Packs** of two to four animals without a lair, up to `Packs_Near_Towns`
+  (`config_server`, default 5; 0: none) within 300 m of a player who is outdoors;
+- 50 to 160 m from the nearest thing that stands there, not more than 100 m
+  outside the town's circle, 140 to 260 m from the player and out of everybody's
+  sight;
+- the planet's own wild kinds up to level 6, all equally often: rows of `lairs`
+  with the attribute `lair_pack` (their lair's id + 20000; a `count` of 0 leaves
+  one out, more makes it more common);
+- a killed animal is replaced within a minute after its corpse has gone (30 s
+  after it was looted, a few minutes if nobody does); with nobody within 450 m for
+  two minutes the pack goes.
+
+On Dantooine, Endor and Talus only one kind each is that weak.
+
 ### Player structures
 
 Nobody may build within 64 m of a lair or a camp: that is the no-build radius

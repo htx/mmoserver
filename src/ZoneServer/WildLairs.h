@@ -48,6 +48,9 @@ class LairObject;
 // Camps, named places and lairs with a position of their own are not among
 // them; those are in the world from the zone's start (NpcManager).
 //
+// About the towns, packs of a few weak animals without a lair, near the
+// outermost buildings. Each is an invisible lair, which replaces what is killed.
+//
 // Also the planet's kinds of lair for the destroy missions, and the clearing
 // up of what a lair leaves behind (the creatures of a destroyed one, the
 // lair of an aborted mission).
@@ -64,6 +67,7 @@ public:
         float		minCity;		// metres from the nearest city's edge
         float		maxCity;
         bool		camp;			// an NPC camp, not a creature lair
+        bool		pack;			// animals about a town, without a lair
         std::string	model;
         std::string	name;			// "@file:name"
         std::string	wildName;		// a wild one's plain name, in the same file
@@ -126,17 +130,22 @@ private:
         uint64				lastNear = 0;		// when a player was last near
         uint64				emptyUntil = 0;		// destroyed: no other here until then
         bool				gone = false;		// destroyed
+        bool				pack = false;
         std::vector<uint64>	creatures;			// what a destroyed one left
     };
 
     void	_clearUp(const std::vector<glm::vec3>& players, uint64 now);
     void	_spawnNear(const glm::vec3& position, const glm::vec3& heading, const std::vector<glm::vec3>& players, uint64 now);
+    void	_packNear(const glm::vec3& position, const std::vector<glm::vec3>& players, uint64 now);
+    bool	_ask(const Kind& kind, const glm::vec3& spot, uint64 now);
     bool	_remove(Lair& lair);
     void	_loadPlaces(Database* database);
     bool	_nearStatics(const glm::vec3& position) const;
+    float	_nearestStatic(const glm::vec3& position, float within) const;
 
     std::vector<Kind>			mKinds;
     std::vector<Kind>			mMissionKinds;
+    std::vector<Kind>			mPackKinds;
     std::vector<Lair>			mLairs;
     std::vector<glm::vec3>		mFixed;
     std::vector<uint64>			mGoing;			// lairs to take away
@@ -145,6 +154,7 @@ private:
     std::map<std::pair<int32, int32>, std::vector<glm::vec3> >	mStatics;
     std::map<uint64, glm::vec3>	mLastSeen;		// where each player was last time
     uint32						mPerArea = 0;
+    uint32						mPacksPerArea = 0;
 };
 
 //=============================================================================

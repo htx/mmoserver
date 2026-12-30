@@ -83,4 +83,20 @@ for npc, row in armor.items():
 expect("553 with armour or without", len(armor), 553)
 for what, count in bad.items():
     expect(what, count, 0)
+# the packs about the towns (366): every planet has some, each with what the zone wants to know of a lair
+packs = ask("""SELECT l.id, s.spawn_planet, l.count, (SELECT MAX(n.level) FROM creature_groups g JOIN non_persistent_npcs n ON n.id = g.creature_id WHERE g.creature_group_id = l.creature_group)
+               FROM lairs l JOIN spawns s ON s.id = l.creature_spawn_region WHERE EXISTS
+               (SELECT 1 FROM lair_attributes v JOIN attributes a ON a.id = v.attribute_id WHERE v.lair_id = l.id AND a.name = 'lair_pack' AND v.value = '1')""")
+expect("planets with packs", sorted({row[1] for row in packs}), list(range(10)))
+expect("no pack above level 6", [row[0] for row in packs if row[3] > 6], [])
+needed = {"lair_invisible": "1", "lair_wave_size": None, "lair_passive_waves": None, "lair_respawn_delay": None, "lair_creatures_max_spawn_distance": "15",
+          "creature_health": None, "creature_strength": None, "creature_constitution": None}
+bad = []
+for pack in packs:
+    has = ask("SELECT a.name, v.value FROM lair_attributes v JOIN attributes a ON a.id = v.attribute_id WHERE v.lair_id = %d" % pack[0])
+    if len(has) != len(dict(has)) or any(name not in dict(has) or (value and dict(has)[name] != value) for name, value in needed.items()):
+        bad.append(pack[0])
+expect("packs with all a lair needs, once", bad, [])
+expect("packs in an area", ask("SELECT cs.value FROM config_server cs JOIN config_server_attributes a ON a.id = cs.config_attributes_id WHERE a.attribute = 'Packs_Near_Towns'"), (("5",),))
+
 sys.exit(1 if wrong else 0)

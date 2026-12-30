@@ -79,6 +79,15 @@ const float kFromStatics = 40.0f;
 // Nobody within this distance for this long: the lair goes.
 const float kLeft = 450.0f;
 const uint64 kLeftFor = 120000;
+// Packs about the towns: this far from the nearest thing that stands there (a
+// town's own circle reaches far beyond its houses on some planets), and no
+// further out than this from the circle.
+const float kPackFromHouses = 50.0f;
+const float kPackToHouses = 160.0f;
+const float kPackFromTown = 100.0f;
+const float kPackFurthest = 260.0f;
+// Packs_Near_Towns counts the packs within this many metres of a player.
+const float kPackArea = 300.0f;
 // The planets reach to 8 km; the last stretch is left out.
 const float kMapEdge = 7600.0f;
 // The most the ground may rise or fall across a lair's place.
@@ -107,6 +116,8 @@ void WildLairs::load(Database* database, std::function<void()> ready)
 {
     mPerArea = gWorldConfig->getConfiguration<uint32>("Lair_Wild_Per_Area", (uint32)3);
 
+    mPacksPerArea = gWorldConfig->getConfiguration<uint32>("Packs_Near_Towns", (uint32)5);
+
     _loadPlaces(database);
 
     const std::string db = database->galaxy();
@@ -117,6 +128,7 @@ void WildLairs::load(Database* database, std::function<void()> ready)
         << " MAX(CASE WHEN a.name = 'lair_min_city_distance' THEN v.value END) AS min_city,"
         << " MAX(CASE WHEN a.name = 'lair_max_city_distance' THEN v.value END) AS max_city,"
         << " MAX(a.name = 'lair_invisible' AND v.value <> '0') AS camp,"
+        << " MAX(a.name = 'lair_pack' AND v.value <> '0') AS pack,"
         << " MAX((a.name IN ('lair_fix_position', 'lair_at_poi') AND v.value <> '0')"
         << " OR a.name IN ('lair_cell', 'lair_keep_height', 'lair_enemies', 'lair_wave_stages')) AS placed"
         << " FROM " << db << ".lairs l"
@@ -142,10 +154,16 @@ void WildLairs::load(Database* database, std::function<void()> ready)
                 kind.level = rows->getInt("level");
                 kind.minCity = rows->isNull("min_city") ? 0.0f : static_cast<float>(rows->getDouble("min_city"));
                 kind.maxCity = rows->isNull("max_city") ? 1.0e9f : static_cast<float>(rows->getDouble("max_city"));
-                kind.camp = rows->getInt("camp") != 0;
+                kind.pack = rows->getInt("pack") != 0;
+                kind.camp = rows->getInt("camp") != 0 && !kind.pack;
                 kind.model = rows->getString("lair_object_string").c_str();
                 kind.name = std::string("@") + rows->getString("stf_file").c_str() + ":" + rows->getString("stf_name").c_str();
                 kind.wildName = rows->getString("wild_name").c_str();
+                if(kind.pack)
+                {
+                    mPackKinds.push_back(kind);
+                    continue;
+                }
                 mMissionKinds.push_back(kind);
                 if(!kind.camp && mPerArea)
                 {
@@ -154,7 +172,7 @@ void WildLairs::load(Database* database, std::function<void()> ready)
             }
         }
         LOG(INFO) << "Lairs: " << mKinds.size() << " kinds appear near players, " << mPerArea << " in an area; "
-                  << mMissionKinds.size() << " kinds for missions";
+                  << mMissionKinds.size() << " kinds for missions; " << mPackKinds.size() << " kinds about the towns, " << mPacksPerArea << " packs in an area";
         ready();
     });
 }
@@ -214,9 +232,35 @@ bool WildLairs::_nearStatics(const glm::vec3& position) const
     return false;
 }
 
+// How far the nearest of them is; a very large number when none is within this distance.
+float WildLairs::_nearestStatic(const glm::vec3& position, float within) const
+{
+    const int32 column = static_cast<int32>(std::floor(position.x / kFromStatics));
+    const int32 row = static_cast<int32>(std::floor(position.z / kFromStatics));
+    const int32 reach = static_cast<int32>(std::ceil(within / kFromStatics));
+    float nearest = 1.0e9f;
+    for(int32 x = column - reach; x <= column + reach; ++x)
+    {
+        for(int32 z = row - reach; z <= row + reach; ++z)
+        {
+            auto square = mStatics.find(std::make_pair(x, z));
+            if(square == mStatics.end())
+            {
+                continue;
+            }
+            for(const glm::vec3& place : square->second)
+            {
+                nearest = std::min(nearest, flatDistance(place, position));
+            }
+        }
+    }
+    return nearest;
+}
+
 bool WildLairs::handles(uint64 lairsId) const
 {
-    return std::any_of(mKinds.begin(), mKinds.end(), [lairsId] (const Kind& kind) { return kind.lairsId == lairsId; });
+    auto same = [lairsId] (const Kind& kind) { return kind.lairsId == lairsId; };
+    return std::any_of(mKinds.begin(), mKinds.end(), same) || std::any_of(mPackKinds.begin(), mPackKinds.end(), same);
 }
 
 //=============================================================================
@@ -391,14 +435,21 @@ void WildLairs::update(void)
     mGoing.clear();
     _clearUp(players, now);
 
-    if(mKinds.empty())
-    {
-        return;
-    }
     for(const auto& player : outdoors)
     {
+        const size_t packs = std::count_if(mLairs.begin(), mLairs.end(), [&] (const Lair& lair) {
+            return lair.pack && flatDistance(lair.position, player.first) < kPackArea;
+        });
+        if(packs < mPacksPerArea && !mPackKinds.empty())
+        {
+            _packNear(player.first, players, now);
+        }
+        if(mKinds.empty())
+        {
+            continue;
+        }
         const size_t here = std::count_if(mLairs.begin(), mLairs.end(), [&] (const Lair& lair) {
-            return (!lair.gone || now < lair.emptyUntil) && flatDistance(lair.position, player.first) < kArea;
+            return !lair.pack && (!lair.gone || now < lair.emptyUntil) && flatDistance(lair.position, player.first) < kArea;
         });
         if(here < mPerArea)
         {
@@ -450,21 +501,77 @@ void WildLairs::_spawnNear(const glm::vec3& position, const glm::vec3& heading, 
                 pick -= kind.weight;
                 continue;
             }
-            Lair lair;
-            lair.id = gWorldManager->getRandomNpNpcIdSequence();
-            if(!lair.id)
+            if(_ask(kind, spot, now))
             {
-                return;
+                LOG(INFO) << "Wild lair " << mLairs.back().id << " (lairs " << kind.lairsId << ", level " << kind.level << ") at " << spot.x << ", " << spot.z
+                          << ", " << static_cast<int32>(distance) << " m from a player";
             }
-            lair.position = spot;
-            lair.name = kind.wildName;
-            lair.since = lair.lastNear = now;
-            mLairs.push_back(lair);
-            LOG(INFO) << "Wild lair " << lair.id << " (lairs " << kind.lairsId << ", level " << kind.level << ") at " << spot.x << ", " << spot.z
-                      << ", " << static_cast<int32>(distance) << " m from a player";
-            gNonPersistentNpcFactory->requestLairObject(this, kind.lairsId, lair.id);
             return;
         }
+    }
+}
+
+bool WildLairs::_ask(const Kind& kind, const glm::vec3& spot, uint64 now)
+{
+    Lair lair;
+    lair.id = gWorldManager->getRandomNpNpcIdSequence();
+    if(!lair.id)
+    {
+        return false;
+    }
+    lair.position = spot;
+    lair.name = kind.wildName;
+    lair.pack = kind.pack;
+    lair.since = lair.lastNear = now;
+    mLairs.push_back(lair);
+    gNonPersistentNpcFactory->requestLairObject(this, kind.lairsId, lair.id);
+    return true;
+}
+
+// One more pack about the town the player is in or near, if this is one: on
+// open ground a little way from its outermost buildings, out of sight.
+void WildLairs::_packNear(const glm::vec3& position, const std::vector<glm::vec3>& players, uint64 now)
+{
+    if(NpcManager::Instance()->distanceToNearestCity(position) > kPackFromTown + kPackFurthest)
+    {
+        return;
+    }
+    // The ring about the houses is narrow: more tries than for a lair.
+    for(int32 attempt = 0; attempt < 24; ++attempt)
+    {
+        const float angle = random(0.0f, 6.2831853f);
+        const float distance = random(kOutOfSight, kPackFurthest);
+        const glm::vec3 spot(position.x + std::cos(angle) * distance, 0.0f, position.z + std::sin(angle) * distance);
+        if(NpcManager::Instance()->distanceToNearestCity(spot) > kPackFromTown || anyWithin(players, spot, kOutOfSight))
+        {
+            continue;
+        }
+        const float houses = _nearestStatic(spot, kPackToHouses);
+        if(houses < kPackFromHouses || houses > kPackToHouses || !isClear(spot, NULL, true))
+        {
+            continue;
+        }
+        uint32 total = 0;
+        for(const Kind& kind : mPackKinds)
+        {
+            total += kind.weight;
+        }
+        uint32 pick = gRandom->getRand() % std::max<uint32>(total, 1);
+        for(const Kind& kind : mPackKinds)
+        {
+            if(pick >= kind.weight)
+            {
+                pick -= kind.weight;
+                continue;
+            }
+            if(_ask(kind, spot, now))
+            {
+                LOG(INFO) << "Pack " << mLairs.back().id << " (lairs " << kind.lairsId << ", level " << kind.level << ") at " << spot.x << ", " << spot.z
+                          << ", " << static_cast<int32>(houses) << " m from the town's buildings";
+            }
+            return;
+        }
+        return;
     }
 }
 

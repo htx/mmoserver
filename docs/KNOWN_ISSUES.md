@@ -4523,6 +4523,10 @@ Not changed: how fast creatures recover (nobody knows it), and lightsaber as a k
 **The band in Mos Eisley's cantina** was missing (docs/PROFESSIONS.md, "Bands that are always there"; migration 363 with the new ZoneServer, an older one shows them without instruments).
 Max Rebo's in Jabba's palace stood there without playing (migration 364, a script).
 
+**About the towns** there was hardly an animal: the lairs keep out of the towns' circles, which are far larger than the towns. Now packs of two to four weak ones
+roam near the last houses (docs/SPAWNS.md, "About the towns"; `366_town_packs.sql` together with the new ZoneServer: an older one takes them for camps). Seen in Mos Eisley
+with our client; the other planets have their kinds, not looked at in play. How many feel right is to be tried: `Packs_Near_Towns`.
+
 ### 299. Open: what bounty hunters don't have yet
 
 - **Players as marks:** wait for the Jedi. Where they fit in: `docs/BOUNTY_HUNTER.md`, "Players as marks".
