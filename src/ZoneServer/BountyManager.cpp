@@ -306,18 +306,19 @@ const BountyManager::MarkKind* BountyManager::_kindFor(int level) const
 
 void BountyManager::accepted(PlayerObject* player, MissionObject* mission)
 {
-    const common::BountyLevel* row = common::BountyLevelFor(mLevels, _boxes(player));
-    const MarkKind* kind = _kindFor(mission->getDifficulty());
-    if (!row || !kind)
-    {
-        return;
-    }
     Bounty bounty;
     bounty.number = mission->getSaveNumber();
     bounty.missionId = mission->getId();
     // The offer may be older than his last box: its text says whose it is.
     const std::string file = mission->getTitleFile().getAnsi();
     bounty.tier = file.find("_hard") != std::string::npos ? 3 : file.find("_medium") != std::string::npos ? 2 : 1;
+    // The number on the mission isn't the mark's level: who was after one of "difficulty 17" met one like others of level 29 (docs/BOUNTY_HUNTER.md).
+    const common::BountyLevel* row = common::BountyLevelFor(mLevels, _boxes(player));
+    const MarkKind* kind = _kindFor(static_cast<int>(mission->getDifficulty() + (bounty.tier > 1 ? mRules["mark_harder"] : 0)));
+    if (!row || !kind)
+    {
+        return;
+    }
     bounty.moves = bounty.tier > 1 && row->moves;
     bounty.templateId = kind->templateId;
     bounty.model = mLooks.front().model;

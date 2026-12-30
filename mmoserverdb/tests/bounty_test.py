@@ -34,6 +34,13 @@ def marks(db):
         expect(f"each has {name}", db.one(attribute % name), 0)
     expect("none comes back by itself", db.one("SELECT COUNT(*) FROM non_persistent_npc_attributes v JOIN attributes a ON a.id = v.attribute_id"
            " WHERE a.name = 'creature_respawn_delay' AND v.npc_id BETWEEN 24001 AND 24999 AND v.value <> '0'"), 0)
+    expect("those of hard bounties are there", db.one("SELECT COUNT(*) FROM bounty_levels l JOIN bounty_settings s ON s.name = 'mark_harder' WHERE l.tier > 1 AND NOT EXISTS"
+           " (SELECT 1 FROM bounty_marks m JOIN non_persistent_npcs n ON n.id = m.npc_id WHERE ABS(n.level - l.level_most - s.value) <= 2)"), 0)
+    expect("the higher the level, the stronger", db.one("SELECT COUNT(*) FROM (SELECT n.level, MAX(IF(a.name = 'creature_ham_min', v.value + 0, 0)) least, MAX(IF(a.name = 'creature_damage_min', v.value + 0, 0)) hit"
+           " FROM bounty_marks m JOIN non_persistent_npcs n ON n.id = m.npc_id JOIN non_persistent_npc_attributes v ON v.npc_id = n.id JOIN attributes a ON a.id = v.attribute_id"
+           " WHERE a.name IN ('creature_ham_min', 'creature_damage_min') GROUP BY n.level) x JOIN (SELECT n.level, MAX(IF(a.name = 'creature_ham_min', v.value + 0, 0)) least,"
+           " MAX(IF(a.name = 'creature_damage_min', v.value + 0, 0)) hit FROM bounty_marks m JOIN non_persistent_npcs n ON n.id = m.npc_id JOIN non_persistent_npc_attributes v ON v.npc_id = n.id"
+           " JOIN attributes a ON a.id = v.attribute_id WHERE a.name IN ('creature_ham_min', 'creature_damage_min') GROUP BY n.level) y ON y.level > x.level AND (y.least < x.least OR y.hit < x.hit)"), 0)
     expect("looks for every tier", db.one("SELECT COUNT(DISTINCT tier) FROM bounty_bodies WHERE tier BETWEEN 1 AND 3"), 3)
     expect("the two droids", db.one("SELECT COUNT(*) FROM non_persistent_npcs WHERE id IN (24900, 24901)"), 2)
 

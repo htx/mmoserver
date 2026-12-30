@@ -290,13 +290,11 @@ type can be given a wander; outdoors round walls, indoors over a room's
 floor and, with a route, room to room by the doorways). To work out with the
 spawn data: who wanders where, how far, and at what hours.
 
-The cantinas are empty: no bartender, no patrons, no band (live had a
-bartender and patrons in every cantina, and Figrin D'an and the Modal Nodes
-in Mos Eisley's). The client draws the building and its fixtures; the people
-are the server's spawn data, which has none for the cantinas' rooms. To
-fill: who stood or sat where (the cantinas' cells, by `cellIndex`), a few
-wandering between the bar and the tables over the room's floor
-(`FloorMap`), and no droids ("we don't serve their kind here").
+Mos Eisley's cantina has its guests, Wuher at the bar and, since migration 363,
+Figrin D'an and the Modal Nodes (`docs/PROFESSIONS.md`, "Bands that are always
+there"). To fill: other cantinas, a few people who wander between the bar and
+the tables over the room's floor (`FloorMap`), and no droids ("we don't serve
+their kind here"). Max Rebo's band plays in Jabba's palace since migration 364.
 
 ## Phase 5: pre-CU gameplay
 

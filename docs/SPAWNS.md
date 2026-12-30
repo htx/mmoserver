@@ -64,9 +64,12 @@ creatures con reflect a higher level" (update notes). So now:
 - **Experience** is the guide's for the new level, evenly between its levels.
 - **Strength, constitution and the other four** stay as they were, since they say how fast a creature recovers: with the new health in them a
   krayt dragon would heal over a thousand points a second. *Reconstructed.*
-- **Medium and Strong Disease** are where the wiki has them. The other special attacks were the same already.
+- **Poisons and diseases** are those the wiki has. The other special attacks were the same already.
+- **Resistances** (`tools/reference/wild_armor.csv`, migration 361), also of those up to level 11: a special protection, the plain one of the
+  hide, or vulnerable. **The armour's rating** isn't on the wiki's pages of the species. Players wrote it down for about 770 creatures: none up
+  to level 45, light from 46, medium from 94, heavy for the largest (228 and more), with hardly an exception, and so it is here.
 
-`tools/reference/wild_creatures_sql.py` writes the migration, `mmoserverdb/tests/wild_creatures_test.py` checks it. The generator of the lairs
+`tools/reference/wild_creatures_sql.py` and `wild_armor_sql.py` write the migrations, `mmoserverdb/tests/wild_creatures_test.py` checks it. The generator of the lairs
 (`planet_lairs_sql.py`) still writes the figures of the launch: a new planet's creatures have to go through this script as well.
 
 ## Distance bands

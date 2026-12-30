@@ -22,9 +22,9 @@ A sample shows ten figures from 1 to 1000, the resistances, light armour, up to 
 ### Where a creature's DNA comes from
 
 `dna_creatures`, 628 kinds, written by `tools/reference/dna_creatures_sql.py` from the creatures' own lines (`non_persistent_npc_attributes`): health, action and mind, damage, chance to hit and special attacks go the way back that
-makes a clone of them. The guide of 2003 says which ones attack from afar. **Resistances** aren't in the guides: what animals of a level had on average in 2004 is in the script (which part is vulnerable to what, how many have a
-special protection and how much), and how one kind differs from that is ours, always the same for the same name. The plain protection of a hide is 5% from level 15, 10% from 21, 15% from 26, 20% from 29, 25% from 35 and 30% from 40;
-nearly all of them are vulnerable to stun; light armour starts above level 40.
+makes a clone of them. The guide of 2003 says which ones attack from afar. **Resistances** and whether it is armoured are the
+creature's own, as its examine window shows them (migration 361, `docs/SPAWNS.md` "How strong they are"). Only for the kinds that have none there (those of quests, and a few the wiki doesn't know) they are made up from what animals
+of a level had on average in 2004; how one kind differs from that is ours, always the same for the same name.
 
 ## Templates
 

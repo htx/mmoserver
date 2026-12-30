@@ -263,6 +263,10 @@ class CreatureObject : public MovingObject
         BString				getCurrentAnimation(){ return mCurrentAnimation; }
         void				setCurrentAnimation(BString state){ mCurrentAnimation = state; }
 
+        // How it stands there, if its mood doesn't say so: the client's animation tables have moods without a number ("themepark_sy_snootles"). Empty: its mood.
+        const std::string&	getAnimationMood() const { return mAnimationMood; }
+        void				setAnimationMood(const std::string& mood) { mAnimationMood = mood; }
+
         bool				isStationary(){ return mStationary; }
         void				setStationary(bool val){ mStationary = val; }
 
@@ -375,6 +379,7 @@ class CreatureObject : public MovingObject
         EquipManager		mEquipManager;
         Ham					mHam;
         BString				mCurrentAnimation;
+        std::string			mAnimationMood;
         BString				mCustomizationStr;
         BString				mFaction;
         BString				mFirstName;

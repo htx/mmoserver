@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The figures of the wild creatures after migration 360, against tools/reference/wild_creatures.csv. Only reads.
+"""The figures of the wild creatures after migrations 360 and 361, against tools/reference/wild_creatures.csv and wild_armor.csv. Only reads.
 
     python3 mmoserverdb/tests/wild_creatures_test.py --port 3307 --user root --password ...
 """
@@ -61,4 +61,26 @@ lairs = ask("SELECT MAX(n.level), MAX(IF(a.name = 'lair_min_city_distance', v.va
 expect("no strong lair near a town", [r for r in lairs if r[1] < (4500 if r[0] > 50 else 3500 if r[0] > 20 else 2500 if r[0] > 11 else 0)], [])
 expect("clones' levels go up", ask("SELECT COUNT(*) FROM dna_levels a JOIN dna_levels b ON b.level > a.level AND (b.pool < a.pool OR b.hit < a.hit)")[0][0], 0)
 expect("clones get all of it", ask("SELECT COUNT(*) FROM dna_levels WHERE pools <> 100 OR damage <> 100")[0][0], 0)
+
+armor = {row["id"]: row for row in csv.DictReader(open(os.path.join(here, "../../tools/reference/wild_armor.csv"), encoding="utf-8"))}
+resists = ["kinetic", "energy", "blast", "stun", "elemental_heat", "elemental_cold", "elemental_acid", "elemental_electrical"]
+lists = {"*": "special_protection", "-": "vulnerability", "": "effectiveness"}
+bad = {"armour": 0, "resistances": 0, "attacks": 0, "DNA": 0}
+dna = {row[0]: row[1:] for row in ask("SELECT kind, kinetic, energy, blast, stun, elemental_heat, elemental_cold, elemental_acid, elemental_electrical, armored FROM dna_creatures")}
+for npc, row in armor.items():
+    has = lines[int(npc)]
+    bad["armour"] += has.get("armor_rating") != row["rating"]
+    wanted, samples = {}, []
+    for resist in resists:
+        cell = row[resist]
+        how = cell[:1] if cell[:1] in ("*", "-") else ""
+        if cell:
+            wanted["cat_armor_%s.armor_eff_%s" % (lists[how], resist)] = "-" if how == "-" else cell.lstrip("*")
+        samples.append(-99 if how == "-" else min(int(cell.lstrip("*") or 0), 60 if resist in ("kinetic", "energy") else 100))
+    bad["resistances"] += {k: v for k, v in has.items() if k.startswith("cat_armor")} != wanted
+    bad["attacks"] += any(row["attack_" + n] and has.get("spec_atk_" + n) != row["attack_" + n] for n in "12")
+    bad["DNA"] += int(npc) in dna and list(dna[int(npc)]) != samples + [int(row["rating"] != "None")]
+expect("553 with armour or without", len(armor), 553)
+for what, count in bad.items():
+    expect(what, count, 0)
 sys.exit(1 if wrong else 0)

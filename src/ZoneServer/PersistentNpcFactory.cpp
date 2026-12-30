@@ -35,7 +35,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Recruiter.h"
 #include "JunkDealer.h"
 #include "ScriptedNpc.h"
+#include "TangibleObject.h"
 #include "Trainer.h"
+#include "WorldManager.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
@@ -116,6 +118,7 @@ void PersistentNpcFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* r
     {
         _buildAttributeMap(asyncContainer->mObject,result);
         dynamic_cast<NPCObject*>(asyncContainer->mObject)->setQuestSign(asyncContainer->mObject->hasInternalAttribute("quest_sign"));
+        _startsToPlay(dynamic_cast<NPCObject*>(asyncContainer->mObject));
 
         if(asyncContainer->mObject->getLoadState() == LoadState_Loaded && asyncContainer->mOfCallback)
             asyncContainer->mOfCallback->handleObjectReady(asyncContainer->mObject,asyncContainer->mClient);
@@ -127,6 +130,34 @@ void PersistentNpcFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* r
     }
 
     mQueryContainerPool.free(asyncContainer);
+}
+
+//=============================================================================
+//
+// Musicians (docs/PROFESSIONS.md, "Bands that are always there"): posture 9 in the table, and what they do in it (`npc_animation`, "music_3": a player
+// with that instrument has the same) with what in their hands (`npc_instrument`, the client's file). The client makes the instrument from the list of
+// what somebody wears, as it does with the clothes of others.
+//
+
+void PersistentNpcFactory::_startsToPlay(NPCObject* npc)
+{
+    if (npc && npc->hasInternalAttribute("npc_mood"))
+    {
+        npc->setAnimationMood(npc->getInternalAttribute<std::string>("npc_mood"));      // one who sings and dances by herself
+    }
+    if (!npc || !npc->hasInternalAttribute("npc_animation"))
+    {
+        return;
+    }
+    npc->setCurrentAnimation(BString(npc->getInternalAttribute<std::string>("npc_animation").c_str()));
+    if (npc->hasInternalAttribute("npc_instrument"))
+    {
+        TangibleObject* instrument = new TangibleObject();
+        instrument->setId(gWorldManager->getRandomNpId());
+        instrument->setParentId(npc->getId());
+        instrument->setModelString(npc->getInternalAttribute<std::string>("npc_instrument").c_str());
+        npc->getEquipManager()->addEquippedObject(CreatureEquipSlot_Hold_Left, instrument);
+    }
 }
 
 //=============================================================================

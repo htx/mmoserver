@@ -3217,6 +3217,10 @@ void AttackableCreature::sendAttributes(PlayerObject* playerObject)
             std::string key = std::string(category) + "." + kind;
             std::string value = text(key.c_str());
             float percent = value.empty() ? 0.0f : static_cast<float>(std::atof(value.c_str()));
+            if (value == "-")		// vulnerable: that has no number
+            {
+                rows.push_back(std::make_pair(key, value));
+            }
             if (percent != 0.0f)
             {
                 char formatted[32];

@@ -65,3 +65,22 @@ The 134 moves of the guide's special moves table (pp. 76-83) are in
 `command_table` from migration 010, with the damage and time multipliers players
 measured in 2004 (migration 144); `docs/COMBAT.md`, "Specials", has how
 the server uses them.
+
+## Bands that are always there
+
+Figrin D'an and four of the Modal Nodes play in Mos Eisley's cantina (migration 363). What belongs to the place is the client's: the ommni box, the microphone, the speakers and the band's music, which every client plays there by
+itself (`soundobject_figrin_dan_band`). The server adds the musicians. *Our own choice*: who stands where, that there are five, and that all of them look like Figrin D'an, the only one the client has a body for; the names of the other
+four are the films'. They don't talk while they play. Figrin's texts about love letters are in the client, too, but nobody ever told of a job of his (`docs/GIVERS.md`).
+
+Max Rebo's band plays in Jabba's throne room (migration 364). The music is there in every client, too (`soundobject_jabba_max_rebo_band`), but no organ. Droopy McCool plays his flute as above. Sy Snootles has a mood of her own in
+the client, in which she sings and dances by herself. Max Rebo's playing is a single movement of the client's, `sp_02`: `data/script/world/tatooine/jabbas_band.cs` repeats it and puts the organ there. *Our own choice*: that it stands
+exactly where he does. Oola dances beside them, by a mood of hers (`themepark_oola`).
+
+Any person of `persistent_npcs` can play or dance like this: `posture` 9, and these attributes, read by `PersistentNpcFactory::_startsToPlay`:
+
+- `npc_animation`: what a player's animation is called for that, "music_" and the instrument's `MusicVisualId` in `entertainer_performances` (1 bandfill and flute, 2 nalargon, 3 horns, 4 ommni box, 5 mandoviol).
+- `npc_instrument`: the file of what he holds. Without one: for instruments that stand there (the ommni box: he takes its place and direction, and sits on its stool).
+
+- `npc_mood`: a mood of the client's movement tables that has no number ("themepark_sy_snootles"; others there: "themepark_music_1" to "3", "themepark_oola"). For those who stand (`posture` 0).
+
+Nobody can `/listen` to them: they have no performance of their own.

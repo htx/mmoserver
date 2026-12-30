@@ -75,6 +75,7 @@ private:
     void				_destroyDatabindings();
 
     NPCObject*			_createPersistentNpc(DatabaseResult* result);
+    void				_startsToPlay(NPCObject* npc);
 
     static PersistentNpcFactory*	mSingleton;
     static bool						mInsFlag;

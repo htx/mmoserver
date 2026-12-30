@@ -59,7 +59,7 @@ What one sees is the client's: the capsule's landing (`probot_delivery`) and bot
 - **Its way** is a function of the time (`Common/BountyRules.h`), known to every zone, so nobody walks there: 5 to 12 minutes after the first report it is 2 km away at once, and goes on at 182 m a minute straight to one of the
   three nearest towns; on Lok, and mostly on Endor, into the wilderness. There it waits 5 to 10 minutes, then it is on another planet and has to be looked for anew.
 - **When the hunter comes within 500 m** it stops for good, on clear ground near where it was (never in a lake, a house or on somebody's land). A seeker sent up then shows exactly where.
-- **It appears** when he is within 108 m, as strong as other armed people of its level, with one of five kinds of weapons, a name and looks of its own. It doesn't attack first. When it is attacked it says what the client has for it.
+- **It appears** when he is within 108 m, as strong as said below, with one of five kinds of weapons, a name and looks of its own. It doesn't attack first. When it is attacked it says what the client has for it.
 - **Only the hunter can attack it**, and his pets and droids. Who is in his group can as soon as it fights, as a FAQ of 2003 has it. For everybody else it is an ordinary person.
 - **Whoever dies** can come back: the bounty goes on. If he leaves it alone for 10 minutes, logs out or leaves the planet, it stands there again when he is back, unhurt.
 - **It is dead** however it dies (bleeding while he is at the cloning facility counts too): the pay goes to the bank, shared with the group members within 128 m as for every mission. The experience is his alone.
@@ -67,6 +67,13 @@ What one sees is the client's: the capsule's landing (`probot_delivery`) and bot
 
 Tables: `character_bounties` (what is known about the mark), `bounty_places` (where marks are found and where they run to), `bounty_marks` (the templates, 24001 and on), `bounty_bodies` (who they look like). `tools/reference/bounty_sql.py`
 writes the migration from its two lists.
+
+## How strong they are
+
+The mission's difficulty isn't the mark's level. Two hunters with Investigation I wrote down whom they met (Bounty Hunter 21 (Source)): one of "difficulty 17" had 9,064 health, 10,353 action and 8,698 mind, hit for about 300 and
+gave 3,968 weapon experience; the other had 8,935, 9,920 and 9,767. Armed people of level 29 and 30 have that on the wiki, and level 29 gives 3,926. So a medium or hard mark is 12 levels above the number on the mission
+(`mark_harder`; 0: the same). Nobody measured an easy one; "a little easier" is all that is said of them, and they are of the mission's level (reconstructed). The figures by level are the middle of the wiki's armed people
+(`tools/reference/bounty_marks_sql.py`, migration 362).
 
 ## Players as marks
 

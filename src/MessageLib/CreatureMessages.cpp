@@ -420,7 +420,7 @@ bool MessageLib::sendBaselinesCREO_6(CreatureObject* creatureObject,PlayerObject
         moodId = 74;
     }
 
-    std::string			moodStr			= gWorldManager->getMood(moodId);
+    std::string			moodStr			= creatureObject->getAnimationMood().empty() ? gWorldManager->getMood(moodId) : creatureObject->getAnimationMood();
 
     ObjectList*		equippedObjects = creatureObject->getEquipManager()->getEquippedObjects();
     ObjectIDList*	defenders		= creatureObject->getDefenders();

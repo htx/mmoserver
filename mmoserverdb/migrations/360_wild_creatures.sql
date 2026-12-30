@@ -12,7 +12,7 @@ USE swganh;
 CREATE TEMPORARY TABLE wild_now (
   id BIGINT UNSIGNED NOT NULL PRIMARY KEY, level_was INT, level_is INT, least_was DOUBLE, least_is DOUBLE, most_was DOUBLE, most_is DOUBLE,
   hit_was DOUBLE, hit_is DOUBLE, hard_was DOUBLE, hard_is DOUBLE, xp_was DOUBLE, xp_is DOUBLE, attack_1 VARCHAR(32), attack_2 VARCHAR(32)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 INSERT INTO wild_now VALUES
   (102,16,18,1200,3500,2000,4300,85,160,90,170,1355,1659,NULL,NULL),
   (104,14,14,1050,1500,1750,1900,75,160,80,170,1085,1085,NULL,NULL),
@@ -412,7 +412,7 @@ DROP TEMPORARY TABLE wild_now;
 -- The lairs of those whose level changed: no strong creature lives by a town (docs/SPAWNS.md, "Distance bands").
 CREATE TEMPORARY TABLE wild_lairs_now (
   lair BIGINT, region BIGINT, template BIGINT NOT NULL PRIMARY KEY, far_was INT, far_is INT, count_was INT, count_is INT, points_was INT, points_is INT, xp_was INT, xp_is INT
-) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;
 INSERT INTO wild_lairs_now VALUES
   (1,1,1,2500,2500,4,4,24000,27000,1355,1659),
   (2101,801,2101,2500,2500,4,4,21000,22500,1085,1215),

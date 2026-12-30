@@ -4462,20 +4462,28 @@ Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
 ### 300. Wild creatures above level 11 were those of the launch — the strength of December 2003, to test in play
 
-`docs/SPAWNS.md`, "How strong they are". Migration 360, data only; the zones have to be restarted after it.
+`docs/SPAWNS.md`, "How strong they are". Migrations 360 to 362 together with the new ZoneServer.
 
 - **Health, action, mind and damage** of 373 kinds are those that players wrote down in 2004: from level 16 to 30 about three times the health and twice the damage of before, a rancor 10,000 to 12,000 in each pool, a canyon krayt
   dragon 321,000 to 392,000. Up to level 11 nothing changes, nor for the creatures of quests and theme parks.
 - **Levels:** most stay or go up by a few; leaders go up a lot (a kliknik warrior from 12 to 24), about thirty go down (a quenker from 40 to 23). Experience, and the lairs' distance from towns, number and hit points go with them.
 - **Medium and Strong Disease:** 19 kinds have one of them, none had before.
 - **Clones and DNA** follow: a clone is still as strong as a creature of its level here. A clone that somebody has already keeps its figures; a tamed pet gets the new ones.
+- **Armour, resistances and what they are vulnerable to** (migration 361): 553 kinds, small ones too; nearly none had any. No armour up to level 45, light from 46, medium from 94, heavy for the largest krayt dragons and the gorax,
+  so a weapon without a rating does half or less to them. The examine window shows vulnerabilities as well now.
+- **Poisons** (the same): 35 more or stronger poisons and mild diseases where the wiki has them.
+- **DNA** has the resistances and attacks of the creature itself; before, they were made up from averages.
+- **Marks of bounty hunters** (migration 362): the number on the mission isn't the mark's level. Two that hunters measured were like others of 12 levels more, so medium and hard marks are now (`bounty_settings.mark_harder`):
+  "difficulty 17" is level 29 or so with about 9,000 in each pool and hits of 280. Easy ones, which nobody measured, stay.
 
-Not changed: how fast they recover (nobody knows it), their armour and resistances, which they still don't have, and the strength of their poisons (about 30 kinds have another one on the wiki's pages).
+Not changed: how fast creatures recover (nobody knows it), and lightsaber as a kind of damage of its own (docs/COMBAT.md). Seventeen kinds that the wiki doesn't have are without resistances.
+
+**The band in Mos Eisley's cantina** was missing (docs/PROFESSIONS.md, "Bands that are always there"; migration 363 with the new ZoneServer, an older one shows them without instruments).
+Max Rebo's in Jabba's palace stood there without playing (migration 364, a script).
 
 ### 299. Open: what bounty hunters don't have yet
 
 - **Players as marks:** wait for the Jedi. Where they fit in: `docs/BOUNTY_HUNTER.md`, "Players as marks".
-- **The strength of the marks** is that of our other armed people of their level. Players of 2004 measured a mark of level 17 with 9,000 to 10,000 in each pool and hits of 300; ours has about 3,500 and hits of 175. The pay is that of 2004.
 - **Uplink terminals** of faction bases (1,000 experience), standing for some kills, the droid vendor's terminal: `docs/BOUNTY_HUNTER.md`, "Not there".
 
 ### 298. The light lightning cannon's moves never worked — fixed, to test in play
