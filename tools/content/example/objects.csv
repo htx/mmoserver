@@ -1,0 +1,3 @@
+template,parent,objectName,detailedDescription,appearanceFilename
+# a new object: everything a blue leaf lamp has, with a name of its own
+object/tangible/example/shared_lamp.iff,object/tangible/furniture/all/shared_frn_all_lamp_free_s01.iff,example:lamp_name,example:lamp_text,

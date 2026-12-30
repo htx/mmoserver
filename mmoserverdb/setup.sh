@@ -45,7 +45,8 @@ Commands:
                           not touched
   migrate                 Apply the data changes in mmoserverdb/migrations that
                           this database does not have yet (install applies
-                          them all)
+                          them all), then those of this server's own content
+                          in mmoserverdb/custom (docs/CONTENT.md)
   spawn-resources [--replace]
                           Spawn the harvestable resources (install does this).
                           With --replace, retire the current set and spawn a
@@ -481,6 +482,27 @@ migrate() {
         count=$((count + 1))
     done < <(find "$dir" -maxdepth 1 -name '*.sql' | LC_ALL=C sort)
     echo "$count migration(s) applied."
+    migrate_custom
+}
+
+# A server's own content (docs/CONTENT.md) keeps its SQL apart from ours, in
+# mmoserverdb/custom/PACK/NNN_name.sql: git leaves that folder alone, and its
+# numbers can't clash with new migrations. Recorded as "PACK/NNN_name.sql".
+migrate_custom() {
+    local dir=$script_dir/custom file name applied count=0
+    [[ -d $dir ]] || return 0
+    while IFS= read -r file; do
+        name=${file#"$dir"/}
+        [[ $name =~ ^[a-z][a-z0-9_]*/[0-9]{3}_[a-z0-9_]+\.sql$ ]] || die "bad name 'custom/$name' (PACK/NNN_lowercase_name.sql)"
+        applied=$(sql -N -e "SELECT COUNT(*) FROM swganh_config.swganh_db_version WHERE scriptName = '$name'")
+        [[ $applied -eq 0 ]] || continue
+        echo "Applying custom/$name"
+        import_file swganh "$file"
+        sql -e "INSERT INTO swganh_config.swganh_db_version (revisionMajor, revisionMinor, scriptName, dateApplied)
+                VALUES ('custom', '0', '$name', NOW())"
+        count=$((count + 1))
+    done < <(find -L "$dir" -mindepth 2 -maxdepth 2 -name '*.sql' | LC_ALL=C sort)
+    echo "$count of this server's own change(s) applied."
 }
 
 # --- update-procedures --------------------------------------------------------

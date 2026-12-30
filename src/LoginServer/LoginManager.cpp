@@ -53,6 +53,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <stdio.h>
 #include <string.h>
 
+namespace
+{
+// Our own client asks where this server's own content is (docs/CONTENT.md).
+// The original clients know neither message and never get one.
+const uint32 opServerContentRequest = 0x71d4be38;
+const uint32 opServerContentMessage = 0x44c85275;
+}
+
 
 //======================================================================================================================
 LoginManager::LoginManager(Database* database) :
@@ -169,6 +177,11 @@ void LoginManager::handleSessionMessage(NetworkClient* client, Message* message)
     {
         //Handle the auth, make and return a session_key for them to use
         _handleLauncherSession(loginClient, message);
+        break;
+    }
+    case opServerContentRequest:
+    {
+        _sendContentAddress(loginClient);
         break;
     }
     case opDeleteCharacterMessage:
@@ -402,6 +415,44 @@ bool LoginManager::_checkPassword(LoginClient* client, const AccountData& data)
     default:
         return false;
     }
+}
+
+//======================================================================================================================
+void LoginManager::setContentAddress(const std::string& address)
+{
+    mContentAddress.clear();
+    if (address.empty())
+    {
+        return;
+    }
+
+    bool plain = address.size() <= 300;
+    for (const char c : address)
+    {
+        plain = plain && c > ' ' && c < 127;
+    }
+    if (!plain || (address.compare(0, 8, "https://") != 0 && address.compare(0, 7, "http://") != 0))
+    {
+        LOG(ERR) << "ContentAddress is not a web address (https://... or http://...), clients are not told: " << address;
+        return;
+    }
+
+    mContentAddress = address;
+    LOG(WARNING) << "Clients are told to load this server's own content from " << address;
+}
+
+//======================================================================================================================
+void LoginManager::_sendContentAddress(LoginClient* client)
+{
+    // Asked before the login is through: the address is no secret, and this
+    // way the client has it when the characters come.
+    BString address(mContentAddress.c_str());
+
+    gMessageFactory->StartMessage();
+    gMessageFactory->addUint32(opServerContentMessage);
+    gMessageFactory->addString(address);
+
+    client->SendChannelA(gMessageFactory->EndMessage(), 3, false);
 }
 
 //======================================================================================================================

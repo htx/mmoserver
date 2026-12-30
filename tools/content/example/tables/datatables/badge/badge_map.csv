@@ -1,0 +1,3 @@
+*INDEX,KEY,MUSIC,CATEGORY,SHOW,TYPE
+# a row with a new key is added, one the client has is changed; empty cells keep what is there
+200,example_badge,,2,1,event

@@ -69,7 +69,9 @@ LoginServer::LoginServer(int argc, char* argv[])
 	config_files.push_back("config/loginserver.cfg");
 	configuration_options_description_.add_options()
 		("AutoCreateAccounts", boost::program_options::value<bool>()->default_value(false),
-		 "Create an account for an unknown username at login, with the password typed (test servers only).");
+		 "Create an account for an unknown username at login, with the password typed (test servers only).")
+		("ContentAddress", boost::program_options::value<std::string>()->default_value(""),
+		 "Where clients load this server's own content from: the web address of the folder with its content.json.");
 	LoadOptions_(argc, argv, config_files);
 
     // Initialize our modules.
@@ -114,6 +116,7 @@ LoginServer::LoginServer(int argc, char* argv[])
     mLoginManager->setAutoCreateAccounts(configuration_variables_map_["AutoCreateAccounts"].as<bool>());
     LOG(WARNING) << "Unknown usernames " << (configuration_variables_map_["AutoCreateAccounts"].as<bool>()
         ? "create accounts (AutoCreateAccounts)" : "are refused; create accounts with setup.sh add-account");
+    mLoginManager->setContentAddress(configuration_variables_map_["ContentAddress"].as<std::string>());
 
     // Let our network Service know about our callbacks
     mService->AddNetworkCallback(mLoginManager);

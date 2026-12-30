@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <boost/pool/pool.hpp>
 
 #include <list>
+#include <string>
 
 
 //======================================================================================================================
@@ -82,6 +83,9 @@ public:
     // Whether an unknown username creates an account at login (the
     // AutoCreateAccounts setting; off by default).
     void                    setAutoCreateAccounts(bool create) { mAutoCreateAccounts = create; }
+    // Where this server's own content is (ContentAddress setting), told to
+    // clients that ask; empty: it has none.
+    void                    setContentAddress(const std::string& address);
 
     // From NetworkCallback inheritance
     virtual NetworkClient*	handleSessionConnect(Session* session, Service* service);
@@ -94,6 +98,7 @@ public:
 private:
 
     bool                    mAutoCreateAccounts = false;
+    std::string             mContentAddress;
 
     void                    _processDeleteCharacter(Message* message,LoginClient* client);
     void                    _sendDeleteCharacterReply(uint32 result,LoginClient* client);
@@ -105,6 +110,7 @@ private:
     // an Argon2id hash.
     bool                    _checkPassword(LoginClient* client, const AccountData& data);
     void                    _sendLoginFailed(LoginClient* client);
+    void                    _sendContentAddress(LoginClient* client);
     void                    _sendAuthSucceeded(LoginClient* client);
     void                    _sendCharacterList(LoginClient* client, DatabaseResult* result);
     void                    _sendServerList(LoginClient* client, DatabaseResult* result);

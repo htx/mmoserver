@@ -11,6 +11,8 @@ data/navigation/*
 # Your own client's archives (data/client/README.md)
 data/client/*
 !data/client/README.md
+# The SQL of your server's own content (docs/CONTENT.md)
+mmoserverdb/custom/
 docs/latex/
 docs/html/
 ipch/
