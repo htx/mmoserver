@@ -41,7 +41,6 @@ DROP FUNCTION IF EXISTS `sf_TradeWithdraw`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE FUNCTION `sf_TradeWithdraw`(listing BIGINT(20) UNSIGNED, who BIGINT(20) UNSIGNED) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
 
@@ -64,15 +63,20 @@ BEGIN
   DECLARE clock BIGINT DEFAULT NULL;
   DECLARE days INT DEFAULT NULL;
   DECLARE line BIGINT DEFAULT NULL;
+  DECLARE keeper BIGINT(20) UNSIGNED DEFAULT NULL;
 
   -- a missing row leaves the variable as it was
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
   SELECT a.type, a.owner_id, a.bidder_id INTO sale_type, owner, bidder FROM commerce_auction a WHERE a.auction_id = listing FOR UPDATE;
 
+  -- an offer can be taken back, and the vendor's owner can reject it
+  IF sale_type = 4 THEN
+    SELECT v.owner_id INTO keeper FROM commerce_auction a INNER JOIN vendors v ON (v.id = a.bazaar_id) WHERE a.auction_id = listing;
+  END IF;
   IF sale_type IS NULL THEN
     RETURN -1;
-  ELSEIF NOT (owner <=> who) THEN
+  ELSEIF NOT (owner <=> who) AND NOT (keeper <=> who) THEN
     RETURN -3;
   ELSEIF sale_type NOT IN (0, 1, 4) THEN
     RETURN -2;
@@ -81,7 +85,7 @@ BEGIN
   IF bidder > 0 THEN
     SELECT b.credits INTO bank FROM banks b WHERE b.id = bidder + 4 FOR UPDATE;
   END IF;
-  SELECT sf_TradeLog('withdraw', listing, 0, 0, 0, 0, 0) INTO line;
+  SELECT sf_TradeLog(IF(owner = who, 'withdraw', 'rejected'), listing, 0, 0, 0, 0, 0) INTO line;
   IF sale_type = 0 THEN
     DO sf_TradeRelease(listing);
   END IF;
@@ -92,10 +96,8 @@ BEGIN
   RETURN line;
 
 END $$
-/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

@@ -184,6 +184,10 @@ enum zone_opcodes
     opIsmGuildRequest				= 0x2A9E81B2,	//[ZO->CH]	<uint8 common::GuildRequest><uint64 who><uint32 number><ascii><ascii>
     opIsmGuildChanged				= 0x7A0FE237,	//[CH->ZO]	<uint32 guild>	to every zone, for account {AdminAccountId}
     opIsmGuildSay					= 0xF731BE0B,	//[ZO->CH]	<unicode text>
+
+    // player cities (docs/CITIES.md)
+    opIsmCityRequest				= 0x1B7E40C6,	//[ZO->CH]	<uint8 common::CityRequest><uint32 city><uint64 who><uint32 number><ascii><ascii>
+    opIsmCityChanged				= 0x5C30A98D,	//[CH->ZO]	<uint32 city>	to every zone, for account {AdminAccountId}
     opChatNotifySceneReady			= 0x75C4DD84,	//[ZO ->CH] // Fake code, crc-based on the word "chatcmdsceneready".
     opBankTipDeduct					= 0x723BF836,	// not sent any more; a zone before opIsmBankChanged adds what it says to the bank
     opIsmBankChanged				= 0x1E33D16F,	//[ZO->CH->ZO]	<uint64 characterId>	crc-based on its name

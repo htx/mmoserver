@@ -340,7 +340,7 @@ bool MessageLib::sendUpdateCustomName(TangibleObject* tangibleObject,PlayerObjec
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opDeltasMessage);
     mMessageFactory->addUint64(tangibleObject->getId());
-    mMessageFactory->addUint32(opTANO);
+    mMessageFactory->addUint32(tangibleObject->shownAs() ? opCREO : opTANO);
     mMessageFactory->addUint8(3);
 
     mMessageFactory->addUint32(8 + (name.getLength() * 2));

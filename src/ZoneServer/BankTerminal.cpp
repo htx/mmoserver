@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "BankTerminal.h"
 #include "Bank.h"
 #include "Inventory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "TreasuryManager.h"
 #include "UIManager.h"
@@ -51,6 +52,11 @@ BankTerminal::~BankTerminal()
 void BankTerminal::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
 {
     PlayerObject* playerObject = (PlayerObject*)srcObject;
+
+    if(gPlayerCities->refuses(playerObject, this))
+    {
+        return;
+    }
 
     switch(messageType)
     {

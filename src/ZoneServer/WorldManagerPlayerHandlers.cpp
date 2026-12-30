@@ -458,7 +458,8 @@ void WorldManager::warpPlanet(PlayerObject* playerObject, const glm::vec3& desti
     // remove from cell if we are in one / SI
 	gSpatialIndexManager->RemoveObjectFromWorld(playerObject);
 	
-	//we've removed the taskId, now lets reset the Id
+	// He may be regenerating: with its number forgotten the task would outlive him.
+	removeCreatureHamToProcess(playerObject->getHam()->getTaskId());
 	playerObject->getHam()->setTaskId(0);
 
     //

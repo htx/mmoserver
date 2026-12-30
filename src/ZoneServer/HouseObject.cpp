@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "ObjectFactory.h"
 #include "HouseObject.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "Inventory.h"
 #include "CellObject.h"
@@ -67,6 +68,13 @@ HouseObject::~HouseObject()
 void HouseObject::checkCellPermission(PlayerObject* player)
 {
 
+
+    // the city's own buildings keep out who is banned from the city
+    if(gPlayerCities->civicKind(this))
+    {
+        updateCellPermissions(player, !gPlayerCities->isBannedAt(player->getId(), mPosition));
+        return;
+    }
 
     if(this->getPublic())
     {

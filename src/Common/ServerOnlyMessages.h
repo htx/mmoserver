@@ -103,6 +103,10 @@ constexpr uint32_t kServerOnlyMessages[] = {
     0x7A0FE237,  // IsmGuildChanged
     0xF731BE0B,  // IsmGuildSay
 
+    // player cities
+    0x1B7E40C6,  // IsmCityRequest
+    0x5C30A98D,  // IsmCityChanged
+
     // staff and structures
     0x3F9D6D6E,  // IsmBroadcastPlanet
     0x8E41B5CB,  // IsmBroadcastGalaxy

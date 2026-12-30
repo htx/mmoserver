@@ -221,6 +221,12 @@ bool SpatialIndexManager::sendCreateObject(Object* object,PlayerObject* player, 
 bool SpatialIndexManager::sendCreateTangible(TangibleObject* tangibleObject,PlayerObject* targetObject, bool sendchildren)
 {
 
+    // a vendor of flesh and blood
+    if(CreatureObject* body = tangibleObject->shownAs())
+    {
+        return gMessageLib->sendCreateCreature(body,targetObject);
+    }
+
     if(ResourceContainer* resContainer = dynamic_cast<ResourceContainer*>(tangibleObject))
     {
         return gMessageLib->sendCreateResourceContainer(resContainer,targetObject);

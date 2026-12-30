@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Utils/logger.h"
 
+#include "AccessFees.h"
 #include "WorldConfig.h"
 #include "Bank.h"
 #include "PlayerStructureTerminal.h"
@@ -45,6 +46,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CurrentResource.h"
 #include "ObjectFactory.h"
 #include "ManufacturingSchematic.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "PlayerStructure.h"
 
@@ -183,6 +185,23 @@ void StructureManager::loadHouseSigns()
             mHouseSigns[std::string(rows->getString(1))] = placement;
         }
 
+        if(DatabaseResult* signs = mDatabase->executePrepared(std::string("SELECT structure_id, sign FROM ") + mDatabase->galaxy() + ".structure_signs", DatabaseParams()))
+        {
+            while(signs->getResultSet() && signs->getResultSet()->next())
+            {
+                mShopSigns[signs->getResultSet()->getUInt64(1)] = signs->getResultSet()->getInt(2);
+            }
+            mDatabase->destroyResult(signs);
+        }
+        if(DatabaseResult* rebates = mDatabase->executePrepared(std::string("SELECT structure_id FROM ") + mDatabase->galaxy() + ".structure_rebates", DatabaseParams()))
+        {
+            while(rebates->getResultSet() && rebates->getResultSet()->next())
+            {
+                mRebates.insert(rebates->getResultSet()->getUInt64(1));
+            }
+            mDatabase->destroyResult(rebates);
+        }
+
         // Houses that entered the world before this arrived.
         ObjectIDList* structures = gWorldManager->getStructureList();
         uint32 houses = 0;
@@ -221,11 +240,12 @@ void StructureManager::spawnHouseSign(HouseObject* house)
         return;
     }
     const HouseSignPlacement& placement = it->second;
+    auto shop = mShopSigns.find(house->getId());
 
     TangibleObject* sign = new HouseSign();
     sign->setId(gWorldManager->getRandomNpId());
     sign->setParentId(0);
-    sign->setModelString(placement.signTemplate.c_str());
+    sign->setModelString(shop == mShopSigns.end() ? placement.signTemplate.c_str() : ("object/tangible/sign/player/shared_shop_sign_s0" + std::to_string(shop->second) + ".iff").c_str());
     sign->setName("sign");
     sign->setNameFile("sign_name");
     sign->setCustomName(house->getCustomName().getAnsi());
@@ -241,6 +261,50 @@ void StructureManager::spawnHouseSign(HouseObject* house)
     LOG(INFO) << "House signs: sign " << sign->getId() << " for house " << house->getId()
               << " (" << house->getModelString().getAnsi() << ") at " << sign->mPosition.x << ", " << sign->mPosition.z
               << "; house at " << house->mPosition.x << ", " << house->mPosition.z;
+}
+
+//=======================================================================================================================
+// "Management grants you the use of a new sign for housing structures" (guide to the merchant profession): one with each box, of the client's four. The mod is shop_sign.
+
+bool StructureManager::mayChangeSign(PlayerObject* player, HouseObject* house) const
+{
+    return house && (house->getOwner() == player->getId() || house->hasAdminRights(player->getId())) && mHouseSigns.count(house->getModelString().getAnsi())
+        && (player->getSkillModValue(SMod_shop_sign) > 0 || mShopSigns.count(house->getId()));
+}
+
+void StructureManager::askSign(PlayerObject* player, HouseObject* house)
+{
+    if(!mayChangeSign(player, house))
+    {
+        return;
+    }
+    BStringVector rows;
+    rows.push_back("House Sign");
+    for(int32 i = 1; i <= std::min<int32>(player->getSkillModValue(SMod_shop_sign), 4); ++i)
+    {
+        rows.push_back(("@player_structure:shop_sign" + std::to_string(i)).c_str());
+    }
+    gUIManager->createNewListBox(house, "structureSign", "@player_structure:changesign_title", "@player_structure:changesign_prompt", rows, player, SUI_Window_Structure_Sign, SUI_LB_OKCANCEL, house->getId());
+}
+
+void StructureManager::changeSign(PlayerObject* player, HouseObject* house, int32 element)
+{
+    if(!mayChangeSign(player, house) || element < 0 || element > std::min<int32>(player->getSkillModValue(SMod_shop_sign), 4))
+    {
+        return;
+    }
+    const std::string id = std::to_string(house->getId());
+    if(element)
+    {
+        mShopSigns[house->getId()] = element;
+        mDatabase->executePreparedAsync(std::string("INSERT INTO ") + mDatabase->galaxy() + ".structure_signs (structure_id, sign) VALUES (?, ?) ON DUPLICATE KEY UPDATE sign = VALUES(sign)", {id, std::to_string(element)}, [] (DatabaseResult*) {});
+    }
+    else
+    {
+        mShopSigns.erase(house->getId());
+        mDatabase->executePreparedAsync(std::string("DELETE FROM ") + mDatabase->galaxy() + ".structure_signs WHERE structure_id = ?", {id}, [] (DatabaseResult*) {});
+    }
+    reloadHouseSign(house);
 }
 
 //=======================================================================================================================
@@ -330,6 +394,29 @@ void StructureManager::updateKownPlayerPermissions(PlayerStructure* structure)
 //=======================================================================================================================
 void StructureManager::checkNameOnPermissionList(uint64 structureId, uint64 playerId, BString name, BString list, StructureAsyncCommand command)
 {
+    // A city's own buildings are the mayor's to destroy, and that is all: "You can no longer use structure related slash commands in civic buildings" (publish 5).
+    HouseObject* civic = gPlayerCities ? dynamic_cast<HouseObject*>(gWorldManager->getObjectById(structureId)) : NULL;
+    if(civic && gPlayerCities->civicKind(civic) && command.Command != Structure_Command_CellEnter && command.Command != Structure_Command_CellEnterDenial)
+    {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+        if(!player)
+        {
+            return;
+        }
+        // "Gardens have the ability to be renamed" (swganh wiki)
+        const std::string kind = gPlayerCities->civicKind(civic)->kind;
+        const bool garden = kind.find("garden") != std::string::npos;
+        if(command.Command == Structure_Command_Destroy)
+        {
+            gPlayerCities->destroyCivic(player, civic);
+            return;
+        }
+        if(command.Command != Structure_Command_ViewStatus && !(garden && command.Command == Structure_Command_RenameStructure))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "civic_structure_alert"), player);
+            return;
+        }
+    }
 
     StructureManagerAsyncContainer* asyncContainer;
 
@@ -445,6 +532,17 @@ StructureDeedLink* StructureManager::getDeedData(uint32 type)
     }
 
     return NULL;
+}
+
+// "You must have Efficiency IV: Structures, to place a merchant tent!" What belongs to cities: PlayerCityManager.
+bool StructureManager::mayPlaceKind(PlayerObject* player, const std::string& model) const
+{
+    if(model.find("/shared_player_merchant_tent_") != std::string::npos && player->getSkillModValue(SMod_private_place_merchant_tent) <= 0)
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "place_merchant_tent"), player);
+        return false;
+    }
+    return true;
 }
 
 bool StructureManager::isForThisPlanet(const StructureDeedLink* data) const
@@ -740,6 +838,7 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 
 				_HandleStructureRedeedCallBack(&asyncContainer, result);
 				mDatabase->destroyResult(result);
+				gPlayerCities->look();
 				it = objectList->erase(it);
 				continue;
 
@@ -766,6 +865,7 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 				gWorldManager->destroyObject(structure);	// frees it
 				
 				UpdateCharacterLots(ownerId);
+				gPlayerCities->look();
 
 				it = objectList->erase(it);
 				continue;
@@ -802,6 +902,7 @@ bool StructureManager::_handleStructureObjectTimers(uint64 callTime, void* ref)
 			if(HouseObject* house = dynamic_cast<HouseObject*>(structure))
 			{
 				spawnHouseSign(house);
+				gPlayerCities->raise(house);
 			}
 
 			//send the EMail, unless the owner has left meanwhile
@@ -1007,6 +1108,12 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 			//set to private
 			if(house->getPublic())
 			{
+				// "The tent is meant to be a public building so you cannot make it private" (guide to the merchant profession)
+				if(std::string(house->getModelString().getAnsi()).find("_merchant_tent_") != std::string::npos)
+				{
+					gMessageLib->SendSystemMessage(L"A merchant tent is always open to the public.",player);
+					return;
+				}
 				if(gVendorManager->isInside(house))
 				{
 					gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure","vendor_no_private"),player);
@@ -1015,6 +1122,7 @@ void StructureManager::processVerification(StructureAsyncCommand command, bool o
 
 				mDatabase->executeSqlAsync(0,0,"UPDATE %s.houses h SET h.private = 0 WHERE h.ID = %" PRIu64 "",mDatabase->galaxy(),command.StructureId);
 				house->setPublic(false);
+				gAccessFees->forget(house->getId());
 				gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure","structure_now_private"),player);
 				updateKownPlayerPermissions(house);
 				return;
@@ -1539,6 +1647,28 @@ void StructureManager::TransferStructureOwnership(StructureAsyncCommand command)
     {
         return;
     }
+    PlayerObject* donor = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.PlayerId));
+    // "Structures will no longer be transferable to players who are banned from the city" (update notes of 16 November 2004)
+    if(gPlayerCities->isBannedAt(command.RecipientId, structure->mPosition))
+    {
+        if(donor)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", "cant_transfer_to_city_banned"), donor);
+        }
+        return;
+    }
+    // "A commercial structure may be transferred to another player at any time, provided the player qualifies to own the building" (guide to player cities, 26 Feb 2005)
+    HouseObject* place = dynamic_cast<HouseObject*>(structure);
+    const common::CityStructureKind* placeKind = place ? gPlayerCities->kindOf(place->getHouseFamily()) : NULL;
+    PlayerObject* heir = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.RecipientId));
+    if(placeKind && (!heir || heir->getSkillModValue(placeKind->mod) <= 0))
+    {
+        if(donor && heir)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_able_to_own", 0, heir->getId(), 0), donor);
+        }
+        return;
+    }
     if(structure->checkStatesEither(PlayerStructureState_Destroy))
     {
         // its owner confirmed it a moment ago: he would get the deed, and the other one nothing
@@ -1749,6 +1879,23 @@ void StructureManager::payMaintenance(PlayerObject* player, PlayerStructure* str
         }
     }
     structure->setCurrentMaintenance(static_cast<uint32>(pool - repair));
+
+    // Who pays decides what it costs from now on: less with a merchant's Efficiency IV.
+    const uint64 structureId = structure->getId();
+    mDatabase->executePreparedAsync(std::string("SELECT ") + mDatabase->galaxy() + ".sf_StructureRebate(?, ?)", {std::to_string(structureId), std::to_string(player->getId())}, [this, structureId] (DatabaseResult* result)
+    {
+        if(result && result->getResultSet() && result->getResultSet()->next())
+        {
+            if(result->getResultSet()->getInt(1))
+            {
+                mRebates.insert(structureId);
+            }
+            else
+            {
+                mRebates.erase(structureId);
+            }
+        }
+    });
 
     if(damage)
     {
@@ -2088,16 +2235,23 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
     message->getStringUnicode16(dataStr);
 
     float dir;
-    glm::vec3 pVec;
-    pVec.x = 0;
-    pVec.z = 0;
+    float x = 0;
+    float z = 0;
     uint64 deedId;
 
-    if(swscanf(dataStr.getUnicode16().c_str(),L"%" WidePRIu64 L" %f %f %f",&deedId, &pVec.x, &pVec.z, &dir) != 4)
+    if(swscanf(dataStr.getUnicode16().c_str(),L"%" WidePRIu64 L" %f %f %f",&deedId, &x, &z, &dir) != 4)
     {
         LOG(INFO) << "Placement refused: unreadable request from " << player->getId();
         return false;
     }
+    return manager->placeStructure(player, deedId, x, z, dir);
+}
+
+// name: a city hall's city. Without one he is asked for it first, and this comes again with it.
+bool StructureManager::placeStructure(PlayerObject* player, uint64 deedId, float x, float z, float dir, const std::string& name)
+{
+    StructureManager* manager = this;
+    glm::vec3 pVec(x, 0.0f, z);
 
     // The deed names the kind, the client the place: a quarter turn and a
     // point it could have shown. (Not a number fails every comparison.)
@@ -2153,21 +2307,6 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "wrong_planet"), player);
         return false;
     }
-    switch(deed->getItemType())
-    {
-    case	ItemType_deed_cityhall_corellia:
-    case	ItemType_deed_cityhall_naboo:
-    case	ItemType_deed_cityhall_tatooine:
-        // TODO: Enum for skills
-        if(!player->checkSkill(623)) //novice Politician
-        {
-            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "place_cityhall"), player);
-            return false;
-        }
-        break;
-    default:
-        break;
-    }
 
     //check the region whether were allowed to build
     if(manager->checkNoBuildRegion(pVec) /*|| !checkCityRadius(player)*/)
@@ -2176,10 +2315,16 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
         return false;
     }
 
-    // Is there room? No other structure's lots, no water, no steep ground, off
-    // the no-build circles: one answer for all, as the client has no others.
+    // What the cities say: who may build there, and what (docs/CITIES.md)
     const std::string model = lotsData->structureObjectString.getAnsi();
     const int32 quarters = static_cast<int32>(dir);
+    if(!mayPlaceKind(player, model) || !gPlayerCities->mayPlace(player, lotsData, pVec, quarters))
+    {
+        return false;
+    }
+
+    // Is there room? No other structure's lots, no water, no steep ground, off
+    // the no-build circles: one answer for all, as the client has no others.
     const StructurePlaces::Room room = manager->places().room(model, pVec.x, pVec.z, quarters, player);
     if(room != StructurePlaces::Room_Free)
     {
@@ -2187,6 +2332,13 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
                   << ", turned " << quarters << ": " << StructurePlaces::describe(room);
         gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "no_room"), player);
         return false;
+    }
+
+    const common::CityStructureKind* cityKind = gPlayerCities->kindOf(lotsData->structure_type);
+    if(cityKind && cityKind->kind == "cityhall" && name.empty())
+    {
+        gPlayerCities->askName(player, deedId, pVec, dir);
+        return true;
     }
 
     // One that is being handed to him may take the lots he still has here.
@@ -2213,7 +2365,10 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
     manager->mPlacing[deed->getId()] = { player->getId(), lots };
     manager->places().reserve(deed->getId(), model, pVec.x, pVec.z, quarters);
 
-    switch(deed->getItemType())
+    // every other building of a player's, as the houses
+    const bool building = model.compare(0, 23, "object/building/player/") == 0;
+
+    switch(building ? ItemType_deed_generic_small_house_1 : deed->getItemType())
     {
     case	ItemType_generator_fusion_personal:
     case	ItemType_generator_solar_personal:
@@ -2326,7 +2481,7 @@ bool StructureManager::HandlePlaceStructure(Object* object, Object* target, Mess
         container->x = pVec.x;
         container->z = pVec.z;
         container->dir = dir;
-        container->customName = "";
+        container->customName = name.c_str();
         container->playerId = player->getId();
         container->playerHeight = player->mPosition.y;
 
@@ -2397,6 +2552,7 @@ void StructureManager::deedPlaced(uint64 playerId, uint64 deedId, uint64 structu
     }
 
     UpdateCharacterLots(playerId);
+    gPlayerCities->look();
 }
 
 //======================================================================================================================

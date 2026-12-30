@@ -89,6 +89,11 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T48 | Bio-engineer [289] | As a master bio-engineer sample five creatures (**Sample DNA** or `/sampledna`), at least one with a special attack; craft a **DNA template**, experiment at a station; craft a creature's deed, choose colours; **Tame** in the deed's menu; let a second player without Creature Handler tame a clone of level 10 or less | Samples show ten figures; the aggression sample's attack is the template's first; deed and pet show the same figures; the pet has the colours and can learn both attacks |
 | T49 | Tissues [289] | Craft a tissue for casual clothing, with it synthetic cloth, with that a piece of clothing at a tailor | The clothing shows the skill mods and gives them when worn |
 | T50 | Milk and eggs [290] | `/maskscent`, then **Collect Milk** at a wild bantha, eopie or murra; **Search Lair** beside a lair | Four messages, then milk; eggs or nothing, once |
+| T51 | A city [301] | As a politician with a city hall deed, 1000 m from towns, place it and name it; let friends declare their houses near it as their residence. Staff: `/cityinfo update`, `up`, `election` | The city by name when entering it; ten citizens make it valid (mail); ranks, taxes and structures as in `CITIES.md`; at the voting terminal one can run and vote |
+| T52 | A shuttleport [301] | At rank 4 place the deed, set a travel fee, buy a ticket at its terminal | The city is on the travel map; the fee goes to the treasury |
+| T53 | A vendor that is a person [302] | As a merchant **Create Vendor**, NPC; drop, initialize, **Enable Ad Barking**; somebody else comes within 8 m | Looks by chance; he turns, moves and speaks, once in 75 seconds |
+| T54 | Offers and the search [302] | Somebody offers something at the vendor; its owner looks under Offers; a third one searches at a bazaar terminal, "Galaxy" | Bought into the stockroom or rejected with a mail; the terminal lists what vendors have |
+| T55 | An access fee [302] | **Set Access Fee** at a public house's terminal, 15 minutes; somebody else walks in | He stands outside and is asked; paid, he comes in; out again after 15 minutes |
 
 ## Confirmed
 

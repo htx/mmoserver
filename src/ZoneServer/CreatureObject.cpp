@@ -38,6 +38,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "GroupManager.h"
 #include "IncapRecoveryEvent.h"
 #include "CombatManager.h"
+#include "HouseObject.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "StateManager.h"
 #include "SpawnPoint.h"
@@ -1195,7 +1197,7 @@ void CreatureObject::die(uint64 killerId)
 
         // All of the planet's, as a player can die further than any search
         // range from one.
-        gWorldManager->getCloningFacilities(&facilities);
+        gWorldManager->getCloningFacilities(&facilities, player->getPreDesignatedCloningFacilityId());
 
         const glm::vec3 position = player->getWorldPosition();
         std::vector<std::pair<float, BuildingObject*> > byDistance;
@@ -1210,6 +1212,15 @@ void CreatureObject::die(uint64 killerId)
             if (building->getId() == player->getPreDesignatedCloningFacilityId())
             {
                 preDesignatedBuilding = building;
+            }
+            // one in a player city is only there for who has his clone stored in it, and isn't banned from it
+            if (dynamic_cast<HouseObject*>(building))
+            {
+                if (gPlayerCities->isBannedAt(player->getId(), building->mPosition))
+                {
+                    preDesignatedBuilding = NULL;
+                }
+                continue;
             }
             byDistance.push_back(std::make_pair(glm::distance(position, building->mPosition), building));
         }

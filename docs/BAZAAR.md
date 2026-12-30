@@ -1,14 +1,14 @@
 # The bazaar
 
 Selling to other players at the terminals in the towns: for a price, or by auction. Since Dec 2026 (KNOWN_ISSUES #86, #89, #90; auctions #170).
-Players' vendors use the same listings, but there everything has a price: the client offers no auctions at a vendor (#105).
+Players' vendors use the same listings, but there everything has a price: the client offers no auctions at a vendor (#105). The terminals find what is for sale at vendors, too (#302, `MERCHANT.md`).
 Numbers marked *reconstructed* follow from sources that don't say it outright, *ours* is our own choice because none says anything.
 
 ## Selling
 
 | | For a price | Auction |
 |---|---|---|
-| Fee | 20 credits, 100 as a premium sale; less with Efficiency I and III | the same |
+| Fee | 20 credits, 100 as a premium sale; less with Efficiency I (16 and 80) and III (12 and 60) | the same |
 | Price | up to 20,000 | up to 20,000, for bids too (the client's text) |
 | Time | an hour (ours) to 30 days | an hour (ours) to 7 days, 24 hours and 60 minutes: the client's window has a slider for each (swganh wiki) |
 | Paid | as he buys | when the time is over |

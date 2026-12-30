@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 //=============================================================================
 
+class CreatureObject;
 class TangibleObject :	public Object
 {
     friend class ObjectFactory;
@@ -81,6 +82,11 @@ public:
     BString				getCustomizationStr() const {
         return mCustomizationStr;
     }
+    // what the clients are shown instead of it; NULL: itself (Vendor)
+    virtual CreatureObject*	shownAs() {
+        return NULL;
+    }
+
     void				setCustomizationStr(const uint8* custStr) {
         mCustomizationStr = (int8*)custStr;
     }

@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Bank.h"
 #include "Inventory.h"
 #include "WorldConfig.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "TangibleObject.h"
 #include "TreasuryManager.h"
@@ -201,7 +202,7 @@ void InsuranceTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObje
                     }
                     else
                     {
-                        uint32 insuranceFee = insuranceList.size() * 100;
+                        uint32 insuranceFee = insuranceList.size() * _feeFor(playerObject);
                         int8 sql[256];
                         sprintf(sql,"@terminal_ui:insure_all_d_prefix %u @terminal_ui:insure_all_d_suffix \n\n @terminal_ui:insure_all_confirm", insuranceFee);
                         gUIManager->createNewMessageBox(this,"","@terminal_ui:insure_all_t",sql,playerObject, SUI_Window_InsuranceAll_MessageBox, SUI_MB_YESNO);
@@ -222,6 +223,14 @@ void InsuranceTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObje
 
 //=============================================================================
 
+// "The cost of clone insurance in a city with the 'Clone Lab' specialization is reduced by 20%."
+int32 InsuranceTerminal::_feeFor(PlayerObject* player) const
+{
+    return mInsuranceFee - mInsuranceFee * gPlayerCities->bonus(player, "cloning", "bonus_cloning") / 100;
+}
+
+//=============================================================================
+
 void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputStr,UIWindow* window)
 {
     if(window == NULL)
@@ -232,6 +241,11 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
     PlayerObject* playerObject = window->getOwner(); // window owner
 
     if(playerObject == NULL || !playerObject->isConnected() || playerObject->getSamplingState() || playerObject->isIncapacitated() || playerObject->isDead()|| playerObject->states.checkState(CreatureState_Combat))
+    {
+        return;
+    }
+
+    if(gPlayerCities->refuses(playerObject, this))
     {
         return;
     }
@@ -290,7 +304,7 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
 
             int32 creditsInInventory = inventoryObject->getCredits();
             int32 creditsAtBank = bankObject->credits();
-            const int32 fromCash = std::min(creditsInInventory, mInsuranceFee);
+            const int32 fromCash = std::min(creditsInInventory, _feeFor(playerObject));
 
             // Something came or went while he had the window open: the row is another thing now.
             UIListBox* listBox = dynamic_cast<UIListBox*>(window);
@@ -338,13 +352,13 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
                     // [Insurance] Item already insured: %TT.
                     gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "prose_item_already_insured", L"", selectedItemm.getUnicode16(), L""), playerObject);
                 }
-                else if ((creditsAtBank+creditsInInventory) < mInsuranceFee)
+                else if ((creditsAtBank+creditsInInventory) < _feeFor(playerObject))
                 {
                     // You have insufficient funds to insure your %TT.
                     gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "prose_nsf_insure", L"", selectedItemm.getUnicode16(), L""), playerObject);
                 }
                 // the cash first, the rest from the bank
-                else if(!gTreasuryManager->changeCredits(playerObject, -fromCash, fromCash - mInsuranceFee))
+                else if(!gTreasuryManager->changeCredits(playerObject, -fromCash, fromCash - _feeFor(playerObject)))
                 {
                     // An attempt to insure your %TT has failed. Most likely, this is due to lack of funds.
                     gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "prose_insure_fail", L"", selectedItemm.getUnicode16(), L""), playerObject);
@@ -353,7 +367,7 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
                 {
                     // The credits is drawn from the player inventory and/or bank.
                     // System message: You successfully make a payment of %DI credits to %TO.
-                    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_pay_acct_success", "", "", "", "", "terminal_name", "terminal_insurance", mInsuranceFee), playerObject);
+                    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_pay_acct_success", "", "", "", "", "terminal_name", "terminal_insurance", _feeFor(playerObject)), playerObject);
 
                     // Update attribute.
                     // string str("insured");
@@ -397,7 +411,7 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
             BStringVector insuranceList;
             this->getUninsuredItems(playerObject, &insuranceList);
 
-            uint32 insuranceFee = insuranceList.size() * mInsuranceFee;
+            uint32 insuranceFee = insuranceList.size() * _feeFor(playerObject);
             int8 sql[256];
             sprintf(sql,"@terminal_ui:insure_all_d_prefix %u @terminal_ui:insure_all_d_suffix \n\n @terminal_ui:insure_all_confirm", insuranceFee);
             gUIManager->createNewMessageBox(this,"","@terminal_ui:insure_all_t",sql,playerObject, SUI_Window_InsuranceAll_MessageBox, SUI_MB_YESNO);
@@ -427,7 +441,7 @@ void InsuranceTerminal::handleUIEvent(uint32 action,int32 element,BString inputS
             // Insure all insurable items.
             int32 creditsAtBank = (dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->credits());
             BString selectedItemm;
-            int32 fee = mSortedInsuranceList.size() * mInsuranceFee;
+            int32 fee = mSortedInsuranceList.size() * _feeFor(playerObject);
 
             if (mSortedInsuranceList.size() ==  0)
             {

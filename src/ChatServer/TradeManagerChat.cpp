@@ -574,7 +574,20 @@ void TradeManagerChatHandler::handleDatabaseJobComplete(void* ref,DatabaseResult
 // A zone has sold something.
 void TradeManagerChatHandler::ProcessTradeDone(Message* message,DispatchClient* client)
 {
-    _writeDueMails(message->getUint64());
+    const uint64 logId = message->getUint64();
+    _writeDueMails(logId);
+
+    // "If you are online when the offer is made you will see a system message. No other notification is sent." (guide to the merchant profession)
+    mDatabase->executePreparedAsync(std::string("SELECT v.owner_id, v.name, l.price, c.firstname FROM ") + mDatabase->galaxy() + ".trade_log l INNER JOIN " + mDatabase->galaxy()
+        + ".vendors v ON (v.id = l.place_id) INNER JOIN " + mDatabase->galaxy() + ".characters c ON (c.id = l.owner_id) WHERE l.id = ? AND l.action = 'offer'", {std::to_string(logId)}, [] (DatabaseResult* result)
+    {
+        Player* owner = result && result->getResultSet() && result->getResultSet()->next() ? gChatManager->getPlayerbyId(result->getResultSet()->getUInt64(1)) : NULL;
+        if(owner && owner->getClient())
+        {
+            gChatMessageLib->sendSystemMessage(owner, BString::fromUtf8(std::string(result->getResultSet()->getString(4).c_str()) + " has offered something to your vendor "
+                + result->getResultSet()->getString(2).c_str() + " for " + std::to_string(result->getResultSet()->getUInt(3)) + " credits."));
+        }
+    });
 }
 
 //=======================================================================================================================
@@ -660,11 +673,14 @@ void TradeManagerChatHandler::_writeMail(const TradeLine& line, uint64 receiver)
         text.addTextModule();
         _sendMail(receiver, "@auction:subject_auction_item_expired", text, line.id);
     }
-    else	// taken back, or its time is over: it waits for him
+    else	// taken back, rejected, or its time is over: it waits for him
     {
         text.addMBstf("auction","seller_fail");
         text.addTextModule();
-        _sendMail(receiver, "@auction:subject_auction_unsuccessful", text, line.id);
+        // our own words: where he finds what he has offered to a vendor
+        const std::string offered = line.vendor.empty() ? "" : "What you have offered to the vendor \"" + line.vendor + "\" " + (line.action == "rejected" ? "was rejected." : "found no buyer.")
+            + " It waits for you there for seven days.\n\n";
+        _sendMail(receiver, "@auction:subject_auction_unsuccessful", text, line.id, offered);
     }
 }
 
@@ -843,7 +859,7 @@ void TradeManagerChatHandler::processBidAuctionMessage(Message* message,Dispatch
     const uint64		place		= (*accIt).second->getOpenPlace();
     const std::string	galaxy		= mDatabase->galaxy();
 
-    mDatabase->executePreparedAsync("SELECT type FROM " + galaxy + ".commerce_auction WHERE auction_id = ? AND type IN (0, 1)", {std::to_string(listing)},
+    mDatabase->executePreparedAsync("SELECT type FROM " + galaxy + ".commerce_auction WHERE auction_id = ? AND type IN (0, 1, 4)", {std::to_string(listing)},
         [=] (DatabaseResult* result)
     {
         Player* player = gChatManager->getPlayerbyId(playerId);
@@ -859,7 +875,8 @@ void TradeManagerChatHandler::processBidAuctionMessage(Message* message,Dispatch
             return;
         }
 
-        if(result->getResultSet()->getUInt(1) == TRMVendor_Instant)
+        // for a price, or offered to a vendor of his
+        if(result->getResultSet()->getUInt(1) != TRMVendor_Auction)
         {
             gChatMessageLib->sendTradeBuy(player, listing, place, bid);
             return;
@@ -1004,6 +1021,12 @@ void TradeManagerChatHandler::_searchVendor(uint64 playerId, const AuctionSearch
         }
 
         const bool			his		= result->getResultSet()->getUInt64(1) == playerId;
+        if(!his)
+        {
+            // "Each person who visits your vendor and views the contents will grant you 50 xp" (guide to the merchant profession)
+            mDatabase->executePreparedAsync(std::string("SELECT ") + mDatabase->galaxy() + ".sf_MerchantVisit(?, ?, ?, 'vendor_xp_view')",
+                {std::to_string(result->getResultSet()->getUInt64(1)), std::to_string(playerId), std::to_string(static_cast<int64>(time(NULL)))}, [] (DatabaseResult*) {});
+        }
         const std::string	planet	= std::to_string(result->getResultSet()->getUInt(2));
         const std::string	region	= std::to_string(result->getResultSet()->getUInt(3));
         const std::string	mine	= " AND a.owner_id = " + std::to_string(playerId);
@@ -1015,7 +1038,10 @@ void TradeManagerChatHandler::_searchVendor(uint64 playerId, const AuctionSearch
         case TRMVendor_ForSale:			where = "a.type = 1" + (his ? mine : here); break;
         case TRMVendor_Stockroom:		where = his ? "a.type = 2 AND v.owner_id = a.owner_id" + mine : ""; break;
         case TRMVendor_AvailableItems:	where = "a.type = 2" + mine + here; break;
-        default:						break;	// offers (6, 9): not there yet
+        // offered: to his vendors by others, or by him to this one
+        case TRMVendor_Offers:
+        case TRMVendor_OffersToVendor:	where = "a.type = 4" + (his ? " AND v.owner_id = " + std::to_string(playerId) : mine + here); break;
+        default:						break;
         }
         if(where.empty())
         {
@@ -1036,7 +1062,8 @@ void TradeManagerChatHandler::_searchVendor(uint64 playerId, const AuctionSearch
 
         // the text of the place only for the rows that are shown
         const std::string galaxy = mDatabase->galaxy();
-        mDatabase->executePreparedAsync("SELECT t.auction_id, t.owner_id, t.type, t.start, t.premium, t.category, t.price, t.name, '', t.firstname, " + galaxy + ".sf_VendorText(t.bazaar_id), 0, 0"
+        mDatabase->executePreparedAsync("SELECT t.auction_id, t.owner_id, t.type, t.start, t.premium, t.category, t.price"
+            + (his ? "" : " + " + galaxy + ".sf_CitySalesTax(t.bazaar_id, t.price)") + ", t.name, '', t.firstname, " + galaxy + ".sf_VendorText(t.bazaar_id), 0, 0, 0"
             " FROM (SELECT a.auction_id, a.owner_id, a.type, a.start, a.premium, a.category, a.price, a.name, a.bazaar_id, a.listed_at, owner.firstname FROM " + galaxy + ".commerce_auction a INNER JOIN "
             + galaxy + ".characters owner ON (owner.id = a.owner_id) INNER JOIN " + galaxy + ".vendors v ON (v.id = a.bazaar_id) WHERE a.place_kind = 1 AND " + where
             + " AND a.start > " + std::to_string(getGlobalTickCount() / 1000) + " ORDER BY a.listed_at, a.auction_id LIMIT " + std::to_string(search.first) + ", "
@@ -1074,7 +1101,7 @@ void TradeManagerChatHandler::processHandleopAuctionQueryHeadersMessage(Message*
     message->getUint32();		// always 0
     search.lowestPrice	= message->getUint32();
     search.highestPrice	= message->getUint32();
-    message->getUint8();		// entrance fees: only vendors have them
+    const bool fees		= message->getUint8() != 0;	// also of vendors whose house costs an entrance fee
     search.place		= message->getUint64();
     message->getUint8();		// 1: the window of the vendor's owner
     search.first		= message->getUint16();
@@ -1110,13 +1137,19 @@ void TradeManagerChatHandler::processHandleopAuctionQueryHeadersMessage(Message*
     DatabaseParams params = {player->getName().getUtf8()};
     where += _filters(search, words, params);
 
+    // What vendors have, if their owners want it to be found (update notes of 24 March 2005), with the sales tax of their cities; not at this one terminal.
+    const std::string db = mDatabase->galaxy();
+    const bool vendors = search.kind == TRMVendor_AllAuctions && search.region <= TRMRegion;
+    where += vendors ? " AND (a.place_kind = 0 OR (a.type = 1 AND v.state = 2 AND v.searchable = 1" + std::string(fees ? "" : " AND IFNULL(f.fee, 0) = 0") + "))" : " AND a.place_kind = 0";
+
     // In the order they were listed: what is new comes at the end and doesn't move the pages.
     // One row more than a page tells whether there is another one.
     const std::string galaxy = mDatabase->galaxy();
-    mDatabase->executePreparedAsync("SELECT a.auction_id, a.owner_id, a.type, a.start, a.premium, a.category, a.price, a.name, a.bidder_name, owner.firstname, "
-        "place.bazaar_string, mine.proxy_bid, mine.max_bid FROM " + galaxy + ".commerce_auction a INNER JOIN " + galaxy + ".characters owner ON (owner.id = a.owner_id) INNER JOIN "
-        + galaxy + ".commerce_bazaar place ON (place.bazaar_id = a.bazaar_id) LEFT JOIN " + galaxy + ".commerce_bidhistory mine ON (mine.auction_id = a.auction_id AND mine.bidder_name = ?)"
-        " WHERE a.place_kind = 0 AND " + where + " AND a.start > " + std::to_string(getGlobalTickCount() / 1000)
+    mDatabase->executePreparedAsync("SELECT a.auction_id, a.owner_id, a.type, a.start, a.premium, a.category, a.price + IF(a.place_kind = 1, " + db + ".sf_CitySalesTax(a.bazaar_id, a.price), 0), a.name, a.bidder_name, owner.firstname, "
+        "IF(a.place_kind = 1, " + db + ".sf_VendorText(a.bazaar_id), place.bazaar_string), mine.proxy_bid, mine.max_bid, IFNULL(f.fee, 0) FROM " + galaxy + ".commerce_auction a INNER JOIN " + galaxy + ".characters owner ON (owner.id = a.owner_id) LEFT JOIN "
+        + galaxy + ".commerce_bazaar place ON (place.bazaar_id = a.bazaar_id AND a.place_kind = 0) LEFT JOIN " + galaxy + ".vendors v ON (v.id = a.bazaar_id AND a.place_kind = 1) LEFT JOIN "
+        + galaxy + ".structure_fees f ON (f.structure_id = v.structure_id) LEFT JOIN " + galaxy + ".commerce_bidhistory mine ON (mine.auction_id = a.auction_id AND mine.bidder_name = ?)"
+        " WHERE " + where + " AND a.start > " + std::to_string(getGlobalTickCount() / 1000)
         + " ORDER BY a.listed_at, a.auction_id LIMIT " + std::to_string(search.first) + ", " + std::to_string(AuctionSearch::kPage + 1), params,
         [this, playerId, search] (DatabaseResult* result)
     {
@@ -1139,7 +1172,7 @@ void TradeManagerChatHandler::_sendSearchResult(uint64 playerId, const AuctionSe
     {
         uint64	id, owner;
         int64	secondsLeft;
-        uint32	type, premium, category, price, highBid, myProxy, myBid;
+        uint32	type, premium, category, price, highBid, myProxy, myBid, entrance;
         uint32	name, place, seller, bidder;
     };
 
@@ -1183,6 +1216,7 @@ void TradeManagerChatHandler::_sendSearchResult(uint64 playerId, const AuctionSe
         row.highBid		= bidder.empty() ? 0 : row.price;
         row.myProxy		= line->getUInt(12);
         row.myBid		= line->getUInt(13);
+        row.entrance	= line->getUInt(14);
         row.name		= numberOf(names, nameNumbers, line->getString(8), 1);
         row.place		= numberOf(texts, textNumbers, line->getString(11), 1);
         row.seller		= numberOf(texts, textNumbers, line->getString(10), 1);
@@ -1229,7 +1263,7 @@ void TradeManagerChatHandler::_sendSearchResult(uint64 playerId, const AuctionSe
         gMessageFactory->addUint32(row.myBid);
         gMessageFactory->addUint32(row.category);	// shown as its type
         gMessageFactory->addUint32(flags);
-        gMessageFactory->addUint32(0);				// entrance fee
+        gMessageFactory->addUint32(row.entrance);
     }
 
     gMessageFactory->addUint16(search.first);

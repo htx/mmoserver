@@ -502,15 +502,14 @@ void TradeManager::_HandleAuctionCreateMessage(Message* message,DispatchClient* 
     // the fee depends on his skill
     int32 fee = premium ? 100 : 20;
 
-    if(player->checkSkill(SMSkill_Merchant_Sales_1))
+    // "Efficiency III: gives you another 20% discount on the Global Bazaar listing fees" (guide to the merchant profession); who has it has the first one, too
+    if(player->checkSkill(SMSkill_Merchant_Sales_3))
     {
-        //efficiency 1
-        fee = premium ? 80 : 16;
+        fee = premium ? 60 : 12;
     }
-    else if(player->checkSkill(SMSkill_Merchant_Sales_3))
+    else if(player->checkSkill(SMSkill_Merchant_Sales_1))
     {
-        //efficiency 3
-        fee = premium ? 80 : 12;
+        fee = premium ? 80 : 16;
     }
 
     // from the bank first, the rest in cash
@@ -565,9 +564,9 @@ void TradeManager::_sellAtVendor(PlayerObject* player, Vendor* vendor, uint64 th
     {
         refusal = 3;	// The vendor is malfunctioning.
     }
-    else if(vendor->getOwner() != playerId)
+    else if(vendor->getOwner() != playerId && fromStock)
     {
-        refusal = 21;	// You are not allowed to sell that item. (Offers to vendors aren't there yet.)
+        refusal = 21;	// You are not allowed to sell that item.
     }
     else if(price < 1 || price > static_cast<uint32>(std::numeric_limits<int32>::max()))
     {
@@ -600,6 +599,23 @@ void TradeManager::_sellAtVendor(PlayerObject* player, Vendor* vendor, uint64 th
         cutText(description.getUtf8(),1023), model, fromStock ? "1" : "0" };
 
     player->getTrade()->startAtBazaar(thingId,thing);
+
+    // Who isn't its owner offers the thing to him.
+    if(vendor->getOwner() != playerId)
+    {
+        const DatabaseParams offer(params.begin(), params.end() - 1);
+        callTrade(mDatabase,"sf_VendorOffer","offer",thingId,playerId,offer,[=] (int64_t outcome)
+        {
+            _finishSale(playerId,thingId,0,outcome);
+            PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
+            if(outcome > 0 && player && player->isConnected())
+            {
+                // the ChatServer tells the owner, if he is there
+                gMessageLib->sendTradeDone(player,outcome);
+            }
+        });
+        return;
+    }
 
     callTrade(mDatabase,"sf_VendorSell","list",thingId,playerId,params,[=] (int64_t outcome)
     {

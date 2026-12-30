@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Heightmap.h"
 #include "Item_Enums.h"
 #include "MedicManager.h"
+#include "PlayerCityManager.h"
 #include "nonPersistantObjectFactory.h"
 #include "ObjectFactory.h"
 #include "PetManager.h"
@@ -298,7 +299,8 @@ const char* ScoutManager::whyNoCamp(PlayerObject* player, uint32 typeId) const
     {
         return "error_in_water";
     }
-    if (!gStructureManager->checkCityRadius(player))
+    // nor in a player city (publish 6)
+    if (!gStructureManager->checkCityRadius(player) || gPlayerCities->cityAt(here))
     {
         return "error_muni_true";
     }

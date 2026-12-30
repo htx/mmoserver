@@ -203,6 +203,20 @@ unsigned int
     SUI_Window_Vendor_RemoveFar,
     SUI_Window_Vendor_Pay,
     SUI_Window_Vendor_Take,
+    SUI_Window_Vendor_Sex,
+    SUI_Window_Vendor_Animation,
+    SUI_Window_Vendor_Mood,
+    SUI_Window_Vendor_Phrase,
+    SUI_Window_Vendor_BarkText,
+    SUI_Window_Vendor_Category,
+    SUI_Window_Vendor_Wear,
+
+    // the access fees of houses (AccessFees)
+    SUI_Window_Access_Fee,
+    SUI_Window_Access_Time,
+    SUI_Window_Access_Pay,
+
+    SUI_Window_Structure_Sign,
 
     SUI_Window_Slicing,
     SUI_Window_CharacterBuilder_ListBox_SlicingToolMenu,
@@ -215,7 +229,10 @@ unsigned int
     // all of the guilds' (GuildManager)
     SUI_Window_Guild,
     // a fine for contraband (SmugglerManager)
-    SUI_Window_Contraband
+    SUI_Window_Contraband,
+
+    // all of the cities' (PlayerCityManager)
+    SUI_Window_City
 
 };
 

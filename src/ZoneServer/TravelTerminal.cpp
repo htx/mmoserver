@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "TravelTerminal.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "Tutorial.h"
 #include "WorldConfig.h"
@@ -59,6 +60,12 @@ void TravelTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
 		if(!playerObject || !playerObject->isConnected() || playerObject->getSamplingState() || playerObject->isIncapacitated() || playerObject->isDead() || playerObject->states.checkState(CreatureState_Combat))
 		{
+			return;
+		}
+
+		if(gPlayerCities->isBannedAtPort(playerObject->getId(), gWorldManager->getZoneId(), getPosDescriptor().getAnsi()))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", "city_cant_purchase_ticket"), playerObject);
 			return;
 		}
 

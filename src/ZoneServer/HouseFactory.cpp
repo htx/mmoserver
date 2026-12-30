@@ -120,6 +120,13 @@ void HouseFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
 
         mDatabase->destroyDataBinding(cellBinding);
 
+        // a bank, a garden or a garage has no rooms to wait for
+        if(!cellCount)
+        {
+            _removeFromObjectLoadMap(house->getId());
+            asyncContainer->mOfCallback->handleObjectReady(house,asyncContainer->mClient);
+        }
+
         // who may put things and vendors in here
         QueryContainerBase* asContainer = new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(asyncContainer->mOfCallback,HOFQuery_AdminData,asyncContainer->mClient);
         asContainer->mObject = house;

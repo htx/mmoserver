@@ -25,7 +25,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "WorldConfig.h"
+#include "AccessFees.h"
 #include "GuildManager.h"
+#include "PlayerCityManager.h"
 #include "nonPersistantObjectFactory.h"
 #include "StructureManager.h"
 #include "HarvesterObject.h"
@@ -484,6 +486,7 @@ void StructureManager::_structureTransferred(const StructureAsyncCommand& comman
 
     // Vendors in the house stay, and stay their owners' (patch notes, 16 November 2004).
     structure->setOwner(command.RecipientId);
+    gAccessFees->forget(structure->getId());
     structure->transferRights(command.PlayerId, command.RecipientId);
 
     // at once, not only when they are counted: he could place something until then
@@ -496,6 +499,7 @@ void StructureManager::_structureTransferred(const StructureAsyncCommand& comman
     UpdateCharacterLots(command.PlayerId);
     UpdateCharacterLots(command.RecipientId);
     gGuildManager->structureHandedOver(command.StructureId, command.PlayerId, command.RecipientId, true);
+    gPlayerCities->look();
 
     PlayerObject* donor = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.PlayerId));
     PlayerObject* recipient = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.RecipientId));

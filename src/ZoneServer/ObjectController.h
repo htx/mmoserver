@@ -470,6 +470,7 @@ private:
     // OCGuildHandlers.cpp
     void	_handleGuildChat(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleGuildStatus(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleCityCommand(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleGuildRemove(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleGroupLootMode(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleMakeMasterLooter(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);

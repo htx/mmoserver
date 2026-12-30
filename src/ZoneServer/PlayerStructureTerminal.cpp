@@ -28,12 +28,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DroidManager.h"
 #include "PlayerStructure.h"
 
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "TangibleObject.h"
 #include "HouseObject.h"
 
 #include "UIManager.h"
 #include "VendorManager.h"
+#include "AccessFees.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
@@ -53,7 +55,7 @@ PlayerStructureTerminal::PlayerStructureTerminal() : Terminal()
 
 void PlayerStructureTerminal::prepareCustomRadialMenu(CreatureObject* player, uint8 itemCount)
 {
-    RadialMenu* radial	= new RadialMenu();
+    RadialMenuPtr radial(new RadialMenu());
 
     // any object with callbacks needs to handle those (received with menuselect messages) !
     radial->addItem(1,0,radId_examine,radAction_Default,"");
@@ -65,7 +67,23 @@ void PlayerStructureTerminal::prepareCustomRadialMenu(CreatureObject* player, ui
     //radial->addItem(4,2,radId_serverTerminalManagementDestroy,radAction_ObjCallback,"@player_structure:permission_destroy ");//destroy
 
     HouseObject* house = dynamic_cast<HouseObject*>(gWorldManager->getObjectById(this->getStructure()));
-    if(house)
+    if(const common::CityStructureKind* civic = gPlayerCities->civicKind(house))
+    {
+        // "It only has a destroy structure option" (Advanced Guide to Player Cities); the status, and a garden's name (swganh wiki)
+        radial.reset(new RadialMenu());
+        radial->addItem(1,0,radId_examine,radAction_Default,"");
+        radial->addItem(2,0,radId_serverTerminalManagement,radAction_ObjCallback,"@player_structure:management");
+        radial->addItem(3,2,radId_serverTerminalManagementStatus,radAction_ObjCallback,"@player_structure:management_status");
+        if(house->getOwner() == player->getId())
+        {
+            radial->addItem(4,2,radId_serverTerminalManagementDestroy,radAction_ObjCallback,"@player_structure:permission_destroy ");
+            if(civic->kind.find("garden") != std::string::npos)
+            {
+                radial->addItem(5,2,radId_setName,radAction_ObjCallback,"@player_structure:management_name_structure");
+            }
+        }
+    }
+    else if(house)
     {
         radial->addItem(4,2,radId_serverTerminalManagementDestroy,radAction_ObjCallback,"@player_structure:permission_destroy ");//destroy
         radial->addItem(5,2,radId_serverTerminalManagementStatus,radAction_ObjCallback,"@player_structure:management_status");
@@ -83,12 +101,23 @@ void PlayerStructureTerminal::prepareCustomRadialMenu(CreatureObject* player, ui
         {
             radial->addItem(13,2,radId_serverTerminalCreateVendor,radAction_ObjCallback,"@player_structure:create_vendor");
         }
+        if(house->getOwner() == player->getId())
+        {
+            radial->addItem(16,2,radId_serverTerminalManagementResidence,radAction_ObjCallback,"@player_structure:management_residence");
+        }
         radial->addItem(14,2,radId_serverMenu10,radAction_ObjCallback,"@player_structure:map_vendors");
         radial->addItem(15,2,radId_serverMenu9,radAction_ObjCallback,"@player_structure:assign_droid");
+        if(visitor)
+        {
+            uint8 next = gAccessFees->addToMenu(radial.get(), 17, 2, visitor, house);
+            if(gStructureManager->mayChangeSign(visitor, house))
+            {
+                radial->addItem(next,2,radId_serverMenu7,radAction_ObjCallback,"@player_structure:management_change_sign");
+            }
+        }
     }
 
-    RadialMenuPtr radialPtr(radial);
-    mRadialMenu = radialPtr;
+    mRadialMenu = radial;
 
 }
 
@@ -230,12 +259,24 @@ void PlayerStructureTerminal::handleObjectMenuSelect(uint8 messageType,Object* s
     }
     break;
 
+    case radId_serverTerminalManagementResidence:
+        gPlayerCities->declareResidence(player, dynamic_cast<HouseObject*>(structure));
+        break;
+
     case radId_serverTerminalCreateVendor:
         gVendorManager->startCreation(player, this);
         break;
 
     case radId_serverMenu9:
         gDroidManager->assignTo(player, dynamic_cast<PlayerStructure*>(gWorldManager->getObjectById(this->getStructure())));
+        break;
+
+    case radId_serverMenu8:
+        gAccessFees->menuChosen(player, dynamic_cast<HouseObject*>(structure));
+        break;
+
+    case radId_serverMenu7:
+        gStructureManager->askSign(player, dynamic_cast<HouseObject*>(structure));
         break;
 
     // his own vendors, wherever they stand

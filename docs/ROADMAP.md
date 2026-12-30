@@ -118,8 +118,8 @@ and friends (#21).
    power, all modules and the droid engineer's schematics. **Creature
    handlers and mounts** (`docs/PETS.md`) and **bio-engineers**
    (`docs/BIO_ENGINEER.md`) as well. Next: pets in groups, hired soldiers.
-7. **Communities**: **guilds** are done (Dec 2026, `docs/GUILDS.md`). Next:
-   player cities and politicians.
+7. **Communities**: **guilds** (`docs/GUILDS.md`) and **player cities with their
+   politicians** (`docs/CITIES.md`) are done (Dec 2026).
 8. **Content** (phase 4, on the script API from phase 3): quests, theme
    parks, points of interest, dungeons.
    The **quest manager** is done (Dec 2026, `docs/QUESTS.md`): one place that

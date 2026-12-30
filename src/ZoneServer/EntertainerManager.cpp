@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Instrument.h"
 #include "MissionManager.h"
 #include "nonPersistantObjectFactory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "ScoutManager.h"
 #include "PlayerEnums.h"
@@ -1269,6 +1270,11 @@ void EntertainerManager::heal(PlayerObject *entertainer)
     {
         pTotalShockHeal = 0;
     }
+
+    // "Entertainer healing is 10% more effective in an 'Entertainment District'" (client, city.stf)
+    const float district = (100 + gPlayerCities->bonus(dynamic_cast<PlayerObject*>(entertainer), "entertainer", "bonus_entertaining")) / 100.0f;
+    pTotalMindHeal *= district;
+    pTotalShockHeal *= district;
 
     // the entertainer heals too, without experience for it
     healMind(entertainer, pTotalMindHeal, pTotalShockHeal);

@@ -41,7 +41,6 @@ DROP FUNCTION IF EXISTS `sf_VendorRename`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE FUNCTION `sf_VendorRename`(vendor BIGINT(20) UNSIGNED, who BIGINT(20) UNSIGNED, vendor_name TEXT CHARSET utf8) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
 
@@ -68,13 +67,17 @@ BEGIN
   UPDATE vendors v SET v.name = vendor_name WHERE v.id = vendor;
   UPDATE items i SET i.customName = vendor_name WHERE i.id = vendor;
 
+  -- "Your vendor has been renamed. You will need to reregister your vendor." At once: it isn't his fault.
+  IF EXISTS (SELECT 1 FROM vendors v WHERE v.id = vendor AND v.map_category > 0) THEN
+    UPDATE vendors v SET v.map_category = 0, v.registered_at = NULL WHERE v.id = vendor;
+    RETURN 2;
+  END IF;
+
   RETURN 1;
 
 END $$
-/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

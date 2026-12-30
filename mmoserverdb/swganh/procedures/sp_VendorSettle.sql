@@ -41,7 +41,6 @@ DROP PROCEDURE IF EXISTS `sp_VendorSettle`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE PROCEDURE `sp_VendorSettle`(IN vendor BIGINT(20) UNSIGNED, IN clock BIGINT) SQL SECURITY INVOKER
 BEGIN
 
@@ -69,22 +68,22 @@ BEGIN
   SET hours = IF(until_when IS NULL, 0, GREATEST(0, (clock - until_when) DIV 3600));
 
   IF hours > 0 THEN
-    SET rate = sf_VendorRate(keeper);
+    SET rate = sf_VendorFee(vendor);
     SET paid = IF(rate > 0, LEAST(hours, credits_left DIV rate), hours);
     SELECT s.value INTO loss FROM trade_settings s WHERE s.name = 'vendor_condition_loss_hour';
     UPDATE vendors v SET v.charged_until = until_when + hours * 3600, v.pool = credits_left - paid * rate,
         v.vendor_condition = GREATEST(0, CAST(v.vendor_condition AS SIGNED) - (hours - paid) * loss)
       WHERE v.id = vendor;
+    -- "150 xp per hour that you get for just having a vendor" (guide), whether he is there or not
+    INSERT INTO character_experience_due (character_id, xp_id, amount) SELECT keeper, 33, hours * x.value FROM trade_settings x WHERE x.name = 'vendor_xp_hour' AND x.value > 0;
     IF paid * rate > 0 THEN
       UPDATE galaxy_account g SET g.account_credits = g.account_credits + paid * rate WHERE g.galaxy_id = 2 AND g.account_type = 22;
     END IF;
   END IF;
 
 END $$
-/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

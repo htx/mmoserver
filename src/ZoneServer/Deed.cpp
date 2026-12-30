@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Item_Enums.h"
 #include "nonPersistantObjectFactory.h"
 //#include "ObjectFactory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "ScoutManager.h"
 #include "StructureManager.h"
@@ -98,21 +99,6 @@ void Deed::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
             }
             else
             {
-                unsigned int itemType = this->getItemType();
-
-                //Is it a city hall?
-                if(itemType ==  1566 ||itemType == 1567 || itemType == 1568)
-                {
-                    if(PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(this->getOwner())))
-                    {
-                        if(!player->checkSkill(623)) // Must be a novice Politician
-                        {
-                            gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "place_cityhall"), player);
-                            return;
-                        }
-                    }
-                }
-
                 //check the region whether were allowed to build
                 if(gStructureManager->checkNoBuildRegion(player))
                 {
@@ -130,6 +116,11 @@ void Deed::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
                     gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_inside"), player);
                     return;
                 }
+                // asked again, for the place itself, when it is placed
+                if(!gStructureManager->mayPlaceKind(player, data->structureObjectString.getAnsi()) || !gPlayerCities->mayUseDeed(player, data))
+                {
+                    return;
+                }
 
                 // Only check the lots here: they are taken when the structure
                 // is placed (StructureManager::HandlePlaceStructure). Taken
@@ -141,9 +132,6 @@ void Deed::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
                     gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "not_enough_lots", 0, 0, 0, data->requiredLots, 0.0f), player);
                     return;
                 }
-
-                //TODO
-                //check for city boundaries
 
                 //check if were allowed to build that structure on this planet
 

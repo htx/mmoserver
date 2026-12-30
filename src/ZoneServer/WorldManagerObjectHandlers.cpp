@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ContainerManager.h"
+#include "AccessFees.h"
 #include "ConsentManager.h"
 #include "SmugglerManager.h"
 #include "BountyManager.h"
@@ -54,6 +55,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Datapad.h"
 #include "HouseObject.h"
 #include "StructureManager.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "CharacterLoginHandler.h"
 #include "Container.h"
@@ -225,6 +227,8 @@ bool WorldManager::addObject(Object* object,bool manual)
 			{
 				if(gStructureManager)
 					gStructureManager->spawnHouseSign(house);
+				if(gPlayerCities)
+					gPlayerCities->raise(house);
 			}
 		}
 		break;
@@ -330,6 +334,10 @@ void WorldManager::destroyObject(Object* object)
 			gSquadLeader->forget(player->getId());
 			gSmugglerManager->leaves(player->getId());
 			gBountyManager->leaves(player->getId());
+			if(gPlayerCities)
+				gPlayerCities->leaves(player->getId());
+			if(gAccessFees)
+				gAccessFees->leaves(player->getId());
 			gCompanions.forget(player->getId());
 			if(gDroidManager)
 			{
@@ -489,6 +497,8 @@ void WorldManager::destroyObject(Object* object)
 			{
 				if(gStructureManager)
 					gStructureManager->removeHouseSign(house);
+				if(gPlayerCities)
+					gPlayerCities->lower(house);
 			}
 			if(building)
 			{				

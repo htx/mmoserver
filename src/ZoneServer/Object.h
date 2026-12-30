@@ -126,6 +126,7 @@ public:
 	*/
 
 	RadialMenuPtr				getRadialMenu(){ return mRadialMenu; }
+	void						setRadialMenu(const RadialMenuPtr& menu){ mRadialMenu = menu; }
     virtual void				ResetRadialMenu() {}//	RadialMenu* radial	= NULL;RadialMenuPtr radialPtr(radial);	mRadialMenu = radialPtr;}
 
 	virtual void				handleUIEvent(uint32 action,int32 element,BString inputStr = "",UIWindow* window = NULL) {}

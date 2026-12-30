@@ -292,6 +292,8 @@ public:
     void					addShuttle(Shuttle* shuttle) {
         mShuttleList.push_back(shuttle);
     }
+    // and one that is about to be destroyed
+    void					removeShuttle(Shuttle* shuttle);
 
     // add / remove busy crafting tools
     void					addBusyCraftTool(CraftingTool* tool);
@@ -327,7 +329,7 @@ public:
 
     // Every cloning facility on the planet, wherever the player is: a
     // player who dies far from any town still gets the clone window.
-    void					getCloningFacilities(ObjectSet* facilities);
+    void					getCloningFacilities(ObjectSet* facilities, uint64 stored = 0);
 
     // retrieve object maps
     ObjectMap*				getWorldObjectMap() {

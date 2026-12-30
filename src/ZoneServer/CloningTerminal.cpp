@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CloningTerminal.h"
 #include "Bank.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "TreasuryManager.h"
 #include "ZoneServer/Tutorial.h"
@@ -39,8 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ScriptEngine/ScriptEngine.h"
 
 
-// TODO: Make this a Var when we start use the 20% discount from player city with "Clone Lab" specializations.
-const int32 cloningCost = 1000;
+const int32 kCloningCost = 1000;
 
 //=============================================================================
 
@@ -133,6 +133,11 @@ void CloningTerminal::handleUIEvent(uint32 action,int32 element,BString inputStr
         return;
     }
 
+    if (gPlayerCities->refuses(playerObject, this))
+    {
+        return;
+    }
+
     if (this->getParentId() && gWorldManager->getObjectById(this->getParentId())->getParentId())
     {
         // We are located inside a building.
@@ -145,7 +150,8 @@ void CloningTerminal::handleUIEvent(uint32 action,int32 element,BString inputStr
 
             int32 creditsAtBank = (dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->credits());
 
-            // TODO: Some cities have 20% reduction of cloning fee, depending of city status
+            // "The cost of clone insurance in a city with the 'Clone Lab' specialization is reduced by 20%."
+            const int32 cloningCost = kCloningCost - kCloningCost * gPlayerCities->bonus(playerObject, "cloning", "bonus_cloning") / 100;
             if (creditsAtBank < cloningCost)
             {
                 if (creditsAtBank == cloningCost - 1)

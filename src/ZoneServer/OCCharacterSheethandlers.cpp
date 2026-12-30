@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectController.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "SurveyTool.h"
 #include "TravelMapHandler.h"
@@ -220,7 +221,8 @@ void ObjectController::_handleRequestCharacterSheetInfo(uint64 targetId,Message*
 {
     PlayerObject* playerObject = dynamic_cast<PlayerObject*>(mObject);
 
-    gMessageLib->sendCharacterSheetResponse(playerObject);
+    // with where he lives, by the database
+    gPlayerCities->readResidence(playerObject, [] (PlayerObject* player) { gMessageLib->sendCharacterSheetResponse(player); });
 }
 
 //======================================================================================================================

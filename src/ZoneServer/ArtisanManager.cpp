@@ -58,6 +58,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/ObjectControllerOpcodes.h"
 #include "ZoneServer/ObjectControllerCommandMap.h"
 #include "ZoneServer/ObjectFactory.h"
+#include "ZoneServer/PlayerCityManager.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/ResourceContainer.h"
 #include "ZoneServer/ResourceManager.h"
@@ -386,11 +387,16 @@ void ArtisanManager::sampleEvent(PlayerObject* player, CurrentResource* resource
     float ratio_100			= ratio*100;
     float successChance	    = static_cast<float>((surveyMod/4)+45);
 //	float maxSuccessChance  = 70;   // == 70, but showing the formula so it is obvious where it comes from
+    float adjSkill		    = surveyMod/successChance;  //100 skill == 1;  85 skill = 0.9464; etc
+    // A city with "Sample Rich": "a 20% bonus to sample sizes and a 10% bonus to extraction skill checks" (client, city.stf)
+    successChance += gPlayerCities->bonus(player, "sample_rich", "bonus_sample_chance");
     float failureChance		= 100-successChance;
     float dieRoll			= static_cast<float>((gRandom->getRand()%100)+1);        // random value from 1 to 100
-    float adjSkill		    = surveyMod/successChance;  //100 skill == 1;  85 skill = 0.9464; etc
     float minSample			= ratio_100/20*adjSkill;
     float maxSample		    = ratio_100/10*adjSkill;
+    const int32 richer		= gPlayerCities->bonus(player, "sample_rich", "bonus_sample_amount");
+    minSample += minSample * richer / 100;
+    maxSample += maxSample * richer / 100;
     float minConcentration  = static_cast<float>(-1.12*successChance+88);   // attempting to simplify this to "-1*sC+90" or whatever will break it
     uint32 actionCost		= mSampleActionCost;
 

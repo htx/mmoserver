@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Inventory.h"
 #include "ObjectFactory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "Shuttle.h"
 #include "TicketCollector.h"
@@ -321,6 +322,9 @@ void TravelMapHandler::_processTravelPointListRequest(Message* message,DispatchC
             fromStarport = from && from->portType == portType_Starport;
         }
 
+        // "The portion of the travel ticket cost charged by the city": of the city he leaves from. The client adds it to each price.
+        const int32 fee = terminal ? gPlayerCities->travelFee(terminal->getPosDescriptor().getAnsi()) : 0;
+
         // Shuttles stay on their planet.
         TravelPointList printListing;
         TravelPointList::iterator it, end;
@@ -356,7 +360,7 @@ void TravelMapHandler::_processTravelPointListRequest(Message* message,DispatchC
         gMessageFactory->addUint32(printListing.size());
         for(it = printListing.begin(); it != end; ++it)
         {
-            gMessageFactory->addUint32((*it)->taxes);
+            gMessageFactory->addUint32((*it)->taxes + fee);
         }
 
         gMessageFactory->addUint32(printListing.size());
@@ -380,6 +384,8 @@ void TravelMapHandler::_processTravelPointListRequest(Message* message,DispatchC
 
 void TravelMapHandler::getTicketInformation(BStringVector vQuery,TicketProperties* ticketProperties)
 {
+    ticketProperties->srcPoint = NULL;
+    ticketProperties->price = 0;
     ticketProperties->srcPlanetId = 0;
     while((strcmp(vQuery[0].getAnsi(),gWorldManager->getPlanetNameById(static_cast<uint8>(ticketProperties->srcPlanetId))) != 0))
         ticketProperties->srcPlanetId++;
@@ -555,6 +561,12 @@ void TravelMapHandler::handleUIEvent(uint32 action,int32 element,BString inputSt
             return;
         }
 
+        if(gPlayerCities->isBannedAtPort(playerObject->getId(), zoneId, listBox->getPort().getAnsi()))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", "city_cant_board"), playerObject);
+            return;
+        }
+
         if((playerObject->getParentId() != shuttle->getParentId()) || (glm::distance(playerObject->mPosition, shuttle->mPosition) > 25.0f))
         {
             gMessageLib->SendSystemMessage(::common::OutOfBand("travel", "boarding_too_far"), playerObject);
@@ -594,7 +606,11 @@ void TravelMapHandler::handleUIEvent(uint32 action,int32 element,BString inputSt
                     ticketFound = true;
                     TravelPoint* dstPoint = gTravelMapHandler->getTravelPoint(dstPlanetId,dstPointStr);
 
-                    if(dstPoint != NULL)
+                    if(dstPoint != NULL && gPlayerCities->isBannedAtPort(playerObject->getId(), dstPlanetId, dstPointStr.getAnsi()))
+                    {
+                        gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", "banned_from_that_city"), playerObject);
+                    }
+                    else if(dstPoint != NULL)
                     {
                         glm::vec3 destination;
                         destination.x = dstPoint->spawnX + (gRandom->getRand()%5 - 2);
@@ -623,7 +639,8 @@ void TravelMapHandler::handleUIEvent(uint32 action,int32 element,BString inputSt
                     else
                     {
                         LOG(WARNING) << "Ticket selection: unknown travel point " << dstPointStr.getAnsi() << " on planet " << dstPlanetId;
-                        gMessageLib->SendSystemMessage(L"That destination is not available.", playerObject);
+                        // a city's port that has been destroyed or renamed since
+                        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "route_not_available"), playerObject);
                     }
                     break;
                 }
@@ -683,6 +700,12 @@ void TravelMapHandler::useTicket(PlayerObject* playerObject, TravelTicket* ticke
         return;
     }
 
+    if(gPlayerCities->isBannedAtPort(playerObject->getId(), zoneId, port.getAnsi()) || gPlayerCities->isBannedAtPort(playerObject->getId(), dstPlanetId, dstPointStr.getAnsi()))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", gPlayerCities->isBannedAtPort(playerObject->getId(), zoneId, port.getAnsi()) ? "city_cant_board" : "banned_from_that_city"), playerObject);
+        return;
+    }
+
     //ok lets travel
     if(TravelPoint* dstPoint = gTravelMapHandler->getTravelPoint(dstPlanetId,dstPointStr))
     {
@@ -711,6 +734,7 @@ void TravelMapHandler::useTicket(PlayerObject* playerObject, TravelTicket* ticke
     }
     else
     {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("player_structure", "route_not_available"), playerObject);
     }
 }
 
@@ -750,4 +774,38 @@ const TravelPoint* TravelMapHandler::starport(uint32 planetId, const std::string
         }
     }
     return nullptr;
+}
+
+//=======================================================================================================================
+//
+// The shuttleports of player cities, which come and go
+
+void TravelMapHandler::addPort(uint16 planetId, const std::string& name, const glm::vec3& place, const glm::vec3& arrival)
+{
+    TravelPoint* point = new TravelPoint();
+    snprintf(point->descriptor, sizeof(point->descriptor), "%s", name.c_str());
+    point->x = place.x;
+    point->y = place.y;
+    point->z = place.z;
+    point->portType = portType_Shuttleport;
+    point->taxes = 0;
+    point->planetId = planetId;
+    point->spawnX = arrival.x;
+    point->spawnY = arrival.y;
+    point->spawnZ = arrival.z;
+    mTravelPoints[planetId].push_back(point);
+}
+
+void TravelMapHandler::removePort(uint16 planetId, const std::string& name)
+{
+    TravelPointList& points = mTravelPoints[planetId];
+    for(TravelPointList::iterator it = points.begin(); it != points.end(); ++it)
+    {
+        if((*it)->portType == portType_Shuttleport && name == (*it)->descriptor)
+        {
+            delete *it;
+            points.erase(it);
+            return;
+        }
+    }
 }

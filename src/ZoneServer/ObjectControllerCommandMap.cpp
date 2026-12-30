@@ -524,6 +524,10 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCguildsay, std::bind(&ObjectController::_handleGuildChat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCguildchat, std::bind(&ObjectController::_handleGuildChat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCguildstatus, std::bind(&ObjectController::_handleGuildStatus, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    for (uint32 command : {opOCcityban, opOCcitypardon, opOCgrantzoningrights, opOCinstallmissionterminal, opOCrecruitskilltrainer, opOCregisterwithlocation, opOCfind, opOCdeclareresidence, opOCcityinfo})
+    {
+        mCommandMap.insert(std::make_pair(command, std::bind(&ObjectController::_handleCityCommand, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    }
     mCommandMap.insert(std::make_pair(opOCguildremove, std::bind(&ObjectController::_handleGuildRemove, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCgrouploot, std::bind(&ObjectController::_handleGroupLootMode, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCmakemasterlooter, std::bind(&ObjectController::_handleMakeMasterLooter, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));

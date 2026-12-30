@@ -4460,6 +4460,48 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 302. Merchants had terminals and droids only, and no experience — people, advertising, offers, access fees and the rest, to test in play
+
+`docs/MERCHANT.md` has the rules, where the numbers are from and which are ours. Migration 366: new tables `vendor_barks`, `vendor_map_categories`, `merchant_visits`, `structure_fees`, `structure_access`, `structure_signs`, `structure_rebates`; 31
+designs of people. **ZoneServer, ChatServer and migration belong together:** the old servers run with it, the new ones can't without it (it needs 365 as well).
+
+- **People as vendors,** with looks by chance, clothes by gift and what they call out.
+- **The planetary map and the galaxy-wide search** of 24 March 2005; what is found there can be bought there.
+- **Offers to a vendor's owner.**
+- **Experience:** nobody ever got any as a merchant, so nobody could become one without staff.
+- **Access fees, shop signs, public tents, 20 % less upkeep** with Efficiency IV.
+- **Efficiency III** did nothing: who has it has Efficiency I, too, and only that was looked at. Listing costs 12 now, 60 as a premium sale.
+
+Tested with scripted players: hiring as a novice and with every box; put down, seen by others and by who comes later; barking by phrase and own words, only for who comes near; on and off the map, once a day, a new name; clothes that fit and that don't; hours and visitors
+as experience; offers bought, rejected and taken back; found and bought at a terminal; an access fee from setting it to being put out; signs; the lower upkeep. `vendor_rules_unittest.cc`, `mmoserverdb/tests/merchant_test.py`; `vendor_test.py` and `trade_test.py` once more; the
+migration as an update, twice, and in a fresh database on MariaDB 10.11 and 11.8. With the Publish 14 client, unchanged: a hired Rodian in his clothes, "Use Vendor" by a double click, his list, offering something to him.
+
+Not tested: what barking looks like in the original client, clothes dragged onto a vendor there, its lists of offers for the owner; a merchant tent placed in play; vendors of the ten peoples that aren't players'.
+
+### 301. There were no player cities, and politicians had nothing to do — both, to test in play
+
+`docs/CITIES.md` has the rules, where the numbers are from and which are ours. Migration 365: new tables `city_*`, `player_cities`, `character_residences`, `character_experience_due`, `map_manned`; changed functions for buying, the upkeep of
+harvesters and houses, new houses and the planetary map. **ConnectionServer, ChatServer and ZoneServers belong together.** Without the migration the new servers say so in their logs and nobody can place what needs a city.
+
+- **Founding, citizens, ranks, upkeep, decay and the end**, with the client's mails.
+- **The mayor's terminal:** name, map, zoning, militia, taxes, withdrawal, specializations and what they do; deposits by everybody.
+- **Elections**, experience for votes and terms.
+- **Civic structures:** banks, garages (they repair vehicles, those of the towns, too), cloning facilities, shuttleports with their own shuttle, gardens; mission terminals, trainers, streetlamps, statues, fountains. Hospitals, cantinas and theaters.
+- **`/find`, `/registerWithLocation`, `/declareresidence`, `/cityban`, `/citypardon`, `/grantZoningRights`.** The character sheet shows the residence.
+- The names of two theaters' deeds were each other's.
+
+Found on the way: whoever took a shuttle on the same planet while his pools were still regenerating brought the zone down half a minute after he had left the game: his regeneration went on after he was gone. A damaged vehicle's whole condition was read wrong (150 of 1500).
+Nothing damages vehicles yet, so the garages have little to do.
+
+Tested with scripted players, the city update and elections called by staff instead of waiting for weeks: every refusal when founding; ten citizens and ranks up to 5; each window of the terminal; each tax; withdrawing within the limits; every kind of civic structure,
+terminals, a trainer and a lamp, also after a restart; a journey from the city with its fee; `/find`, `/registerWithLocation`, a ban by the militia, a repair in the garage; an election that the mayor loses; the way down to the end without
+credits; a city that nobody comes to; one its mayor destroys with two players inside. `city_rules_unittest.cc`, `mmoserverdb/tests/city_test.py` (with four who pay in while the city spends); the migration as an update, twice, and in a fresh database on
+MariaDB 10.11 and 11.8. With the Publish 14 client, unchanged: founding with the name's window, a name on the planet's travel map, the management terminal (taxes, deposit), the voting terminal (running, voting), a shuttleport placed from its deed with ticket and collector,
+bank, garage and garden from outside, the mails.
+
+Not tested: real weeks and elections; more than four players in a city; sampling, crafting, healing, entertaining and cloning with a specialization (missions were); the militia's defense in a Stronghold; gardens other than the small and medium one; cities of Naboo and
+Corellia in the original client.
+
 ### 300. Wild creatures above level 11 were those of the launch — the strength of December 2003, to test in play
 
 `docs/SPAWNS.md`, "How strong they are". Migrations 360 to 362 together with the new ZoneServer.
@@ -5172,7 +5214,7 @@ listing its thing, and no credit was missing.
 inventory and from the stockroom, taking back, fetching. As a customer: the list, Details, buying; it fetches by itself, and
 the mail has the vendor's waypoint. The list Vendors at the house's terminal, and removing one there.
 
-Open: offers to a vendor are refused ("You are not allowed to sell that item"); NPCs; the planet map.
+Open then: offers to a vendor, NPCs, the planet map; all of it is in #302.
 
 ### 106. Vendors cost upkeep — new, to test in play
 

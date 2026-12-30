@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CombatManager.h"
 #include "Inventory.h"
+#include "PlayerCityManager.h"
 #include "SmugglerManager.h"
 #include "ContainerManager.h"
 #include "NpcManager.h"
@@ -2268,6 +2269,13 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 	attack.weapon = buildWeapon(weapon);
 	if (PlayerObject* player = dynamic_cast<PlayerObject*>(attacker))
 	{
+		// "Militia members in a 'Stronghold' get a 50 point bonus to all defense rolls against other players" (client, city.stf)
+		PlayerObject* militia = dynamic_cast<PlayerObject*>(defender);
+		if (const int defense = militia && militia != player ? gPlayerCities->militiaDefense(militia) : 0)
+		{
+			attack.defender.skillMods["melee_defense"] += defense;
+			attack.defender.skillMods["ranged_defense"] += defense;
+		}
 		attack.weapon.certified = isCertified(player, weapon);
 	}
 	attack.distance = betweenBodies(attacker, defender);

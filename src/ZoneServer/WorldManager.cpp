@@ -77,6 +77,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NpcManager.h"
 #include "NPCObject.h"
 #include "ObjectFactory.h"
+#include "HouseObject.h"
 #include "PlayerObject.h"
 #include "PlayerStructure.h"
 #include "ResourceManager.h"
@@ -215,6 +216,7 @@ void WorldManager::Shutdown()
     delete(mObjControllerScheduler);
     delete(mStomachFillingScheduler);
     delete(mHamRegenScheduler);
+    mHamRegenScheduler = NULL;
     delete(mMissionScheduler);
     delete(mPlayerScheduler);
     //delete(mImagedesignerScheduler);
@@ -454,6 +456,11 @@ bool WorldManager::_handleResourceRotation(uint64 callTime,void* ref)
 }
 
 //======================================================================================================================
+
+void WorldManager::removeShuttle(Shuttle* shuttle)
+{
+    mShuttleList.erase(std::remove(mShuttleList.begin(), mShuttleList.end(), shuttle), mShuttleList.end());
+}
 
 bool WorldManager::_handleShuttleUpdate(uint64 callTime,void* ref)
 {
@@ -1025,7 +1032,10 @@ uint64 WorldManager::addCreatureHamToProccess(Ham* ham)
 
 void WorldManager::removeCreatureHamToProcess(uint64 taskId)
 {
-    mHamRegenScheduler->removeTask(taskId);
+    if (mHamRegenScheduler)
+    {
+        mHamRegenScheduler->removeTask(taskId);
+    }
 }
 
 
@@ -1379,12 +1389,15 @@ void WorldManager::removePlayerfromAccountMap(uint64 playerID)
 // more than that from any town) got no window and could not clone.
 //
 
-void WorldManager::getCloningFacilities(ObjectSet* facilities)
+// "Player city clone facilities are no longer considered for 'respawn closest'. ... Players can still clone at a civic clone facility if they have stored their
+// clone information there" (publish 6): of these only the one with that id.
+
+void WorldManager::getCloningFacilities(ObjectSet* facilities, uint64 stored)
 {
     for (ObjectMap::iterator it = mObjectMap.begin(); it != mObjectMap.end(); ++it)
     {
         BuildingObject* building = dynamic_cast<BuildingObject*>(it->second);
-        if (building && building->getBuildingFamily() == BuildingFamily_Cloning_Facility)
+        if (building && building->getBuildingFamily() == BuildingFamily_Cloning_Facility && (building->getId() == stored || !dynamic_cast<HouseObject*>(building)))
         {
             facilities->insert(building);
         }

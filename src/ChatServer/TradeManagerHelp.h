@@ -120,7 +120,8 @@ enum TRMAuctionWindowType
     TRMVendor_AvailableItems=   5,
     TRMVendor_Offers		=   6,
     TRMVendor_ForSale		=   7,
-    TRMVendor_Stockroom		=   8
+    TRMVendor_Stockroom		=   8,
+    TRMVendor_OffersToVendor	=   9
 
 };
 enum TRMPermissionType

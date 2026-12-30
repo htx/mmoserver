@@ -57,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "ResourceContainer.h"
 #include "ResourceManager.h"
@@ -531,7 +532,14 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 	{
 		holder = gWorldManager->getObjectById(holder->getParentId());
 	}
-	if((holder && dynamic_cast<CreatureObject*>(holder) && holder != playerObject) || dynamic_cast<Vendor*>(targetContainer))
+	Vendor* hired = dynamic_cast<Vendor*>(targetContainer);
+	if(hired && gVendorManager->mayDress(playerObject, hired))
+	{
+		// he puts it on, and the thing is gone
+		gVendorManager->wear(playerObject, hired, tangibleItem);
+		return false;
+	}
+	if((holder && dynamic_cast<CreatureObject*>(holder) && holder != playerObject) || hired)
 	{
 		gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container08"), playerObject);
 		return false;
@@ -1304,7 +1312,23 @@ void ObjectController::_handlePurchaseTicket(uint64 targetId,Message* message,Ob
     TicketProperties ticketProperties;
     gTravelMapHandler->getTicketInformation(dataElements,&ticketProperties);
 
-    if(!ticketProperties.dstPoint)
+    // from here, whatever the client says
+    ticketProperties.srcPlanetId = static_cast<uint16>(gWorldManager->getZoneId());
+    ticketProperties.srcPoint = gTravelMapHandler->getTravelPoint(ticketProperties.srcPlanetId, terminal->getPosDescriptor());
+
+    const std::string from = terminal->getPosDescriptor().getAnsi();
+    if(gPlayerCities->isBannedAtPort(playerObject->getId(), gWorldManager->getZoneId(), from))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", "city_cant_purchase_ticket"), playerObject);
+        return;
+    }
+    if(ticketProperties.dstPoint && gPlayerCities->isBannedAtPort(playerObject->getId(), ticketProperties.dstPlanetId, ticketProperties.dstPoint->descriptor))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", "banned_from_that_city"), playerObject);
+        return;
+    }
+
+    if(!ticketProperties.dstPoint || !ticketProperties.srcPoint)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("travel", "route_not_available"), playerObject);
         return;
@@ -1333,6 +1357,9 @@ void ObjectController::_handlePurchaseTicket(uint64 targetId,Message* message,Ob
         return;
     }
 
+    // the city's share, as the client has shown it with each price
+    const int32 fee = gPlayerCities->travelFee(from);
+    ticketProperties.price += fee;
     if(roundTrip == 1)
     {
         ticketProperties.price *= 2;
@@ -1348,6 +1375,8 @@ void ObjectController::_handlePurchaseTicket(uint64 targetId,Message* message,Ob
             return;
         }
     }
+
+    gPlayerCities->feePaid(from, fee * static_cast<int32>(amount), playerObject);
 
     if(playerObject->isConnected())
     {
@@ -1672,6 +1701,8 @@ void ObjectController::handleObjectMenuRequest(Message* message)
     gScriptEngine->raiseEvent(ScriptEvent("object_menu", requestedObject->getId(), playerObject->getId()));
     if(!requestedObject->getRadialMenu())
         requestedObject->prepareCustomRadialMenu(playerObject,static_cast<uint8>(itemCount));
+    const RadialMenuPtr plainMenu = requestedObject->getRadialMenu();
+    gPlayerCities->addToMenu(playerObject, requestedObject);
 
     if (requestedObject->getRadialMenu())
     {
@@ -1681,6 +1712,8 @@ void ObjectController::handleObjectMenuRequest(Message* message)
         }
         //they only reset if the objects virtual function does it
         //by default it stays
+        if(!plainMenu)
+            requestedObject->setRadialMenu(plainMenu);	// what only this player gets
         requestedObject->ResetRadialMenu();
         //the radial menu is supposed to be an intelligent pointer deleting itself when no reference is left
         //however during runtime the item always references the radialmenu that was generated for it on the first call.

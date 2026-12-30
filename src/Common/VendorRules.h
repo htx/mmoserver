@@ -17,9 +17,13 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <iterator>
 #include <set>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Common/PlayerNames.h"
@@ -46,6 +50,7 @@ struct VendorDesign
     int				kind;
     std::string		text;	// the client's key for its name
     int				hiring;	// the skill mod it takes
+    int				sex;	// of a person: 1 male, 2 female, 0 whatever comes
 };
 typedef std::vector<VendorDesign> VendorDesigns;
 
@@ -75,6 +80,102 @@ inline std::vector<int> KindsFor(const VendorDesigns& all, int hiring)
         }
     }
     return kinds;
+}
+
+// Of the vendors that are people each race once, men and women together ("race_type_d"; the sex is asked for after that).
+inline VendorDesigns RacesFor(const VendorDesigns& all, int hiring)
+{
+    VendorDesigns races;
+    for (const VendorDesign& design : DesignsFor(all, VendorKind_Npc, hiring))
+    {
+        if (std::none_of(races.begin(), races.end(), [&design] (const VendorDesign& known) { return known.text == design.text; }))
+        {
+            races.push_back(design);
+        }
+    }
+    return races;
+}
+
+inline VendorDesigns SexesOf(const VendorDesigns& all, const std::string& race)
+{
+    VendorDesigns sexes;
+    std::copy_if(all.begin(), all.end(), std::back_inserter(sexes), [&race] (const VendorDesign& design) { return design.kind == VendorKind_Npc && design.text == race; });
+    return sexes;
+}
+
+// How such a vendor looks: his size, his own colours, and what he wears, hair as well. A customization is a variable's number and its value.
+typedef std::vector<std::pair<int, int> > VendorColors;
+struct VendorGarment
+{
+    std::string		model;
+    VendorColors	colors;
+};
+struct VendorLooks
+{
+    float						scale = 1.0f;
+    VendorColors				body;
+    std::vector<VendorGarment>	garments;
+};
+
+inline std::string ColorsText(const VendorColors& colors)
+{
+    std::string text;
+    for (const auto& one : colors)
+    {
+        text += (text.empty() ? "" : ",") + std::to_string(one.first) + ":" + std::to_string(one.second);
+    }
+    return text;
+}
+
+inline VendorColors ReadColors(const std::string& text)
+{
+    VendorColors colors;
+    std::istringstream parts(text);
+    std::string part;
+    while (std::getline(parts, part, ','))
+    {
+        int variable = 0, value = 0;
+        if (sscanf(part.c_str(), "%d:%d", &variable, &value) == 2 && variable > 0 && variable < 255 && value >= 0 && value < 1024)
+        {
+            colors.push_back(std::make_pair(variable, value));
+        }
+    }
+    return colors;
+}
+
+// "1.02;4:17,13:3|object/tangible/...iff;1:5|...", as the table vendors keeps it
+inline std::string LooksText(const VendorLooks& looks)
+{
+    char scale[16];
+    snprintf(scale, sizeof(scale), "%.3f", looks.scale);
+    std::string text = std::string(scale) + ";" + ColorsText(looks.body);
+    for (const VendorGarment& garment : looks.garments)
+    {
+        text += "|" + garment.model + ";" + ColorsText(garment.colors);
+    }
+    return text;
+}
+
+inline VendorLooks ReadLooks(const std::string& text)
+{
+    VendorLooks looks;
+    std::istringstream parts(text);
+    std::string part;
+    for (int i = 0; std::getline(parts, part, '|'); ++i)
+    {
+        const size_t mark = part.find(';');
+        const std::string first = part.substr(0, mark);
+        const VendorColors colors = ReadColors(mark == std::string::npos ? "" : part.substr(mark + 1));
+        if (i)
+        {
+            looks.garments.push_back(VendorGarment{first, colors});
+            continue;
+        }
+        const float scale = static_cast<float>(atof(first.c_str()));
+        looks.scale = scale > 0.3f && scale < 3.0f ? scale : 1.0f;
+        looks.body = colors;
+    }
+    return looks;
 }
 
 // What the player typed (UTF-8), as the vendor's name; empty if it can't be one. Colours

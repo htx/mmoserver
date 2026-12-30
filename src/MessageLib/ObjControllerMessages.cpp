@@ -47,6 +47,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 #include "NetworkManager/MessageOpcodes.h"
 
+#include "ZoneServer/PlayerCityManager.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/ActiveConversation.h"
 #include "ZoneServer/CharSheetManager.h"
@@ -1071,10 +1072,14 @@ bool MessageLib::sendCharacterMatchResults(const PlayerList* const matched_playe
 
         std::string region_name("");
 
+        if (const common::City* city = gPlayerCities->cityOf(player)) {
+            region_name = city->name;
+        }
+
         for (uint64_t region_id : player->zmapSubCells) {
             std::shared_ptr<RegionObject> region = gSpatialIndexManager->findRegion(region_id);
 
-            if (region && region->getRegionType() == Region_City) {
+            if (region_name.empty() && region && region->getRegionType() == Region_City) {
                 region_name = "@" + region->getNameFile() + ":" + region->getRegionName();
                 break;
             }

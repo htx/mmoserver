@@ -87,6 +87,11 @@ Ham::Ham(CreatureObject* parent,uint32 bf)
 
 Ham::~Ham()
 {
+    // Whatever changed his pools while he was being taken out of the world may have started it again.
+    if (mTaskId)
+    {
+        gWorldManager->removeCreatureHamToProcess(mTaskId);
+    }
 }
 
 

@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 #include <list>
@@ -317,6 +318,10 @@ public:
     StructureDeedLink*		getDeedData(uint32 type);	//returns the data associated with a certain deed
     // whether the structure may be built on this planet
     bool					isForThisPlanet(const StructureDeedLink* data) const;
+    // whether he has learned to place it; he is told if not
+    bool					mayPlaceKind(PlayerObject* player, const std::string& model) const;
+    // one of his deeds becomes a structure there. name: of a city hall, the city's
+    bool					placeStructure(PlayerObject* player, uint64 deedId, float x, float z, float direction, const std::string& name = "");
 
     // where everything stands, and whether there is room (KNOWN_ISSUES #72)
     StructurePlaces&		places() {
@@ -340,6 +345,12 @@ public:
 
     bool					checkCampRadius(PlayerObject* player);
     bool					checkCityRadius(PlayerObject* player);
+
+    // the shop signs of merchants ("Management I: a new sign for housing structures")
+    bool					mayChangeSign(PlayerObject* player, HouseObject* house) const;
+    void					askSign(PlayerObject* player, HouseObject* house);
+    bool					hasRebate(uint64 structure) const { return mRebates.count(structure) != 0; }
+    void					changeSign(PlayerObject* player, HouseObject* house, int32 element);
     bool					checkinCamp(PlayerObject* player);
     //no build region
     bool					checkNoBuildRegion(const glm::vec3& vec3);
@@ -451,6 +462,8 @@ private:
         float		heading;	// degrees, about the vertical, from the house's facing
     };
     std::map<std::string, HouseSignPlacement>	mHouseSigns;	// by the house's template
+    std::map<uint64, int32>				mShopSigns;		// by house: 1 to 4
+    std::set<uint64>						mRebates;		// structures whose last payer has Efficiency IV
 
 
     //callback functions

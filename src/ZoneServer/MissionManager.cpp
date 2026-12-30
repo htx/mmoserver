@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "Item.h"
 #include "ObjectFactory.h"
+#include "PlayerCityManager.h"
 #include "SchematicManager.h"
 #include "SlicingManager.h"
 #include "Buff.h"
@@ -527,6 +528,9 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
     const int32 more = player->getBuffAmount(kSlicedPay);
     bool paysMore = false;
 
+    // "Missions taken in a city with an 'Improved Job Market' grant" more credits (client, city.stf): shown in the list too
+    const int32 city = gPlayerCities->bonus(player, "missions", "bonus_missions");
+
     MissionList::iterator it = mission_bag->getMissions()->begin();
     while(it != mission_bag->getMissions()->end())
     {
@@ -582,12 +586,12 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
             mission->clear();
             mission->setRefreshCount(0);
         }
-        else if(more)
+        else if(more || city)
         {
             // more faction points too (Smuggler FAQ v1.47); the same percentage is our own choice
-            mission->setReward(static_cast<int>(common::RaisedPay(mission->getReward(), more)));
+            mission->setReward(static_cast<int>(common::RaisedPay(common::RaisedPay(mission->getReward(), more), city)));
             mission->setFaction(mission->getFaction(), static_cast<int32>(common::RaisedPay(mission->getFactionPoints(), more)));
-            paysMore = true;
+            paysMore = more != 0;
         }
 
         gMessageLib->sendMISO_Delta(mission, player);

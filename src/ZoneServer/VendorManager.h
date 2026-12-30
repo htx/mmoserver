@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectFactoryCallback.h"
 #include "Object.h"
 #include "UICallback.h"
+#include "Vendor.h"
 #include "Common/VendorRules.h"
 #include "DatabaseManager/Database.h"
 #include "Utils/typedefs.h"
@@ -38,12 +39,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <map>
 #include <set>
 #include <string>
+#include <vector>
 
 class BuildingObject;
 class HouseObject;
 class PlayerObject;
 class PlayerStructureTerminal;
-class Vendor;
+class TangibleObject;
 
 #define gVendorManager VendorManager::Instance()
 
@@ -83,6 +85,15 @@ public:
     bool			mayTrade(PlayerObject* player, Vendor* vendor) const;
     // all of his, wherever they stand, to remove one
     void			showList(PlayerObject* player, PlayerStructureTerminal* terminal);
+
+    // VendorPeople.cpp: the ones that are people, what they wear and call out; the planetary map
+    void			arrived(Vendor* vendor);
+    bool			mayDress(PlayerObject* player, Vendor* vendor) const;
+    void			wear(PlayerObject* player, Vendor* vendor, TangibleObject* thing);
+    common::VendorLooks	randomLooks(const std::string& model);
+    // near enough, and in the same building
+    bool			mayTouch(PlayerObject* player, Vendor* vendor) const;
+    int64			setting(const std::string& name, int64 otherwise) const;
 
     virtual void	handleUIEvent(uint32 action, int32 element, BString inputStr = "", UIWindow* window = nullptr);
     // a new vendor, for its owner's inventory
@@ -124,6 +135,23 @@ private:
     void			_askRemove(PlayerObject* player, Vendor* vendor);
     void			_askNewName(PlayerObject* player, Vendor* vendor);
 
+    typedef std::vector<std::pair<std::string, std::string> >	NamedRows;	// name, and as a list shows it
+    void			_loadPeople();
+    void			_dress(Vendor* vendor);
+    std::string		_whyNotWear(Vendor* vendor, TangibleObject* thing) const;
+    uint64			_slotsOf(const std::string& model);
+    void			_showAgain(Vendor* vendor);
+    void			_askGarment(PlayerObject* player, Vendor* vendor);
+    bool			_bark(uint64 callTime, void* ref);
+    void			_call(Vendor* vendor, PlayerObject* customer);
+    void			_askBark(PlayerObject* player, Vendor* vendor, uint32 window);
+    void			_barkChosen(PlayerObject* player, Vendor* vendor, uint32 window, int32 element, const std::string& typed);
+    void			_silence(PlayerObject* player, Vendor* vendor);
+    void			_askCategory(PlayerObject* player, Vendor* vendor);
+    void			_putOnMap(PlayerObject* player, Vendor* vendor, int32 category);
+    void			_setSearchable(PlayerObject* player, Vendor* vendor, bool on);
+    void			_askSex(PlayerObject* player, Creation& creation);
+
     // empty, or the client's text that says what is wrong with it
     std::string		_readName(BString typed, std::string& name) const;
     int64			_ask(const std::string& function, uint64 vendorId, PlayerObject* player, const DatabaseParams& more = DatabaseParams());
@@ -145,6 +173,23 @@ private:
     std::map<uint64, Listed>				mRemoveFar;	// the one of the list he is asked about, by player
     // which vendor an open window is about, by player and window (ui_window_types)
     std::map<std::pair<uint64, uint32>, uint64>	mAbout;
+
+    NamedRows								mAnimations, mMoods, mPhrases;	// vendor_barks
+    std::map<std::string, int32>			mMoodIds;
+    std::vector<std::pair<int32, std::string> >	mMapCategories;
+    std::map<std::string, int64>			mSettings;		// trade_settings
+    std::map<std::string, std::vector<std::pair<std::string, int32> > >	mColors;	// by species: image designers' controls, and how many colours a new character can have
+    std::map<std::string, std::vector<std::string> >	mHair;	// by species
+    struct Cloth
+    {
+        std::string	model;
+        uint64		slots, restrictions;
+    };
+    std::vector<Cloth>						mClothes;
+    std::map<std::string, uint64>			mSlots;			// by model: what else takes the same place
+    std::set<uint64>						mBarkers;		// the vendors that call out
+    std::map<uint64, Vendor::Bark>			mBarks;			// what somebody has chosen so far
+    std::map<uint64, std::vector<uint64> >	mGarments;		// the things in an open list, by player
 };
 
 #endif

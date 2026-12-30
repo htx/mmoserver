@@ -57,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ChatServer/ChatAvatarId.h"
 #include "ChatServer/ChatMessageLib.h"
 #include "ChatServer/ChatOpcodes.h"
+#include "ChatServer/CityManager.h"
 #include "ChatServer/GuildManager.h"
 #include "ChatServer/GroupManager.h"
 #include "ChatServer/GroupObject.h"
@@ -976,6 +977,7 @@ void ChatManager::_processClusterClientDisconnect(Message* message,DispatchClien
     }
 
     gGuildManager->playerGone(player);
+    gCityManager->playerSeen(player);
 
     // Remove us from planet channel
     Channel* channel = getChannelById(player->getPlanetId() + 23);
@@ -1080,6 +1082,7 @@ void ChatManager::_processWhenLoaded(Message* message,DispatchClient* client)
             }
 
             gGuildManager->playerReady(player);
+            gCityManager->playerSeen(player);
 
             PlayerAccountMap::iterator accIt = mPlayerAccountMap.find(client->getAccountId());
             if (accIt != mPlayerAccountMap.end())
@@ -2443,12 +2446,18 @@ void ChatManager::_processPersistentMessageToServer(Message* message,DispatchCli
     targetName.toLower();
 
     // To the whole guild: "guild" can't be a character's name (name_reserved). Reconstructed: the client has words for the permission, not for how it is used.
-    if (strcmp(targetName.getAnsi(), "guild") == 0)
+    // "The Mayor has the ability to mass-mail citizens by addressing an e-mail recipient to 'citizens'" (swganh wiki, City Email).
+    const bool toGuild = strcmp(targetName.getAnsi(), "guild") == 0;
+    if (toGuild || strcmp(targetName.getAnsi(), "citizens") == 0)
     {
-        const bool sent = gGuildManager->mayMailGuild(sender);
-        if (sent)
+        const bool sent = toGuild ? gGuildManager->mayMailGuild(sender) : gCityManager->mayMailCitizens(sender);
+        if (sent && toGuild)
         {
             gGuildManager->mailGuild(sender, msgSubject, msgText, attachmentData);
+        }
+        else if (sent)
+        {
+            gCityManager->mailCitizens(sender, msgSubject, msgText, attachmentData);
         }
         gMessageFactory->StartMessage();
         gMessageFactory->addUint32(opChatOnSendPersistentMessage);

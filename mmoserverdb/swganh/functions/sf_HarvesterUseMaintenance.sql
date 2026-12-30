@@ -41,7 +41,6 @@ DROP FUNCTION IF EXISTS `sf_HarvesterUseMaintenance`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE FUNCTION `sf_HarvesterUseMaintenance`(hID BIGINT(20)) RETURNS int(11) SQL SECURITY INVOKER
 BEGIN
 
@@ -58,6 +57,10 @@ BEGIN
 -- condition, and a harvester or factory stops, 3 its condition reached 0,
 -- 5 not a structure with maintenance.
 --
+-- In a city the property tax comes on top and goes to its treasury,
+-- once the whole hour is paid. The city's own structures are paid by the
+-- treasury once a week (docs/CITIES.md), not here.
+--
 
   DECLARE owner BIGINT(20) DEFAULT NULL;
   DECLARE kind INTEGER DEFAULT NULL;
@@ -70,6 +73,10 @@ BEGIN
   DECLARE bank INTEGER DEFAULT 0;
   DECLARE shortfall INTEGER;
   DECLARE struct_condition INTEGER;
+  DECLARE city INTEGER UNSIGNED DEFAULT NULL;
+  DECLARE is_civic INTEGER DEFAULT 0;
+  DECLARE percent INTEGER DEFAULT 0;
+  DECLARE tax INTEGER DEFAULT 0;
 
   -- a missing row leaves the variable as it was
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
@@ -86,6 +93,20 @@ BEGIN
     RETURN 5;
   END IF;
   SET hourly = CEIL(weekly / 168);
+  -- a merchant with Efficiency IV has paid last
+  IF EXISTS (SELECT 1 FROM structure_rebates r WHERE r.structure_id = hID) THEN
+    SET hourly = CEIL(hourly * IFNULL((SELECT s.value FROM trade_settings s WHERE s.name = 'structure_fee_percent_efficiency'), 100) / 100);
+  END IF;
+
+  SELECT k.civic INTO is_civic FROM city_structure_kinds k WHERE k.structure_type = kind;
+  IF is_civic THEN
+    RETURN 5;
+  END IF;
+  SELECT c.id, c.property_tax INTO city, percent FROM city_structures cs INNER JOIN player_cities c ON (c.id = cs.city_id) WHERE cs.structure_id = hID;
+  IF percent > 0 THEN
+    SET tax = GREATEST(1, hourly * percent DIV 100);
+    SET hourly = hourly + tax;
+  END IF;
 
   SELECT sa.value FROM structure_attributes sa
     WHERE sa.structure_id = hID AND sa.attribute_id = 382 INTO poolChar;
@@ -94,6 +115,9 @@ BEGIN
   IF pool >= hourly THEN
     UPDATE structure_attributes sa SET sa.value = CAST(pool - hourly AS CHAR(128))
       WHERE sa.structure_id = hID AND sa.attribute_id = 382;
+    IF tax > 0 THEN
+      INSERT INTO city_ledger (city_id, kind, credits, character_id) VALUES (city, 'property', tax, owner);
+    END IF;
     RETURN 0;
   END IF;
 
@@ -104,6 +128,9 @@ BEGIN
 
   IF bank >= shortfall THEN
     UPDATE banks SET credits = credits - shortfall WHERE id = owner + 4;
+    IF tax > 0 THEN
+      INSERT INTO city_ledger (city_id, kind, credits, character_id) VALUES (city, 'property', tax, owner);
+    END IF;
     RETURN 1;
   END IF;
   IF bank > 0 THEN
@@ -128,10 +155,8 @@ BEGIN
   END IF;
   RETURN 2;
 END $$
-/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

@@ -41,7 +41,6 @@ DROP FUNCTION IF EXISTS `sf_VendorCreate`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE FUNCTION `sf_VendorCreate`(who BIGINT(20) UNSIGNED, which INT(11) UNSIGNED, vendor_name TEXT CHARSET utf8) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
 
@@ -94,6 +93,11 @@ BEGIN
     RETURN -3;
   END IF;
 
+  -- whoever comes: one of the players' races, man or woman
+  IF which = 100 THEN
+    SELECT d.id, d.item_type INTO which, thing_type FROM vendor_designs d WHERE d.kind = 2 AND d.hiring = 50 AND d.item_type > 0 ORDER BY RAND() LIMIT 1;
+  END IF;
+
   SELECT sf_DefaultItemCreate(32, thing_type, who + 1, 0, 99, 0, 0, 0, vendor_name) INTO vendor;
   SELECT g.global_Tick_Count DIV 1000 INTO clock FROM galaxy g WHERE g.galaxy_id = 2;
   INSERT INTO vendors (id, owner_id, kind, design, name, created_at) VALUES (vendor, who, design_kind, which, vendor_name, clock);
@@ -101,10 +105,8 @@ BEGIN
   RETURN vendor;
 
 END $$
-/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

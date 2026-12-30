@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer.h"
+#include "ZoneServer/AccessFees.h"
 #include "ConsentManager.h"
 #include "SmugglerManager.h"
 #include "BountyManager.h"
@@ -52,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ForageManager.h"
 #include "GroupManager.h"
 #include "GuildManager.h"
+#include "PlayerCityManager.h"
 #include "LastingManager.h"
 #include "MedicManager.h"
 #include "NpcManager.h"
@@ -318,6 +320,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     LootManager::Init(mDatabase);
     JunkManager::Init(mDatabase);
     VendorManager::Init(mDatabase);
+    AccessFees::Init(mDatabase);
     gCompanions.init(mDatabase);
     DroidManager::Init(mDatabase);
     PetManager::Init(mDatabase);
@@ -357,6 +360,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
 
     if(gWorldManager->hasGround())
         StructureManager::Init(mDatabase,mMessageDispatch);
+    PlayerCityManager::Init(mDatabase, mMessageDispatch);
 
     // Invoked when all creature regions for spawning of lairs are loaded
     // (void)NpcManager::Instance();

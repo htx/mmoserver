@@ -53,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SurveyTool.h"
 #include "TravelTicket.h"
 #include "Vendor.h"
+#include "VendorManager.h"
 #include "Weapon.h"
 #include "Wearable.h"
 #include "ChanceCube.h"
@@ -158,7 +159,7 @@ void ItemFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
             asContainer->mObject = item;
             asContainer->mDepth = asyncContainer->mDepth;
 
-            mDatabase->executeSqlAsync(this,asContainer,"SELECT v.owner_id, v.state, c.firstname FROM %s.vendors v LEFT JOIN %s.characters c ON (c.id = v.owner_id) WHERE v.id = %" PRIu64 "",
+            mDatabase->executeSqlAsync(this,asContainer,"SELECT v.owner_id, v.state, c.firstname, v.looks, v.map_category, v.searchable, v.bark_on, v.bark_animation, v.bark_mood, v.bark_phrase, v.bark_text FROM %s.vendors v LEFT JOIN %s.characters c ON (c.id = v.owner_id) WHERE v.id = %" PRIu64 "",
                                        mDatabase->galaxy(),mDatabase->galaxy(),item->getId());
             break;
         }
@@ -203,6 +204,20 @@ void ItemFactory::handleDatabaseJobComplete(void* ref,DatabaseResult* result)
             vendor->setOwner(result->getResultSet()->getUInt64(1));
             vendor->setState(static_cast<VendorState>(result->getResultSet()->getUInt(2)));
             vendor->setOwnersName(result->getResultSet()->getString(3).c_str());
+            vendor->setLooks(::common::ReadLooks(result->getResultSet()->getString(4).c_str()));
+            vendor->mapCategory = result->getResultSet()->getInt(5);
+            vendor->searchable = result->getResultSet()->getInt(6) != 0;
+            if(result->getResultSet()->getInt(7))
+            {
+                vendor->bark.animation = result->getResultSet()->getString(8).c_str();
+                vendor->bark.mood = result->getResultSet()->getString(9).c_str();
+                vendor->bark.phrase = result->getResultSet()->getString(10).c_str();
+                vendor->bark.text = result->getResultSet()->getString(11).c_str();
+            }
+            if(gVendorManager)
+            {
+                gVendorManager->arrived(vendor);
+            }
         }
         else
         {

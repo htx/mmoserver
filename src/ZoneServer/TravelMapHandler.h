@@ -150,6 +150,9 @@ public:
     const TravelPoint*	nearestStarport(uint32 planetId, const glm::vec3& place) const;
     const TravelPoint*	starport(uint32 planetId, const std::string& name) const;
 
+    void				addPort(uint16 planetId, const std::string& name, const glm::vec3& place, const glm::vec3& arrival);
+    void				removePort(uint16 planetId, const std::string& name);
+
     virtual void		handleDatabaseJobComplete(void* ref,DatabaseResult* result);
     bool				findTicket(PlayerObject* player, BString port);
     void				createTicketSelectMenu(PlayerObject* playerObject, Shuttle* shuttle, BString port);

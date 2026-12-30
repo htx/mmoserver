@@ -290,6 +290,17 @@ enum object_controller_group_functions
     opOCguildstatus						= 0x7FB93E65,
     opOCguildremove						= 0x1E0B1E43,
 
+    // player cities
+    opOCcityban							= 0xABB91A5E,
+    opOCcitypardon						= 0xB0CF1123,
+    opOCgrantzoningrights				= 0x017CBBA9,
+    opOCinstallmissionterminal			= 0x3BB700F3,
+    opOCrecruitskilltrainer				= 0x5F42FB6E,
+    opOCregisterwithlocation			= 0xBC150016,
+    opOCfind							= 0x3017FFB6,
+    opOCdeclareresidence				= 0xF59E3CE1,
+    opOCcityinfo						= 0x5E78B295,
+
     opOCgrouploot						= 0xe778c14f,
     opOCmakemasterlooter				= 0x9707b934
 };

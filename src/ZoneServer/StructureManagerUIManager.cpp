@@ -36,8 +36,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ResourceContainer.h"
 #include "ResourceType.h"
 #include "ObjectFactory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "PlayerStructure.h"
+#include "VendorManager.h"
 #include "WorldManager.h"
 
 #include "UIManager.h"
@@ -187,9 +189,21 @@ void StructureManager::createNewStructureStatusBox(PlayerObject* player, PlayerS
     attributesMenu.push_back(text);
 
 
+    // "Civic structure: Maintenance handled by city."
+    if(gPlayerCities->civicKind(structure))
+    {
+        attributesMenu.push_back("@player_structure:civic_structure_alert");
+        gUIManager->createNewListBox(structure,"structurestatus","@player_structure:structure_status_t", wText, attributesMenu, player, SUI_Window_Structure_Status,SUI_LB_CANCELREFRESH,structure->getId());
+        return;
+    }
+
     //Maintenance Pool
     float maint = (float)structure->getCurrentMaintenance();
     float rate  = (float)structure->getMaintenanceRate();
+    if(gStructureManager->hasRebate(structure->getId()))
+    {
+        rate = ceilf(rate * gVendorManager->setting("structure_fee_percent_efficiency", 80) / 100.0f);
+    }
     uint32 hours , days, minutes;
 
 
@@ -207,6 +221,14 @@ void StructureManager::createNewStructureStatusBox(PlayerObject* player, PlayerS
     //Maintenance rate
     sprintf(text,"Maintenance Rate: %u/hr",(uint32)rate);
     attributesMenu.push_back(text);
+
+    // in a city its property tax comes on top
+    const common::City* city = gPlayerCities->cityAt(structure->mPosition);
+    if(city && city->propertyTax)
+    {
+        sprintf(text,"Property Tax: %u/hr (%d%%, %s)",(uint32)common::CityShare((int64)rate, city->propertyTax),city->propertyTax,city->name.c_str());
+        attributesMenu.push_back(text);
+    }
 
     //Power Pool do not display with houses or powerharvesters
     if(structure->getPlayerStructureFamily() == PlayerStructure_Harvester)

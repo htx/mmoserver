@@ -144,7 +144,7 @@ void VehicleController::Arrive() {
 
     std::string con = this->getAttribute<std::string>("condition");
     body_->getHam()->setPropertyValue(HamBar_Health, HamProperty_CurrentHitpoints,atoi(con.substr(0,con.find_first_of("/")).c_str()));
-    body_->getHam()->setPropertyValue(HamBar_Health, HamProperty_MaxHitpoints,atoi(con.substr(con.find_first_of("/")+1,con.find_first_of("/")).c_str()));
+    body_->getHam()->setPropertyValue(HamBar_Health, HamProperty_MaxHitpoints,atoi(con.substr(con.find_first_of("/")+1).c_str()));
 
     owner_->setMount(body_);
     owner_->setMounted(false);

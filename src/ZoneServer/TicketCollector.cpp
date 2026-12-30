@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "TicketCollector.h"
 #include "Inventory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "ObjectFactory.h"
 #include "Shuttle.h"
@@ -68,6 +69,17 @@ void TicketCollector::handleObjectMenuSelect(uint8 messageType,Object* srcObject
 		
 		// don't use while incapped or dead or in combat
 		if(playerObject->isIncapacitated() || playerObject->isDead() || playerObject->states.checkState(CreatureState_Combat))
+		{
+			return;
+		}
+
+		if(gPlayerCities->isBannedAtPort(playerObject->getId(), gWorldManager->getZoneId(), mPortDescriptor.getAnsi()))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("city/city", "city_cant_board"), playerObject);
+			return;
+		}
+		// a player city's stands beside its shuttle from the first second on; those of the towns are told of it when it moves
+		if(!mShuttle)
 		{
 			return;
 		}

@@ -47,6 +47,35 @@ TEST(VendorRulesTest, OnlyKindsWithSomethingToChoose) {
     EXPECT_EQ(std::vector<int>({common::VendorKind_Terminal, common::VendorKind_Droid}), common::KindsFor(kDesigns, 100));
 }
 
+TEST(VendorRulesTest, RacesOnceAndTheirSexes) {
+    const common::VendorDesigns people = {{100, common::VendorKind_Npc, "race_random", 30, 0}, {101, common::VendorKind_Npc, "race_human", 50, 1}, {102, common::VendorKind_Npc, "race_human", 50, 2},
+        {103, common::VendorKind_Npc, "race_gran", 60, 1}};
+    EXPECT_EQ("race_random ", Texts(common::RacesFor(people, 30)));
+    EXPECT_EQ("race_random race_human ", Texts(common::RacesFor(people, 50)));
+    EXPECT_EQ("race_random race_human race_gran ", Texts(common::RacesFor(people, 100)));
+    EXPECT_EQ(2u, common::SexesOf(people, "race_human").size());
+    EXPECT_EQ(1u, common::SexesOf(people, "race_gran").size());
+}
+
+TEST(VendorRulesTest, LooksAreKeptAsText) {
+    common::VendorLooks looks;
+    looks.scale = 1.02f;
+    looks.body = {{4, 17}, {13, 511}};
+    looks.garments.push_back(common::VendorGarment{"object/tangible/wearables/shirt/shared_shirt_s03.iff", {{1, 5}}});
+    looks.garments.push_back(common::VendorGarment{"object/tangible/hair/human/hair_human_male_s05.iff", {}});
+    const std::string text = common::LooksText(looks);
+    EXPECT_EQ("1.020;4:17,13:511|object/tangible/wearables/shirt/shared_shirt_s03.iff;1:5|object/tangible/hair/human/hair_human_male_s05.iff;", text);
+    EXPECT_EQ(text, common::LooksText(common::ReadLooks(text)));
+}
+
+TEST(VendorRulesTest, NoLooksAreTheModelsOwn) {
+    const common::VendorLooks looks = common::ReadLooks("");
+    EXPECT_FLOAT_EQ(1.0f, looks.scale);
+    EXPECT_TRUE(looks.body.empty() && looks.garments.empty());
+    EXPECT_FLOAT_EQ(1.0f, common::ReadLooks("77;0:5,300:2,x,7:-1").scale);
+    EXPECT_TRUE(common::ReadLooks("77;0:5,300:2,x,7:-1").body.empty());
+}
+
 TEST(VendorRulesTest, NamesWithoutColoursAndReferences) {
     EXPECT_EQ("Mira's Shop No. 1", common::VendorName("  Mira's Shop No. 1 "));
     EXPECT_EQ("Red Shop", common::VendorName("\\#ff0000Red\\#. Shop"));

@@ -54,6 +54,9 @@ private:
 
 
 
+    // what it costs where this terminal stands, for each thing
+    int32 _feeFor(PlayerObject* player) const;
+
     int32 mInsuranceFee;
 
 };

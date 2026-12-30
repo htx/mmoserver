@@ -46,6 +46,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Medicine.h"
 #include "ObjectControllerOpcodes.h"
 #include "ObjectFactory.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "ResourceContainer.h"
 #include "ResourceManager.h"
@@ -1155,6 +1156,9 @@ uint8 CraftingSession::_experimentRoll(uint32 expPoints)
     rating	-= (mManufacturingSchematic->getComplexity()/10);
     rating	+= (mToolEffectivity/10);
 
+    // "A 15% bonus to the final result roll" in a city that is a Research Center (client, city.stf)
+    rating	+= gPlayerCities->bonus(mOwner, "research", "bonus_experimentation");
+
     float risk		= 100.0f - rating;
 
     riskRoll		= (int32)(floor(((double)gRandom->getRand() / (RAND_MAX  + 1.0f) * (100.0f - 1.0f) + 1.0f)));
@@ -1230,6 +1234,9 @@ uint8 CraftingSession::_assembleRoll()
 
     rating	+= (mToolEffectivity/10);
     rating -= (mManufacturingSchematic->getComplexity()/10);
+
+    // "a 10% bonus to prototype assembly results, significantly reducing the chance of failures" in a Manufacturing Center (client, city.stf)
+    rating += gPlayerCities->bonus(mOwner, "industry", "bonus_assembly");
 
     float risk		= 100.0f - rating;
 

@@ -47,6 +47,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
 #include "PetObject.h"
+#include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "ScoutManager.h"
 #include "PlayerStructure.h"
@@ -365,7 +366,8 @@ std::vector<PlayerObject*> MedicManager::_around(PlayerObject* medic, CreatureOb
 // nothing away. Not in the cantinas ("Droid Medical Module Usage", swganh wiki).
 double MedicManager::_placeRating(PlayerObject* medic)
 {
-    const double place = _placeAround(medic);
+    // "Medical healing is 10% more effective in a 'Medical Center'" (client, city.stf): what comes out grows with the place
+    const double place = _placeAround(medic) * (100 + gPlayerCities->bonus(medic, "doctor", "bonus_healing")) / 100;
     Object* building = medic->getParentId() ? buildingOf(medic) : NULL;
     if (building && !dynamic_cast<PlayerStructure*>(building) && strstr(building->getModelString().getAnsi(), "cantina"))
     {

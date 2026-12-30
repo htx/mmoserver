@@ -360,6 +360,10 @@ void PlayerStructure::handleUIEvent(uint32 action,int32 element,BString inputStr
     }
     break;
 
+    case SUI_Window_Structure_Sign:
+        gStructureManager->changeSign(player, dynamic_cast<HouseObject*>(this), element);
+        break;
+
     case SUI_Window_Structure_Delete:
     {
         gStructureManager->createNewStructureDeleteConfirmBox(player,this );

@@ -727,6 +727,11 @@ bool MessageLib::sendCreateBuilding(BuildingObject* buildingObject,PlayerObject*
     //perhaps move to on cell basis sometime ?
     if(HouseObject* house = dynamic_cast<HouseObject*>(buildingObject))
     {
+        // a city's bank, garage, garden or shuttleport: for the client these are installations
+        if(house->getCellList()->empty())
+        {
+            return(sendCreateInstallation(house,playerObject));
+        }
         house->checkCellPermission(playerObject);
         publicBuilding = buildingObject->getPublic();
     }

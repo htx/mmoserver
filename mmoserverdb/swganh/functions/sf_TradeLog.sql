@@ -41,7 +41,6 @@ DROP FUNCTION IF EXISTS `sf_TradeLog`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE FUNCTION `sf_TradeLog`(what CHAR(16) CHARSET utf8, listing BIGINT(20) UNSIGNED, payer BIGINT(20) UNSIGNED, payee BIGINT(20) UNSIGNED, paid_cash INT(11), paid_bank INT(11), paid_fee INT(11)) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
 
@@ -75,7 +74,8 @@ BEGIN
 
   SET line = LAST_INSERT_ID();
   -- What is taken back or not sold at a vendor only goes to its owner's stockroom.
-  IF what IN ('buy', 'won', 'expired') OR (what IN ('withdraw', 'ended') AND (SELECT l.place_kind FROM trade_log l WHERE l.id = line) = 0) THEN
+  -- An offer that nobody wants goes to nobody's stockroom: who made it is told.
+  IF what IN ('buy', 'won', 'expired', 'rejected') OR (what = 'ended' AND EXISTS (SELECT 1 FROM commerce_auction a WHERE a.auction_id = listing AND a.type = 4)) OR (what IN ('withdraw', 'ended') AND (SELECT l.place_kind FROM trade_log l WHERE l.id = line) = 0) THEN
     INSERT IGNORE INTO trade_mails (log_id, receiver_id) SELECT l.id, l.owner_id FROM trade_log l WHERE l.id = line;
     IF payer > 0 THEN
       INSERT IGNORE INTO trade_mails (log_id, receiver_id) VALUES (line, payer);
@@ -90,10 +90,8 @@ BEGIN
   RETURN line;
 
 END $$
-/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

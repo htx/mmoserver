@@ -88,6 +88,7 @@ enum SMSkillType
     SMSkill_MasterDroidEngineer		= 472,
     SMSkill_NoviceMerchant			= 490,
     SMSkill_MasterMerchant			= 491,
+    SMSkill_Artisan_Business_1		= 81,
     SMSkill_Merchant_Advertising_1	= 492,
     SMSkill_Merchant_Advertising_2	= 493,
     SMSkill_Merchant_Advertising_3	= 494,

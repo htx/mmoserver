@@ -20,7 +20,7 @@ heal, trade) are in place. The gaps are in three areas:
    buildout but no wildlife, and there are no dungeons, theme parks or
    points of interest.
 2. **Systems that were never built.** Factions and the Galactic Civil War,
-   guilds, player cities, vendors, pets, and Jedi.
+   pets, and Jedi (guilds, player cities and vendors: done, Dec 2026).
 3. **Professions with commands but no effects.** None any more (Dec 2026).
 
 ## By system
@@ -84,7 +84,7 @@ the boxes give is below.
 | Profession | State | Notes |
 |---|---|---|
 | Marksman, brawler, and the weapon elites (pistoleer, rifleman, carbineer, fencer, swordsman, pikeman, TKA) | Partial | Specials and moves tested; elite reviews and cones still to do |
-| Medic, doctor, combat medic | Tested | `MEDICINE.md`, #108 to #113, #292, #293; a city's bonus and registering in a hospital wait for player cities |
+| Medic, doctor, combat medic | Tested | `MEDICINE.md`, #108 to #113, #292, #293 |
 | Entertainer, dancer, musician | Tested | Including healing mind and battle fatigue |
 | Image designer | Code | `ImageDesignManager.cpp` (937 lines) |
 | Artisan and the crafting professions | Code | Crafting, experimentation and schematics are the largest system |
@@ -96,8 +96,8 @@ the boxes give is below.
 | Smuggler | Tested | Spice (`SPICE.md`), slicing (`SLICING.md`), Dirty Fighting, Underworld and the searches (`SMUGGLER.md`, #296); Fast Talker does nothing |
 | Commando | Tested | Grenades, heavy weapons, flamethrower, acid rifle (`COMBAT.md`, "Grenades and heavy weapons", #295); no mines |
 | Squad leader | Tested | `SQUAD_LEADER.md`, #294 |
-| Politician | Missing | Needs player cities |
-| Merchant | Partly | Vendors that sell, no NPCs yet (KNOWN_ISSUES #102, #105, #106) |
+| Politician | Tested | `CITIES.md`, #301 |
+| Merchant | Tested | `MERCHANT.md`, #102, #105, #106, #302 |
 | Architect, armoursmith, weaponsmith, droid engineer, tailor, chef | Code | Through crafting; the droid engineer's droids: `DROIDS.md` |
 | Jedi: unlock and Force powers | Missing | Some Force handlers exist, no unlock or Force powers system |
 
@@ -111,7 +111,7 @@ the boxes give is below.
 | Crafting, experimentation, schematics | Code | Armor can be coloured (#171) |
 | Bank, credits, trading between players | Code | Trade window used during tests |
 | Bazaar | Partial | Selling, buying, fetching, taking back, auctions, searching and the mails tested with scripted players (`BAZAAR.md`; #86, #89, #90, #170) |
-| Player vendors | Partly | Terminals and droids; selling and upkeep tested with scripted players (KNOWN_ISSUES #102, #103, #105, #106); offers, NPCs and the planet map missing |
+| Player vendors | Tested | Terminals, droids and people, selling, offers, upkeep, map and search, with scripted players; hiring, the vendor window and making an offer in the unmodified client, too (`MERCHANT.md`; KNOWN_ISSUES #102, #103, #105, #106, #302) |
 | Mission terminals: destroy, deliver, survey, crafting, entertainer, recon | Code | `MissionManager.cpp`; bounties: `BountyManager.cpp`; hunting and escort missions missing |
 
 ### Housing and communities
@@ -122,7 +122,7 @@ the boxes give is below.
 | Furniture and decorating | Code | |
 | Guild halls (placing) | Tested | #48, #282 |
 | Guilds (membership, tags, guild chat, wars, elections) | Tested | #282, `GUILDS.md` |
-| Player cities (ranks, mayors, taxes, civic buildings) | Missing | `City.cpp` is a region only |
+| Player cities (ranks, mayors, taxes, civic buildings) | Tested | With scripted players and shortened times; founding, both terminals and the shuttleport in the unmodified client, too (`CITIES.md`, #301) |
 | Groups: invites, leader, group XP, loot rules | Code | `GroupManager.cpp` |
 | Mail, chat rooms, friends and ignore lists | Tested | #2f, #2g, #22 |
 
@@ -201,8 +201,7 @@ From this audit, after the bazaar pass:
    disease, the elites; the stub professions (squad leader, commando,
    bounty hunter with bounty missions, smuggler) are done.
 4. **Pets**: done but for hired soldiers and pets in groups (`PETS.md`, `BIO_ENGINEER.md`, `DROIDS.md`).
-5. **Communities**: vendors and merchants, player cities and
-   politicians.
+5. **Communities**: guilds, player cities and vendors are done.
 6. **Content**: quests, theme parks, points of interest, dungeons (phase
    4, on the script API from phase 3).
 7. **Jedi**, last, as it was in the game.

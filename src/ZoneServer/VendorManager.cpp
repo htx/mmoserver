@@ -81,6 +81,10 @@ const RadialIdentifier kMenu_Rename		= radId_serverMenu4;
 const RadialIdentifier kMenu_Remove		= radId_serverMenu5;
 const RadialIdentifier kMenu_Pay		= radId_serverMenu6;
 const RadialIdentifier kMenu_Take		= radId_serverMenu7;
+const RadialIdentifier kMenu_Map		= radId_serverMenu8;
+const RadialIdentifier kMenu_Bark		= radId_serverMenu9;
+const RadialIdentifier kMenu_Search		= radId_serverMenu10;
+const RadialIdentifier kMenu_Wear		= radId_cityAdmin1;
 
 void say(PlayerObject* player, const std::string& text, const char* file = "player_structure")
 {
@@ -132,12 +136,12 @@ void VendorManager::Init(Database* database)
 VendorManager::VendorManager(Database* database) : mDatabase(database), mRequests(0)
 {
     // Loaded once at start; without migration 162 nobody can make a vendor.
-    if (DatabaseResult* result = mDatabase->executeSynchSql("SELECT id, kind, text_key, hiring FROM %s.vendor_designs WHERE item_type > 0", mDatabase->galaxy()))
+    if (DatabaseResult* result = mDatabase->executeSynchSql("SELECT id, kind, text_key, hiring, sex FROM %s.vendor_designs WHERE item_type > 0", mDatabase->galaxy()))
     {
         while (result->getResultSet() && result->getResultSet()->next())
         {
             sql::ResultSet& row = *result->getResultSet();
-            mDesigns.push_back(common::VendorDesign{row.getUInt(1), row.getInt(2), row.getString(3).c_str(), row.getInt(4)});
+            mDesigns.push_back(common::VendorDesign{row.getUInt(1), row.getInt(2), row.getString(3).c_str(), row.getInt(4), row.getInt(5)});
         }
         mDatabase->destroyResult(result);
     }
@@ -149,6 +153,7 @@ VendorManager::VendorManager(Database* database) : mDatabase(database), mRequest
         }
         mDatabase->destroyResult(result);
     }
+    _loadPeople();
     gWorldManager->getPlayerScheduler()->addTask(fastdelegate::MakeDelegate(this, &VendorManager::_lookForRemoved), 7, kLookInterval, NULL);
     LOG(INFO) << "VendorManager: " << mDesigns.size() << " designs, " << mRefusedWords.size() << " words refused in names";
 }
@@ -269,7 +274,7 @@ void VendorManager::startCreation(PlayerObject* player, PlayerStructureTerminal*
 void VendorManager::_askDesign(PlayerObject* player, Creation& creation, int kind)
 {
     creation.window = SUI_Window_Vendor_Design;
-    creation.designs = common::DesignsFor(mDesigns, kind, player->getSkillModValue(SMod_hiring));
+    creation.designs = kind == common::VendorKind_Npc ? common::RacesFor(mDesigns, player->getSkillModValue(SMod_hiring)) : common::DesignsFor(mDesigns, kind, player->getSkillModValue(SMod_hiring));
     BStringVector rows;
     for (const common::VendorDesign& design : creation.designs)
     {
@@ -278,6 +283,17 @@ void VendorManager::_askDesign(PlayerObject* player, Creation& creation, int kin
     const std::string text = kind == common::VendorKind_Terminal ? "terminal_type" : kind == common::VendorKind_Droid ? "droid_type" : "race_type";
     gUIManager->createNewListBox(this, "vendorDesign", ("@player_structure:" + text + "_t").c_str(), ("@player_structure:" + text + "_d").c_str(), rows, player,
         SUI_Window_Vendor_Design, SUI_LB_OKCANCEL, creation.terminal, kVendorRange);
+}
+
+void VendorManager::_askSex(PlayerObject* player, Creation& creation)
+{
+    creation.window = SUI_Window_Vendor_Sex;
+    BStringVector rows;
+    for (const common::VendorDesign& design : creation.designs)
+    {
+        rows.push_back(design.sex == 2 ? "@player_structure:female" : "@player_structure:male");
+    }
+    gUIManager->createNewListBox(this, "vendorSex", "@player_structure:gender_t", "@player_structure:gender_d", rows, player, SUI_Window_Vendor_Sex, SUI_LB_OKCANCEL, creation.terminal, kVendorRange);
 }
 
 void VendorManager::_askName(PlayerObject* player, Creation& creation)
@@ -378,6 +394,10 @@ void VendorManager::handleObjectReady(Object* object, DispatchClient* client)
         delete object;
         return;
     }
+    if (Vendor* vendor = dynamic_cast<Vendor*>(object))
+    {
+        arrived(vendor);
+    }
     inventory->handleObjectReady(object, client);
     if (PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(inventory->getParentId())))
     {
@@ -416,6 +436,10 @@ RadialMenuPtr VendorManager::menuFor(PlayerObject* player, Vendor* vendor) const
     if (state == VendorState_Placed)
     {
         menu->addItem(i++, 0, kMenu_Initialize, radAction_ObjCallback, "@player_structure:vendor_init");
+        if (mayDress(player, vendor))
+        {
+            menu->addItem(i++, 0, kMenu_Wear, radAction_ObjCallback, "@player_structure:customize_vendor");
+        }
         menu->addItem(i++, 0, radId_itemPickup, radAction_Default);
         const uint8 turn = i;
         menu->addItem(i++, 0, radId_itemRotate, radAction_Default);
@@ -430,6 +454,19 @@ RadialMenuPtr VendorManager::menuFor(PlayerObject* player, Vendor* vendor) const
     menu->addItem(i++, control, kMenu_Pay, radAction_ObjCallback, "@player_structure:give_maintenance");
     menu->addItem(i++, control, kMenu_Take, radAction_ObjCallback, "@player_structure:take_maintenance");
     menu->addItem(i++, control, kMenu_Rename, radAction_ObjCallback, "@player_structure:change_name");
+    if (vendor->mapCategory || player->checkSkill(SMSkill_Merchant_Advertising_3))
+    {
+        menu->addItem(i++, control, kMenu_Map, radAction_ObjCallback, vendor->mapCategory ? "@player_structure:unregister_vendor" : "@player_structure:register_vendor");
+    }
+    if (vendor->isPerson() && (!vendor->bark.phrase.empty() || player->checkSkill(SMSkill_Merchant_Advertising_1)))
+    {
+        menu->addItem(i++, control, kMenu_Bark, radAction_ObjCallback, vendor->bark.phrase.empty() ? "@player_structure:vendor_areabarks_on" : "@player_structure:vendor_areabarks_off");
+    }
+    menu->addItem(i++, control, kMenu_Search, radAction_ObjCallback, vendor->searchable ? "@player_structure:disable_vendor_search" : "@player_structure:enable_vendor_search");
+    if (mayDress(player, vendor))
+    {
+        menu->addItem(i++, control, kMenu_Wear, radAction_ObjCallback, "@player_structure:customize_vendor");
+    }
     menu->addItem(i++, control, kMenu_Remove, radAction_ObjCallback, "@player_structure:remove_vendor");
     return menu;
 }
@@ -437,7 +474,8 @@ RadialMenuPtr VendorManager::menuFor(PlayerObject* player, Vendor* vendor) const
 void VendorManager::menuChosen(PlayerObject* player, Vendor* vendor, uint32 item)
 {
     const bool his = vendor->getOwner() == player->getId();
-    if (!canAct(player) || (item != kMenu_Initialize && item != kMenu_Status && item != kMenu_Rename && item != kMenu_Remove && item != kMenu_Pay && item != kMenu_Take))
+    if (!canAct(player) || (item != kMenu_Initialize && item != kMenu_Status && item != kMenu_Rename && item != kMenu_Remove && item != kMenu_Pay && item != kMenu_Take
+        && item != kMenu_Map && item != kMenu_Bark && item != kMenu_Search && item != kMenu_Wear))
     {
         return;
     }
@@ -460,12 +498,40 @@ void VendorManager::menuChosen(PlayerObject* player, Vendor* vendor, uint32 item
     {
         _askRemove(player, vendor);
     }
+    else if (item == kMenu_Wear)
+    {
+        if (mayDress(player, vendor))
+        {
+            _askGarment(player, vendor);
+        }
+    }
     else if (vendor->getState() == VendorState_Initialized)
     {
         switch (item)
         {
         case kMenu_Status:	_showStatus(player, vendor);	break;
         case kMenu_Rename:	_askNewName(player, vendor);	break;
+        case kMenu_Search:	_setSearchable(player, vendor, !vendor->searchable);	break;
+        case kMenu_Map:
+            if (vendor->mapCategory)
+            {
+                _putOnMap(player, vendor, 0);
+            }
+            else if (player->checkSkill(SMSkill_Merchant_Advertising_3))
+            {
+                _askCategory(player, vendor);
+            }
+            break;
+        case kMenu_Bark:
+            if (!vendor->bark.phrase.empty())
+            {
+                _silence(player, vendor);
+            }
+            else if (vendor->isPerson() && player->checkSkill(SMSkill_Merchant_Advertising_1))
+            {
+                _askBark(player, vendor, SUI_Window_Vendor_Animation);
+            }
+            break;
         default:			_askCredits(player, vendor, item == kMenu_Pay);	break;
         }
     }
@@ -671,7 +737,7 @@ void VendorManager::_showStatus(PlayerObject* player, Vendor* vendor)
     mDatabase->executePreparedAsync("SELECT (SELECT COUNT(*) FROM " + db + ".vendors o WHERE o.owner_id = v.owner_id AND o.state < 3),"
         " (SELECT IFNULL(SUM(a.goods), 0) FROM " + db + ".commerce_auction a WHERE a.bazaar_id = v.id AND a.type = 1),"
         " (SELECT IFNULL(SUM(a.goods), 0) FROM " + db + ".commerce_auction a WHERE a.owner_id = v.owner_id AND a.place_kind = 1 AND a.type = 1),"
-        " v.pool, v.vendor_condition, " + db + ".sf_VendorRate(v.owner_id),"
+        " v.pool, v.vendor_condition, " + db + ".sf_VendorFee(v.id),"
         " (SELECT s.value FROM " + db + ".trade_settings s WHERE s.name = 'vendor_condition'), (SELECT s.value FROM " + db + ".trade_settings s WHERE s.name = 'vendor_repair_price')"
         " FROM " + db + ".vendors v WHERE v.id = ? AND v.state = 2",
         {std::to_string(vendorId)}, [=] (DatabaseResult* result)
@@ -686,6 +752,8 @@ void VendorManager::_showStatus(PlayerObject* player, Vendor* vendor)
         const common::VendorUpkeep upkeep = {row.getInt64(4), row.getInt64(5), row.getInt64(6), row.getInt64(7), row.getInt64(8)};
         std::vector<std::string> lines = common::UpkeepLines(upkeep);
         lines.insert(lines.begin(), "Owner: " + vendor->getOwnersName());
+        lines.push_back(std::string("Vendor Search: ") + (vendor->searchable ? "On" : "Off"));
+        lines.push_back(std::string("Planetary Map: ") + (vendor->mapCategory ? "Registered" : "Not registered"));
         lines.push_back("Items for sale here: " + std::to_string(row.getInt(2)));
         lines.push_back("Items for sale at all of your vendors: " + std::to_string(row.getInt(3)) + " of " + std::to_string(player->getSkillModValue(SMod_vendor_item_limit)));
         lines.push_back("Your vendors: " + std::to_string(row.getInt(1)) + " of " + std::to_string(player->getSkillModValue(SMod_manage_vendor)));
@@ -810,14 +878,16 @@ void VendorManager::_askNewName(PlayerObject* player, Vendor* vendor)
 void VendorManager::_rename(PlayerObject* player, Vendor* vendor, const std::string& name)
 {
     const int64 outcome = _ask("sf_VendorRename", vendor->getId(), player, {name});
-    if (outcome != 1)
+    if (outcome != 1 && outcome != 2)
     {
         sayFailed(player, outcome);
         return;
     }
     vendor->setCustomName(name.c_str());
     gContainerManager->sendToRegisteredPlayers(vendor, [=] (PlayerObject* const watcher) { gMessageLib->sendUpdateCustomName(vendor, watcher); });
-    say(player, "vendor_rename");
+    // 2: it was on the planetary map
+    vendor->mapCategory = outcome == 2 ? 0 : vendor->mapCategory;
+    say(player, outcome == 2 ? "vendor_rename_unreg" : "vendor_rename");
 }
 
 //=============================================================================
@@ -955,6 +1025,13 @@ bool VendorManager::mayTrade(PlayerObject* player, Vendor* vendor) const
 
 //=============================================================================
 
+bool VendorManager::mayTouch(PlayerObject* player, Vendor* vendor) const
+{
+    return canAct(player) && inReach(player, vendor);
+}
+
+//=============================================================================
+
 bool VendorManager::isInside(BuildingObject* building) const
 {
     for (Object* object : building->getAllCellChilds())
@@ -983,7 +1060,9 @@ void VendorManager::handleUIEvent(uint32 action, int32 element, BString inputStr
     const uint32 kind = window->getWindowType();
     const bool done = action != 0 || !canAct(player);
 
-    if (kind == SUI_Window_Vendor_Rename || kind == SUI_Window_Vendor_Remove || kind == SUI_Window_Vendor_Pay || kind == SUI_Window_Vendor_Take)
+    const bool barks = kind == SUI_Window_Vendor_Animation || kind == SUI_Window_Vendor_Mood || kind == SUI_Window_Vendor_Phrase || kind == SUI_Window_Vendor_BarkText;
+    if (kind == SUI_Window_Vendor_Rename || kind == SUI_Window_Vendor_Remove || kind == SUI_Window_Vendor_Pay || kind == SUI_Window_Vendor_Take || barks || kind == SUI_Window_Vendor_Category
+        || kind == SUI_Window_Vendor_Wear)
     {
         auto about = mAbout.find(std::make_pair(playerId, kind));
         Vendor* vendor = about != mAbout.end() ? dynamic_cast<Vendor*>(gWorldManager->getObjectById(about->second)) : NULL;
@@ -1007,6 +1086,26 @@ void VendorManager::handleUIEvent(uint32 action, int32 element, BString inputStr
         else if ((kind == SUI_Window_Vendor_Pay || kind == SUI_Window_Vendor_Take) && his)
         {
             _moveCredits(player, vendor, kind == SUI_Window_Vendor_Pay, inputStr.getUtf8());
+        }
+        else if (barks && his)
+        {
+            _barkChosen(player, vendor, kind, element, inputStr.getUtf8());
+        }
+        else if (kind == SUI_Window_Vendor_Category && his)
+        {
+            if (element >= 0 && element < static_cast<int32>(mMapCategories.size()))
+            {
+                _putOnMap(player, vendor, mMapCategories[element].first);
+            }
+        }
+        else if (kind == SUI_Window_Vendor_Wear)
+        {
+            const std::vector<uint64> things = mGarments[playerId];
+            mGarments.erase(playerId);
+            if (element >= 0 && element < static_cast<int32>(things.size()))
+            {
+                wear(player, vendor, dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(things[element])));
+            }
         }
         else if (kind == SUI_Window_Vendor_Rename && his)
         {
@@ -1081,12 +1180,22 @@ void VendorManager::handleUIEvent(uint32 action, int32 element, BString inputStr
             mCreations[playerId] = creation;
         }
     }
-    else if (kind == SUI_Window_Vendor_Design)
+    else if (kind == SUI_Window_Vendor_Design || kind == SUI_Window_Vendor_Sex)
     {
         if (element >= 0 && element < static_cast<int32>(creation.designs.size()))
         {
-            creation.design = creation.designs[element].id;
-            _askName(player, creation);
+            const common::VendorDesign chosen = creation.designs[element];
+            const common::VendorDesigns sexes = common::SexesOf(mDesigns, chosen.text);
+            if (kind == SUI_Window_Vendor_Design && chosen.kind == common::VendorKind_Npc && sexes.size() > 1)
+            {
+                creation.designs = sexes;
+                _askSex(player, creation);
+            }
+            else
+            {
+                creation.design = chosen.id;
+                _askName(player, creation);
+            }
             mCreations[playerId] = creation;
         }
     }

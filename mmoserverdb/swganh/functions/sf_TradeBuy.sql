@@ -41,7 +41,6 @@ DROP FUNCTION IF EXISTS `sf_TradeBuy`;
 
 DELIMITER $$
 
-/*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='STRICT_TRANS_TABLES,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION' */ $$
 CREATE FUNCTION `sf_TradeBuy`(listing BIGINT(20) UNSIGNED, buyer BIGINT(20) UNSIGNED, place BIGINT(20) UNSIGNED, price_seen BIGINT(20), from_cash INT(11), from_bank INT(11)) RETURNS bigint(20) SQL SECURITY INVOKER
 BEGIN
 
@@ -68,6 +67,7 @@ BEGIN
   DECLARE lies_at BIGINT(20) UNSIGNED DEFAULT NULL;
   DECLARE kind INT DEFAULT NULL;
   DECLARE asked BIGINT DEFAULT NULL;
+  DECLARE tax BIGINT DEFAULT 0;
   DECLARE ends BIGINT DEFAULT NULL;
   DECLARE thing_group INT DEFAULT NULL;
   DECLARE cash BIGINT DEFAULT NULL;
@@ -77,6 +77,8 @@ BEGIN
   DECLARE clock BIGINT DEFAULT NULL;
   DECLARE days INT DEFAULT NULL;
   DECLARE line BIGINT DEFAULT NULL;
+  DECLARE offered INT DEFAULT 0;
+  DECLARE far INT DEFAULT 0;
 
   -- a missing row leaves the variable as it was
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
@@ -85,13 +87,18 @@ BEGIN
     INTO sale_type, seller, lies_at, kind, asked, ends, thing_group
     FROM commerce_auction a WHERE a.auction_id = listing FOR UPDATE;
 
+  -- what somebody has offered to a vendor only its owner can buy; it goes into the stockroom, and there is no tax on it
+  SET offered = IFNULL(sale_type = 4, 0) AND EXISTS (SELECT 1 FROM vendors v WHERE v.id = lies_at AND v.owner_id = buyer AND v.state = 2);
   IF sale_type IS NULL THEN
     RETURN -1;
-  ELSEIF sale_type <> 1 THEN
+  ELSEIF sale_type <> 1 AND NOT offered THEN
     RETURN -2;
   ELSEIF seller = buyer THEN
     RETURN -3;
-  ELSEIF NOT (price_seen <=> asked) OR NOT (from_cash >= 0 AND from_bank >= 0) OR NOT (from_cash + from_bank <=> asked) THEN
+  END IF;
+  -- at a vendor in a city the buyer sees and pays the price with the sales tax, which goes to the treasury
+  SET tax = IF(kind = 1 AND NOT offered, IFNULL(sf_CitySalesTax(lies_at, asked), 0), 0);
+  IF NOT (price_seen <=> asked + tax) OR NOT (from_cash >= 0 AND from_bank >= 0) OR NOT (from_cash + from_bank <=> asked + tax) THEN
     RETURN -5;
   END IF;
 
@@ -121,7 +128,12 @@ BEGIN
       RETURN -4;
     END IF;
   ELSEIF NOT (place <=> lies_at) THEN
-    RETURN -4;
+    -- at a bazaar terminal, if the vendor can be searched: the thing waits at the vendor
+    SELECT COUNT(*) INTO far FROM commerce_bazaar z INNER JOIN vendors v ON (v.id = lies_at AND v.state = 2 AND v.searchable = 1) INNER JOIN trade_settings s ON (s.name = 'vendor_buy_far' AND s.value = '1')
+      WHERE z.bazaar_id = place AND NOT offered;
+    IF far = 0 THEN
+      RETURN -4;
+    END IF;
   END IF;
 
   IF NOT (holder <=> lies_at) THEN
@@ -142,6 +154,10 @@ BEGIN
   UPDATE inventories i SET i.credits = i.credits - from_cash WHERE i.id = buyer + 1;
   UPDATE banks b SET b.credits = b.credits - from_bank WHERE b.id = buyer + 4;
   UPDATE banks b SET b.credits = b.credits + asked WHERE b.id = seller + 4;
+  IF tax > 0 THEN
+    INSERT INTO city_ledger (city_id, kind, credits, character_id)
+      SELECT s.city_id, 'sales', tax, buyer FROM vendors v INNER JOIN city_structures s ON (s.structure_id = v.structure_id) WHERE v.id = lies_at;
+  END IF;
 
   SELECT s.value INTO days FROM trade_settings s WHERE s.name = 'held_days';
   UPDATE commerce_auction a SET a.owner_id = buyer, a.type = 2, a.start = clock + days * 86400, a.bidder_name = '' WHERE a.auction_id = listing;
@@ -149,10 +165,8 @@ BEGIN
   RETURN line;
 
 END $$
-/*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
 
 DELIMITER ;
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

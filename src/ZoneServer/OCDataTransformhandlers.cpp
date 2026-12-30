@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer/ObjectController.h"
+#include "ZoneServer/AccessFees.h"
+#include "ZoneServer/PlayerCityManager.h"
 
 #include <cassert>
 
@@ -249,6 +251,7 @@ void ObjectController::handleDataTransformWithParent(Message* message,bool inRan
     }
 
     uint64 oldParentId = player->getParentId();
+    const glm::vec3 outside = player->mPosition;
 
     // update tick and move counters
     player->setClientTickCount(tickCount);
@@ -345,6 +348,14 @@ void ObjectController::handleDataTransformWithParent(Message* message,bool inRan
     gSpatialIndexManager->UpdateObject(player);
     gCombatManager->playerMoved(player);
     gFollowers.playerMoved(player);
+
+    if (!oldParentId && parentId)
+    {
+        CellObject* room = dynamic_cast<CellObject*>(gWorldManager->getObjectById(parentId));
+        BuildingObject* building = room ? dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(room->getParentId())) : NULL;
+        gPlayerCities->entered(player, building);
+        gAccessFees->entered(player, building, outside);
+    }
 
     // destroy the instanced instrument if out of range
     if (player->getPlacedInstrumentId())
