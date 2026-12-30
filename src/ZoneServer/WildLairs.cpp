@@ -61,8 +61,6 @@ const float kFurthest = 300.0f;
 const float kOutOfSight = 140.0f;
 // Lair_Wild_Per_Area counts the lairs within this many metres of a player.
 const float kArea = 350.0f;
-// Lairs keep this far from each other.
-const float kApart = 100.0f;
 // From structures, measured to the nearest of their lots: nobody may build
 // nearer than that to a lair or a camp (the no-build radius in the client's
 // templates for them), so none appears nearer than that to what is built. Its
@@ -82,10 +80,11 @@ const uint64 kLeftFor = 120000;
 // Packs about the towns: this far from the nearest thing that stands there (a
 // town's own circle reaches far beyond its houses on some planets), and no
 // further out than this from the circle.
-const float kPackFromHouses = 50.0f;
+const float kPackFromHouses = 40.0f;
 const float kPackToHouses = 160.0f;
 const float kPackFromTown = 100.0f;
 const float kPackFurthest = 260.0f;
+const float kPackApart = 45.0f;
 // Packs_Near_Towns counts the packs within this many metres of a player.
 const float kPackArea = 300.0f;
 // The planets reach to 8 km; the last stretch is left out.
@@ -116,7 +115,7 @@ void WildLairs::load(Database* database, std::function<void()> ready)
 {
     mPerArea = gWorldConfig->getConfiguration<uint32>("Lair_Wild_Per_Area", (uint32)3);
 
-    mPacksPerArea = gWorldConfig->getConfiguration<uint32>("Packs_Near_Towns", (uint32)5);
+    mPacksPerArea = gWorldConfig->getConfiguration<uint32>("Packs_Near_Towns", (uint32)10);
 
     _loadPlaces(database);
 
@@ -291,7 +290,7 @@ const WildLairs::Kind* WildLairs::missionKind(bool camp, int32 minLevel, int32 m
 
 //=============================================================================
 
-bool WildLairs::isClear(const glm::vec3& position, const glm::vec3* own, bool besideTowns) const
+bool WildLairs::isClear(const glm::vec3& position, const glm::vec3* own, bool besideTowns, float apart) const
 {
     if(std::fabs(position.x) > kMapEdge || std::fabs(position.z) > kMapEdge)
     {
@@ -307,7 +306,7 @@ bool WildLairs::isClear(const glm::vec3& position, const glm::vec3* own, bool be
         return false;
     }
     auto tooClose = [&] (const glm::vec3& other) {
-        return flatDistance(other, position) < kApart && !(own && flatDistance(other, *own) < 1.0f);
+        return flatDistance(other, position) < apart && !(own && flatDistance(other, *own) < 1.0f);
     };
     if(std::any_of(mFixed.begin(), mFixed.end(), tooClose)
         || std::any_of(mLairs.begin(), mLairs.end(), [&] (const Lair& lair) { return tooClose(lair.position); }))
@@ -440,7 +439,8 @@ void WildLairs::update(void)
         const size_t packs = std::count_if(mLairs.begin(), mLairs.end(), [&] (const Lair& lair) {
             return lair.pack && flatDistance(lair.position, player.first) < kPackArea;
         });
-        if(packs < mPacksPerArea && !mPackKinds.empty())
+        // Two at a time, so that somebody who comes riding meets them as well.
+        for(size_t more = packs; more < std::min<size_t>(packs + 2, mPacksPerArea) && !mPackKinds.empty(); ++more)
         {
             _packNear(player.first, players, now);
         }
@@ -547,7 +547,7 @@ void WildLairs::_packNear(const glm::vec3& position, const std::vector<glm::vec3
             continue;
         }
         const float houses = _nearestStatic(spot, kPackToHouses);
-        if(houses < kPackFromHouses || houses > kPackToHouses || !isClear(spot, NULL, true))
+        if(houses < kPackFromHouses || houses > kPackToHouses || !isClear(spot, NULL, true, kPackApart))
         {
             continue;
         }

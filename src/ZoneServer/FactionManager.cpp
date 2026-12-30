@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SmugglerManager.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <ctime>
 #include <cwctype>
@@ -44,6 +45,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "MessageLib/MessageLib.h"
 
+#include "ZoneServer/AttackableCreature.h"
 #include "ZoneServer/CharSheetManager.h"
 #include "ZoneServer/ContainerManager.h"
 #include "ZoneServer/CreatureObject.h"
@@ -147,6 +149,29 @@ FactionManager::FactionManager(Database* database, const Settings& settings)
         mDatabase->destroyResult(result);
     }
     LOG(INFO) << "FactionManager: " << mWearRules.size() << " kinds of things only members may wear";
+    // Without the tables of standing nobody but the civil war's sides minds a kill.
+    if (DatabaseResult* result = mDatabase->executeSynchSql("SELECT LOWER(g.social_group), g.faction_id, f.name FROM %s.faction_groups g JOIN %s.faction f ON f.id = g.faction_id",
+        mDatabase->galaxy(), mDatabase->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            std::unique_ptr<sql::ResultSet>& rows = result->getResultSet();
+            mGroupFactions[rows->getString(1).c_str()] = rows->getUInt(2);
+            mGroupFactionNames[rows->getUInt(2)] = rows->getString(3).c_str();
+        }
+        mDatabase->destroyResult(result);
+    }
+    if (DatabaseResult* result = mDatabase->executeSynchSql("SELECT r.faction_id, f.name, r.is_ally FROM %s.faction_relations r JOIN %s.faction f ON f.id = r.other_id",
+        mDatabase->galaxy(), mDatabase->galaxy()))
+    {
+        while (result->getResultSet() && result->getResultSet()->next())
+        {
+            std::unique_ptr<sql::ResultSet>& rows = result->getResultSet();
+            mRelations.push_back(Relation{rows->getUInt(1), rows->getString(2).c_str(), rows->getInt(3) != 0});
+        }
+        mDatabase->destroyResult(result);
+    }
+    LOG(INFO) << "FactionManager: " << mGroupFactions.size() << " groups of " << mGroupFactionNames.size() << " factions, " << mRelations.size() << " enemies and allies";
     if (DatabaseResult* result = mDatabase->executeSynchSql(
             "SELECT imperial, rebel FROM %s.gcw_score WHERE planet_id = %u", mDatabase->galaxy(), gWorldManager->getZoneId()))
     {
@@ -506,8 +531,13 @@ bool FactionManager::promote(PlayerObject* player)
 void FactionManager::awardKill(PlayerObject* player, CreatureObject* npc, float share)
 {
     const std::string side = npc->getFaction().getAnsi();
-    if (!player || !common::IsFactionMember(side))
+    if (!player)
     {
+        return;
+    }
+    if (!common::IsFactionMember(side))
+    {
+        _awardWildKill(player, npc, share);
         return;
     }
     const std::string other = side == "imperial" ? "rebel" : "imperial";
@@ -528,6 +558,42 @@ void FactionManager::awardKill(PlayerObject* player, CreatureObject* npc, float 
     adjustStanding(player, side, -penalty);
     // A blow for the other side in the war here.
     addWarScore(other, points);
+}
+
+uint32 FactionManager::factionOfGroup(const std::string& socialGroup) const
+{
+    std::string group = socialGroup;
+    std::transform(group.begin(), group.end(), group.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const auto found = mGroupFactions.find(group);
+    return found == mGroupFactions.end() ? 0 : found->second;
+}
+
+common::Regard FactionManager::regard(PlayerObject* player, uint32 factionId)
+{
+    return factionId ? ::common::RegardOf(standing(player, factionId)) : ::common::kDislike;
+}
+
+// Somebody of another faction than the civil war's two: it minds, and so do its
+// allies; its enemies are pleased. The two sides are left out as enemies and
+// allies: their standing buys ranks, and comes from their own war alone.
+void FactionManager::_awardWildKill(PlayerObject* player, CreatureObject* npc, float share)
+{
+    AttackableCreature* killed = dynamic_cast<AttackableCreature*>(npc);
+    const uint32 faction = killed ? factionOfGroup(killed->getSocialGroup()) : 0;
+    if (!faction)
+    {
+        return;
+    }
+    const uint32 level = std::max<uint16>(npc->getCL(), 1);
+    const int32 spread = ::common::KillSpread(level, share);
+    adjustStanding(player, mGroupFactionNames[faction], -::common::KillLoss(level, share));
+    for (const Relation& relation : mRelations)
+    {
+        if (relation.faction == faction && !::common::IsFactionMember(relation.other))
+        {
+            adjustStanding(player, relation.other, relation.ally ? -spread : spread);
+        }
+    }
 }
 
 int32 FactionManager::adjustStanding(PlayerObject* player, const std::string& faction, int32 points, bool saved)

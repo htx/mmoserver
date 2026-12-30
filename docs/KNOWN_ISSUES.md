@@ -4527,6 +4527,10 @@ Max Rebo's in Jabba's palace stood there without playing (migration 364, a scrip
 roam near the last houses (docs/SPAWNS.md, "About the towns"; `366_town_packs.sql` together with the new ZoneServer: an older one takes them for camps). Seen in Mos Eisley
 with our client; the other planets have their kinds, not looked at in play. How many feel right is to be tried: `Packs_Near_Towns`.
 
+**Standing with everybody but the Empire and the Rebellion** meant nothing: kills didn't change it, and nobody looked at it. Now both, for 56 factions
+(docs/FACTIONS.md, "Everybody else"; `366_wild_standing.sql` with the new ZoneServer), and Jabba's thugs west of Mos Eisley can be fought. Tried in Mos Eisley: left alone
+with no standing; a kill's four changes; attacked on sight at -3,100. Not tried in play: being spared at 3,000.
+
 ### 299. Open: what bounty hunters don't have yet
 
 - **Players as marks:** wait for the Jedi. Where they fit in: `docs/BOUNTY_HUNTER.md`, "Players as marks".

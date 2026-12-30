@@ -245,11 +245,12 @@ nothing between the last house and the first lair. The towns had areas for
 beginners from the start: the notes of Publish 1 (13 August 2003) expand them and
 add large harmless creatures, and the wiki names minor worrts and lesser womp
 rats outside Mos Eisley, Mos Espa and Mos Entha. How many, no source says; the
-numbers are ours (migration 366, `366_town_packs.sql`).
+numbers are ours (migration 366, `366_town_packs.sql`; doubled after the first try
+in play, `366_town_packs_more.sql`).
 
-- **Packs** of two to four animals without a lair, up to `Packs_Near_Towns`
-  (`config_server`, default 5; 0: none) within 300 m of a player who is outdoors;
-- 50 to 160 m from the nearest thing that stands there, not more than 100 m
+- **Packs** of three to six animals without a lair, up to `Packs_Near_Towns`
+  (`config_server`, default 10; 0: none) within 300 m of a player who is outdoors;
+- 40 to 160 m from the nearest thing that stands there, 45 m from each other, not more than 100 m
   outside the town's circle, 140 to 260 m from the player and out of everybody's
   sight;
 - the planet's own wild kinds up to level 6, all equally often: rows of `lairs`

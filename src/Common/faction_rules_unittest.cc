@@ -77,3 +77,23 @@ TEST(FactionRulesTest, WhatOnlyMembersMayWear) {
 TEST(FactionRulesTest, NpcsOfOppositeSidesAreEnemies) {
     EXPECT_TRUE(AreFactionEnemies(Npc("imperial"), Npc("rebel")));
 }
+
+TEST(FactionRulesTest, WhoIsAttackedOnSight) {
+    using namespace common;
+    EXPECT_EQ(kLike, RegardOf(3000));
+    EXPECT_EQ(kDislike, RegardOf(2999));
+    EXPECT_EQ(kDislike, RegardOf(-2999));
+    EXPECT_EQ(kHate, RegardOf(-3000));
+    EXPECT_TRUE(AttacksOnSight(true, kDislike));
+    EXPECT_TRUE(AttacksOnSight(true, kHate));
+    EXPECT_FALSE(AttacksOnSight(true, kLike));
+    EXPECT_FALSE(AttacksOnSight(false, kDislike));
+    EXPECT_TRUE(AttacksOnSight(false, kHate));
+}
+
+TEST(FactionRulesTest, WhatAKillDoesToTheStanding) {
+    EXPECT_EQ(90, common::KillLoss(9, 1.0f));
+    EXPECT_EQ(45, common::KillSpread(9, 1.0f));
+    EXPECT_EQ(45, common::KillLoss(9, 0.5f));
+    EXPECT_EQ(0, common::KillLoss(9, 0.0f));
+}

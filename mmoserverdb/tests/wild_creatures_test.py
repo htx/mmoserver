@@ -97,6 +97,16 @@ for pack in packs:
     if len(has) != len(dict(has)) or any(name not in dict(has) or (value and dict(has)[name] != value) for name, value in needed.items()):
         bad.append(pack[0])
 expect("packs with all a lair needs, once", bad, [])
-expect("packs in an area", ask("SELECT cs.value FROM config_server cs JOIN config_server_attributes a ON a.id = cs.config_attributes_id WHERE a.attribute = 'Packs_Near_Towns'"), (("5",),))
+expect("packs in an area", ask("SELECT cs.value FROM config_server cs JOIN config_server_attributes a ON a.id = cs.config_attributes_id WHERE a.attribute = 'Packs_Near_Towns'"), (("10",),))
 
+# what the people think of a player (366): the factions' enemies and allies, and whose people are whose
+expect("enemies and allies", ask("SELECT COUNT(*), SUM(is_ally) FROM faction_relations"), ((150, 18),))
+expect("Jabba's", dict(ask("SELECT o.name, r.is_ally FROM faction_relations r JOIN faction f ON f.id = r.faction_id JOIN faction o ON o.id = r.other_id WHERE f.name = 'jabba'")),
+       {"borvo": 0, "valarian": 0, "hutt": 1})
+expect("groups of a faction", ask("SELECT COUNT(*) FROM faction_groups")[0][0], 59)
+expect("groups that no creature has", ask("""SELECT g.social_group FROM faction_groups g WHERE NOT EXISTS (SELECT 1 FROM non_persistent_npc_attributes v
+    JOIN attributes a ON a.id = v.attribute_id AND a.name = 'creature_social_group' WHERE LOWER(v.value) = g.social_group)"""), ())
+expect("Jabba's gang west of Mos Eisley", ask("""SELECT COUNT(DISTINCT l.id), SUM(IF(a.name = 'lair_wave_size', v.value, 0)) FROM lairs l
+    JOIN lair_attributes v ON v.lair_id = l.id JOIN attributes a ON a.id = v.attribute_id WHERE l.id BETWEEN 30001 AND 30005"""), ((5, 20),))
+expect("nobody left of them as townspeople", ask("SELECT COUNT(*) FROM persistent_npcs WHERE planet_id = 8 AND stf_variable_id = 'jabba_thug' AND x BETWEEN 3150 AND 3205 AND z BETWEEN -4825 AND -4650"), ((0,),))
 sys.exit(1 if wrong else 0)

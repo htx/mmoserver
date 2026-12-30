@@ -248,6 +248,36 @@ dying (RECONSTRUCTED). The 3 indoors stay townsfolk for now.
 The scans, for contraband and for who is on leave from the other side: docs/SMUGGLER.md. Still to come: patrols
 and cantina visits, and the faction destroy missions against them.
 
+## Everybody else
+
+Jabba's people, Tusken Raiders, CorSec, the tribes: what they think of a player
+hangs on the standing with them (character sheet, Factions). The rules and the list
+of enemies and allies are the wiki's ("NPC Factions (Game Mechanics)"):
+
+- **3,000 or more:** they like the player. Even the aggressive ones attack only
+  when attacked.
+- **-3,000 or less:** they hate them. Even the peaceful ones attack who comes within
+  32 m (the distance is ours).
+- **Between:** the aggressive ones attack, the peaceful ones don't.
+- **A kill** costs ten times the level with that faction, and gives half of that with
+  each of its enemies. Its allies take half as well: the wiki says that they mind,
+  not how much. Each player's part goes by their share of the damage.
+
+`faction_relations` has the enemies and allies, `faction_groups` which of our
+creatures' groups (`creature_social_group`, from the 2004 guide) is which faction.
+Mercenaries, slavers and most gangs belong to none and don't mind.
+
+Not as in the wiki: the Empire and the Rebellion are left out as enemies and allies
+of the others (a Hutt's death would please the Empire), since their standing buys
+ranks; thugs are as peaceful as the guide has them, where the wiki says they act like
+aggressive ones; and nobody helps a player against an enemy of their faction yet.
+Townspeople and everybody else who only stands in a town ignore all of this.
+
+West of Mos Eisley, at 3183 -4786, twenty of Jabba's thugs stood as townspeople. They
+can be fought now (lairs 30001 to 30005; `366_wild_standing.sql`): later quests send
+players there to fight a gang, and nowhere else do townspeople of one kind stand
+like that. That it was so before is our guess.
+
 ## Faction missions
 
 "Faction mission terminals give credits and faction points you can save to

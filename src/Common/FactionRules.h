@@ -69,6 +69,33 @@ inline bool AreFactionEnemies(const FactionSide& a, const FactionSide& b) {
     return true;
 }
 
+// What the people of a faction that isn't one of the civil war's think of a
+// player, by the standing with it (the wiki, "NPC Factions": like from 3000,
+// hate from -3000).
+enum Regard { kHate, kDislike, kLike };
+
+inline Regard RegardOf(int32_t standing) {
+    return standing >= 3000 ? kLike : standing <= -3000 ? kHate : kDislike;
+}
+
+// Those who attack everybody spare whom they like; the peaceful ones attack
+// only whom they hate.
+inline bool AttacksOnSight(bool aggressive, Regard regard) {
+    return aggressive ? regard != kLike : regard == kHate;
+}
+
+// What a kill costs with the faction of the one killed (the wiki: ten times the
+// level), and what each of its enemies gives for it: half of that. Its allies
+// take as much as the enemies give (ours: the wiki has no number).
+// share: of the damage, 0 to 1.
+inline int32_t KillLoss(uint32_t level, float share) {
+    return static_cast<int32_t>(10.0f * static_cast<float>(level) * share + 0.5f);
+}
+
+inline int32_t KillSpread(uint32_t level, float share) {
+    return static_cast<int32_t>(5.0f * static_cast<float>(level) * share + 0.5f);
+}
+
 // Who may put on a kind of thing (table wear_rules, docs/FACTIONS.md, "What only members may wear").
 struct WearRule {
     std::string side;

@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/AttackableCreature.h"
 #include "ZoneServer/BountyManager.h"
 #include "ZoneServer/Faction.h"
+#include "ZoneServer/FactionManager.h"
 #include "ZoneServer/Followers.h"
 #include "ZoneServer/BuildingCollision.h"
 #include "Common/CellRoute.h"
@@ -637,6 +638,9 @@ float noticeRange()
 // How far from home a creature follows a target when it has no stalking
 // distance of its own, in metres.
 const float kDefaultLeash = 64.0f;
+// Peaceful people go for a player their faction hates from here on, as the
+// aggressive ones of most levels do (respawn; reconstructed).
+const float kHatedRange = 32.0f;
 // Running after a target and walking home, in metres a second.
 const float kChaseSpeed = 6.0f;
 const float kHomeSpeed = 4.0f;
@@ -729,10 +733,22 @@ void AttackableCreature::_think(void)
         }
     }
 
+    // A player whom its faction hates and who comes too close (not on the way
+    // home): a peaceful one attacks as well.
+    if (!mIsAgressive && mCombatState != State_CombatReady && gFactionManager->factionOfGroup(mSocialGroup))
+    {
+        if (PlayerObject* player = _nearestPlayer(kHatedRange, false, false, true))
+        {
+            LOG(INFO) << "Creature " << getId() << " (" << mSocialGroup << ") attacks " << player->getId() << ", whom its faction hates";
+            _startFight(player->getId());
+            return;
+        }
+    }
+
     // Aggressive: attack a player who comes too close (not on the way home).
     if (mIsAgressive && mCombatState != State_CombatReady)
     {
-        if (PlayerObject* player = _nearestPlayer(getAttackRange()))
+        if (PlayerObject* player = _nearestPlayer(getAttackRange(), false, false, true))
         {
             _startFight(player->getId());
             return;
@@ -794,7 +810,12 @@ void AttackableCreature::_think(void)
     }
 }
 
-PlayerObject* AttackableCreature::_nearestPlayer(float range, bool includeIgnored, bool factionEnemiesOnly)
+bool AttackableCreature::_attacksOnSight(PlayerObject* player)
+{
+    return common::AttacksOnSight(mIsAgressive, gFactionManager->regard(player, gFactionManager->factionOfGroup(mSocialGroup)));
+}
+
+PlayerObject* AttackableCreature::_nearestPlayer(float range, bool includeIgnored, bool factionEnemiesOnly, bool onSight)
 {
     ObjectSet inRange;
     gSpatialIndexManager->getObjectsInRange(this, &inRange, ObjType_Player, range, true);
@@ -807,6 +828,7 @@ PlayerObject* AttackableCreature::_nearestPlayer(float range, bool includeIgnore
         if (!player || !player->isConnected() || player->isDead() || player->isIncapacitated()
                 || ((player->isIgnoredByNpcs() || player->isGod()) && !includeIgnored) || !_sameBuilding(player)
                 || (factionEnemiesOnly && !areFactionEnemies(this, player))
+                || (onSight && !_attacksOnSight(player))
                 || (!includeIgnored && gScoutManager->hidden().isHiddenFrom(player, this)))
         {
             continue;

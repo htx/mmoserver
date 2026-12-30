@@ -151,8 +151,13 @@ public:
     // standing with the other side, and lossRatio times it less with the
     // NPC's own (the swganh wiki, NPC Factions).
     void awardKill(PlayerObject* player, CreatureObject* npc, float share);
+    // The faction of a wild creature's or person's group (Jabba, Tusken
+    // Raider ...; faction_groups), 0: none, or a side of the civil war.
+    uint32 factionOfGroup(const std::string& socialGroup) const;
+    // What that faction's people think of the player.
+    common::Regard regard(PlayerObject* player, uint32 factionId);
     // Adds (or with negative points takes) standing with "rebel" or
-    // "imperial", within the cap and floor, with the client's messages;
+    // "imperial" or another faction, within the cap and floor, with the client's messages;
     // returns the points actually added (the kills, the frog).
     // saved: it is in the database already
     int32 adjustStanding(PlayerObject* player, const std::string& faction, int32 points, bool saved = false);
@@ -196,6 +201,16 @@ private:
     Database*           mDatabase;
     Settings            mSettings;
     std::vector<Rank>   mRanks;
+    void                _awardWildKill(PlayerObject* player, CreatureObject* npc, float share);
+    struct Relation
+    {
+        uint32      faction;        // whose enemies and allies
+        std::string other;
+        bool        ally;
+    };
+    std::map<std::string, uint32> mGroupFactions;       // by the group's name in small letters
+    std::map<uint32, std::string> mGroupFactionNames;
+    std::vector<Relation>         mRelations;
     std::map<uint32, common::WearRule> mWearRules;      // by item type
     // Training: the experience types offered, then the one picked, by player.
     std::map<uint64, std::vector<uint32>> mTrainingChoices;
