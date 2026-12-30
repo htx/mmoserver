@@ -57,7 +57,8 @@ void CreatureObject::onIncapRecovery(const IncapRecoveryEvent* event)
 
 bool CreatureObject::wakeUp()
 {
-	if (!isIncapacitated() || !mHam.checkMainPools(0, 0, 0))
+	// who feigns it gets up when he wants to
+	if (!isIncapacitated() || feigns() || !mHam.checkMainPools(0, 0, 0))
 	{
 		return false;
 	}

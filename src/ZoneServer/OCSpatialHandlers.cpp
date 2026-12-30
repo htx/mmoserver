@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 #include "BankTerminal.h"
 #include "DroidManager.h"
+#include "PetManager.h"
 
 #include <string>
 #include <algorithm>
@@ -112,6 +113,7 @@ void ObjectController::_handleSpatialChatInternal(uint64 targetId,Message* messa
     gScriptEngine->raiseEvent(ScriptEvent("player_chat", player->getId()).set("text", said_ascii));
 
     gDroidManager->heard(player, m[6].str().substr(0, 256));
+    gPetManager->heard(player, said_ascii);
 
     gMessageLib->SendSpatialChat(player, 
         m[6].str().substr(0, 256), // This is the text message
@@ -167,6 +169,7 @@ void ObjectController::_handleSocialInternal(uint64 targetId,Message* message,Ob
     }
 
     gMessageLib->SendSpatialEmote(playerObject, emoteId, emoteTarget, sendType);
+    gPetManager->gesture(playerObject, emoteTarget, emoteId);
 }
 
 //=============================================================================

@@ -127,7 +127,18 @@ public enum Treatment
     /// <summary>With one that cures everybody around the healer.</summary>
     AreaCure,
     /// <summary>/healEnhance with a pack that makes resistant to poison or disease.</summary>
-    ResistPack
+    ResistPack,
+    /// <summary>/healEnhance with a pack that raises one of the six stats.</summary>
+    EnhancePack,
+    /// <summary>/healState.</summary>
+    StatePack,
+    /// <summary>/revivePlayer: what is in health, action or mind again. The power is the maximum.</summary>
+    Revive,
+    /// <summary>The wounds that go with it. The power is all there are of one stat.</summary>
+    ReviveWounds,
+    /// <summary>/applyPoison and /applyDisease: the points of a tick.</summary>
+    ApplyPoison,
+    ApplyDisease
 }
 
 /// <summary>What somebody has against one kind of damage over time.</summary>
@@ -196,6 +207,12 @@ public abstract class MedicineRules
     /// what it does.
     /// </summary>
     public virtual double Most(string attribute) => double.PositiveInfinity;
+
+    /// <summary>
+    /// The numbers that no treatment asks for: how long the dead can be revived ("revive_minutes"), how
+    /// they feel then, how far somebody can be dragged...
+    /// </summary>
+    public virtual double Figure(string name) => 0;
 
     /// <summary>
     /// A spice's downer has just turned somebody's stomach: after how many seconds it does

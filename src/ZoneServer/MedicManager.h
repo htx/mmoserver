@@ -40,7 +40,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 class Medicine;
 class MessageDispatch;
 class ObjectControllerCmdProperties;
+class CreatureObject;
 class PlayerObject;
+#include "Object.h"
+
 class RadialMenu;
 
 // Healing (docs/MEDICINE.md): who may be treated, with which medicine, where and when. How
@@ -76,17 +79,25 @@ public:
     uint64 firstAid(PlayerObject* medic, const ObjectControllerCmdProperties* command, const common::HealingOrder& order);
     // /extinguishFire, /curePoison, /cureDisease.
     uint64 cure(PlayerObject* medic, common::LastingKind kind, const ObjectControllerCmdProperties* command, const common::HealingOrder& order, Medicine* clicked = nullptr);
-    // /healEnhance: resistance to poison and disease. Doctors' other enhancements aren't there yet.
+    // /healEnhance: one of the six stats raised, or resistance to poison or disease.
     uint64 enhance(PlayerObject* medic, const ObjectControllerCmdProperties* command, const common::HealingOrder& order, Medicine* clicked = nullptr);
+    uint64 healState(PlayerObject* medic, const ObjectControllerCmdProperties* command, const common::HealingOrder& order, Medicine* clicked = nullptr);
+    uint64 revive(PlayerObject* medic, const ObjectControllerCmdProperties* command, const common::HealingOrder& order, Medicine* clicked = nullptr);
+    // /applyPoison and /applyDisease, at whoever the medic may fight.
+    uint64 apply(PlayerObject* medic, common::LastingKind kind, const ObjectControllerCmdProperties* command, const common::HealingOrder& order, Medicine* clicked = nullptr);
+    // /dragIncapacitatedPlayer: whoever lies there comes to where the medic stands.
+    bool drag(PlayerObject* medic, const ObjectControllerCmdProperties* command, const common::HealingOrder& order);
     bool diagnose(PlayerObject* medic, PlayerObject* patient);
 
     // "Use", "Use on Self" and "Use on Other" in a medicine's menu.
     void usePack(PlayerObject* medic, Medicine* pack, const common::HealingOrder& order);
 
     // What a medic can do for somebody, in that one's menu. last: the number of the last entry.
-    void addRadials(PlayerObject* medic, PlayerObject* patient, RadialMenu* radial, uint8& last);
+    void addRadials(PlayerObject* medic, CreatureObject* patient, RadialMenu* radial, uint8& last);
+    // The menu of a creature that lives with what a combat medic can do to it; `menu` as it was if there is nothing.
+    RadialMenuPtr creatureMenu(PlayerObject* medic, CreatureObject* creature, RadialMenuPtr menu);
     // One of these was chosen; false if it is something else.
-    bool treat(PlayerObject* medic, PlayerObject* patient, uint8 entry);
+    bool treat(PlayerObject* medic, CreatureObject* patient, uint8 entry);
 
     // The end of a search: whether he has found something.
     bool forage(PlayerObject* player);
@@ -102,10 +113,14 @@ private:
     // Whom a command is for: the one named, else the target, else (nobody who can be healed is
     // targeted) the healer himself. NULL: the one named can't be treated, and the healer knows.
     PlayerObject* _patient(PlayerObject* medic, const common::HealingOrder& order, const char* notFound);
+    CreatureObject* _patientOrPet(PlayerObject* medic, const common::HealingOrder& order, const char* notFound);
     // The order's target, or the healer's if it has none. NULL: that is no player.
     PlayerObject* _targeted(PlayerObject* medic, const common::HealingOrder& order);
     // The one a first name in the order means. NULL: nobody like that is near by.
     PlayerObject* _named(PlayerObject* medic, const common::HealingOrder& order);
+    CreatureObject* _fallen(PlayerObject* medic, const common::HealingOrder& order);
+    // Whether they are in a group, or the patient has given his consent.
+    bool _hasLeave(PlayerObject* medic, PlayerObject* patient);
     // NULL, or the text for the healer why not (table healing).
     const char* _mayNotHelp(PlayerObject* medic, PlayerObject* patient);
     bool _mayHelp(PlayerObject* medic, PlayerObject* patient, bool named);
@@ -115,9 +130,9 @@ private:
     double _reach() const;
     double _throws(PlayerObject* medic, const Medicine* pack);
     // Near enough, and in sight; tells him if not.
-    bool _reaches(PlayerObject* medic, PlayerObject* patient, double range);
+    bool _reaches(PlayerObject* medic, CreatureObject* patient, double range);
     // Who else an area stimpack on the patient heals: everybody within its area the healer may treat.
-    std::vector<PlayerObject*> _around(PlayerObject* medic, PlayerObject* patient, double area);
+    std::vector<PlayerObject*> _around(PlayerObject* medic, CreatureObject* patient, double area);
     // How good the place the healer stands in is for wounds, 0: not at all.
     double _placeRating(PlayerObject* medic);
     double _placeAround(PlayerObject* medic);
@@ -131,11 +146,11 @@ private:
 
     bool _pay(PlayerObject* medic, Treatment treatment);
     // Below 0: there are no rules.
-    int32 _heals(PlayerObject* patient, Treatment treatment, int32 power, int32 skill, double place);
+    int32 _heals(CreatureObject* patient, Treatment treatment, int32 power, int32 skill, double place);
     // Tells the patient how much his battle fatigue takes away.
-    void _tellFatigue(PlayerObject* medic, PlayerObject* patient);
+    void _tellFatigue(PlayerObject* medic, CreatureObject* patient);
     // Heals the damage of one, tells both and gets him up if he can. What was healed.
-    int32 _healDamageOf(PlayerObject* medic, PlayerObject* patient, Treatment treatment, int32 health, int32 action);
+    int32 _healDamageOf(PlayerObject* medic, CreatureObject* patient, Treatment treatment, int32 health, int32 action);
     void _experience(PlayerObject* medic, Treatment treatment, int32 healed);
     uint64 _startWait(PlayerObject* medic, Treatment treatment);
 };

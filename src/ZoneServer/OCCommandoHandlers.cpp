@@ -24,15 +24,43 @@ License along with this library; if not, write to the Free Software
 Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
-#include "MessageLib/MessageLib.h"
 
 #include "ObjectController.h"
-#include "ObjectControllerOpcodes.h"
+
+#include <cstdlib>
+
+#include "CombatManager.h"
 #include "ObjectControllerCommandMap.h"
-#include "DatabaseManager/Database.h"
-#include "DatabaseManager/DataBinding.h"
-#include "DatabaseManager/DatabaseResult.h"
-#include "NetworkManager/MessageFactory.h"
+#include "StateManager.h"
+#include "PlayerObject.h"
 #include "NetworkManager/Message.h"
 
+//=============================================================================
+//
+// /throwGrenade and /fireHeavyWeapon: the client names the thing, which stays in the inventory. The other moves of commandos are attacks
+// (CombatManager::handleAttack).
+//
 
+void ObjectController::_handleThrown(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    if(!player)
+    {
+        return;
+    }
+    BString parameters;
+    message->getStringUnicode16(parameters);
+    parameters.convert(BSTRType_ANSI);
+    const uint64 weaponId = parameters.getLength() ? strtoull(parameters.getAnsi(), NULL, 10) : 0;
+    uint64 delay = 0;
+    if(gCombatManager->handleThrown(player, targetId, weaponId, cmdProperties, &delay))
+    {
+        mCommandDelay = delay;
+        gStateManager.setCurrentActionState(player, CreatureState_Combat);
+    }
+    else
+    {
+        // What wasn't thrown takes no time.
+        mCommandDelay = 1;
+    }
+}

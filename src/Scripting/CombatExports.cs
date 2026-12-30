@@ -621,7 +621,7 @@ internal static unsafe class CombatHost
                     immune.Add(kind);
                 }
             }
-            if (rules.SpecialOf(own, useless, immune) is not { } chosen)
+            if (rules.SpecialOf(own, useless, immune, nameCount > 0 && names[0].Second != 0) is not { } chosen)
             {
                 return 0;
             }

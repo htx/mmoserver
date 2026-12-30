@@ -371,14 +371,14 @@ bool CombatRules::harvest(int quantity, int skill, int& amount, int& xp)
 }
 
 bool CombatRules::creatureSpecial(const std::vector<std::string>& names, const std::vector<std::string>& futile,
-                                  CreatureSpecial& special)
+                                  CreatureSpecial& special, bool ordered)
 {
     if (const DotNetCombatApi* combat = api(mScripts))
     {
         std::vector<DotNetPair> own, useless;
         for (const std::string& one : names)
         {
-            own.push_back({one.c_str(), 1, 0});
+            own.push_back({one.c_str(), 1, ordered ? 1.0 : 0.0});
         }
         for (const std::string& one : futile)
         {

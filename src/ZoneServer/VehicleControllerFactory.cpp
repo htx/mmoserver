@@ -288,7 +288,7 @@ void VehicleControllerFactory::handleObjectReady(Object* object,DispatchClient* 
                 gMessageLib->sendCreateInTangible(vehicle, datapad->getId(), player);
 
                 //now spawn it in the world
-                vehicle->Call();
+                vehicle->Arrive();
             }
         }
     }

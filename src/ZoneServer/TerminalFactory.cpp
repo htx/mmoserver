@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "BankTerminal.h"
 #include "PlayerStructureTerminal.h"
+#include "GuildTerminal.h"
 #include "BazaarTerminal.h"
 #include "CharacterBuilderTerminal.h"
 #include "CloningTerminal.h"
@@ -226,7 +227,7 @@ Terminal* TerminalFactory::_createTerminal(DatabaseResult* result)
     case TanType_Light_Enc_ChallengeTerminal:
     case TanType_CampTerminal:
     {
-        terminal = tanType == TanType_SpaceTerminal ? new SpaceTerminal() : new Terminal();
+        terminal = tanType == TanType_SpaceTerminal ? new SpaceTerminal() : tanType == TanType_GuildTerminal ? new GuildTerminal() : new Terminal();
         terminal->setTangibleType(tanType);
 
         DataBinding* terminalBinding = mDatabase->createDataBinding(14);

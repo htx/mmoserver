@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CraftingSession.h"
 #include "CraftingTool.h"
 #include "Deed.h"
+#include "PetManager.h"
 #include "DroidManager.h"
 #include "FactoryCrate.h"
 #include "Inventory.h"
@@ -471,14 +472,14 @@ bool Trade::ItemTradeAdd(TangibleObject* addedItem)
 
 //=============================================================================
 //
-// Whether it may be given to the partner is the DroidManager's to say.
+// Whether it may be given to the partner is the DroidManager's or the PetManager's to say.
 //
 
-bool Trade::ItemTradeAdd(DroidDevice* device)
+bool Trade::ItemTradeAdd(IntangibleObject* device, uint32_t group)
 {
     TradeItem offered;
     offered.mId			= device->getId();
-    offered.mGroup		= kTradeDroid;
+    offered.mGroup		= group;
     offered.mTakenFrom	= 0;
     mItemTradeList.push_back(offered);
 
@@ -504,6 +505,13 @@ bool Trade::checkOffer()
                 return false;
             continue;
         }
+        if(item.mGroup == kTradePet)
+        {
+            PetDevice* device = dynamic_cast<PetDevice*>(object);
+            if(!device || !gPetManager->mayGive(mPlayerObject, device))
+                return false;
+            continue;
+        }
 
         if(!object || !hasWithHim(object) || stateOf(object) != item.mState || !_mayBeTraded(object))
         {
@@ -526,7 +534,7 @@ void Trade::takeOffered()
 {
     for(TradeItem& item : mItemTradeList)
     {
-        if(item.mGroup != kTradeDroid)
+        if(item.mGroup != kTradeDroid && item.mGroup != kTradePet)
             _takeOut(item);
     }
 }
@@ -650,12 +658,15 @@ bool Trade::checkTradeListtoInventory(Trade* partnerTrade)
     uint32 leaving	= 0;
     uint32 coming	= 0;
     int droids		= 0;
+    int pets		= 0;
 
     for(const TradeItem& item : mItemTradeList)
     {
         Object* object = gWorldManager->getObjectById(item.mId);
         if(item.mGroup == kTradeDroid)
             --droids;
+        else if(item.mGroup == kTradePet)
+            --pets;
         else if(object && _findPlace(object) == Place_Inventory)
             leaving += sizeOf(object);
     }
@@ -664,11 +675,13 @@ bool Trade::checkTradeListtoInventory(Trade* partnerTrade)
     {
         if(item.mGroup == kTradeDroid)
             ++droids;
+        else if(item.mGroup == kTradePet)
+            ++pets;
         else if(Object* object = gWorldManager->getObjectById(item.mId))
             coming += sizeOf(object);
     }
 
-    if(droids > 0 && !gDroidManager->hasRoom(mPlayerObject, droids))
+    if((droids > 0 && !gDroidManager->hasRoom(mPlayerObject, droids)) || (pets > 0 && !gPetManager->hasRoom(mPlayerObject, pets)))
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("pet/pet_menu", "sys_too_many_stored"), mPlayerObject);
         return false;
@@ -699,6 +712,12 @@ void  Trade::processTradeListPreTransaction(Transaction* mTransaction, PlayerObj
         {
             mTransaction->addQuery("UPDATE %s.droids SET parent = %" PRIu64 " WHERE nr = %" PRIu64 " AND parent = %" PRIu64 "", galaxy,
                 static_cast<uint64>(receiver->getId() + DATAPAD_OFFSET), (item.mId - kFirstDroidDevice) / 8, static_cast<uint64>(mPlayerObject->getId() + DATAPAD_OFFSET));
+            continue;
+        }
+        if(item.mGroup == kTradePet)
+        {
+            mTransaction->addQuery("UPDATE %s.pets SET parent = %" PRIu64 " WHERE nr = %" PRIu64 " AND parent = %" PRIu64 "", galaxy,
+                static_cast<uint64>(receiver->getId() + DATAPAD_OFFSET), (item.mId - kFirstPetDevice) / 8, static_cast<uint64>(mPlayerObject->getId() + DATAPAD_OFFSET));
             continue;
         }
 

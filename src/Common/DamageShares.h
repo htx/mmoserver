@@ -31,6 +31,9 @@ public:
     // Damage that earns nobody anything: by creatures and NPCs. It still
     // counts, so what is left is worth less.
     static constexpr uint64_t kNobody = 0;
+    // Damage by players' droids and pets: it earns nobody weapon experience, but
+    // what is left is theirs to loot.
+    static constexpr uint64_t kCompanions = 1;
 
     // `missing`: the hit points it lacked just before this damage. If that is
     // less than all the damage so far it has healed, and everybody's damage
@@ -58,7 +61,7 @@ public:
         std::vector<uint64_t> ids;
         for (const auto& share : shares_) {
             const uint64_t player = share.first.first;
-            if (player != kNobody && (ids.empty() || ids.back() != player)) ids.push_back(player);
+            if (player > kCompanions && (ids.empty() || ids.back() != player)) ids.push_back(player);
         }
         return ids;
     }
@@ -80,7 +83,7 @@ public:
     // Nobody has done any that is still there.
     bool empty() const { return shares_.empty(); }
 
-    // How much of the damage players did, 0 to 1; 0 if there was none.
+    // How much of the damage players did, and what they have with them, 0 to 1; 0 if there was none.
     double playersPart() const {
         double theirs = 0;
         for (const auto& share : shares_) {

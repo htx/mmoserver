@@ -101,6 +101,10 @@ public:
     void goOvert(PlayerObject* player);
     // Covert after covertHours (at once when 0).
     void requestCovert(PlayerObject* player);
+    // The other side's troops have found out who is on leave: he is a combatant again.
+    void uncover(PlayerObject* player);
+    // Whether only members of this side may wear the thing.
+    bool isGoodsOf(uint32 itemType, const std::string& side) const;
     // Publish 13.1+: the client's confirm box (gcw.stf); typing YES starts
     // the change (overtSeconds, covertSeconds), anything else cancels it.
     void askOvert(PlayerObject* player);
@@ -124,7 +128,7 @@ public:
     std::string newsFeed() const;
     std::string warHeadline() const;
     // A requisition cost on this planet for a member of a side.
-    int32 perkCost(const std::string& side, int32 cost) const;
+    int32 perkCost(PlayerObject* player, const std::string& side, int32 cost) const;
     // A player cloned: a member goes on leave (cloneOnLeave).
     void cloned(PlayerObject* player);
     void handleUIEvent(uint32 action, int32 element, BString inputStr = "", UIWindow* window = nullptr) override;

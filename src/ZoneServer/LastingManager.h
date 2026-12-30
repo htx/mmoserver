@@ -58,11 +58,12 @@ public:
     static bool			canSuffer(CreatureObject* target, common::LastingKind kind);
 
     // The attacker, who may fight the target, tries this on it. Both read what becomes of it. False if it
-    // didn't take hold.
+    // didn't take hold, or was weaker than what is there.
     bool				inflict(CreatureObject* attacker, CreatureObject* target, const LastingCause& cause);
     // It has taken hold; next, attacker and whose it is are filled in here. What the target should read
     // (dot_message), or null: a hit that starts several says it once.
-    const char*			start(CreatureObject* attacker, CreatureObject* target, common::Lasting lasting, uint32 xpType);
+    // began: whether it hurts now, or goes on hurting.
+    const char*			start(CreatureObject* attacker, CreatureObject* target, common::Lasting lasting, uint32 xpType, bool* began = nullptr);
 
     // Takes so much off the ticks of the kind, the strongest first; what is absorbed of them needs
     // no cure. What came off.

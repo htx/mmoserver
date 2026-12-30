@@ -246,7 +246,7 @@ bool Food::_eat(PlayerObject* player)
     player->playFoodSound(!drunk, drunk);
     LOG(INFO) << "Food " << getName().getAnsi() << " " << getId() << " eaten by " << player->getId() << ": stomach "
               << player->getStomach()->getFoodShown() << " and " << player->getStomach()->getDrinkShown();
-    _useDose(player);
+    useDose(player);
     return true;
 }
 
@@ -304,7 +304,7 @@ bool Food::_effect(PlayerObject* player, const Meal& meal)
 
 //=============================================================================
 
-void Food::_useDose(PlayerObject* player)
+void Food::useDose(PlayerObject* player)
 {
     // a number of doses, or a thing that is gone with the first
     const int32 left = hasAttribute("counter_uses_remaining") ? static_cast<int32>(getAttribute<float>("counter_uses_remaining")) - 1 : 0;

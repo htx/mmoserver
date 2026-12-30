@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MedicManager.h"
 #include "nonPersistantObjectFactory.h"
 #include "ObjectFactory.h"
+#include "PetManager.h"
 #include "PlayerObject.h"
 #include "ScoutManager.h"
 #include "DroidManager.h"
@@ -68,7 +69,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ScoutManager*	ScoutManager::mSingleton = NULL;
 
 
-ScoutManager::ScoutManager() : mHidden(mRules), mAreaTrack(mRules)
+ScoutManager::ScoutManager() : mHidden(mRules), mAreaTrack(mRules), mWildGoods(mRules)
 {
     Database* database = gWorldManager->getDatabase();
     if (DatabaseResult* result = database->executeSynchSql("SELECT name, value FROM %s.scout_settings", database->galaxy()))
@@ -151,6 +152,7 @@ void ScoutManager::process()
 {
     mHidden.process();
     mAreaTrack.process();
+    mWildGoods.process();
 
     // Every camp_tick seconds.
     if (++mTicks % std::max(static_cast<uint32>(mRules["camp_tick"]), 1u))
@@ -609,9 +611,27 @@ double groupHarvestBonus(PlayerObject* player, const common::ScoutSettings& rule
 }
 }
 
+bool ScoutManager::give(PlayerObject* player, const std::string& typeKey, int amount)
+{
+    Resource* resource = currentResource(typeKey);
+    if (!resource)
+    {
+        LOG(WARNING) << "No current spawn of " << typeKey;
+        return false;
+    }
+    if (!fitsInExistingContainers(player, resource, static_cast<uint32>(amount)) && !player->getInventory()->checkCapacity(1, player))
+    {
+        return false;
+    }
+    addToInventory(player, resource, static_cast<uint32>(amount));
+    LOG(INFO) << player->getId() << " gathers " << amount << " " << typeKey << " (" << resource->getName().getAnsi() << ")";
+    return true;
+}
+
 bool ScoutManager::isHarvestedFor(const AttackableCreature* creature, uint64 playerId) const
 {
-    return creature->isHarvestedBy(playerId) || (mRules["harvest_best"] <= 0 && creature->isHarvested());
+    // 0: it died of a sample
+    return creature->isHarvestedBy(playerId) || creature->isHarvestedBy(0) || (mRules["harvest_best"] <= 0 && creature->isHarvested());
 }
 
 // A scout harvests a corpse's meat, hide or bone (or whichever it has, for "harvest corpse") as the
@@ -683,6 +703,10 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         return;
     }
 
+    // "Baby creatures now yield 1/4th the resources and xp of an adult when harvested" (notes of publish 1).
+    const PetKind* grown = creature->mIsBaby ? gPetManager->kind(creature->getTemplateId()) : NULL;
+    const int level = grown ? grown->level : creature->getCL();
+    const double yields = grown ? gPetManager->rules()["baby_yield"] : 1.0;
     const int32 quantity = creature->getInternalAttribute<int32>(part->quantity);
     const int32 skill = player->getSkillModValue(SMod_creature_harvesting);
     int amount = quantity, xp = quantity;
@@ -694,7 +718,7 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         const CurrentResource* spread = resource->getCurrent() ? static_cast<CurrentResource*>(resource) : NULL;
         common::HarvestPlace place;
         place.quantity = quantity;
-        place.level = creature->getCL();
+        place.level = level;
         place.skill = skill;
         place.richness = spread ? spread->getRichness(where.x, where.z) : 0.5;
         // "Droids do not gain the group harvest bonus that other players get" (Publish 13.1)
@@ -702,7 +726,7 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         place.indoors = creature->getParentId() != 0;
         yield = common::HarvestOf(mRules, place);
         amount = yield.amount;
-        xp = common::CreatureExperience(mRules, creature->getCL());
+        xp = common::CreatureExperience(mRules, level);
     }
     else if (gCombatManager)
     {
@@ -715,7 +739,8 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
         return;
     }
 
-    amount = static_cast<int>(amount * (1.0 + droidBonus) + 0.5);
+    amount = std::max(1, static_cast<int>(amount * yields * (1.0 + droidBonus) + 0.5));
+    xp = static_cast<int>(xp * yields + 0.5);
     const std::string name = resource->getType() ? resource->getType()->getName().getAnsi() : resource->getName().getAnsi();
     const bool stored = droid && gDroidManager->storeResource(droid, resource, static_cast<uint32>(amount));
 

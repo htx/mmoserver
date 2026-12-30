@@ -199,6 +199,11 @@ enum chat_opcodes
     opIsmGroupInviteInRangeResponse	= 0xA4B7CA4C,   //[ZO->CH]  <uint32 sender><uint32 target><bool inRange>
 
     opIsmGroupSay					= 0x39360616,	//[ZO->CH]
+
+    // guilds (docs/GUILDS.md); the numbers are the checksums of the names
+    opIsmGuildRequest				= 0x2A9E81B2,	//[ZO->CH]	<uint8 common::GuildRequest><uint64 who><uint32 number><ascii><ascii>
+    opIsmGuildChanged				= 0x7A0FE237,	//[CH->ZO]	<uint32 guild>	to every zone, for account {AdminAccountId}
+    opIsmGuildSay					= 0xF731BE0B,	//[ZO->CH]	<unicode text>
     opChatNotifySceneReady			= 0x75C4DD84,	//[ZO->CH]  // Fake code, crc-based on the word "chatcmdsceneready".
 
     // character creation messages

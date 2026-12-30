@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CharacterBuilderTerminal.h"
 #include "Datapad.h"
 #include "Deed.h"
+#include "PetManager.h"
 #include "DroidManager.h"
 #include "Inventory.h"
 #include "ObjectFactory.h"
@@ -1122,6 +1123,11 @@ void TradeManager::_takeItems(const TradeManagerAsyncContainer::Trader& trader, 
             gDroidManager->handOver(giver, receiver, item.mId);
             continue;
         }
+        if(item.mGroup == kTradePet)
+        {
+            gPetManager->handOver(giver, receiver, item.mId);
+            continue;
+        }
 
         if(!object)
         {
@@ -1314,9 +1320,13 @@ void TradeManager::_processAddItemMessage(Message* message,DispatchClient* clien
         return;
     }
 
-    if(DroidDevice* device = dynamic_cast<DroidDevice*>(gWorldManager->getObjectById(itemId)))
+    DroidDevice* droid = dynamic_cast<DroidDevice*>(gWorldManager->getObjectById(itemId));
+    PetDevice* pet = dynamic_cast<PetDevice*>(gWorldManager->getObjectById(itemId));
+    if(droid || pet)
     {
-        if(gDroidManager->offer(playerObject, tradePartner, device) && playerObject->getTrade()->ItemTradeAdd(device))
+        IntangibleObject* device = droid ? static_cast<IntangibleObject*>(droid) : pet;
+        if((droid ? gDroidManager->offer(playerObject, tradePartner, droid) : gPetManager->offer(playerObject, tradePartner, pet))
+            && playerObject->getTrade()->ItemTradeAdd(device, droid ? kTradeDroid : kTradePet))
         {
             gMessageLib->sendCreateInTangible(device, device->getParentId(), tradePartner);
             gMessageLib->sendAddItemMessage(tradePartner, itemId);

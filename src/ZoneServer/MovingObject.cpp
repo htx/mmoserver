@@ -35,7 +35,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/Datapad.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
-#include "ZoneServer/VehicleController.h"
 #include "ZoneServer/WorldManager.h"
 
 //=============================================================================
@@ -215,14 +214,10 @@ void MovingObject::updatePosition(uint64 parentId, const glm::vec3& newPosition)
         //dismount us if we were moved inside
         if(player->checkIfMounted() && player->getMount() && parentId)
         {
-            Datapad* datapad			= player->getDataPad();
-
-            if(datapad)
+            if(Carrier* carrier = player->getCarrier())
             {
-                if(VehicleController* datapad_pet = dynamic_cast<VehicleController*>(datapad->getDataById(player->getMount()->controller())))
-                {
-                    datapad_pet->Store();
-                }
+                carrier->letOff(player);
+                carrier->putAway();
             }
         }
     }

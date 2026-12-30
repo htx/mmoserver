@@ -127,6 +127,8 @@ public:
     // The skill mod that helps assembling it, where the skills that bring it have none
     // (schematic_assembly_mods); 0 for most.
     uint32						getAssemblyMod(uint32 weightsBatchId) const;
+    // The same for experiments (schematic_experiment_mods).
+    uint32						getExperimentMod(uint32 weightsBatchId) const;
 
     void						releaseAllPoolsMemory() {
         mDBAsyncPool.release_memory();
@@ -149,6 +151,7 @@ private:
     SchematicMap				mSchematicWeightMap;
     SchematicList				mSchematicList;
     std::map<uint32, uint32>	mAssemblyMods;		// by weights batch
+    std::map<uint32, uint32>	mExperimentMods;
 
     uint32						mGroupCount;
     uint32						mGroupLoadCount;

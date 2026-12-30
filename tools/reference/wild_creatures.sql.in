@@ -1,0 +1,65 @@
+-- Wild creatures above level 11 get the strength they had from December 2003 on (KNOWN_ISSUES #300, docs/SPAWNS.md "How strong they are").
+-- Written by tools/reference/wild_creatures_sql.py and wild_creatures.csv: change those, not this.
+--
+-- They had the figures of the guide printed for the game's launch. "Major rebalance pass on all creatures to bring similar level creatures to the
+-- same power level and/or to have more powerful creatures con reflect a higher level" (update notes, 16 December 2003). Level, health and damage are
+-- those of the swganh wiki's species pages; experience, the lairs' distance from towns, their number and hit points follow the new levels.
+-- Creatures of quests and theme parks stay as they are, and so do those up to level 11.
+--
+-- Data only: it works with an older ZoneServer as well; restart the zones after it. Safe to run twice, and a number that somebody has changed stays.
+USE swganh;
+
+CREATE TEMPORARY TABLE wild_now (
+  id BIGINT UNSIGNED NOT NULL PRIMARY KEY, level_was INT, level_is INT, least_was DOUBLE, least_is DOUBLE, most_was DOUBLE, most_is DOUBLE,
+  hit_was DOUBLE, hit_is DOUBLE, hard_was DOUBLE, hard_is DOUBLE, xp_was DOUBLE, xp_is DOUBLE, attack_1 VARCHAR(32), attack_2 VARCHAR(32)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+INSERT INTO wild_now VALUES
+@CREATURES@;
+
+-- Health, action and mind, damage and experience. Strength, constitution and the other four stay: they say how fast a creature recovers, and nobody
+-- knows what they were.
+UPDATE non_persistent_npc_attributes v JOIN attributes a ON a.id = v.attribute_id JOIN wild_now w ON w.id = v.npc_id
+  SET v.value = CASE a.name WHEN 'creature_ham_min' THEN w.least_is WHEN 'creature_ham_max' THEN w.most_is WHEN 'creature_damage_min' THEN w.hit_is
+      WHEN 'creature_damage_max' THEN w.hard_is WHEN 'creature_xp' THEN w.xp_is ELSE ROUND((w.least_is + w.most_is) / 2) END
+  WHERE a.name IN ('creature_ham_min', 'creature_ham_max', 'creature_damage_min', 'creature_damage_max', 'creature_xp', 'creature_health', 'creature_action', 'creature_mind')
+    AND ABS(CAST(IF(v.value REGEXP '^[0-9]+([.][0-9]+)?$', v.value, '0') AS DECIMAL(12, 2))
+      - CASE a.name WHEN 'creature_ham_min' THEN w.least_was WHEN 'creature_ham_max' THEN w.most_was WHEN 'creature_damage_min' THEN w.hit_was
+      WHEN 'creature_damage_max' THEN w.hard_was WHEN 'creature_xp' THEN w.xp_was ELSE (w.least_was + w.most_was) / 2 END) < 1;
+UPDATE non_persistent_npcs n JOIN wild_now w ON w.id = n.id SET n.level = w.level_is WHERE n.level = w.level_was;
+
+-- Medium and Strong Disease, which none had, because the old guide doesn't say how strong a disease is.
+UPDATE non_persistent_npc_attributes v JOIN attributes a ON a.id = v.attribute_id JOIN wild_now w ON w.id = v.npc_id
+  SET v.value = IF(a.name = 'spec_atk_1', w.attack_1, w.attack_2)
+  WHERE (a.name = 'spec_atk_1' AND w.attack_1 IS NOT NULL) OR (a.name = 'spec_atk_2' AND w.attack_2 IS NOT NULL);
+INSERT INTO non_persistent_npc_attributes (npc_id, attribute_id, value, `order`)
+  SELECT w.id, a.id, IF(a.name = 'spec_atk_1', w.attack_1, w.attack_2), 0 FROM wild_now w JOIN attributes a ON a.name IN ('spec_atk_1', 'spec_atk_2')
+    LEFT JOIN non_persistent_npc_attributes v ON v.npc_id = w.id AND v.attribute_id = a.id
+    WHERE v.npc_id IS NULL AND IF(a.name = 'spec_atk_1', w.attack_1, w.attack_2) IS NOT NULL;
+DROP TEMPORARY TABLE wild_now;
+
+-- The lairs of those whose level changed: no strong creature lives by a town (docs/SPAWNS.md, "Distance bands").
+CREATE TEMPORARY TABLE wild_lairs_now (
+  lair BIGINT, region BIGINT, template BIGINT NOT NULL PRIMARY KEY, far_was INT, far_is INT, count_was INT, count_is INT, points_was INT, points_is INT, xp_was INT, xp_is INT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8;
+INSERT INTO wild_lairs_now VALUES
+@LAIRS@;
+UPDATE lair_attributes v JOIN attributes a ON a.id = v.attribute_id JOIN wild_lairs_now w ON w.template = v.lair_id
+  SET v.value = CASE a.name WHEN 'lair_min_city_distance' THEN w.far_is WHEN 'creature_health' THEN w.points_is ELSE w.xp_is END
+  WHERE a.name IN ('lair_min_city_distance', 'creature_health', 'creature_xp')
+    AND CAST(IF(v.value REGEXP '^[0-9]+([.][0-9]+)?$', v.value, '0') AS DECIMAL(12, 2)) = CASE a.name WHEN 'lair_min_city_distance' THEN w.far_was WHEN 'creature_health' THEN w.points_was ELSE w.xp_was END;
+UPDATE lairs l JOIN wild_lairs_now w ON w.lair = l.id AND w.region = l.creature_spawn_region SET l.count = w.count_is WHERE l.count = w.count_was;
+DROP TEMPORARY TABLE wild_lairs_now;
+
+-- Clones are as strong as the creatures of their level here, and those have the figures of 2004 now (docs/BIO_ENGINEER.md).
+INSERT INTO dna_levels (level, pools, damage, pool, hit) VALUES
+  (10, 100, 100, 900, 90), @LEVELS@
+  ON DUPLICATE KEY UPDATE pools = VALUES(pools), damage = VALUES(damage), pool = VALUES(pool), hit = VALUES(hit);
+INSERT INTO dna_creatures (kind, hardiness, fortitude, dexterity, endurance, intellect, cleverness, dependability, courage, fierceness, power,
+  kinetic, energy, blast, stun, elemental_heat, elemental_cold, elemental_acid, elemental_electrical, specials, armored, ranged, attack_1, attack_2) VALUES
+@DNA@
+  ON DUPLICATE KEY UPDATE hardiness = VALUES(hardiness), fortitude = VALUES(fortitude), dexterity = VALUES(dexterity), endurance = VALUES(endurance),
+    intellect = VALUES(intellect), cleverness = VALUES(cleverness), dependability = VALUES(dependability), courage = VALUES(courage),
+    fierceness = VALUES(fierceness), power = VALUES(power), kinetic = VALUES(kinetic), energy = VALUES(energy), blast = VALUES(blast), stun = VALUES(stun),
+    elemental_heat = VALUES(elemental_heat), elemental_cold = VALUES(elemental_cold), elemental_acid = VALUES(elemental_acid),
+    elemental_electrical = VALUES(elemental_electrical), specials = VALUES(specials), armored = VALUES(armored), ranged = VALUES(ranged),
+    attack_1 = VALUES(attack_1), attack_2 = VALUES(attack_2);

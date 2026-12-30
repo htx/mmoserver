@@ -98,6 +98,11 @@ constexpr uint32_t kServerOnlyMessages[] = {
     0x2F46E3A3,  // IsmGroupAlterMissions
     0x39360616,  // IsmGroupSay
 
+    // guilds
+    0x2A9E81B2,  // IsmGuildRequest
+    0x7A0FE237,  // IsmGuildChanged
+    0xF731BE0B,  // IsmGuildSay
+
     // staff and structures
     0x3F9D6D6E,  // IsmBroadcastPlanet
     0x8E41B5CB,  // IsmBroadcastGalaxy

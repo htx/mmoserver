@@ -41,7 +41,7 @@ Corellian Brandy after Thakitillo is refused (`combat_effects:already_affected`)
 | K-18 Rations, Parwan Nutricake | `burst_run_v1`, `burst_run_v2` | Burst Run at once, for so many percent less, and so many percent less rest |
 | Jaar | `wookiee_roar_v1` | Wookiees roar at once: everyone within 15 m they may fight is intimidated for 30 s, with a chance of 25 and so many percent |
 | Karkan Ribenes | `enhanced_regen_v1` | Trandoshans regenerate at once: 175 constitution and so many percent of it more, for 5 minutes |
-| Blap Biscuit, Felbar, Pastebread, Sweesonberry Rolls | `race_restriction` | for pets: refused |
+| Blap Biscuit, Felbar, Pastebread, Sweesonberry Rolls | `race_restriction` | for pets: refused to people, see `docs/PETS.md` |
 | Smuggler's Delight | `reduce_spice_downtime_eff` | the downer of the next spice is so many percent shorter (docs/SPICE.md) |
 | bread, melons, puffcake... | none | only for the taste. A bite fills 10, our own choice (migration 161) |
 | soypro, protato, sweet cake mix, bantha butter, alcohol | none | components: can be eaten, and fill nothing ("Soypro is a component, so it has 0 filling": Chef FAQ 3) |
@@ -143,5 +143,5 @@ to digest, no bleeding); at most 90% of anything taken away; the roar all around
 
 ## Not done
 
-Feeding pets, `/eat`, the innate commands themselves (`/regeneration`, `/wookieeRoar`...), eating
+`/eat`, the innate commands themselves (`/regeneration`, `/wookieeRoar`...), eating
 animations.

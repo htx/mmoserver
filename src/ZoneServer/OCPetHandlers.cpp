@@ -35,7 +35,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
 #include "UIManager.h"
-#include "VehicleController.h"
+#include "DroidObject.h"
+#include "PetManager.h"
 #include "VehicleControllerFactory.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -48,81 +49,45 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 void ObjectController::_handleMount(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    // The very idea with using ID's instead of object refs are that you can TEST them without using the object itself.
-    // And some parameter validation...
-    if (targetId == 0)
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    MountObject* vehicle = dynamic_cast<MountObject*>(gWorldManager->getObjectById(targetId));
+
+    if (PetObject* pet = dynamic_cast<PetObject*>(gWorldManager->getObjectById(targetId)))
     {
-        DLOG(INFO) << "ObjectController::_handleMount : Cannot find vehicle ID :(";
+        gPetManager->ride(player, pet);
         return;
     }
-
-    PlayerObject* player	= dynamic_cast<PlayerObject*>(mObject);
-
-    if (player && player->getMount() && (player->getParentId() == 0))
+    if (!player || !vehicle || player->getMount() != vehicle || player->getParentId())
     {
-        // Do we have a valid target?
-        if (!player->checkIfMounted())
-        {
-            // verify its player's mount
-            MountObject* pet	= dynamic_cast<MountObject*>(gWorldManager->getObjectById(targetId));
-            if (pet && (pet->owner() == player->getId()))
-            {
-                // get the mount Vehicle object by the id (Creature object id - 1 )
-
-                if(VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(pet->controller())))
-                {
-                    //The /mount command can work up to 32m on live
-                    if(glm::distance(vehicle->body()->mPosition, player->mPosition) <= 32)	{
-                        //change locomotion
-                        vehicle->MountPlayer();
-                    }	else {
-                        gMessageLib->SendSystemMessage(L"Your target is too far away to mount.", player);
-                    }
-                }
-                else
-                {
-                    DLOG(INFO) << "ObjectController::_handleMount : Cannot find vehicle";
-                }
-            }
-        } else {
-            gMessageLib->SendSystemMessage(L"You cannot mount this because you are already mounted.", player);
-        }
+        return;
+    }
+    if (player->checkIfMounted())
+    {
+        gMessageLib->SendSystemMessage(L"You cannot mount this because you are already mounted.", player);
+        return;
+    }
+    //The /mount command can work up to 32m on live
+    if (glm::distance(vehicle->mPosition, player->mPosition) > 32)
+    {
+        gMessageLib->SendSystemMessage(L"Your target is too far away to mount.", player);
+        return;
+    }
+    if (Carrier* carrier = player->getCarrier())
+    {
+        carrier->takeOn(player);
     }
 }
 
 //===============================================================================================
 
+// Off whatever he sits on, whatever else he has chosen.
 void ObjectController::_handleDismount(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-    // The very idea with using ID's instead of object refs are that you can TEST them without using the object itself.
-    // And some parameter validation...
-
-    PlayerObject*	player	= dynamic_cast<PlayerObject*>(mObject);
-
-    if (player && player->getMount() && (player->getParentId() == 0))
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
     {
         if (player->checkIfMounted())
         {
-            // verify its player's mount
-            MountObject* pet = NULL;
-            if (targetId == 0)
-            {
-                // No object targeted, assume the one we are riding.	- what else should we dismount ???
-                pet	= player->getMount();
-            }
-            else
-            {
-                pet = dynamic_cast<MountObject*>(gWorldManager->getObjectById(targetId));
-            }
-
-            if (pet && (pet->owner() == player->getId()))
-            {
-                // get the pets controller for a swoop its the vehicle
-                if(VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(pet->controller())))
-                {
-                    vehicle->DismountPlayer();
-                }
-            }
+            player->getOff();
         }
         else
         {
@@ -130,8 +95,6 @@ void ObjectController::_handleDismount(uint64 targetId,Message* message,ObjectCo
         }
     }
 }
-
-//===============================================================================================
 
 //===============================================================================================
 //
@@ -152,7 +115,59 @@ void ObjectController::_handleTellPet(uint64 targetId,Message* message,ObjectCon
 {
     if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
     {
-        gDroidManager->tellPet(player, targetId, parametersOf(message));
+        // One he has chosen hears it alone.
+        const std::string said = parametersOf(message);
+        CompanionObject* chosen = dynamic_cast<CompanionObject*>(gWorldManager->getObjectById(targetId));
+        const bool his = chosen && chosen->owner() == player->getId();
+        if(!his || dynamic_cast<DroidObject*>(chosen))
+        {
+            gDroidManager->tellPet(player, targetId, said);
+        }
+        if(!his || dynamic_cast<PetObject*>(chosen))
+        {
+            gPetManager->tellPet(player, targetId, said);
+        }
+    }
+}
+
+// The client's menu and /tame.
+void ObjectController::_handleTame(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gPetManager->tame(player, targetId);
+    }
+}
+
+void ObjectController::_handleEmboldenPets(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gPetManager->rally(player, false, cmdProperties->mHealthCost, cmdProperties->mActionCost, cmdProperties->mMindCost);
+    }
+}
+
+void ObjectController::_handleEnragePets(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gPetManager->rally(player, true, cmdProperties->mHealthCost, cmdProperties->mActionCost, cmdProperties->mMindCost);
+    }
+}
+
+void ObjectController::_handleGallop(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gPetManager->gallop(player);
+    }
+}
+
+void ObjectController::_handleGallopStop(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gPetManager->stopGallop(player);
     }
 }
 

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "MessageLib.h"
+#include "ZoneServer/GuildManager.h"
 
 #ifdef _MSC_VER
 #include <regex>  // NOLINT
@@ -677,6 +678,31 @@ void MessageLib::sendCombatAction(CreatureObject* attacker,Object* defender,uint
     _sendToInRange(mMessageFactory->EndMessage(),attacker,5);
 }
 
+void MessageLib::sendCombatAction(CreatureObject* attacker, const std::vector<std::pair<CreatureObject*, uint8> >& defenders, uint32 animation, uint64 weapon)
+{
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000001B);
+    mMessageFactory->addUint32(opCombatAction);
+    mMessageFactory->addUint64(attacker->getId());
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addUint32(animation);
+    mMessageFactory->addUint64(attacker->getId());
+    mMessageFactory->addUint64(weapon);
+    mMessageFactory->addUint8(attacker->states.getPosture());
+    mMessageFactory->addUint8(0);
+    mMessageFactory->addUint8(0);
+    mMessageFactory->addUint16(static_cast<uint16>(defenders.size()));
+    for (const auto& defender : defenders)
+    {
+        mMessageFactory->addUint64(defender.first->getId());
+        mMessageFactory->addUint8(defender.first->getCreoGroup() == CreoGroup_AttackableObject ? 0 : defender.first->states.getPosture());
+        mMessageFactory->addUint8(defender.second);
+        mMessageFactory->addUint8(0);
+    }
+    _sendToInRange(mMessageFactory->EndMessage(),attacker,5);
+}
+
 //======================================================================================================================
 //
 // draftslots response
@@ -1057,8 +1083,9 @@ bool MessageLib::sendCharacterMatchResults(const PlayerList* const matched_playe
         mMessageFactory->addString(region_name);
         mMessageFactory->addString(std::string(gWorldManager->getPlanetNameThis()));
 
-        // guild
-        mMessageFactory->addUint16(0);
+        // guild: the abbreviation
+        const common::Guild* guild = gGuildManager->guildOf(player->getId());
+        mMessageFactory->addString(guild ? guild->abbreviation : std::string());
 
         mMessageFactory->addString(player->getTitle());
     });

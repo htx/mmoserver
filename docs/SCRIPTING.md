@@ -128,7 +128,7 @@ that with the attribute `base_conversation` in its template (`non_persistent_npc
 
 ### Followers
 
-An NPC that follows a player: somebody he escorts, a droid, later pets. It walks where the
+An NPC that follows a player: somebody he escorts, a droid, a pet. It walks where the
 player has walked, so it gets through every door and round every rock that he got through and
 round; it never goes ahead.
 

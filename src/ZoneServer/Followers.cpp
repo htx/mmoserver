@@ -246,7 +246,7 @@ Followers& Followers::Instance()
     return instance;
 }
 
-void Followers::follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt, float behind)
+void Followers::follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt, float behind, float fastest, float beside)
 {
     if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(npc))
     {
@@ -256,6 +256,8 @@ void Followers::follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt, fl
     following.leader = playerId;
     following.arriveAt = arriveAt;
     following.behind = behind > 0.0f ? behind : kBeside;
+    following.fastest = fastest > 0.0f ? fastest : kFastest;
+    following.beside = beside;
     mFollowing[npc->getId()] = following;
     mWalking.erase(npc->getId());
 }
@@ -380,6 +382,13 @@ bool Followers::_process(CreatureObject* npc, Following& it)
     TrailPoint me = whereIs(npc);
     const TrailPoint him = whereIs(leader);
     const float straight = me.to(him);
+    if (it.beside > 0.0f && (straight > it.beside || (!it.trail.empty() && it.trail.length(me) > 2.0f * it.beside)))
+    {
+        it.trail.clear();
+        it.stuckSince = 0;
+        _moveTo(npc, him);
+        return true;
+    }
     if (it.lost)
     {
         if (straight > kFound || leader->checkIfMounted())
@@ -402,8 +411,8 @@ bool Followers::_process(CreatureObject* npc, Following& it)
 
     _shorten(me, it);
     float behind = it.trail.length(me);
-    if (straight > kLost || (behind > kTooFar && !_putForward(npc, leader, it, me, kBroughtTo, false)
-            && (behind > kLost || leader->checkIfMounted())))
+    if (it.beside <= 0.0f && (straight > kLost || (behind > kTooFar && !_putForward(npc, leader, it, me, kBroughtTo, false)
+            && (behind > kLost || leader->checkIfMounted()))))
     {
         it.lost = true;
         it.stuckSince = 0;
@@ -429,7 +438,7 @@ bool Followers::_process(CreatureObject* npc, Following& it)
     }
     else
     {
-        const float speed = std::min((behind - (fight ? kFromFight : it.behind)) / kPerSpeed, kFastest) * able;
+        const float speed = std::min((behind - (fight ? kFromFight : it.behind)) / kPerSpeed, it.fastest) * able;
         if (speed > kSlowest)
         {
             walks = it.trail.walk(&me, speed * seconds);

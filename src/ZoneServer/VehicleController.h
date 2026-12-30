@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include <cstdint>
 
+#include "Carrier.h"
 #include "IntangibleObject.h"
 #include "MountObject.h"
 
@@ -59,7 +60,7 @@ enum vehicle_types {
  * the game world though the player does interact with in the datapad via a
  * radial menu.
  */
-class VehicleController : public IntangibleObject {
+class VehicleController : public IntangibleObject, public Carrier {
     friend class VehicleControllerFactory;
 
 public:
@@ -166,20 +167,23 @@ public:
         return body_ != NULL;
     }
 
-    /// Calls the vehicle this controller maintains.
+    /// Calls the vehicle this controller maintains: it is there after a while, or its owner is told why not.
     void Call();
 
-    /// Stores the vehicle this controller maintains.
+    /// It is there now, beside its owner.
+    void Arrive();
+
+    /// Stores the vehicle this controller maintains, if its owner may do that now.
     void Store();
 
-    /// Mounts the owner onto the vehicle.
-    void MountPlayer();
-
-    /// Dismounts the owner off the vehicle.
-    void DismountPlayer();
+    virtual void takeOn(PlayerObject* rider);
+    virtual void letOff(PlayerObject* rider);
+    /// Into the datapad without asking: he leaves, dies, or goes where it can't go.
+    virtual void putAway();
 
     virtual void prepareCustomRadialMenu(CreatureObject* creature, uint8_t item_count);
     virtual void handleObjectMenuSelect(uint8_t message_type, Object* source_object);
+    virtual void ResetRadialMenu() { mRadialMenu.reset(); }
 
 private:
 

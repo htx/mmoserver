@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CreatureObject.h"
 #include "Ham.h"
 #include "ObjectController.h"
+#include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
 #include "MessageLib/MessageLib.h"
@@ -61,7 +62,10 @@ bool PVHam::validate(uint32 &reply1, uint32 &reply2, uint64 targetId, uint32 opc
                     // Say why, rather than the generic "current state".
                     if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
                     {
-                        gMessageLib->SendSystemMessage(L"You do not have enough health, action or mind to do that.", player);
+                        if (cmdProperties->mCmdCrc == opOCsampledna)
+                            gMessageLib->SendSystemMessage(::common::OutOfBand("bio_engineer", "harvest_dna_attrib_too_low"), player);
+                        else
+                            gMessageLib->SendSystemMessage(L"You do not have enough health, action or mind to do that.", player);
                     }
                     return false;
                 }

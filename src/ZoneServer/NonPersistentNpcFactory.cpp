@@ -238,6 +238,10 @@ Object* NonPersistentNpcFactory::_createNpc(const Request& request)
 
     NpcTemplates::addAttributes(npc, npcTemplate->attributes);
     npc->setQuestSign(npc->hasInternalAttribute("quest_sign"));
+    if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(npc))
+    {
+        creature->mIsBaby = request.baby;		// AttackableCreature::respawn makes it one
+    }
     return npc;
 }
 
@@ -507,7 +511,8 @@ void NonPersistentNpcFactory::requestNpcObject(ObjectFactoryCallback* ofCallback
         const glm::vec3& spawnPosition,
         const glm::quat&	spawnDirection,
         uint64 respawnDelay,
-        uint64 parentLairId)
+        uint64 parentLairId,
+        bool baby)
 {
     Request request = Request();
     request.callback		= ofCallback;
@@ -519,5 +524,6 @@ void NonPersistentNpcFactory::requestNpcObject(ObjectFactoryCallback* ofCallback
     request.spawnDirection	= spawnDirection;
     request.respawnDelay	= respawnDelay;
     request.parentLairId	= parentLairId;
+    request.baby			= baby;
     mRequests.push_back(request);
 }

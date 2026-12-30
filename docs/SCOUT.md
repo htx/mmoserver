@@ -136,6 +136,8 @@ Every scout who may loot a corpse harvests it once, also several of a group. `/h
   small predators. What is more counts, the guide's from half to one and a half times by the place (*ours*: what players measured were predators and roba).
   `harvest_by_level` in `scout_settings`: 0 takes the guide's alone, as the server did before, 1 the formula alone.
 
+**Milk and eggs** are for everybody: `docs/BIO_ENGINEER.md`, "Milk and eggs". The milk of a creature only while it doesn't notice one, so scouts and rangers get it.
+
 ## Foraging
 
 `/forage`: ten seconds without moving, 100 action. Chance: (square root of the skill) / 20 + 15%, half of it in and beside towns and structures. Bait or

@@ -48,6 +48,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 void ObjectController::_handleApplyPoison(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->apply(medic, common::LastingKind::Poison, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -57,6 +61,10 @@ void ObjectController::_handleApplyPoison(uint64 targetId,Message* message,Objec
 
 void ObjectController::_handleApplyDisease(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->apply(medic, common::LastingKind::Disease, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================

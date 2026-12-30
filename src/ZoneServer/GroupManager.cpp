@@ -431,6 +431,13 @@ int32 GroupManager::getLeaderSlopeMove(PlayerObject* player)
     return group ? group->getLeaderSlopeMove() : 0;
 }
 
+// "Lowers your chance of getting hit by melee/ranged attacks", of everybody in the group and the leader himself (a squad leader, 2004).
+int32 GroupManager::getLeaderDefense(PlayerObject* player, bool ranged)
+{
+    GroupObject* group = player->getGroupId() ? getGroupObject(player->getGroupId()) : NULL;
+    return group ? group->getLeaderDefense(ranged) : 0;
+}
+
 //=======================================================================================================================
 
 void GroupManager::skillsChanged(PlayerObject* player)
@@ -438,7 +445,8 @@ void GroupManager::skillsChanged(PlayerObject* player)
     GroupObject* group = player->getGroupId() ? getGroupObject(player->getGroupId()) : NULL;
     if(group && group->getLeader() == player->getId())
     {
-        _leaderKnown(group, player->getId(), player->getSkillModValue(SMod_group_burst_run), player->getSkillModValue(SMod_group_slope_move));
+        _leaderKnown(group, player->getId(), player->getSkillModValue(SMod_group_burst_run), player->getSkillModValue(SMod_group_slope_move),
+            player->getSkillModValue(SMod_group_melee_defense), player->getSkillModValue(SMod_group_ranged_defense));
     }
     player->refreshMovement();
 }
@@ -453,13 +461,14 @@ void GroupManager::_setLeader(GroupObject* group, uint64 leaderId)
     }
     if(PlayerObject* leader = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(leaderId)))
     {
-        _leaderKnown(group, leaderId, leader->getSkillModValue(SMod_group_burst_run), leader->getSkillModValue(SMod_group_slope_move));
+        _leaderKnown(group, leaderId, leader->getSkillModValue(SMod_group_burst_run), leader->getSkillModValue(SMod_group_slope_move),
+            leader->getSkillModValue(SMod_group_melee_defense), leader->getSkillModValue(SMod_group_ranged_defense));
         return;
     }
 
     // On another planet: what his skills give, from the database. Until it answers,
     // the old leader's don't count any more.
-    _leaderKnown(group, leaderId, 0, 0);
+    _leaderKnown(group, leaderId, 0, 0, 0, 0);
     const uint64 groupId = group->getId();
     const std::string db = std::string(mDatabase->galaxy()) + ".";
     // and what he wears and holds gives
@@ -469,10 +478,14 @@ void GroupManager::_setLeader(GroupObject* group, uint64 leaderId)
             + std::to_string(leaderId) + " AND a.name = '" + ::common::kModLine + mod + "')";
     };
     std::stringstream sql;
-    sql << "SELECT CAST(COALESCE(SUM(IF(m.skillmod_id = " << SMod_group_burst_run << ", m.value, 0)), 0) AS SIGNED),"
-        << " CAST(COALESCE(SUM(IF(m.skillmod_id = " << SMod_group_slope_move << ", m.value, 0)), 0) AS SIGNED), " << worn("group_burst_run") << ", "
-        << worn("group_slope_move")
-        << " FROM " << mDatabase->galaxy() << ".character_skills s JOIN " << mDatabase->galaxy() << ".skills_skillmods m ON m.skill_id = s.skill_id"
+    const char* separator = "SELECT ";
+    for(const uint32 mod : { SMod_group_burst_run, SMod_group_slope_move, SMod_group_melee_defense, SMod_group_ranged_defense })
+    {
+        sql << separator << "CAST(COALESCE(SUM(IF(m.skillmod_id = " << mod << ", m.value, 0)), 0) AS SIGNED) + "
+            << worn(gSkillManager->getSkillModById(mod).getAnsi());
+        separator = ", ";
+    }
+    sql << " FROM " << mDatabase->galaxy() << ".character_skills s JOIN " << mDatabase->galaxy() << ".skills_skillmods m ON m.skill_id = s.skill_id"
         << " WHERE s.character_id = " << leaderId;
     mDatabase->executeAsyncSql(sql, [this, groupId, leaderId] (DatabaseResult* result) {
         if(!result || !result->getResultSet() || !result->getResultSet()->next())
@@ -483,17 +496,17 @@ void GroupManager::_setLeader(GroupObject* group, uint64 leaderId)
         if(group && group->getLeader() == leaderId)
         {
             sql::ResultSet& row = *result->getResultSet();
-            _leaderKnown(group, leaderId, row.getInt(1) + row.getInt(3), row.getInt(2) + row.getInt(4));
+            _leaderKnown(group, leaderId, row.getInt(1), row.getInt(2), row.getInt(3), row.getInt(4));
         }
     });
 }
 
 //=======================================================================================================================
 
-void GroupManager::_leaderKnown(GroupObject* group, uint64 leaderId, int32 burstRun, int32 slopeMove)
+void GroupManager::_leaderKnown(GroupObject* group, uint64 leaderId, int32 burstRun, int32 slopeMove, int32 meleeDefense, int32 rangedDefense)
 {
     const bool same = group->getLeaderSlopeMove() == slopeMove;
-    group->setLeader(leaderId, burstRun, slopeMove);
+    group->setLeader(leaderId, burstRun, slopeMove, meleeDefense, rangedDefense);
     if(same)
     {
         return;

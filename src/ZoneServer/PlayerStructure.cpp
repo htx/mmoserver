@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "PlayerStructure.h"
+#include "GuildManager.h"
 #include "HouseObject.h"
 #include "StructureManager.h"
 #include "PlayerObject.h"
@@ -467,7 +468,10 @@ bool PlayerStructure::hasVendorRights(uint64 id)
 
 bool PlayerStructure::isBanned(uint64 id)
 {
-    return mOwner != id && std::find(mHousingBanList.begin(), mHousingBanList.end(), id) != mHousingBanList.end();
+    // by name, or with his guild (migration 349)
+    const uint64 guild = gGuildManager->guildIdOf(id);
+    return mOwner != id && (std::find(mHousingBanList.begin(), mHousingBanList.end(), id) != mHousingBanList.end()
+        || (guild && std::find(mHousingBanList.begin(), mHousingBanList.end(), guild) != mHousingBanList.end()));
 }
 
 //=============================================================================

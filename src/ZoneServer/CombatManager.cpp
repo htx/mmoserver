@@ -26,6 +26,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "CombatManager.h"
+#include "Inventory.h"
+#include "SmugglerManager.h"
+#include "ContainerManager.h"
 #include "NpcManager.h"
 #include "Faction.h"
 #include "LairObject.h"
@@ -47,7 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "StateManager.h"
 #include "Trade.h"
 #include "Weapon.h"
-#include "VehicleController.h"
+#include "PetManager.h"
 #include "WeaponLastingManager.h"
 #include "WorldManager.h"
 #include "WorldConfig.h"
@@ -58,6 +61,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MessageLib/MessageLib.h"
 
 #include "DatabaseManager/Database.h"
+#include "DatabaseManager/EachRow.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
@@ -79,6 +83,21 @@ namespace {
 int kDamageTypesQuery;
 // Marks the query for the weapons' certificates.
 int kCertificatesQuery;
+
+std::string weaponSkill(Weapon* weapon);
+bool isRanged(Weapon* weapon);
+
+// Beside the buff "rallied": what it adds, and a squad leader's /steadyaim.
+const char* const kSteadied = "steadied";
+const char* const kRallyDefense = "rally.defense";
+const char* const kRallyStates = "rally.states";
+// A smuggler who waits for a hit to feign death.
+const char* const kFeigning = "feigning";
+
+bool isSilentBuff(const std::string& name)
+{
+    return name == kSteadied || name == kRallyDefense || name == kRallyStates || name == kFeigning;
+}
 
 struct ModelDamageType
 {
@@ -108,6 +127,24 @@ CombatManager::CombatManager(Database* database) :
         "WHERE a.name = 'cat_wpn_damage.wpn_damage_type' AND d.attribute_value NOT IN ('', '-')",
         mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy());
     mDatabase->executeSqlAsync(this, &kCertificatesQuery, "SELECT item_type, skill_id FROM %s.weapon_certificates", mDatabase->galaxy());
+
+    eachRow(mDatabase, std::string("SELECT item_type, command, ideal_range, max_range, radius, uses, animation, spam, everybody FROM ") + mDatabase->galaxy()
+        + ".thrown_weapons", [this] (const sql::ResultSet& row) {
+        ThrownKind kind;
+        const std::string command = row.getString(2).c_str();
+        kind.command = command == "throwgrenade" ? opOCthrowgrenade : command == "fireheavyweapon" ? opOCfireheavyweapon : 0;
+        kind.idealRange = static_cast<float>(row.getDouble(3));
+        kind.maxRange = static_cast<float>(row.getDouble(4));
+        kind.radius = static_cast<float>(row.getDouble(5));
+        kind.uses = row.getInt(6);
+        kind.animation = row.getString(7).c_str();
+        kind.spam = row.getString(8).c_str();
+        kind.everybody = row.getInt(9) != 0;
+        mThrownKinds[row.getUInt(1)] = kind;
+    });
+    eachRow(mDatabase, std::string("SELECT name, value FROM ") + mDatabase->galaxy() + ".thrown_settings", [this] (const sql::ResultSet& row) {
+        mThrownSettings[row.getString(1).c_str()] = static_cast<float>(row.getDouble(2));
+    });
 
     // The rules come with the scripts (ZoneServer). Without them, attacks fall
     // back to the old fixed rules.
@@ -275,8 +312,8 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 		return false;
 	}
 
-	//Do not attack if we are incapped or already dead or mounted.
-	if (attacker->isIncapacitated() || attacker->isDead() || playerAttacker->checkIfMounted())
+	//Do not attack if we are incapped or already dead, or sit where nobody can fight.
+	if (attacker->isIncapacitated() || attacker->isDead() || !playerAttacker || !gPetManager->mayFight(playerAttacker, true))
 	{
 		return false;
 	}
@@ -284,12 +321,6 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 	// make sure we got both objects
 	if (playerAttacker && defender)
 	{
-		//Do not attack if we are mounted
-		if(playerAttacker->checkIfMounted())
-		{
-			return false;
-		}
-
 		// A player target: a duel, or both Special Forces on opposing sides.
 		if (PlayerObject* defenderPlayer = dynamic_cast<PlayerObject*>(defender))
 		{
@@ -434,7 +465,7 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
         return(false);
     }
 
-    if (!defender)
+    if (!defender || isUsedUp(weapon))
     {
         return fail(3, 0);
     }
@@ -448,6 +479,13 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
     if (attacker->isDead())
     {
         return fail(1, 20);
+    }
+
+    // From the saddle only plain attacks, from a vehicle none.
+    PlayerObject* rider = dynamic_cast<PlayerObject*>(attacker);
+    if (rider && !gPetManager->mayFight(rider, cmdProperties->mCmdCrc == 0xa8fef90a))
+    {
+        return fail(kRefused, 0);
     }
 
     // Surprise Shot works from cover only: its description in the client says so,
@@ -470,9 +508,21 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
         return fail(kRefused, 0);
     }
 
+    // The acid rifle's own, which the command table can't tell from other rifles.
+    const uint32 special = cmdProperties->mCmdCrc;
+    if (player && (special == opOCfireacidsingle1 || special == opOCfireacidsingle2 || special == opOCfireacidcone1 || special == opOCfireacidcone2)
+            && weaponSkill(weapon) != "heavy_rifle_acid")
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("cbt_spam", "no_ability"), player);
+        return fail(kRefused, 0);
+    }
+
     // if we are out of range, skip this attack: the client tells the player
-    // (cmd_err target_range_prose) from the queue's status.
-    if (!mRules.inRange(buildWeapon(weapon), betweenBodies(attacker, defender)))
+    // (cmd_err target_range_prose) from the queue's status. Some specials of ranged weapons don't reach as far as the weapon
+    // (command_table.maxrangetotarget): those of the flamethrower "can only be used 16m or closer" (a commando's guide, 2004).
+    const float reach = isRanged(weapon) ? cmdProperties->mMaxRangeToTarget : 0;
+    const float away = betweenBodies(attacker, defender);
+    if (!mRules.inRange(buildWeapon(weapon), away) || (reach > 0 && away > reach))
     {
         return fail(4, 0);
     }
@@ -712,7 +762,9 @@ float CombatManager::betweenBodies(const CreatureObject* one, const CreatureObje
 uint32 CombatManager::experienceType(Weapon* weapon)
 {
     const std::string skill = weaponSkill(weapon);
-    if (skill.compare(0, 6, "heavy_") == 0)
+    // The launcher pistol "initially gave pistol experience, instead of hw weapon experience ... This was fixed about a month or so after
+    // launch" (History of the Commando profession, 2004).
+    if (skill.compare(0, 6, "heavy_") == 0 || weapon->getItemType() == ItemType_Launcher_Pistol)
     {
         return XpType_combat_rangedspecialize_heavy;
     }
@@ -819,6 +871,29 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
     {
         side.skillMods[gSkillManager->getSkillModById(it->first).getAnsi()] = it->second;
     }
+    // What the leader of his group adds, wherever that one is, and a squad leader's orders.
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
+    {
+        side.skillMods["melee_defense"] += gGroupManager->getLeaderDefense(player, false);
+        side.skillMods["ranged_defense"] += gGroupManager->getLeaderDefense(player, true);
+    }
+    if (const int accuracy = static_cast<int>(_buff(creature->getId(), kSteadied) + _buff(creature->getId(), "rallied")))
+    {
+        side.skillMods["melee_accuracy"] += accuracy;
+        side.skillMods["ranged_accuracy"] += accuracy;
+    }
+    if (const int defense = static_cast<int>(_buff(creature->getId(), kRallyDefense)))
+    {
+        side.skillMods["melee_defense"] += defense;
+        side.skillMods["ranged_defense"] += defense;
+    }
+    if (const int states = static_cast<int>(_buff(creature->getId(), kRallyStates)))
+    {
+        for (const char* mod : { "dizzy_defense", "stun_defense", "blind_defense", "intimidate_defense", "knockdown_defense", "posture_change_down_defense" })
+        {
+            side.skillMods[mod] += states;
+        }
+    }
     // Traps that took hold: a buff for each kind of defence, "trap_melee_def_1:melee_defense".
     for (const TimedBuff& buff : mBuffs)
     {
@@ -881,6 +956,11 @@ CombatWeapon CombatManager::buildWeapon(Weapon* weapon)
     // Ranges in metres: internal attributes, migration 007.
     w.midRange = internalNumberAttribute(weapon, "combat_range_mid", 0);
     w.maxRange = internalNumberAttribute(weapon, "combat_range_max", 0);
+    if (const ThrownKind* kind = thrownKind(weapon))
+    {
+        w.midRange = w.midRange > 0 ? w.midRange : kind->idealRange;
+        w.maxRange = w.maxRange > 0 ? w.maxRange : kind->maxRange;
+    }
     if (weapon->hasAttribute("wpn_armor_pierce_rating"))
     {
         w.armorPiercing = common::ArmorLevel(weapon->getAttribute<std::string>("wpn_armor_pierce_rating"));
@@ -993,6 +1073,7 @@ const StateBuff kStateBuffs[] = {
     { "berserk", CreatureState_Berserk, "no_berserk" },
     { "aiming", CreatureState_Aiming, NULL },
     { "tumbling", CreatureState_Tumbling, "no_tumbling" },
+    { "rallied", CreatureState_Rallied, "no_rally" },
 };
 
 const StateBuff* stateBuff(const std::string& name)
@@ -1176,9 +1257,11 @@ void CombatManager::applyDamage(CreatureObject* defender, const CombatOutcome& o
             gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "mitigate_damage", 0, 0, 0, outcome.mitigated), player, true);
         }
     }
+    PlayerObject* feigning = _buff(defender->getId(), kFeigning) > 0 && outcome.damage > 0 ? dynamic_cast<PlayerObject*>(defender) : nullptr;
     if (outcome.bodyHits.empty())
     {
         applyDamage(defender, outcome.pool, outcome.damage, playerId, xpType);
+        _feigns(feigning, outcome.damage);
         return;
     }
     MainPools pools = {};
@@ -1189,6 +1272,16 @@ void CombatManager::applyDamage(CreatureObject* defender, const CombatOutcome& o
         pools[2] += hit.mind;
     }
     _damagePools(defender, pools, playerId, xpType);
+    _feigns(feigning, outcome.damage);
+}
+
+void CombatManager::_feigns(PlayerObject* player, int32 damage)
+{
+    if (player)
+    {
+        _dropBuff(player->getId(), kFeigning);
+        gSmugglerManager->wasHit(player, damage);
+    }
 }
 
 void CombatManager::applyDamage(CreatureObject* defender, const std::string& pool, int32 damage, uint64 playerId, uint32 xpType)
@@ -1204,7 +1297,7 @@ void CombatManager::_damagePools(CreatureObject* defender, MainPools damage, uin
     {
         return;
     }
-    if (playerId)
+    if (playerId > common::DamageShares::kCompanions)
     {
         defender->setLastHitBy(playerId);
     }
@@ -1637,6 +1730,24 @@ void CombatManager::timeState(uint64 creatureId, uint64 state, uint64 durationMs
     mTimedStates.Set(creatureId, state, Anh_Utils::Clock::getSingleton()->getLocalTime() + durationMs);
 }
 
+void CombatManager::endState(CreatureObject* creature, CreatureState state)
+{
+    mTimedStates.End(creature->getId(), state);
+    if (!creature->states.checkState(state))
+    {
+        return;
+    }
+    gStateManager.removeActionState(creature, state);
+    LOG(INFO) << "State " << state << " on " << creature->getId() << " taken away";
+    for (const TimedState& timed : kTimedStates)
+    {
+        if (timed.state == state)
+        {
+            showState(creature, timed, false);
+        }
+    }
+}
+
 void CombatManager::endDelay(uint64 creatureId)
 {
     mTimedStates.End(creatureId, kDelayed);
@@ -1646,7 +1757,7 @@ void CombatManager::statesCleared(uint64 creatureId)
 {
     mTimedStates.Drop(creatureId);
     mBuffs.erase(std::remove_if(mBuffs.begin(), mBuffs.end(),
-        [creatureId] (const TimedBuff& buff) { return buff.creatureId == creatureId && (stateBuff(buff.name) || isTrapBuff(buff.name)); }), mBuffs.end());
+        [creatureId] (const TimedBuff& buff) { return buff.creatureId == creatureId && (stateBuff(buff.name) || isTrapBuff(buff.name) || isSilentBuff(buff.name)); }), mBuffs.end());
     mCoverSpots.erase(creatureId);
 }
 
@@ -1700,10 +1811,27 @@ void CombatManager::flatCosts(CreatureObject* creature, const ObjectControllerCm
     }
 }
 
+bool CombatManager::payOrder(CreatureObject* creature, int32 health, int32 action, int32 mind)
+{
+    CombatAttack attack;
+    attack.attacker = buildSide(creature);
+    attack.healthCost = static_cast<float>(health);
+    attack.actionCost = static_cast<float>(action);
+    attack.mindCost = static_cast<float>(mind);
+    int less[3] = { health, action, mind };
+    mRules.costs(attack, less[0], less[1], less[2]);
+    return _pay(creature, less[0], less[1], less[2]);
+}
+
 bool CombatManager::_payFlatCosts(CreatureObject* creature, ObjectControllerCmdProperties* cmdProperties)
 {
     int32 health = 0, action = 0, mind = 0;
     flatCosts(creature, cmdProperties, health, action, mind);
+    return _pay(creature, health, action, mind);
+}
+
+bool CombatManager::_pay(CreatureObject* creature, int32 health, int32 action, int32 mind)
+{
     Ham* ham = creature->getHam();
     if (!ham->checkMainPools(health, action, mind))
     {
@@ -1831,6 +1959,37 @@ float CombatManager::_buff(uint64 creatureId, const std::string& name) const
         }
     }
     return 0;
+}
+
+void CombatManager::awaitHit(CreatureObject* creature, float seconds)
+{
+    _setBuff(creature->getId(), kFeigning, 1, seconds);
+}
+
+void CombatManager::takeMore(CreatureObject* creature, int32 damage)
+{
+    if (damage > 0)
+    {
+        _damagePools(creature, MainPools{ { damage / 3, damage / 3, damage - damage / 3 * 2 } }, 0, 0);
+    }
+}
+
+void CombatManager::steady(CreatureObject* creature, float accuracy, float seconds)
+{
+    _setBuff(creature->getId(), kSteadied, accuracy, seconds);
+    flyText(creature, "go_steady", true);
+}
+
+void CombatManager::rally(CreatureObject* creature, const ::common::PetSettings& numbers)
+{
+    const float seconds = static_cast<float>(numbers["rally_seconds"]);
+    gStateManager.setCurrentActionState(creature, CreatureState_Rallied);
+    _setBuff(creature->getId(), "rallied", static_cast<float>(numbers["rally_accuracy"]), seconds);
+    _setBuff(creature->getId(), kRallyDefense, static_cast<float>(numbers["rally_defense"]), seconds);
+    _setBuff(creature->getId(), kRallyStates, static_cast<float>(numbers["rally_states"]), seconds);
+    flyText(creature, "go_rally", true);
+    gMessageLib->sendPlayClientEffectObjectMessage("clienteffect/combat_special_defender_rally.cef", "", creature);
+    LOG(INFO) << "Rallied: " << creature->getId() << " for " << seconds << " s";
 }
 
 bool CombatManager::handleAim(PlayerObject* player, uint64 targetId, ObjectControllerCmdProperties* cmdProperties, uint64* delayMs)
@@ -1973,6 +2132,7 @@ bool CombatManager::handleTumble(PlayerObject* player, uint64 targetId, uint32 p
 
 void CombatManager::playerMoved(PlayerObject* player)
 {
+    gSmugglerManager->moved(player);
     if (!player->states.checkState(CreatureState_Cover) || player->verifyAbility(BString("sneak").getCrc()))
     {
         return;
@@ -2021,6 +2181,8 @@ void CombatManager::_leaveCover(CreatureObject* creature)
 
 void CombatManager::_endAim(CreatureObject* attacker, Weapon* weapon)
 {
+    // "Steady Aim lasts just one combat round" (swganh wiki), with any weapon
+    _dropBuff(attacker->getId(), kSteadied);
     if (attacker->states.checkState(CreatureState_Aiming) && isRanged(weapon))
     {
         _dropBuff(attacker->getId(), "aiming");
@@ -2138,7 +2300,8 @@ CombatAttack CombatManager::_buildAttack(CreatureObject* attacker, CreatureObjec
 
 	// A special (anything but the default attack, 0xa8fef90a): its to-hit
 	// modifier, costs and effects (command_table, migration 010).
-	attack.special = cmdProperties->mCmdCrc != 0xa8fef90a;
+	// A volley is a default attack as well.
+	attack.special = cmdProperties->mCmdCrc != opOCattack && cmdProperties->mCmdCrc != opOCvolleyfireattack;
 	attack.accuracyBonus = static_cast<float>(cmdProperties->mAccuracyBonus);
 	attack.healthCostMultiplier = cmdProperties->mHealthCostMultiplier;
 	attack.actionCostMultiplier = cmdProperties->mActionCostMultiplier;
@@ -2220,6 +2383,11 @@ bool CombatManager::_payCosts(CreatureObject* attacker, const CombatAttack& atta
 	if (action) ham->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, -action);
 	if (mind) ham->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, -mind);
 	return true;
+}
+
+bool CombatManager::beginFight(CreatureObject* player, CreatureObject* target)
+{
+    return target && _verifyCombatState(player, target->getId());
 }
 
 bool CombatManager::_canFight(CreatureObject* attacker, CreatureObject* target)
@@ -2333,7 +2501,7 @@ bool CombatManager::_takePosture(CreatureObject* creature, uint32 posture)
     return true;
 }
 
-uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* defender,ObjectControllerCmdProperties *cmdProperties,Weapon* weapon, uint64* delayMs, bool secondary)
+uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* defender,ObjectControllerCmdProperties *cmdProperties,Weapon* weapon, uint64* delayMs, bool secondary, ShownAttack* shown)
 {
 	int32	multipliedDamage		= 0;
 	BString	combatSpam				= "melee";
@@ -2453,7 +2621,11 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 
 
     // animations; default attack(s)
-    if(cmdProperties->mCmdCrc == 0xa8fef90a)
+    if(shown)
+    {
+        shown->hits.push_back(std::make_pair(defender, static_cast<uint8>(defense)));
+    }
+    else if(cmdProperties->mCmdCrc == opOCattack || cmdProperties->mCmdCrc == opOCvolleyfireattack)
     {
         gMessageLib->sendCombatAction(attacker,defender,getDefaultAttackAnimation(weapon, defender, outcome),0,0,defense);
     }
@@ -2468,7 +2640,11 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 
     // fly text and combat spam
     // default attack
-    if(cmdProperties->mCmdCrc == 0xa8fef90a)
+    if(shown)
+    {
+        combatSpam = shown->spam.c_str();
+    }
+    else if(cmdProperties->mCmdCrc == opOCattack)
     {
         combatSpam = getDefaultSpam(weapon->getGroup());
     }
@@ -2483,6 +2659,173 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
     tellOutcome(attacker, defender, outcome, combatSpam);
 
     return(0);
+}
+
+//======================================================================================================================
+//
+// Grenades and the disposable heavy weapons (docs/COMBAT.md, "Grenades and heavy weapons"). They stay in the inventory: what is held doesn't
+// matter. "Traps, Grenades and Heavy Weapons in nested containers will now function correctly" (notes, 29 June 2004).
+//
+
+const ThrownKind* CombatManager::thrownKind(const Weapon* weapon) const
+{
+    const auto kind = mThrownKinds.find(const_cast<Weapon*>(weapon)->getItemType());
+    return kind != mThrownKinds.end() ? &kind->second : nullptr;
+}
+
+float CombatManager::_setting(const char* name) const
+{
+    const auto value = mThrownSettings.find(name);
+    return value != mThrownSettings.end() ? value->second : 0;
+}
+
+namespace {
+int32 usesLeft(const Weapon* weapon, const ThrownKind& kind)
+{
+    Weapon* item = const_cast<Weapon*>(weapon);
+    return item->hasAttribute("counter_uses_remaining") ? static_cast<int32>(numberAttribute(item, "counter_uses_remaining", 0)) : kind.uses;
+}
+}
+
+bool CombatManager::_mayUse(PlayerObject* player, Weapon* weapon, uint32 command)
+{
+    const ThrownKind* kind = weapon ? thrownKind(weapon) : nullptr;
+    if (!kind || kind->command != command || !CraftingSession::isCarried(player, weapon) || player->getTrade()->isOffered(weapon) || usesLeft(weapon, *kind) <= 0
+            || player->isIncapacitated() || player->isDead() || player->checkIfMounted())
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "wrong_state"), player);
+        return false;
+    }
+    // "none of these can be used indoors", "All of our Heavy AP weapons are outdoors only" (commandos, 2004)
+    if (player->getParentId() && _setting("outdoors_only") > 0)
+    {
+        gMessageLib->SendSystemMessage(L"You can't use that inside a building.", player);
+        return false;
+    }
+    // "They put the Commando in a very vulnerable position when they must stop motion to use them" (their list of issues, 2004)
+    const uint64 kSpeedIsOld = 3000;
+    if (command == opOCfireheavyweapon && _setting("heavy_stands_still") > 0 && player->getCurrentSpeed() > 0
+            && Anh_Utils::Clock::getSingleton()->getLocalTime() - player->getSpeedTime() < kSpeedIsOld)
+    {
+        gMessageLib->SendSystemMessage(L"You have to stand still to fire that.", player);
+        return false;
+    }
+    return true;
+}
+
+bool CombatManager::handleThrown(PlayerObject* player, uint64 targetId, uint64 weaponId, ObjectControllerCmdProperties* cmdProperties, uint64* delayMs)
+{
+    const uint32 command = cmdProperties->mCmdCrc;
+    Weapon* weapon = dynamic_cast<Weapon*>(gWorldManager->getObjectById(weaponId));
+    Inventory* inventory = player->getInventory();
+    for (uint64 id : weaponId || !inventory ? ObjectIDList() : *inventory->getObjects())
+    {
+        Weapon* one = dynamic_cast<Weapon*>(gWorldManager->getObjectById(id));
+        const ThrownKind* kind = one ? thrownKind(one) : nullptr;
+        if (kind && kind->command == command && isCertified(player, one) && !player->getTrade()->isOffered(one))
+        {
+            weapon = one;
+            break;
+        }
+    }
+    if (!_mayUse(player, weapon, command))
+    {
+        return false;
+    }
+    CreatureObject* target = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId ? targetId : player->getCombatTargetId()));
+    if (!_canFight(player, target))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", target && target->isDead() ? "target_already_dead" : "target_not_attackable"), player);
+        return false;
+    }
+    const float distance = betweenBodies(player, target);
+    if (!mRules.inRange(buildWeapon(weapon), distance))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "target_out_of_range"), player);
+        return false;
+    }
+    if (!_seesTarget(player, target, cmdProperties) || !_verifyCombatState(player, target->getId()))
+    {
+        return false;
+    }
+
+    const ThrownKind& kind = *thrownKind(weapon);
+    ShownAttack shown;
+    shown.spam = kind.spam;
+    // whoever is around the target is found before anybody falls
+    std::vector<uint64> around;
+    if (kind.radius > 0)
+    {
+        ObjectSet near;
+        gSpatialIndexManager->getObjectsInRange(target, &near, ObjType_Creature | ObjType_NPC | ObjType_Player, kind.radius, true);
+        for (Object* object : near)
+        {
+            CreatureObject* other = dynamic_cast<CreatureObject*>(object);
+            if (other && other != target && other != player && _canFight(player, other) && Sight::canSee(target, other)
+                    && glm::distance(target->getWorldPosition(), other->getWorldPosition()) <= kind.radius)
+            {
+                around.push_back(other->getId());
+            }
+        }
+    }
+    const glm::vec3 place = target->getWorldPosition();
+    if (_executeAttack(player, target, cmdProperties, weapon, delayMs, false, &shown) == kNotPaid)
+    {
+        return false;
+    }
+    for (uint64 id : around)
+    {
+        CreatureObject* other = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(id));
+        if (other && _canFight(player, other) && _verifyCombatState(player, id))
+        {
+            _executeAttack(player, other, cmdProperties, weapon, 0, true, &shown);
+        }
+    }
+    const std::string animation = command == opOCthrowgrenade ? std::string("throw_grenade_") + throwName(distance) + "_" + kind.animation : kind.animation;
+    gMessageLib->sendCombatAction(player, shown.hits, BString(animation.c_str()).getCrc(), command == opOCfireheavyweapon ? weapon->getId() : 0);
+    LOG(INFO) << "Thrown: " << player->getId() << " uses " << weapon->getId() << " (" << animation << ") on " << shown.hits.size() << " at " << distance << " m";
+
+    if (command == opOCthrowgrenade && _setting("grenade_hurts_thrower") > 0 && glm::distance(player->getWorldPosition(), place) <= kind.radius)
+    {
+        _hurtThrower(player, weapon, cmdProperties);
+    }
+    _endAim(player, weapon);
+    _useUp(player, weapon, usesLeft(weapon, kind) - 1);
+    return true;
+}
+
+// "Grenades damage the user if caught in the blast radius" (the commandos' list of issues, 2004); "incapped myself with my own grenade" was
+// "working as intended".
+void CombatManager::_hurtThrower(PlayerObject* player, Weapon* weapon, ObjectControllerCmdProperties* cmdProperties)
+{
+    CombatAttack attack = _buildAttack(player, player, cmdProperties, weapon);
+    // no other player's grenade
+    attack.attacker.kind = "creature";
+    const CombatOutcome outcome = mRules.attack(attack);
+    if (outcome.ok && outcome.hit && doesDamage(defenseOf(outcome)))
+    {
+        LOG(INFO) << "Thrown: " << player->getId() << " stands in his own blast, " << outcome.damage;
+        applyDamage(player, outcome);
+        gMessageLib->SendSystemMessage(L"You are caught in the blast of your own grenade for " + std::to_wstring(outcome.damage) + L" points of damage.", player);
+    }
+}
+
+void CombatManager::_useUp(PlayerObject* player, Weapon* weapon, int32 left)
+{
+    if (left <= 0)
+    {
+        gContainerManager->deleteObject(weapon, gWorldManager->getObjectById(weapon->getParentId()));
+        return;
+    }
+    if (weapon->hasAttribute("counter_uses_remaining"))
+    {
+        weapon->setAttributeIncDB("counter_uses_remaining", std::to_string(left));
+    }
+    else
+    {
+        weapon->addAttributeIncDB("counter_uses_remaining", std::to_string(left));
+    }
+    gMessageLib->sendUpdateUses(weapon, player);
 }
 
 //======================================================================================================================
@@ -2644,14 +2987,9 @@ uint64 CombatManager::_effectRest()
 
 void CombatManager::_dismount(CreatureObject* creature)
 {
-	PlayerObject* player = dynamic_cast<PlayerObject*>(creature);
-	if (!player || !player->checkIfMounted() || !player->getMount())
+	if (PlayerObject* player = dynamic_cast<PlayerObject*>(creature))
 	{
-		return;
-	}
-	if (VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(player->getMount()->controller())))
-	{
-		vehicle->DismountPlayer();
+		player->getOff();
 	}
 }
 
@@ -2838,15 +3176,8 @@ bool CombatManager::_expireStates(uint64 callTime, void* ref)
 		}
 		else if (creature && expired.state < kDelayed && creature->states.checkState(static_cast<CreatureState>(expired.state)))
 		{
-			gStateManager.removeActionState(creature, static_cast<CreatureState>(expired.state));
 			LOG(INFO) << "State " << expired.state << " on " << expired.creatureId << " ended";
-			for (const TimedState& timed : kTimedStates)
-			{
-				if (timed.state == expired.state)
-				{
-					showState(creature, timed, false);
-				}
-			}
+			endState(creature, static_cast<CreatureState>(expired.state));
 		}
 	}
 
@@ -2869,7 +3200,7 @@ bool CombatManager::_expireStates(uint64 callTime, void* ref)
 				gMessageLib->sendFlyText(creature, "trap", mBuffs[i].name.substr(strlen(kTrapBuff)) + "_off", 255, 255, 255);
 			}
 		}
-		else if (creature)
+		else if (creature && !isSilentBuff(mBuffs[i].name))
 		{
 			const StateBuff* ended = stateBuff(mBuffs[i].name);
 			if (ended && creature->states.checkState(ended->state))

@@ -26,29 +26,22 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ObjectController.h"
-#include "ObjectControllerOpcodes.h"
+
 #include "ObjectControllerCommandMap.h"
-#include "MessageLib/MessageLib.h"
+#include "PlayerObject.h"
+#include "SmugglerManager.h"
 
-#include "DatabaseManager/Database.h"
-#include "DatabaseManager/DataBinding.h"
-#include "DatabaseManager/DatabaseResult.h"
-#include "NetworkManager/MessageFactory.h"
-#include "NetworkManager/Message.h"
-
-
-
-//=============================================================================================================================
+//=============================================================================
 //
-// feigndeath
+// feigndeath (docs/SMUGGLER.md)
 //
 
 void ObjectController::_handleFeignDeath(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(mObject);
+    // What wasn't tried takes no time.
+    if(player && !gSmugglerManager->feign(player, cmdProperties))
+    {
+        mCommandDelay = 1;
+    }
 }
-
-//=============================================================================================================================
-
-
-
-

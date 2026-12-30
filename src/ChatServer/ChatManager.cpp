@@ -57,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ChatServer/ChatAvatarId.h"
 #include "ChatServer/ChatMessageLib.h"
 #include "ChatServer/ChatOpcodes.h"
+#include "ChatServer/GuildManager.h"
 #include "ChatServer/GroupManager.h"
 #include "ChatServer/GroupObject.h"
 #include "ChatServer/Mail.h"
@@ -242,15 +243,24 @@ void ChatManager::_destroyDatabindings()
 
 //======================================================================================================================
 
-void ChatManager::registerChannel(Channel* channel)
+void ChatManager::registerChannel(Channel* channel, bool by_name)
 {
     mChannelMap.insert(std::make_pair(channel->getId(),channel));
+    if (by_name)
+    {
+        mChannelNameMap[channel->getName().getCrc()] = channel;
+    }
 }
 
 //======================================================================================================================
 
 void ChatManager::unregisterChannel(Channel* channel)
 {
+    ChannelNameMap::iterator named = mChannelNameMap.find(channel->getName().getCrc());
+    if (named != mChannelNameMap.end() && (*named).second == channel)
+    {
+        mChannelNameMap.erase(named);
+    }
     ChannelMap::iterator it = mChannelMap.find(channel->getId());
 
     if(it !=  mChannelMap.end())
@@ -965,6 +975,8 @@ void ChatManager::_processClusterClientDisconnect(Message* message,DispatchClien
         }
     }
 
+    gGuildManager->playerGone(player);
+
     // Remove us from planet channel
     Channel* channel = getChannelById(player->getPlanetId() + 23);
     if (channel != NULL)
@@ -1066,6 +1078,8 @@ void ChatManager::_processWhenLoaded(Message* message,DispatchClient* client)
                 channel->addUser(avatar);
                 gChatMessageLib->sendChatOnEnteredRoom(client, avatar, channel, 0);
             }
+
+            gGuildManager->playerReady(player);
 
             PlayerAccountMap::iterator accIt = mPlayerAccountMap.find(client->getAccountId());
             if (accIt != mPlayerAccountMap.end())
@@ -1330,11 +1344,6 @@ void ChatManager::_processDestroyRoom(Message* message,DispatchClient* client)
     }
     ChatManager::unregisterChannel(channel);
 
-    ChannelNameMap::iterator nameIter = mChannelNameMap.find(channel->getName().getCrc());
-    {
-        mChannelNameMap.erase(nameIter);
-    }
-
     // ChatMessageLib->sendChatQueryRoomResults(client, channel, 0);
     delete(channel);
 
@@ -1500,7 +1509,7 @@ void ChatManager::_processEnterRoomById(Message* message,DispatchClient* client)
 
     if (channel->isPrivate())
     {
-        if (channel->isInvited(avatar->getLoweredName()))
+        if (channel->isInvited(avatar->getLoweredName()) || gGuildManager->mayEnter(player, roomId))
         {
             DLOG(INFO) << "Channel was private";
         }
@@ -1516,6 +1525,11 @@ void ChatManager::_processEnterRoomById(Message* message,DispatchClient* client)
     channel->addUser(avatar);
     gChatMessageLib->sendChatOnEnteredRoom(client, avatar, channel, requestId);
 
+    // who belongs into a guild's room is known without that
+    if (gGuildManager->isGuildRoom(roomId))
+    {
+        return;
+    }
     mDatabase->executeProcedureAsync(NULL, NULL, "CALL %s.sp_ChatRoomUserAdd(%" PRIu64 ", %u);", mDatabase->galaxy(),  player->getCharId(), channel->getId());
     
 }
@@ -1547,6 +1561,12 @@ void ChatManager::_processSendToRoom(Message* message,DispatchClient* client)
     {
         DLOG(INFO) << "No channel with id " << channelId;
         gChatMessageLib->sendChatOnSendRoomMessage(client, 1, requestId);	// Error code 1 will give the default error message.
+        return;
+    }
+    // Room numbers can be guessed: nobody speaks in a guild's room who isn't in it.
+    if (gGuildManager->isGuildRoom(channelId) && !channel->findUser(player))
+    {
+        gChatMessageLib->sendChatOnSendRoomMessage(client, 1, requestId);
         return;
     }
 
@@ -2022,6 +2042,16 @@ void ChatManager::_processRemoveAvatarFromRoom(Message* message,DispatchClient* 
     playerName.toLower();
     uint32 errorCode = 0;
     ChatAvatarId* avatar = channel->findUser(playerName);
+    if (gGuildManager->isGuildRoom(channel->getId()))
+    {
+        // only oneself; who is no member any more is put out by the guild
+        Player* leaver = getPlayerByAccId(client->getAccountId());
+        if (avatar != NULL && avatar->getPlayer() == leaver)
+        {
+            gGuildManager->leaveRoom(leaver);
+        }
+        return;
+    }
     if (avatar == NULL)
     {
         // User not in room.
@@ -2412,6 +2442,21 @@ void ChatManager::_processPersistentMessageToServer(Message* message,DispatchCli
     message->getStringAnsi(targetName);
     targetName.toLower();
 
+    // To the whole guild: "guild" can't be a character's name (name_reserved). Reconstructed: the client has words for the permission, not for how it is used.
+    if (strcmp(targetName.getAnsi(), "guild") == 0)
+    {
+        const bool sent = gGuildManager->mayMailGuild(sender);
+        if (sent)
+        {
+            gGuildManager->mailGuild(sender, msgSubject, msgText, attachmentData);
+        }
+        gMessageFactory->StartMessage();
+        gMessageFactory->addUint32(opChatOnSendPersistentMessage);
+        gMessageFactory->addUint32(sent ? 0 : 4);
+        gMessageFactory->addUint32(mailId);
+        client->SendChannelA(gMessageFactory->EndMessage(), client->getAccountId(), CR_Client, 3);
+        return;
+    }
 
     receiver = getPlayerByName(targetName);
 

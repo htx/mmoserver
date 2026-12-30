@@ -34,6 +34,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "FactionManager.h"
 #include "NPC_Enums.h"
 #include "PlayerObject.h"
+#include "SmugglerManager.h"
+#include "MessageLib/MessageLib.h"
 
 #include "Common/FactionRules.h"
 
@@ -67,7 +69,11 @@ enum RecruiterPage
     Page_NotMember = 23,             // not_member: only for covert and overt
     Page_Categories = 24,            // show_item_categories
     Page_ShowItems = 25,             // show_items (the list opens)
-    Page_NoItems = 26                // no_items_available
+    Page_NoItems = 26,               // no_items_available
+    Page_NoFaction = 27,             // no_faction_imp: a smuggler's donation is refused; 28 no_faction_reb
+    Page_Interested = 29,            // interested_faction_imp; 30 _reb
+    Page_BribeFail = 31,             // bribe_fail: not enough credits
+    Page_BribeDone = 32              // bribe_success
 };
 
 // The options' events (conversation_event_types, migration 101).
@@ -84,7 +90,11 @@ enum RecruiterEvent
     Event_Rescind = 18,
     Event_Training = 19,
     Event_Requisition = 20,          // the categories
-    Event_RequisitionList = 21       // a category's list (by its key)
+    Event_RequisitionList = 21,      // a category's list (by its key)
+    Event_SellSecrets = 221,         // smugglers (migration 357)
+    Event_DonateAsk = 222,
+    Event_DonateSmall = 223,
+    Event_DonateLarge = 224
 };
 
 const wchar_t* sideName(const std::string& faction)
@@ -128,6 +138,7 @@ bool Recruiter::preProcessfilterConversation(ActiveConversation* av, Conversatio
 
 void Recruiter::filterConversationOptions(ConversationPage* page, std::vector<ConversationOption*>* filteredOptions, PlayerObject* player)
 {
+    const std::string side = getFaction().getAnsi();
     const uint8 status = player->getFactionStatus();
     const uint8 pending = gFactionManager->pendingChange(player);
     for (ConversationOption* option : page->mOptions)
@@ -143,6 +154,9 @@ void Recruiter::filterConversationOptions(ConversationPage* page, std::vector<Co
                 // A requisition category with nothing for this side.
                 || (key.compare(0, 16, "option_purchase_") == 0 && key != "option_purchase_items"
                     && !gFactionManager->hasPerkItems(player->getFaction().getAnsi(), key.substr(16)))
+                // Underworld III and IV (docs/SMUGGLER.md)
+                || (key == "sell_secrets" && (!gSmugglerManager->sells(player) || side == player->getFaction().getAnsi()))
+                || (key == "buy_faction" && !gSmugglerManager->buys(player))
                 || (key == "option_recind_resignation" && pending != FactionManager::Pending_Resign))
         {
             continue;
@@ -262,6 +276,23 @@ uint32 Recruiter::handleConversationEvent(ActiveConversation* av, ConversationPa
     case Event_Rescind:
         gFactionManager->rescindResignation(player);
         return Page_Rescinded;
+
+    case Event_SellSecrets:
+    {
+        const int32 credits = gSmugglerManager->sellSecrets(player, side);
+        if (credits <= 0)
+        {
+            gMessageLib->SendSystemMessage(credits < 0 ? L"You know nothing that is worth anything to them." : L"They listen, and pay you nothing.", player);
+        }
+        return 0;
+    }
+
+    case Event_DonateAsk:
+        return (gSmugglerManager->mayDonate(player, side) ? Page_Interested : Page_NoFaction) + (side == "imperial" ? 0 : 1);
+
+    case Event_DonateSmall:
+    case Event_DonateLarge:
+        return gSmugglerManager->donate(player, side, option->mEvent == Event_DonateLarge) ? Page_BribeDone : Page_BribeFail;
 
     default:
         return option->mPageLinkId;

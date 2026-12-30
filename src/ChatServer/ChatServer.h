@@ -41,6 +41,7 @@ class Database;
 class DatabaseManager;
 class DispatchClient;
 class GroupManager;
+class GuildManager;
 class MessageDispatch;
 class NetworkManager;
 class PlanetMapHandler;
@@ -90,6 +91,7 @@ private:
     StructureManagerChatHandler*  mStructureManagerChatHandler;
     ChatManager*				  mChatManager;
     GroupManager*				  mGroupManager;
+    GuildManager*				  mGuildManager;
     CSRManager*					  mCSRManager;
 
     DispatchClient*				  mClient;

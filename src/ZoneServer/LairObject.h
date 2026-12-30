@@ -126,6 +126,9 @@ public:
     // (lair_keep_height, a catwalk): placed at its stored height, not the
     // terrain's; its creatures stand there and do not roam or chase.
     float	mStoredHeight = 0.0f;
+    void	handleObjectMenuSelect(uint8 messageType, Object* source) override;
+    // One of the kinds of creatures that live in it.
+    uint64	firstCreature(void) const { return mCreatureTemplates[0]; }
     bool	keepsHeight(void) { return getParentId() != 0 || hasInternalAttribute("lair_keep_height"); }
 
     // Where the creature of wave slot i appears: a lair that keeps its height
@@ -181,6 +184,9 @@ private:
     bool	mHasWaves = false;
     void	sendOut(uint64 now);
     uint64	comeOut(uint64 creatureTemplate);
+    // Asks for one of its creatures, now and then a baby.
+    void	send(uint64 creatureTemplate, uint64 npcNewId, const glm::vec3& position);
+    int32	mSent = 0;
     void	defend(uint64 attackerId) const;
     // At a fifth of its health: its boss and the boss's escort
     // (lair_boss: "boss,escort,number", several separated by ";": one of
@@ -221,7 +227,6 @@ private:
     float	mMaxStalkerDistance;	// Raduis from lair.
     float	mMaxSpawnDistance;		// Max distance from lair where creature should spawn.
     int32	mActiveWaves;
-    int32	mCreatureBabySpawnRate;		// Not uses yet.
     int32	mPassiveWaves;
     int32	mWaveSize;
     bool	mInitialized;

@@ -1465,6 +1465,15 @@ void SpaceManager::_changed(ShipObject* ship, ShipChange what)
     _broadcast(ship->getId(), [ship, what] (PlayerObject* player) { gMessageLib->sendShipChange(ship, what, player); });
 }
 
+void SpaceManager::guildChanged(PlayerObject* player)
+{
+    ShipObject* ship = shipOf(player);
+    if(ship && ship->pilot() == player)
+    {
+        _changed(ship, ShipChange_Guild);
+    }
+}
+
 // What is left of it, by parts.
 void SpaceManager::_saveShip(const ShipObject* ship, bool waits)
 {

@@ -1039,9 +1039,9 @@ public sealed class Rules : CombatRules
     // Now and then one of the special attacks that can do something to this target;
     // of two, either.
     public override CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile,
-        IReadOnlyCollection<LastingKind> immune)
+        IReadOnlyCollection<LastingKind> immune, bool ordered)
     {
-        if (Roll() * 100 >= SpecialShare)
+        if (!ordered && Roll() * 100 >= SpecialShare)
         {
             return null;
         }

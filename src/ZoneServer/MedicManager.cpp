@@ -42,9 +42,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "LastingManager.h"
 #include "Medicine.h"
+#include "MedicTexts.h"
 #include "ObjectController.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
+#include "PetObject.h"
 #include "PlayerObject.h"
 #include "ScoutManager.h"
 #include "PlayerStructure.h"
@@ -66,6 +68,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 using ::common::HealingOrder;
 using ::common::LastingKind;
 using ::common::OutOfBand;
+using namespace medic;
 
 bool			MedicManager::mInsFlag = false;
 MedicManager*	MedicManager::mSingleton = NULL;
@@ -84,52 +87,9 @@ const struct WoundTexts { uint8 bar; const char* name; const char* self; const c
     { HamBar_Stamina,       "stamina",      "healing_response_22", "healing_response_34", "healing_response_43" },
 };
 
-void tell(PlayerObject* player, const char* table, const char* text, uint64 about = 0, int32 number = 0)
-{
-    gMessageLib->SendSystemMessage(OutOfBand(table, text, 0, about, 0, number), player);
-}
-
-// "%NO heals you for %DI ..."
-void tellPatient(PlayerObject* patient, const char* text, PlayerObject* medic, int32 number)
-{
-    gMessageLib->SendSystemMessage(OutOfBand("healing_response", text, 0, 0, medic->getId(), number), patient);
-}
-
-// Some of the client's texts are only parts of a sentence, "You apply first aid to " and " applies
-// first aid to you.": the server has to put the name to them.
-void tellWithName(PlayerObject* player, const wchar_t* before, PlayerObject* named, const wchar_t* after)
-{
-    const std::string name = named->getFirstName().getAnsi();
-    gMessageLib->SendSystemMessage(before + std::wstring(name.begin(), name.end()) + after, player);
-}
-
-int32 woundsOf(PlayerObject* player, uint8 bar)
+int32 woundsOf(CreatureObject* player, uint8 bar)
 {
     return player->getHam()->getPropertyValue(bar, HamProperty_Wounds);
-}
-
-const ObjectControllerCmdProperties* commandOf(uint32 opcode)
-{
-    const auto found = gObjControllerCmdPropertyMap.find(opcode);
-    return found == gObjControllerCmdPropertyMap.end() ? nullptr : found->second;
-}
-
-// The building he is in, NULL outdoors.
-Object* buildingOf(PlayerObject* player)
-{
-    const CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
-    return cell ? gWorldManager->getObjectById(cell->getParentId()) : nullptr;
-}
-
-void showHealing(PlayerObject* medic, PlayerObject* patient, const char* effect)
-{
-    gMessageLib->sendCreatureAnimation(medic, BString(medic == patient ? "heal_self" : "heal_other"));
-    gMessageLib->sendPlayClientEffectObjectMessage(effect, "", patient);
-}
-
-double distanceOf(PlayerObject* one, PlayerObject* other)
-{
-    return glm::distance(one->getWorldPosition(), other->getWorldPosition());
 }
 
 // What is missing of health, action or mind. In a spice's downer the wounds can be larger than the
@@ -139,7 +99,7 @@ int32 missingOf(HamProperty& pool)
     return std::max(pool.getModifiedHitPoints() - pool.getCurrentHitPoints(), 0);
 }
 
-bool isHurt(PlayerObject* player)
+bool isHurt(CreatureObject* player)
 {
     return missingOf(player->getHam()->mHealth) || missingOf(player->getHam()->mAction);
 }
@@ -159,18 +119,69 @@ const struct CureTexts { LastingKind kind; uint32 opcode; const char* notFound; 
       L"You apply disease antidote to ", L".", L" applies disease antidote to you.", "clienteffect/healing_healstate.cef" },
 };
 
-// What packs make resistant to, in the order /healEnhance gives it; the client's name for it is stat_n:resistance_poison.
-const struct ResistKind { LastingKind kind; const char* name; const wchar_t* title; uint32 icon; } kResists[] = {
-    { LastingKind::Poison,  "poison",   L"Poison Resistance",   medical_enhance_poison },
-    { LastingKind::Disease, "disease",  L"Disease Resistance",  medical_enhance_disease },
+// What a menu offers, and the order it stands for. Those with a parent are in its submenu, one for each kind of medicine at hand
+// (the client's radial_menu.iff has the entries and how far each reaches).
+enum class Does { Damage, Wound, State, Enhance, FirstAid, Cure, Apply };
+const struct TreatmentRadial { RadialIdentifier entry; RadialIdentifier parent; Does does; const char* what; int bar; LastingKind kind; CreatureState state; } kRadials[] = {
+    { radId_serverHealDamage,           radId_Unknown,          Does::Damage,   "",             0,                      LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealWoundHealth,      radId_serverHealWound,  Does::Wound,    "health",       HamBar_Health,          LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealWoundAction,      radId_serverHealWound,  Does::Wound,    "action",       HamBar_Action,          LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealWoundStrength,    radId_serverHealWound,  Does::Wound,    "strength",     HamBar_Strength,        LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealWoundConst,       radId_serverHealWound,  Does::Wound,    "constitution", HamBar_Constitution,    LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealWoundQuickness,   radId_serverHealWound,  Does::Wound,    "quickness",    HamBar_Quickness,       LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealWoundStamina,     radId_serverHealWound,  Does::Wound,    "stamina",      HamBar_Stamina,         LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealStateStunned,     radId_serverHealState,  Does::State,    "stunned",      0,                      LastingKind::Poison,    CreatureState_Stunned },
+    { radId_serverHealStateBlinded,     radId_serverHealState,  Does::State,    "blinded",      0,                      LastingKind::Poison,    CreatureState_Blinded },
+    { radId_serverHealStateDizzy,       radId_serverHealState,  Does::State,    "dizzy",        0,                      LastingKind::Poison,    CreatureState_Dizzy },
+    { radId_serverHealStateIntim,       radId_serverHealState,  Does::State,    "intimidated",  0,                      LastingKind::Poison,    CreatureState_Intimidated },
+    { radId_serverHealEnhanceHealth,    radId_serverHealEnhance, Does::Enhance, "health",       HamBar_Health,          LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealEnhanceAction,    radId_serverHealEnhance, Does::Enhance, "action",       HamBar_Action,          LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealEnhanceStrangth,  radId_serverHealEnhance, Does::Enhance, "strength",     HamBar_Strength,        LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealEnhanceConst,     radId_serverHealEnhance, Does::Enhance, "constitution", HamBar_Constitution,    LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealEnhanceQuickness, radId_serverHealEnhance, Does::Enhance, "quickness",    HamBar_Quickness,       LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealEnhanceStamina,   radId_serverHealEnhance, Does::Enhance, "stamina",      HamBar_Stamina,         LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealFirstAid,         radId_Unknown,          Does::FirstAid, "",             0,                      LastingKind::Bleeding,  CreatureState_ClearState },
+    { radId_serverHealCurePoison,       radId_Unknown,          Does::Cure,     "",             0,                      LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealCureDisease,      radId_Unknown,          Does::Cure,     "",             0,                      LastingKind::Disease,   CreatureState_ClearState },
+    { radId_serverHealApplyPoison,      radId_Unknown,          Does::Apply,    "",             0,                      LastingKind::Poison,    CreatureState_ClearState },
+    { radId_serverHealApplyDisease,     radId_Unknown,          Does::Apply,    "",             0,                      LastingKind::Disease,   CreatureState_ClearState },
 };
 
-// What a menu offers against damage over time, and the command it stands for.
-const struct TreatmentRadial { RadialIdentifier entry; uint32 opcode; LastingKind kind; } kRadials[] = {
-    { radId_serverHealFirstAid,     opOCfirstaid,       LastingKind::Bleeding },
-    { radId_serverHealCurePoison,   opOCcurepoison,     LastingKind::Poison },
-    { radId_serverHealCureDisease,  opOCcuredisease,    LastingKind::Disease },
-};
+uint32 opcodeOf(const TreatmentRadial& radial)
+{
+    const bool poison = radial.kind == LastingKind::Poison;
+    switch (radial.does)
+    {
+    case Does::Damage:      return opOChealdamage;
+    case Does::Wound:       return opOChealwound;
+    case Does::State:       return opOChealstate;
+    case Does::Enhance:     return opOChealenhance;
+    case Does::FirstAid:    return opOCfirstaid;
+    case Does::Cure:        return poison ? opOCcurepoison : opOCcuredisease;
+    default:                return poison ? opOCapplypoison : opOCapplydisease;
+    }
+}
+
+// The client knows these entries and how far they reach, but has no names of its own for them ("UNNAMED"): they are among its texts for windows.
+std::string textOf(const TreatmentRadial& radial, bool parent)
+{
+    const bool poison = radial.kind == LastingKind::Poison;
+    std::string key;
+    switch (radial.does)
+    {
+    case Does::Damage:      key = "heal_damage"; break;
+    case Does::Wound:       key = "heal_wound"; break;
+    case Does::State:       key = "heal_state"; break;
+    case Does::Enhance:     key = "heal_enhance"; break;
+    case Does::FirstAid:    key = "heal_firstaid"; break;
+    case Does::Cure:        return poison ? "@cmd_n:curepoison" : "@cmd_n:curedisease";
+    default:                key = poison ? "heal_apply_poison" : "heal_apply_disease"; break;
+    }
+    return "@sui:" + key + (parent || !*radial.what ? "" : std::string("_") + radial.what);
+}
+
+// "Resuscitate" (swganh wiki, Revive Player Radials) has no entry in the client's list: it brings its text along.
+const RadialIdentifier kReviveEntry = radId_serverMenu9;
 
 bool isThrown(const Medicine* pack)
 {
@@ -249,6 +260,18 @@ PlayerObject* MedicManager::_patient(PlayerObject* medic, const HealingOrder& or
 
 //=============================================================================
 
+// Or somebody's pet, if he may help its master.
+CreatureObject* MedicManager::_patientOrPet(PlayerObject* medic, const HealingOrder& order, const char* notFound)
+{
+    PetObject* pet = order.patient.empty() ? dynamic_cast<PetObject*>(order.target ? gWorldManager->getObjectById(order.target) : medic->getTarget()) : nullptr;
+    PlayerObject* master = pet ? dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(pet->owner())) : nullptr;
+    if (!master || pet->isDead())
+    {
+        return _patient(medic, order, notFound);
+    }
+    return master == medic || _mayHelp(medic, master, true) ? pet : nullptr;
+}
+
 const char* MedicManager::_mayNotHelp(PlayerObject* medic, PlayerObject* patient)
 {
     if (areDueling(medic, patient))
@@ -292,7 +315,7 @@ double MedicManager::_throws(PlayerObject* medic, const Medicine* pack)
 
 //=============================================================================
 
-bool MedicManager::_reaches(PlayerObject* medic, PlayerObject* patient, double range)
+bool MedicManager::_reaches(PlayerObject* medic, CreatureObject* patient, double range)
 {
     if (medic == patient)
     {
@@ -320,7 +343,7 @@ bool MedicManager::_reaches(PlayerObject* medic, PlayerObject* patient, double r
 // the healer could heal by himself; not through walls, seen from the patient.
 //
 
-std::vector<PlayerObject*> MedicManager::_around(PlayerObject* medic, PlayerObject* patient, double area)
+std::vector<PlayerObject*> MedicManager::_around(PlayerObject* medic, CreatureObject* patient, double area)
 {
     PlayerObjectSet near;
     gSpatialIndexManager->getPlayersInRange(patient, &near, true);
@@ -467,10 +490,12 @@ void MedicManager::usePack(PlayerObject* medic, Medicine* pack, const HealingOrd
     const auto cure = std::find_if(std::begin(kCures), std::end(kCures), [pack] (const CureTexts& each) { return pack->cures(each.kind); });
     const bool cures = cure != std::end(kCures);
     const bool wounds = pack->getWoundBar() >= 0;
-    const bool resists = pack->resists(LastingKind::Poison) || pack->resists(LastingKind::Disease);
-    const ObjectControllerCmdProperties* command = commandOf(cures ? cure->opcode : resists ? static_cast<uint32>(opOChealenhance)
-        : wounds ? opOChealwound : opOChealdamage);
-    if (!command || (!cures && !wounds && !resists && !pack->isStimpack() && !isThrown(pack)))
+    const bool enhances = pack->getEnhancedBar() >= 0 || pack->resists(LastingKind::Poison) || pack->resists(LastingKind::Disease);
+    const bool heals = pack->isStimpack() || isThrown(pack), poisons = pack->applies(LastingKind::Poison), infects = pack->applies(LastingKind::Disease);
+    const uint32 opcode = cures ? cure->opcode : enhances ? opOChealenhance : wounds ? opOChealwound : heals ? opOChealdamage : pack->getHealedState() ? opOChealstate
+        : pack->isResuscitationKit() ? opOCreviveplayer : poisons ? opOCapplypoison : infects ? opOCapplydisease : 0;
+    const ObjectControllerCmdProperties* command = opcode ? commandOf(opcode) : nullptr;
+    if (!command)
     {
         return;
     }
@@ -498,9 +523,21 @@ void MedicManager::usePack(PlayerObject* medic, Medicine* pack, const HealingOrd
     {
         healWound(medic, Treatment::WoundPack, command, order, pack);
     }
-    else if (resists)
+    else if (enhances)
     {
         enhance(medic, command, order, pack);
+    }
+    else if (pack->getHealedState())
+    {
+        healState(medic, command, order, pack);
+    }
+    else if (pack->isResuscitationKit())
+    {
+        revive(medic, command, order, pack);
+    }
+    else if (poisons || infects)
+    {
+        apply(medic, poisons ? LastingKind::Poison : LastingKind::Disease, command, order, pack);
     }
     else
     {
@@ -541,7 +578,7 @@ bool MedicManager::_pay(PlayerObject* medic, Treatment treatment)
 
 //=============================================================================
 
-int32 MedicManager::_heals(PlayerObject* patient, Treatment treatment, int32 power, int32 skill, double place)
+int32 MedicManager::_heals(CreatureObject* patient, Treatment treatment, int32 power, int32 skill, double place)
 {
     Healing healing;
     healing.power = power;
@@ -554,7 +591,7 @@ int32 MedicManager::_heals(PlayerObject* patient, Treatment treatment, int32 pow
 
 //=============================================================================
 
-void MedicManager::_tellFatigue(PlayerObject* medic, PlayerObject* patient)
+void MedicManager::_tellFatigue(PlayerObject* medic, CreatureObject* patient)
 {
     const int32 fatigue = patient->getHam()->getBattleFatigue();
     if (fatigue <= 250)
@@ -565,10 +602,10 @@ void MedicManager::_tellFatigue(PlayerObject* medic, PlayerObject* patient)
     {
         tell(medic, "healing", fatigue > 750 ? "shock_effect_high" : fatigue > 500 ? "shock_effect_medium" : "shock_effect_low");
     }
-    else
+    else if (PlayerObject* player = dynamic_cast<PlayerObject*>(patient))
     {
         // (so it is spelled in the client's table)
-        tell(patient, "healing", fatigue > 750 ? "shock_effec_high_target" : fatigue > 500 ? "shock_effect_medium_target" : "shock_effect_low_target");
+        tell(player, "healing", fatigue > 750 ? "shock_effec_high_target" : fatigue > 500 ? "shock_effect_medium_target" : "shock_effect_low_target");
     }
 }
 
@@ -593,10 +630,11 @@ void MedicManager::_experience(PlayerObject* medic, Treatment treatment, int32 h
 uint64 MedicManager::_startWait(PlayerObject* medic, Treatment treatment)
 {
     // enhancements are on the timer of the wounds (wiki, Heal Enhance)
-    const bool wounds = treatment == Treatment::WoundPack || treatment == Treatment::TendWound || treatment == Treatment::ResistPack;
+    const bool wounds = treatment == Treatment::WoundPack || treatment == Treatment::TendWound || treatment == Treatment::ResistPack || treatment == Treatment::EnhancePack;
     // "The usage speed of the heal mind ability, disease packs, poison packs, ranged stimpacks and area
     // stimpacks are determined by the player's ranged injury treatment speed" (wiki)
-    const bool ranged = treatment == Treatment::RangedStimpack || treatment == Treatment::AreaStimpack || treatment == Treatment::HealMind;
+    const bool ranged = treatment == Treatment::RangedStimpack || treatment == Treatment::AreaStimpack || treatment == Treatment::HealMind
+        || treatment == Treatment::ApplyPoison || treatment == Treatment::ApplyDisease;
     const int32 speed = medic->getSkillModValue(wounds ? SMod_healing_wound_speed : ranged ? SMod_healing_range_speed : SMod_healing_injury_speed);
     double seconds = mRules.healingWait(treatment, speed, 0);
     if (const int32 less = medic->getBuffAmount("heal_recovery_eff"))
@@ -645,7 +683,7 @@ uint64 MedicManager::healDamage(PlayerObject* medic, Treatment treatment, const 
         tell(medic, "healing_response", "healing_must_wait");
         return 0;
     }
-    PlayerObject* patient = _patient(medic, order,
+    CreatureObject* patient = _patientOrPet(medic, order,
         quick ? "healing_response_99" : treatment == Treatment::TendDamage ? "healing_response_a1" : "healing_response_62");
     if (!patient)
     {
@@ -676,17 +714,18 @@ uint64 MedicManager::healDamage(PlayerObject* medic, Treatment treatment, const 
         return 0;
     }
 
-    struct Healed { PlayerObject* who; int32 health; int32 action; };
+    struct Healed { CreatureObject* who; int32 health; int32 action; };
     std::vector<Healed> patients;
-    std::vector<PlayerObject*> around;
+    std::vector<CreatureObject*> around;
     if (treatment == Treatment::AreaStimpack)
     {
-        around = _around(medic, patient, pack->getArea());
+        const std::vector<PlayerObject*> players = _around(medic, patient, pack->getArea());
+        around.assign(players.begin(), players.end());
     }
     around.insert(around.begin(), patient);
     const int32 skill = medic->getSkillModValue(thrown ? SMod_combat_medic_effectiveness : SMod_healing_injury_treatment);
     const double place = _placeRating(medic);
-    for (PlayerObject* who : around)
+    for (CreatureObject* who : around)
     {
         if (!isHurt(who))
         {
@@ -737,8 +776,12 @@ uint64 MedicManager::healDamage(PlayerObject* medic, Treatment treatment, const 
     for (const Healed& healed : patients)
     {
         const int32 points = _healDamageOf(medic, healed.who, treatment, healed.health, healed.action);
-        gScoutManager->healedInCamp(healed.who, points);
-        others += healed.who == medic ? 0 : points;
+        // "Changed medic XP such that you no longer get XP for healing pets" (26 August 2003)
+        if (PlayerObject* player = dynamic_cast<PlayerObject*>(healed.who))
+        {
+            gScoutManager->healedInCamp(player, points);
+            others += player == medic ? 0 : points;
+        }
     }
     _experience(medic, treatment, others);
     if (pack)
@@ -751,7 +794,7 @@ uint64 MedicManager::healDamage(PlayerObject* medic, Treatment treatment, const 
 
 //=============================================================================
 
-int32 MedicManager::_healDamageOf(PlayerObject* medic, PlayerObject* patient, Treatment treatment, int32 health, int32 action)
+int32 MedicManager::_healDamageOf(PlayerObject* medic, CreatureObject* patient, Treatment treatment, int32 health, int32 action)
 {
     const bool isSelf = medic == patient;
     LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << health << " health and " << action
@@ -889,7 +932,7 @@ uint64 MedicManager::healWound(PlayerObject* medic, Treatment treatment, const O
         return 0;
     }
 
-    PlayerObject* patient = _patient(medic, order, "target_must_be_healable");
+    CreatureObject* patient = _patientOrPet(medic, order, "target_must_be_healable");
     if (!patient)
     {
         return 0;
@@ -959,14 +1002,18 @@ uint64 MedicManager::healWound(PlayerObject* medic, Treatment treatment, const O
 
     const int32 healed = std::min(heals, woundsOf(patient, wound->bar));
     patient->getHam()->updatePropertyValue(wound->bar, HamProperty_Wounds, -healed);
-    gScoutManager->healedInCamp(patient, healed);
+    PlayerObject* player = dynamic_cast<PlayerObject*>(patient);
+    if (player)
+    {
+        gScoutManager->healedInCamp(player, healed);
+    }
     LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << healed << " wounds of " << wound->name
               << ", place " << place << (pack ? ", pack " : "") << (pack ? std::to_string(pack->getId()) : "");
 
     tell(medic, "healing_response", isSelf ? wound->self : wound->other, patient->getId(), healed);
-    if (!isSelf)
+    if (!isSelf && player)
     {
-        tellPatient(patient, wound->patient, medic, healed);
+        tellPatient(player, wound->patient, medic, healed);
         _experience(medic, treatment, healed);
     }
     showHealing(medic, patient, "clienteffect/healing_healwound.cef");
@@ -1130,163 +1177,116 @@ uint64 MedicManager::cure(PlayerObject* medic, LastingKind kind, const ObjectCon
 
 //=============================================================================
 //
-// /healEnhance (Doctor), so far with the packs that make resistant to poison and disease. "Buffs are
-// applied to a target based on what buff is not currently present on the target ... Buffs only begin to
-// overwrite if the player already has all buffs on them from what is available in the player's inventory",
-// "Buffs of lower value cannot overwrite buffs of higher strength" (wiki, Heal Enhance).
-//
-
-uint64 MedicManager::enhance(PlayerObject* medic, const ObjectControllerCmdProperties* command, const HealingOrder& order, Medicine* clicked)
-{
-    if (!medic->verifyAbility(command->mAbilityCrc))
-    {
-        tell(medic, "healing_response", "cannot_enhance");
-        return 0;
-    }
-    if (medic->checkPlayerCustomFlag(PlayerCustomFlag_WoundTreatment))
-    {
-        tell(medic, "healing_response", "enhancement_must_wait");
-        return 0;
-    }
-    if (!order.stat.empty() && std::none_of(std::begin(kResists), std::end(kResists), [&order] (const ResistKind& each) { return order.stat == each.name; }))
-    {
-        tell(medic, "healing_response", "healing_response_75");
-        return 0;
-    }
-    PlayerObject* patient = _patient(medic, order, "healing_response_77");
-    if (!patient)
-    {
-        return 0;
-    }
-    if (_placeRating(medic) <= 0)
-    {
-        tell(medic, "healing_response", "must_be_in_hospital");
-        return 0;
-    }
-    if (!_reaches(medic, patient, _reach()))
-    {
-        return 0;
-    }
-
-    Medicine* pack = nullptr;
-    Medicine* tooDifficult = nullptr;
-    const ResistKind* against = nullptr;
-    Buff buff;
-    bool replaces = false;
-    bool any = false;
-    for (const ResistKind& each : kResists)
-    {
-        if (clicked ? !clicked->resists(each.kind) : !order.stat.empty() && order.stat != each.name)
-        {
-            continue;
-        }
-        Medicine* own = clicked ? clicked : _findPack(medic, [&each] (const Medicine* one) { return one->resists(each.kind); }, tooDifficult);
-        if (!own)
-        {
-            continue;
-        }
-        any = true;
-        Buff fresh;
-        fresh.family = std::string("doctor.") + each.name;
-        fresh.same = ::common::SameBuff::StrongerWins;
-        fresh.strength = _heals(patient, Treatment::ResistPack, own->getPower(), 0, 0);
-        fresh.icon = each.icon;
-        fresh.lasts = static_cast<uint64>(std::max(own->getResistDuration(), 0)) * 1000;
-        fresh.amounts[std::string("medical_resist_") + each.name] = fresh.strength;
-        if (own->getAbsorption() > 0)
-        {
-            fresh.amounts[std::string("medical_absorb_") + each.name] = own->getAbsorption();
-        }
-        const bool running = patient->getBuffAmount(std::string("medical_resist_") + each.name) > 0;
-        if (fresh.strength <= 0 || !fresh.lasts || !patient->takesBuff(fresh) || (pack && (running || !replaces)))
-        {
-            continue;
-        }
-        pack = own;
-        against = &each;
-        buff = fresh;
-        replaces = running;
-    }
-    if (!pack)
-    {
-        if (any)
-        {
-            tell(medic, "healing", "no_attrib_to_buff", patient->getId());
-        }
-        else
-        {
-            _tellNoPack(medic, tooDifficult);
-        }
-        return 0;
-    }
-    if (!_pay(medic, Treatment::ResistPack))
-    {
-        return 0;
-    }
-
-    // healing_response: you_enhance_your, you_enhance and posessive, enhances_your
-    const std::wstring what = std::wstring(against->title) + L".";
-    if (medic == patient)
-    {
-        gMessageLib->SendSystemMessage(L"You enhance your " + what, medic);
-    }
-    else
-    {
-        tellWithName(medic, L"You enhance ", patient, (L"'s " + what).c_str());
-        tellWithName(patient, L"", medic, (L" enhances your " + what).c_str());
-    }
-    showHealing(medic, patient, "clienteffect/healing_healenhance.cef");
-    LOG(INFO) << "Healing: " << medic->getId() << " uses pack " << pack->getId() << " on " << patient->getId();
-    patient->addBuff(buff);
-    pack->use(medic);
-    return _startWait(medic, Treatment::ResistPack);
-}
-
-//=============================================================================
-//
 // In somebody's menu: only what he needs and the medic can give him.
 //
 
-void MedicManager::addRadials(PlayerObject* medic, PlayerObject* patient, RadialMenu* radial, uint8& last)
+void MedicManager::addRadials(PlayerObject* medic, CreatureObject* patient, RadialMenu* radial, uint8& last)
 {
-    if (patient->isDead() || (medic != patient && _mayNotHelp(medic, patient)))
+    PlayerObject* player = dynamic_cast<PlayerObject*>(patient);
+    if (medic->isDead() || medic->isIncapacitated())
     {
         return;
     }
+    const auto knows = [medic] (uint32 opcode) {
+        const ObjectControllerCmdProperties* command = commandOf(opcode);
+        return command && medic->verifyAbility(command->mAbilityCrc);
+    };
+    const bool friendly = player && (medic == player || !_mayNotHelp(medic, player));
+    if (friendly && player != medic && player->isDead() && knows(opOCreviveplayer) && _hasLeave(medic, player))
+    {
+        radial->addItem(++last, 0, kReviveEntry, radAction_ObjCallback, "@base_player:revive_player");
+    }
+    if (patient->isDead())
+    {
+        return;
+    }
+    RadialIdentifier parent = radId_Unknown;
+    uint8 parentItem = 0;
     for (const TreatmentRadial& each : kRadials)
     {
-        const ObjectControllerCmdProperties* command = commandOf(each.opcode);
-        Medicine* tooDifficult = nullptr;
-        if (command && medic->verifyAbility(command->mAbilityCrc) && ::common::Suffers(patient->getLasting(), each.kind)
-                && (each.kind == LastingKind::Bleeding || _findPack(medic, [&each] (const Medicine* one) { return one->cures(each.kind); }, tooDifficult)))
+        const bool harms = each.does == Does::Apply;
+        if (!knows(opcodeOf(each)) || (harms ? patient == medic || !gCombatManager->canFight(medic, patient) || !LastingManager::canSuffer(patient, each.kind) : !friendly))
         {
-            radial->addItem(++last, 0, each.entry, radAction_ObjCallback, "");
+            continue;
         }
+        const bool needs = each.does == Does::Damage ? isHurt(patient) : each.does == Does::Wound ? woundsOf(patient, static_cast<uint8>(each.bar)) > 0
+            : each.does == Does::State ? patient->states.checkState(each.state) : harms || each.does == Does::Enhance || ::common::Suffers(patient->getLasting(), each.kind);
+        Medicine* tooDifficult = nullptr;
+        if (!needs || (each.does != Does::FirstAid && !_findPack(medic, [&each] (const Medicine* one) {
+                return each.does == Does::Damage ? one->isStimpack() || isThrown(one) : each.does == Does::Wound ? one->getWoundBar() == each.bar
+                    : each.does == Does::State ? one->getHealedState() == static_cast<uint64>(each.state) : each.does == Does::Enhance ? one->getEnhancedBar() == each.bar
+                    : each.does == Does::Cure ? one->cures(each.kind) : one->applies(each.kind); }, tooDifficult)))
+        {
+            continue;
+        }
+        if (each.parent != radId_Unknown && each.parent != parent)
+        {
+            parent = each.parent;
+            parentItem = ++last;
+            radial->addItem(parentItem, 0, parent, radAction_ObjCallback, textOf(each, true).c_str());
+        }
+        radial->addItem(++last, each.parent != radId_Unknown ? parentItem : 0, each.entry, radAction_ObjCallback, textOf(each, false).c_str());
     }
 }
 
-bool MedicManager::treat(PlayerObject* medic, PlayerObject* patient, uint8 entry)
+// The same for a creature that lives, of whose menu the rest is the client's own: after what others have in it.
+RadialMenuPtr MedicManager::creatureMenu(PlayerObject* medic, CreatureObject* creature, RadialMenuPtr menu)
 {
-    const auto chosen = std::find_if(std::begin(kRadials), std::end(kRadials), [entry] (const TreatmentRadial& each) { return each.entry == entry; });
-    if (chosen == std::end(kRadials))
+    RadialMenuPtr with = menu ? menu : RadialMenuPtr(new RadialMenu());
+    uint8 last = 2;     // attack and examine
+    for (RadialMenuItem* item : *with->getItemList())
+    {
+        last = std::max<uint8>(last, item->mIndex);
+    }
+    const uint8 before = last;
+    if (!medic)
+    {
+        return menu;
+    }
+    if (!menu)
+    {
+        with->addItem(1, 0, radId_combatAttack, radAction_Default);
+        with->addItem(2, 0, radId_examine, radAction_Default);
+    }
+    addRadials(medic, creature, with.get(), last);
+    return last > before ? with : menu;
+}
+
+bool MedicManager::treat(PlayerObject* medic, CreatureObject* patient, uint8 entry)
+{
+    const auto chosen = std::find_if(std::begin(kRadials), std::end(kRadials), [entry] (const TreatmentRadial& each) {
+        return each.entry == entry || (each.parent != radId_Unknown && each.parent == entry); });
+    const bool revives = entry == kReviveEntry && dynamic_cast<PlayerObject*>(patient);
+    if (chosen == std::end(kRadials) && !revives)
     {
         return false;
     }
-    const ObjectControllerCmdProperties* command = commandOf(chosen->opcode);
+    const ObjectControllerCmdProperties* command = commandOf(revives ? static_cast<uint32>(opOCreviveplayer) : opcodeOf(*chosen));
     if (!command || !_mayAct(medic, command))
     {
         tell(medic, "error_message", "wrong_state");
         return true;
     }
     HealingOrder order;
-    order.patient = medic == patient ? "self" : ::common::SmallLetters(patient->getFirstName().getAnsi());
-    if (chosen->kind == LastingKind::Bleeding)
+    order.target = patient->getId();
+    order.patient = medic == patient ? "self" : "";
+    if (revives)
     {
-        firstAid(medic, command, order);
+        revive(medic, command, order);
+        return true;
     }
-    else
+    order.notSelf = medic != patient;
+    // an entry with a submenu means whatever is needed most
+    order.stat = chosen->entry == entry ? chosen->what : "";
+    switch (chosen->does)
     {
-        cure(medic, chosen->kind, command, order);
+    case Does::Damage:      healDamage(medic, Treatment::Stimpack, command, order); break;
+    case Does::Wound:       healWound(medic, Treatment::WoundPack, command, order); break;
+    case Does::State:       healState(medic, command, order); break;
+    case Does::Enhance:     enhance(medic, command, order); break;
+    case Does::FirstAid:    firstAid(medic, command, order); break;
+    case Does::Cure:        cure(medic, chosen->kind, command, order); break;
+    case Does::Apply:       apply(medic, chosen->kind, command, order); break;
     }
     return true;
 }

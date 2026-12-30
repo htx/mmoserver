@@ -12,6 +12,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 */
 
 #include "DroidManager.h"
+#include "ConsentManager.h"
 
 #include "ContainerManager.h"
 #include "CraftingSession.h"
@@ -295,9 +296,9 @@ void DroidManager::_vitalityPack(PlayerObject* player, DroidDevice* device, Item
     gContainerManager->deleteObject(pack, gWorldManager->getObjectById(pack->getParentId()) ? gWorldManager->getObjectById(pack->getParentId()) : player->getInventory());
     if (droid && droid->device() == device->getId())
     {
-        droid->remember(data);
+        droid->remember(data.pools, data.wounds);
         droid->fitOut(device->type(), data);
-        droid->putBack(data);
+        droid->putBack(data.pools, data.wounds);
         gMessageLib->sendMaxHitpointDeltasCreo6(droid, {HamBar_Health, HamBar_Action, HamBar_Mind});
         gMessageLib->sendCurrentHitpointDeltasCreo6(droid, {HamBar_Health, HamBar_Action, HamBar_Mind});
     }
@@ -312,8 +313,10 @@ void DroidManager::_paint(PlayerObject* player, Item* kit, DroidObject* droid)
 {
     DroidDevice* device = deviceOf(droid);
     PlayerObject* master = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(droid->owner()));
-    // "Giving consent will allow the player with the tool to customize": there is no /consent here yet, a group stands for it.
-    if (!_masters(player, droid) && !(master && player->getGroupId() && master->getGroupId() == player->getGroupId()))
+    // "Giving consent will allow the player with the tool to customize". A group will do as well, as it did before there was a
+    // /consent here.
+    if (!_masters(player, droid) && !gConsentManager->has(droid->owner(), player->getId())
+            && !(master && player->getGroupId() && master->getGroupId() == player->getGroupId()))
     {
         say(player, "need_consent", "tool/customizer");
         return;

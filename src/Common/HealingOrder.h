@@ -27,7 +27,7 @@ namespace common {
 struct HealingOrder
 {
     std::string patient;    // "self" or a name, in small letters; empty: the target
-    std::string stat;       // one of the nine, or "poison", "disease" (/healEnhance); empty: none named
+    std::string stat;       // one of the nine, or "poison", "disease" (/healEnhance); a state (/healState); empty: none named
     uint64_t    target = 0;         // whom the command came for; 0: whoever is targeted when it runs
     bool        notSelf = false;    // "Use on Other" of a medicine: only whoever is targeted will do
 };
@@ -38,13 +38,22 @@ inline bool IsStatName(const std::string& word)
     return std::find(std::begin(stats), std::end(stats), word) != std::end(stats);
 }
 
+// The states a pack takes away, in the order in which /healState looks for them, and all the ways to say it ("/healstate self
+// stun": swganh wiki, Heal State; the packs say "Stunned"). "": none of them.
+inline std::string StateName(const std::string& word)
+{
+    return word == "dizzy" ? "dizzy" : word == "stun" || word == "stunned" ? "stunned" : word == "blind" || word == "blinded" ? "blinded"
+        : word == "intimidate" || word == "intimidated" ? "intimidated" : "";
+}
+
 inline std::string SmallLetters(std::string text)
 {
     std::transform(text.begin(), text.end(), text.begin(), [] (unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
     return text;
 }
 
-inline HealingOrder ParseHealingOrder(const std::string& typed, uint64_t target = 0)
+// states: the words are those of /healState, and all others a name.
+inline HealingOrder ParseHealingOrder(const std::string& typed, uint64_t target = 0, bool states = false)
 {
     HealingOrder order;
     order.target = target;
@@ -52,11 +61,13 @@ inline HealingOrder ParseHealingOrder(const std::string& typed, uint64_t target 
     std::string word;
     while (words >> word)
     {
-        std::string& place = IsStatName(word) || word == "poison" || word == "disease" ? order.stat : order.patient;
+        const std::string state = states ? StateName(word) : "";
+        const bool what = states ? !state.empty() : IsStatName(word) || word == "poison" || word == "disease";
+        std::string& place = what ? order.stat : order.patient;
         // the first of each counts: of "Mira Sunfall" the first name
         if (place.empty())
         {
-            place = word;
+            place = what && states ? state : word;
         }
     }
     return order;

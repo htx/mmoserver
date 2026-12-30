@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string>
 #include <vector>
 #include <list>
+#include <set>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
@@ -121,6 +122,7 @@ enum ShipChange
     ShipChange_Booster,		// its energy
     ShipChange_Tuning,		// how well its parts do what they do, and what they need for it (docs/SPACE_DROIDS.md)
     ShipChange_Droid,
+    ShipChange_Guild,
     ShipChange_Ammunition
 };
 
@@ -325,6 +327,9 @@ public:
 
     // objcontroller, objcontrollermessages.cpp
     void				sendCombatAction(CreatureObject* attacker,Object* defender,uint32 animation,uint8 trail1 = 0,uint8 trail2 = 0,uint8 hit = 0,int32 endPosture = -1);
+    // One attack on several, each with what became of it. weapon: what it is done with; 0 for what is thrown, or the client
+    // throws that weapon instead. The client makes the thing itself, lets it fly and burst: no effect of ours belongs to it.
+    void				sendCombatAction(CreatureObject* attacker, const std::vector<std::pair<CreatureObject*, uint8> >& defenders, uint32 animation, uint64 weapon = 0);
     bool				sendCommandQueueRemove(uint32 sequence,float tickCounter,uint32 reply1,uint32 reply2,PlayerObject* playerObject);
     bool				sendManufactureSlots(ManufacturingSchematic* manSchem,CraftingTool* tool,TangibleObject* item,PlayerObject* playerObject);
     bool				sendDraftslotsResponse(DraftSchematic* schematic,PlayerObject* playerObject);
@@ -514,6 +519,12 @@ public:
 
     // group
     void				sendGroupIdUpdateDeltasCreo6(uint64 groupId, const PlayerObject* const player, const PlayerObject* const target) const;
+
+    // guilds (docs/GUILDS.md)
+    void				sendGuildObject(const std::set<std::string>& tags, uint32 changes, const PlayerObject* const target) const;
+    void				sendGuildTagsUpdate(const std::set<std::string>& gone, const std::set<std::string>& added, uint32 changes, const PlayerObject* const target) const;
+    void				sendGuildIdUpdate(CreatureObject* creature, uint32 guild) const;
+    void				sendGuildResponse(uint64 character, const std::string& guild, const std::string& title, const PlayerObject* const target) const;
     void				sendInviteSenderUpdateDeltasCreo6(uint64 id, PlayerObject* targetPlayer);
 
 
@@ -597,6 +608,7 @@ public:
 
 	// intangible object, intangiblemessages.cpp
 	bool				sendBaselinesITNO_3(IntangibleObject* tangibleObject,PlayerObject* targetObject);
+	void				sendUpdateIntangibleOut(IntangibleObject* intangibleObject,PlayerObject* targetObject);
 	bool				sendBaselinesITNO_6(IntangibleObject* tangibleObject,PlayerObject* targetObject);
 	bool				sendBaselinesITNO_8(IntangibleObject* tangibleObject,PlayerObject* targetObject);
 	bool				sendBaselinesITNO_9(IntangibleObject* tangibleObject,PlayerObject* targetObject);

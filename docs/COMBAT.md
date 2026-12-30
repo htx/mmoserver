@@ -121,7 +121,7 @@ Heavy weapons and lightsabers have mods of their own (`heavy_acid_beam_accuracy`
 `onehandlightsaber_speed`), which take the place of their group's:
 `CombatManager::buildWeapon` knows them by the weapon's model. The acid and the
 lightning rifle are in the rifles' weapon group, but use no rifle mods.
-Grenades are thrown weapons (`thrown_accuracy`, `thrown_speed`; group 1024).
+Grenades are thrown weapons (`thrown_accuracy`, `thrown_speed`; group 1024): "Grenades and heavy weapons".
 
 The interface already carries what the next parts need, and the rules or the
 zone don't use yet: the target's level.
@@ -652,7 +652,7 @@ window shows too.
 - **Who has them:** only creatures, also as a lair's defenders, bosses and in a battle
   against each other. The guides give none to people, droids or faction NPCs.
   One that gets a row would use it, with its weapon's usual move. Turrets don't
-  fight yet, and there are no pets that do.
+  fight yet. Pets use them when they are told to (`docs/PETS.md`).
 - **The tutorial** has none at all, whatever the data says.
 - **Poisons and diseases** (`rules.CreaturePoisons`; KNOWN_ISSUES #113) don't need the 50%: a hit
   poisons unless the target resists, which is a matter of the potency (docs/MEDICINE.md, "Against
@@ -722,8 +722,9 @@ Who did how much is kept by player and weapon type
   droid "grouped with you and parked in town", and "FAQ v0.1" for marksmen
   (HydrAG, 15 October 2003) the same. Nothing else changes in a group.
 - **Weapon types:** heavy weapons (told by their model, some are in the
-  rifles' group) earn Heavy Weapons, the lightsabers their own three. The
-  launcher pistol is a pistol here. Weapons without a type, such as grenades,
+  rifles' group) earn Heavy Weapons, the lightsabers their own three. So does the
+  launcher pistol, which is a pistol in everything else ("initially gave pistol experience, instead of hw weapon
+  experience ... fixed about a month or so after launch": History of the Commando profession, 2004). Weapons without a type, such as grenades,
   earn all of it as combat experience, and no tenth on top (wiki; "it's 100%
   combat xp", Ivoni's guide).
 - **Combat experience** is a tenth of what the weapon types got (wiki). A lightsaber also gives
@@ -868,8 +869,8 @@ not used, so in that respect players attack faster than they should).
   their one target until their shapes are added. The flamethrower, acid and
   lightning cones have theirs since migration 142: 64 by 15 m like the
   guide's ten (reconstructed). A cone ends at the weapon's range and is 15 m
-  wide there: at 20 m with a flamethrower, whose item is in the flamethrowers' weapon group since then
-  (it was a rifle, and the flame specials refused it).
+  wide there. Those of the flamethrower, the acid rifle and the light lightning cannon end at 16 m (migrations 356 and 359). The
+  flamethrower's item is in the flamethrowers' weapon group since migration 142 (it was a rifle, and the flame specials refused it).
 - The attacker's end posture (migration 012): Dive Shot leaves the attacker
   prone, Kip Up Shot standing, Roll Shot kneeling (pp. 80-81). The combat
   action carries it: the client picks the dive, the roll or the kip-up by it
@@ -884,6 +885,67 @@ not used, so in that respect players attack faster than they should).
   attacker cannot pay for is refused. (A weapon
   special's flat `healthcost` etc. columns, which only some unarmed ones have,
   were never charged: `ObjectController::_consumeHam` has no caller.)
+
+## Grenades and heavy weapons
+
+What commandos throw and fire, since Dec 2026 (KNOWN_ISSUES #295). These weapons stay in the inventory, or in a bag there: `/throwGrenade` and `/fireHeavyWeapon` with the thing's number, which is what the client's
+toolbar and menus do, or its menu ("Throw", "Fire"). Without a number the first is taken that the player has learned to use. They can't be held in the hand. `thrown_weapons` and `thrown_settings` (migration 356) have
+the numbers, each with its source.
+
+| | Radius | Uses | Ideal range | Reaches |
+|---|---|---|---|---|
+| C12 (everybody), C22, Cryoban | 5, 7, 5 m | 5 | 20 m | 32 m |
+| Glop | 2 m | 5 | 20 m | 32 m |
+| Imperial, Thermal Detonator | 7 m | 5 | 20 m | 32 m |
+| Proton | 10 m | 5 | 20 m | 32 m |
+| Zicx-bug Bomb (everybody) | 5 m | 1 | 20 m | 32 m |
+| Acid Stream Launcher | the target | 25 to 50, by the craftsman | 16 m | 64 m |
+| Lightning Beam Cannon | 6 m | the same | 32 m | 64 m |
+| Heavy Particle Beam Cannon | 6 m | the same | 48 m | 64 m |
+| Rocket Launcher | 6 m | the same | 64 m | 64 m |
+
+- **Each is an attack** with that weapon by the rules above: its damage, armour piercing, range modifiers, wounds, certificate, and the mods `thrown_accuracy`, `thrown_speed`, `heavy_rocket_launcher_accuracy` and so on. It
+  takes the weapon's time and costs what the weapon says, a grenade twice that, less by one's stats.
+- **In the radius** everybody is attacked for himself whom the thrower may fight, if the target can see him. The clients get one message for all, with the client's own throw for near, medium or far
+  (`throw_grenade_near_fragmentation`...), or the heavy weapon's shot. The client lets the thing fly for a second and burst by itself, so the server sends no effect; and the message of a throw names no
+  weapon, or the client throws that one instead, what is held as well.
+- **Who stands in the blast of his own grenade** is hit as well ("incapped myself with my own grenade": "working as intended", forum, 2004), without what players' weapons do more.
+- **Outdoors only.** The heavy ones have to be fired standing still.
+- **Experience:** grenades bring combat experience only ("If hit it just once with a grenade, it's 100% combat xp": Ivoni), heavy weapons their own.
+- **The last use** takes the thing. Those from before say nothing of their uses: they have as many as the table says.
+
+**Flamethrower and heavy acid rifle** are held as any weapon. Their specials reach 16 m ("can only be used 16m or closer": Ivoni; the acid rifle "suffers same restrictions": issues of the commandos, 2004),
+from `command_table.maxrangetotarget`, which now counts for all specials of ranged weapons. The acid specials ask for the acid rifle; any weapon did before. Its ideal range is 16 m (notes of 4 September 2003). It starts
+no fire and leaves nothing that burns on.
+
+**Not there:** mines, which belong into the minefields of faction bases; a grenade doing anything besides damage (no source knows of any before 2005, though players asked for it).
+
+Sources: the swganh wiki's Grenade Crafting and Heavy Weapon Crafting; "Commando Guide - version 2.0" (Ivoni); the commandos' "Updated list of our current issues", "History of the Commando Profession" and grenade
+discussion (2004); the notes of 4 September 2003 and 29 June 2004; the client's `cbt_spam` and `combat_manager.iff`.
+
+
+## The bounty hunter's moves
+
+Since Dec 2026 (migration 359, KNOWN_ISSUES #298). What each does beside its damage was there before; the light lightning cannon's four never worked, as the weapon was in the rifles' group.
+
+| Move | Box | Weapon | Damage, time | Does | Costs: health, action, mind |
+|---|---|---|---|---|---|
+| Bleeding Shot | Pistol I | pistol | 2, 1.5 | bleeds 20%, in three thirds on pools found by chance | 0.5, 1.25, 0.5 |
+| Eye Shot | Pistol II | pistol | 3, 2 | the mind; blinds (40%) | 0.5, 1.25, 0.5 |
+| Torso Shot | Pistol IV | pistol | 3, 2.3 | health; sets on fire, 60% every 10 s | 0.5, 1.25, 0.5 |
+| Fast Blast | Master | pistol | 7, 2.5 | health | 0.5, 1.25, 0.5 |
+| Underhand Shot | Carbine I | carbine | 3, 1.5 | knocks down (30%) | 2.5, 2.5, 0.5 |
+| Fire Knockdown | Carbine III | carbine | 2.5, 2 | knocks down (30%), dizzy (30%) | 2.25, 1.25, 0.5 |
+| Confusion Shot | Carbine IV | carbine | 3, 2.3 | dizzy (30%), stuns (40%) | 0.5, 1.5, 1.5 |
+| Spray Shot | Master | carbine | 4, 2.5 | blinds, dizzy, stuns (30% each) | 1.75, 2.5, 0.5 |
+| Lightning Single 1, 2 | Cannon I, IV | light lightning cannon | 3 and 5, 2 | within 16 m | 1, 1.5, 1 |
+| Lightning Cone 1, 2 | Cannon II, Master | light lightning cannon | 3, 2 and 5, 2.5 | everybody in a cone of 16 m | 1, 1.5, 1 |
+
+- **The light lightning cannon** is a heavy weapon now: the general marksman moves work with it, the rifle's don't any more. It makes the hunter the most dangerous of all his weapons in the client's eyes (combat level 21 to 25),
+  and so gets him the best paid bounties. Ordinary shots reach 64 m. Its experience was that of heavy weapons before, too.
+- **The costs** are those of the wiki's pages of the twelve abilities, times what the weapon says; the base data had whole numbers. Those of other professions are as they were.
+- **"Within 16 meters"**: tests of November 2003; a FAQ of September 2003 has about 17 m.
+- The scatter pistol is a pistol with acid, the launcher pistol one that brings heavy weapon experience.
 
 ## Where creatures stand
 
@@ -987,8 +1049,9 @@ written by `tools/reference/specials_2004_sql.py`. 124 changed. The largest:
   profession's speed: pistols half (Body Shot 3 took no extra time before), two-handed
   weapons and polearms four fifths, lightsabers nine tenths, carbines a tenth more;
   one-handed, unarmed and heavy weapons about as before.
-- Of a disputed number the README says which was taken. The acid rifle's and the
-  lightning cannon's moves nobody measured have the base data's.
+- Of a disputed number the README says which was taken. The acid rifle's
+  moves nobody measured have the base data's; Fast Blast and Lightning Cone 2 take 2.5 times the weapon's time, as on the
+  wiki's pages (migration 359, 3 before).
 
 Bare hands, the server's default weapon, have no attack costs, so their
 specials would cost nothing: `rules.DEFAULT_ATTACK_COSTS` gives them the

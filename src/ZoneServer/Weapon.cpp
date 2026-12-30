@@ -27,7 +27,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Weapon.h"
 #include "CombatManager.h"
+#include "ObjectController.h"
 #include "PlayerObject.h"
+#include "RadialEnums.h"
 #include "WorldManager.h"
 #include "ZoneOpcodes.h"
 #include "NetworkManager/Message.h"
@@ -44,6 +46,47 @@ Weapon::Weapon() : Item(),
 
 Weapon::~Weapon()
 {
+}
+
+//=============================================================================
+
+// The client has the entry ("Throw", "Fire") among its own, but tells us that it was chosen only if it is one of ours.
+void Weapon::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
+{
+    Item::prepareCustomRadialMenu(creatureObject, itemCount);
+    const ThrownKind* kind = gCombatManager->thrownKind(this);
+    if(!kind || !kind->command)
+    {
+        return;
+    }
+    RadialMenuPtr menu(new RadialMenu());
+    menu->addItem(1, 0, radId_itemUse, radAction_ObjCallback, "");
+    menu->addItem(2, 0, radId_examine, radAction_Default, "");
+    menu->addItem(3, 0, radId_itemDestroy, radAction_Default, "");
+    uint8 last = 3;
+    for(RadialMenuItem* item : mRadialMenu ? *mRadialMenu->getItemList() : RadialItemList())
+    {
+        if(item->mAction == radAction_ObjCallback)      // to slice it
+        {
+            menu->addItem(++last, 0, item->mIdentifier, item->mAction, item->mExtendedDescription.getAnsi());
+        }
+    }
+    mRadialMenu = menu;
+}
+
+//=============================================================================
+
+// Into the combat queue, for his target.
+void Weapon::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(srcObject);
+    const ThrownKind* kind = gCombatManager->thrownKind(this);
+    if(player && kind && kind->command && messageType == radId_itemUse)
+    {
+        player->getController()->enqueueOwnCommand(kind->command, player->getTargetId(), std::to_string(getId()));
+        return;
+    }
+    Item::handleObjectMenuSelect(messageType, srcObject);
 }
 
 //=============================================================================

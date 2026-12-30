@@ -466,6 +466,11 @@ private:
     void	_handleMakeLeader(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleDismissGroupMember(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleGroupChat(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+
+    // OCGuildHandlers.cpp
+    void	_handleGuildChat(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleGuildStatus(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleGuildRemove(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleGroupLootMode(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleMakeMasterLooter(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
@@ -509,6 +514,11 @@ private:
 
     // scout
     void	_handleTellPet(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleTame(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleEmboldenPets(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleEnragePets(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleGallop(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleGallopStop(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleDetonateDroid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleRequestStimpack(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleHealDroidDamage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
@@ -522,7 +532,7 @@ private:
     // medic
     void	_handleDiagnose(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_healed(uint64 wait, const ObjectControllerCmdProperties* cmdProperties);
-    static common::HealingOrder	_healingOrder(uint64 targetId, Message* message);
+    static common::HealingOrder	_healingOrder(uint64 targetId, Message* message, bool states = false);
     void	_handleHealDamage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleHealWound(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleMedicalForage(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
@@ -531,6 +541,9 @@ private:
     void	_handleFirstAid(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleQuickHeal(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleDragIncapacitatedPlayer(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleConsent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleUnconsent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleHaveConsent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     // bio - engineer
     void	_handleSampleDNA(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
@@ -556,8 +569,12 @@ private:
     // smuggler
     void	_handleFeignDeath(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
+    // commando
+    void	_handleThrown(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+
     // squadleader
     void	_handleSysGroup(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleSetCall(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleSteadyAim(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleVolleyFire(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleFormup(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);

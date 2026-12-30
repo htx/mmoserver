@@ -299,12 +299,14 @@ class CreatureObject : public MovingObject
         virtual void		incap();
         // Up again before the time is over, if none of the pools is empty any more. The
         // timer that still runs is no concern of the next incapacitation (onIncapRecovery).
-        bool				wakeUp();
+        virtual bool		wakeUp();
         // Who did it damage last: after the third incapacitation that is who killed it.
         void				setLastHitBy(uint64 id){ mLastHitBy = id; }
         // killerId: who dealt the killing blow, when known (0 otherwise).
         void				die(uint64 killerId = 0);
-        bool				isIncapacitated(){ return(states.posture == CreaturePosture_Incapacitated); }
+        // Who feigns it is left alone like the others, and can do as little.
+        bool				isIncapacitated(){ return(states.posture == CreaturePosture_Incapacitated || feigns()); }
+        bool				feigns(){ return(states.posture == CreaturePosture_KnockedDown && states.checkState(CreatureState_FeignDeath)); }
         bool				isDead(){ return(states.posture == CreaturePosture_Dead); }
 
         // nr of current incaps until death, base values are retrieved through world config
@@ -430,6 +432,8 @@ class CreatureObject : public MovingObject
         // Its id, or 0 if it is refused.
         uint64				addBuff(Buff buff);
         void				endBuff(uint64 id, BuffEnd why);
+        // All of one family, without waiting for their time.
+        void				endBuffsOf(const std::string& family);
         void				endAllBuffs(BuffEnd why);
         // It ends, or its downer goes on; unless something else has become of it since.
         void				buffIsDue(uint64 id, uint64 due);

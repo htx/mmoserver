@@ -47,6 +47,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 void ObjectController::_handleHealState(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->healState(medic, cmdProperties, _healingOrder(targetId, message, true)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================
@@ -108,6 +112,10 @@ void ObjectController::_handleHealEnhance(uint64 targetId,Message* message,Objec
 
 void ObjectController::_handleRevivePlayer(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        _healed(gMedicManager->revive(medic, cmdProperties, _healingOrder(targetId, message)), cmdProperties);
+    }
 }
 
 //=============================================================================================================================

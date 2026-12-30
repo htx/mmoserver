@@ -104,6 +104,8 @@ public:
     };
     // NULL if the client has none.
     static const SpecialAttackName*	specialAttackName(const std::string& data);
+    // The other way round: "Dizzy Strike" is "Dizzy Attack" in a creature's lines. Empty: there is none.
+    static std::string specialAttackData(const std::string& shown);
     // void setDeathEffect(uint32 effectId) {mDeathEffectId = effectId;}
 
     virtual void	addKnownObject(Object* object);
@@ -257,6 +259,8 @@ public:
     bool	isHarvestedBy(uint64 playerId) const { return mHarvestedBy.count(playerId) != 0; }
     bool	isHarvested() const { return !mHarvestedBy.empty(); }
     void	setHarvestedBy(uint64 playerId) { mHarvestedBy.insert(playerId); }
+
+    virtual bool	attackableFor(PlayerObject* attacker);
 
 
 private:
@@ -435,7 +439,7 @@ public:
 
 
 
-    //If the object is a baby! Awww.
+    // One that can be tamed, with a tenth of what the others have (docs/PETS.md).
     bool mIsBaby = false;
 
     // If object shall attack other objects (for now players) when they get inside "attackRange".

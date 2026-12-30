@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "Stomach.h"
 #include "Trade.h"
+#include "Carrier.h"
 #include "MountObject.h"
 #include "PlayerEnums.h"
 #include "QuestJournal.h"
@@ -369,8 +370,12 @@ class PlayerObject : public CreatureObject
         void				refreshMovement();
         void				setMounted(bool mounted) { mMounted = mounted; }
 
-        MountObject*		getMount() { return mMount; }
-        void				setMount(MountObject* mount) { mMount = mount; }
+        CreatureObject*		getMount() { return mMount; }
+        void				setMount(CreatureObject* mount) { mMount = mount; }
+        // What getMount belongs to, NULL without one.
+        Carrier*			getCarrier();
+        // Off his mount if he sits on one; it stays there.
+        void				getOff();
 
         bool				checkIfMountCalled() { return mMountCalled; }
         void				setMountCalled(bool mount_called) { mMountCalled = mount_called; }
@@ -453,6 +458,8 @@ class PlayerObject : public CreatureObject
         // Dead, he gets up where he lies, with this much of his health, action and mind, and pays
         // nothing. False if he isn't dead.
         bool				revive(float part);
+        // When he died, ms, Clock local time; only of use while he is dead.
+        uint64				diedAt() const { return mDiedAt; }
         // Shows what lost condition, once he sees something again.
         void				tellWear();
 
@@ -557,7 +564,7 @@ class PlayerObject : public CreatureObject
         BazaarTerminal*     mBazaarPoint;
         DispatchClient*		mClient;
         CraftingSession*	mCraftingSession;
-        MountObject*		mMount;
+        CreatureObject*		mMount;
                             
         // Default cloningfacility if revive timer expires.
         BuildingObject*		mNearestCloningFacility; 
@@ -626,6 +633,7 @@ class PlayerObject : public CreatureObject
         bool				mMounted;
         bool				mNewPlayerMessage;
         bool				mOwesForDeath = false;
+        uint64				mDiedAt = 0;
         DeathCause			mDeathCause{};
         BStringVector		mWornOut;
         

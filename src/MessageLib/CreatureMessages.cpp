@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "MessageLib.h"
+#include "ZoneServer/GuildManager.h"
 
 #include "ZoneServer/Bank.h"
 #include "ZoneServer/Faction.h"
@@ -463,7 +464,7 @@ bool MessageLib::sendBaselinesCREO_6(CreatureObject* creatureObject,PlayerObject
     mMessageFactory->addUint64(creatureObject->getGroupId());
     mMessageFactory->addUint64(0);   // Invite sender Id
     mMessageFactory->addUint64(0);   // Invite Counter
-    mMessageFactory->addUint32(0);   // guild Id
+    mMessageFactory->addUint32(gGuildManager->guildIdOf(creatureObject->getId()));   // guild Id
 
     //9
     mMessageFactory->addUint64(creatureObject->getTargetId());

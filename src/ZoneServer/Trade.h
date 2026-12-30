@@ -35,7 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "DatabaseManager/Transaction.h"
 
-class DroidDevice;
+class IntangibleObject;
 class Item;
 class Object;
 class PlayerObject;
@@ -72,6 +72,8 @@ struct TradeItem
 
 // a droid's control device: it stays in the datapads, and has a table of its own
 const uint32_t kTradeDroid = 0xffff;
+// and a pet's
+const uint32_t kTradePet = 0xfffe;
 
 typedef std::vector<TradeItem> ItemTradeList;
 
@@ -130,7 +132,7 @@ public:
     bool				isHeld(Object* object);
     // false if it can't be traded
     bool				ItemTradeAdd(TangibleObject* addedItem);
-    bool				ItemTradeAdd(DroidDevice* device);
+    bool				ItemTradeAdd(IntangibleObject* device, uint32_t group);
     const ItemTradeList&	getItems() {
         return mItemTradeList;
     }

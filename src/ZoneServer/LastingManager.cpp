@@ -164,8 +164,9 @@ bool LastingManager::inflict(CreatureObject* attacker, CreatureObject* target, c
     lasting.fatigue = static_cast<float>(ticks.fatigue);
     lasting.damageGrows = static_cast<float>(ticks.damageGrows);
     lasting.woundsGrow = static_cast<float>(ticks.woundsGrow);
-    tell(target, start(attacker, target, lasting, cause.xpType));
-    return true;
+    bool began = false;
+    tell(target, start(attacker, target, lasting, cause.xpType, &began));
+    return began;
 }
 
 //=============================================================================
@@ -193,7 +194,7 @@ double LastingManager::_absorbed(CreatureObject* creature, LastingKind kind)
 
 //=============================================================================
 
-const char* LastingManager::start(CreatureObject* attacker, CreatureObject* target, Lasting lasting, uint32 xpType)
+const char* LastingManager::start(CreatureObject* attacker, CreatureObject* target, Lasting lasting, uint32 xpType, bool* began)
 {
     if (!canSuffer(target, lasting.kind))
     {
@@ -209,6 +210,10 @@ const char* LastingManager::start(CreatureObject* attacker, CreatureObject* targ
     if (meeting == LastingMeeting::TooWeak)
     {
         return nullptr;
+    }
+    if (began)
+    {
+        *began = true;
     }
     mSuffering.insert(target->getId());
     LOG(INFO) << kind.name << " " << lasting.damage << " every " << lasting.interval / 1000.0 << " s, " << lasting.ticks << " times, bar "
@@ -311,7 +316,9 @@ void LastingManager::_tick(CreatureObject* creature, Lasting& lasting)
         {
             MainPools drained = {};
             drained[lasting.bar / 3] = tick.damage;
-            npc->creditDamage(lasting.player, lasting.xpType, drained);
+            // Without a kind of experience it only counts for the loot: "Combat XP grants were removed from combat healing,
+            // poisons and diseases" (the same notes).
+            npc->creditDamage(lasting.player && !lasting.xpType ? ::common::DamageShares::kCompanions : lasting.player, lasting.xpType, drained);
             npc->updateLootDamage(lasting.player, tick.damage);
         }
         ham->updatePropertyValue(lasting.bar, HamProperty_CurrentHitpoints, -tick.damage, true);

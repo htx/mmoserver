@@ -49,6 +49,7 @@ public:
 
     /// Handles a menu selection from MountObject's custom radial menu.
     virtual void handleObjectMenuSelect(uint8_t message_type, Object* source_object);
+    virtual void ResetRadialMenu() { mRadialMenu.reset(); }
 
     /// Returns the object id of the owner of the mount.
     /**

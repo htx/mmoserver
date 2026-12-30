@@ -26,7 +26,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "WorldManager.h"
+#include "Companions.h"
 #include "DroidManager.h"
+#include "PetManager.h"
 #include "PilotDroids.h"
 
 #include <sstream>
@@ -83,7 +85,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "TicketCollector.h"
 #include "TradeManager.h"
 #include "TreasuryManager.h"
-#include "VehicleController.h"
 #include "WeaponLastingManager.h"
 #include "WorldConfig.h"
 #include "ZoneOpcodes.h"
@@ -352,14 +353,9 @@ void WorldManager::addDisconnectedPlayer(PlayerObject* playerObject, bool proper
     playerObject->stopTutorial();
 
 
-    Datapad* datapad			= playerObject->getDataPad();
-
-    if(playerObject->getMount() && datapad)
+    if(Carrier* carrier = playerObject->getCarrier())
     {
-        if(VehicleController* datapad_pet = dynamic_cast<VehicleController*>(datapad->getDataById(playerObject->getMount()->controller())))
-        {
-            datapad_pet->Store();
-        }
+        carrier->putAway();
     }
 
     // their own NPCs (the tutorial's)
@@ -449,8 +445,14 @@ void WorldManager::warpPlanet(PlayerObject* playerObject, const glm::vec3& desti
     gCraftingSessionFactory->destroySession(playerObject->getCraftingSession());
     gTradeManager->abortTrade(playerObject);
     gEntertainerManager->leaveImageDesign(playerObject, true);
-    // "Pets will auto store when the owner uses a shuttle to travel"
+    // "Pets will auto store when the owner uses a shuttle to travel", and vehicles as well
+    if(Carrier* carrier = playerObject->getCarrier())
+    {
+        carrier->putAway();
+    }
+    gCompanions.forget(playerObject->getId());
     gDroidManager->leaves(playerObject);
+    gPetManager->leaves(playerObject);
     gPilotDroids->leave(playerObject->getId());
 
     // remove from cell if we are in one / SI

@@ -243,7 +243,10 @@ enum object_controller_medic_functions
     opOCtendwound						= 0x31DD4C4B,
     opOCfirstaid						= 0xD5F85133,
     opOCquickheal						= 0x7AB1850D,
-    opOCdragincapacitatedplayer			= 0x273A06DA
+    opOCdragincapacitatedplayer			= 0x273A06DA,
+    opOCconsent							= 0x3F8F3496,
+    opOCunconsent						= 0xA2DF082A,
+    opOChaveconsent						= 0xB93A3853
 };
 
 //=======================================================================
@@ -281,6 +284,11 @@ enum object_controller_group_functions
     opOCgtell							= 0x8A1C105D,
     opOCgroupsay						= 0xF5D6AF9C,
     opOCgroupchat						= 0x68851C4F,
+    opOCguild							= 0x79DEB176,
+    opOCguildsay						= 0x47948A6D,
+    opOCguildchat						= 0x9E1C5B5F,
+    opOCguildstatus						= 0x7FB93E65,
+    opOCguildremove						= 0x1E0B1E43,
 
     opOCgrouploot						= 0xe778c14f,
     opOCmakemasterlooter				= 0x9707b934
@@ -437,6 +445,11 @@ enum object_controller_bountyhunter_functions
 {
     opOCassigndroid						= 0x6B5C8AE3,
     opOCtellpet							= 0xBD7DF918,
+    opOCtame							= 0x03F6DC90,
+    opOCemboldenpets					= 0x58F5818C,
+    opOCenragepets						= 0xDEA1F466,
+    opOCgallop							= 0xB69281F8,
+    opOCgallopstop						= 0x89DE339C,
     opOCdetonatedroid					= 0x23F2C5AE,
     opOCrequeststimpack					= 0x37B794D7,
     opOChealdroiddamage					= 0xA6C04AED,
@@ -492,7 +505,9 @@ enum object_controller_commando_functions
     opOCfireacidcone1					= 0x3A5427FE,
     opOCfireacidsingle2					= 0xE143B9C6,
     opOCfireacidcone2					= 0x37170127,
-    opOCflamecone2						= 0xD8EFFF96
+    opOCflamecone2						= 0xD8EFFF96,
+    opOCthrowgrenade					= 0xBBAF8943,
+    opOCfireheavyweapon					= 0xA04EB6B8
 };
 
 //=======================================================================
@@ -609,7 +624,13 @@ enum object_controller_squadleader_functions
     opOCformup							= 0xAB9FFCA3,
     opOCboostmorale						= 0xD29DEA7E,
     opOCrally							= 0x637279EA,
-    opOCretreat							= 0x4871BBF4
+    opOCretreat							= 0x4871BBF4,
+    opOCserversysgroup					= 0xD6EE77C2,
+    opOCvolleyfireattack				= 0x1EF93CD7,
+    opOCsetsteadyaim					= 0x40E41390,
+    opOCsetformup						= 0x131C8A88,
+    opOCsetboostmorale					= 0x54A1D3F1,
+    opOCsetretreat						= 0x5031F032
 };
 
 //=======================================================================

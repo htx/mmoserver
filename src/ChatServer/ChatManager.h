@@ -127,7 +127,8 @@ public:
 
     virtual void		handleDatabaseJobComplete(void* ref,DatabaseResult* result);
 
-    void				registerChannel(Channel* channel);
+    // by_name: requests that give the room's path find it too
+    void				registerChannel(Channel* channel, bool by_name = false);
     void				unregisterChannel(Channel* channel);
 
     Channel*			getChannelById(uint32 id);

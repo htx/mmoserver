@@ -61,6 +61,10 @@ public:
     void	setGroup(uint32 group) {
         mGroup = group;
     }
+    // "Throw" of a grenade, "Use" of a disposable heavy weapon.
+    virtual void	handleObjectMenuSelect(uint8 messageType, Object* srcObject);
+    virtual void	prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
+
     uint32	getGroup() {
         return mGroup;
     }

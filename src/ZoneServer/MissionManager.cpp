@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "MissionManager.h"
+#include "BountyManager.h"
 #include "FactionManager.h"
 #include "NonPersistentNpcFactory.h"
 #include "LairObject.h"
@@ -518,6 +519,10 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
         return;
     }
 
+    // A bounty hunters' terminal has nothing for others.
+    const bool bounties = !strcmp(terminal_name, "terminal_mission_bounty");
+    const bool mayHunt = bounties && gBountyManager->mayUseTerminal(player);
+
     // A smuggler has sliced a terminal: this list pays more, the next one doesn't.
     const int32 more = player->getBuffAmount(kSlicedPay);
     bool paysMore = false;
@@ -550,6 +555,10 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
         else if (kind == "terminal_mission_entertainer")
         {
             generated = generateEntertainerMission(mission,count);
+        }
+        else if (bounties)
+        {
+            generated = mayHunt ? generateBountyMission(mission, terminal_id) : NULL;
         }
         else if (kind == "terminal_mission_imperial" || kind == "terminal_mission_rebel")
         {
@@ -679,6 +688,14 @@ void MissionManager::missionRequest(PlayerObject* player, uint64 mission_id)
         return;
     }
 
+    // "Bounty hunters are allowed only 1 bounty mission at a time however they may also pick up another mission type" (swganh wiki).
+    const bool bounty = BountyManager::isBounty(mission);
+    if(bounty && BountyManager::bountyOf(player))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "too_many_missions"), player);
+        return;
+    }
+
     //automatically checks the datapads capacity
     if(!datapad->addMission(mission))
     {
@@ -702,15 +719,19 @@ void MissionManager::missionRequest(PlayerObject* player, uint64 mission_id)
     // the way there look again.
     bool moved = false;
     _makeRoom(mission, &moved);
-    if(mission->getMissionType() == survey)
+    if(mission->getMissionType() == survey || bounty)
     {
+        // No waypoint: where a mark is, the informant tells, or a droid.
         MissionObject updater;
         updater.clear();
         updater.setId(mission->getId());
         updater.setNameFile(mission->getNameFile().getRawData());
         updater.setName(mission->getName().getRawData());
         gMessageLib->sendMISO_Delta(&updater,player);
-        gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "survey_start"), player);
+        if(!bounty)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("mission/mission_generic", "survey_start"), player);
+        }
     }
     else if(mission->getMissionType() == deliver || mission->getMissionType() == crafting)
     {
@@ -745,6 +766,10 @@ void MissionManager::missionRequest(PlayerObject* player, uint64 mission_id)
     mission->setSaveNumber(number);
     mission->setGroupSize(static_cast<uint32>(gGroupManager->getZoneMembers(player->getGroupId()).size()));
     _saveMission(player, mission);
+    if(bounty)
+    {
+        gBountyManager->accepted(player, mission);
+    }
 
     //Accept the mission let the player know
     gMessageLib->sendPlayMusicMessage(WMSound_Mission_Accepted,player); //3887, 'sound/music_mission_accepted.snd'
@@ -1026,6 +1051,10 @@ Terminal_Type* MissionManager::_terminalMissions(uint64 terminalId)
             // wait for the sides' camps to target.
             const std::string side = kind == "terminal_mission_imperial" ? "imperial" : "rebel";
             wanted.push_back("mission_deliver_" + side + "_" + level);
+        }
+        else if (kind == "terminal_mission_bounty")
+        {
+            wanted.push_back(std::string("mission_bounty_neutral_") + level);
         }
     }
     for (MissionMap::iterator mt = mMissionMap.begin(); mt != mMissionMap.end(); ++mt)
@@ -1735,6 +1764,24 @@ void MissionManager::_moveWaypoint(PlayerObject* player, MissionObject* mission,
 
 //======================================================================================================================
 
+void MissionManager::showWaypoint(PlayerObject* player, MissionObject* mission, const glm::vec3& position, uint32 planet)
+{
+    _moveWaypoint(player, mission, position, planet);
+    _saveMission(player, mission);
+}
+
+//======================================================================================================================
+
+void MissionManager::bountyDone(PlayerObject* player, MissionObject* mission)
+{
+    Datapad* datapad = player->getDataPad();
+    missionComplete(player, mission);
+    datapad->removeMission(mission);
+    delete mission;
+}
+
+//======================================================================================================================
+
 void MissionManager::_saveMission(PlayerObject* player, MissionObject* mission)
 {
     if(!mission->getSaveNumber())
@@ -1778,6 +1825,10 @@ void MissionManager::_forgetMission(PlayerObject* player, MissionObject* mission
     if(!mission->getSaveNumber())
     {
         return;
+    }
+    if(BountyManager::isBounty(mission))
+    {
+        gBountyManager->ended(player->getId());
     }
     mDatabase->executeAsyncSql(std::string("DELETE FROM ") + mDatabase->galaxy() + ".character_missions WHERE character_id = "
                                + std::to_string(player->getId()) + " AND number = " + std::to_string(mission->getSaveNumber()));
@@ -1899,6 +1950,10 @@ void MissionManager::_restoreMissions(uint64 playerId, DatabaseResult* result)
             {
                 player->addMissionSchematic(schematicId);
             }
+        }
+        if(BountyManager::isBounty(mission))
+        {
+            gBountyManager->restored(player, mission);
         }
         if(mission->isHere() && mission->getMissionType() == recon)
         {
@@ -2056,6 +2111,41 @@ MissionObject* MissionManager::generateDestroyMission(MissionObject* mission, ui
     mission->setDifficulty(target->level);
     mission->setReward(100 + target->level * (80 + gRandom->getRand() % 41));
 
+    return mission;
+}
+//=============================================================================
+
+
+// A bounty (docs/BOUNTY_HUNTER.md): one of the client's 25 easy, 50 medium or 25 hard ones, by what the hunter has learned. "Bounty missions do not
+// display locations" (swganh wiki).
+
+MissionObject* MissionManager::generateBountyMission(MissionObject* mission, uint64 terminal)
+{
+    const ::common::BountyLevel* level = gBountyManager->offer(mission->getOwner(), mission);
+    Terminal_Type* type = level ? _terminalMissions(terminal) : NULL;
+    Terminal_Mission_Link* link = NULL;
+    for(size_t i = 0; type && i < type->list.size(); ++i)
+    {
+        if(type->list[i]->type == MissionTypeBounty && static_cast<int>(type->list[i]->difficulty) + 1 == level->tier)
+        {
+            link = type->list[i];
+        }
+    }
+    if(!link || !link->content)
+    {
+        return NULL;
+    }
+    mission->setMissionType(bountry);
+    const int number = gRandom->getRand() % link->content + 1;
+    const std::string file = std::string("mission/") + link->missiontype->stf.getAnsi();
+    const std::string key = "m" + std::to_string(number);
+    mission->setNum(number);
+    mission->setTitleFile(file.c_str());
+    mission->setTitle((key + "t").c_str());
+    mission->setDetailFile(file.c_str());
+    mission->setDetail((key + "d").c_str());
+    const auto creator = link->missiontype->names.find(BString((key + "o").c_str()).getCrc());
+    mission->setCreator(creator != link->missiontype->names.end() ? creator->second->name.getAnsi() : "Bounty Hunters' Guild");
     return mission;
 }
 //=============================================================================

@@ -27,6 +27,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "IntangibleObject.h"
 #include "PlayerObject.h"
+#include "WorldManager.h"
+
+#include "MessageLib/MessageLib.h"
 
 IntangibleObject::IntangibleObject() : Object(),
     mComplexity(1.0f),
@@ -52,3 +55,16 @@ IntangibleObject::~IntangibleObject()
 
 }
 //=============================================================================
+
+void IntangibleObject::setOut(bool out)
+{
+    if(mOut == out)
+    {
+        return;
+    }
+    mOut = out;
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(getParentId() - DATAPAD_OFFSET)))
+    {
+        gMessageLib->sendUpdateIntangibleOut(this, player);
+    }
+}

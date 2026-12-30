@@ -1338,6 +1338,9 @@ TEST_F(CombatRulesTest, CreaturesUseTheirSpecialAttacks) {
     EXPECT_EQ(0, special.strength);
     roll({0.2, 0});
     EXPECT_FALSE(rules_.creatureSpecial(two, {}, special));
+    // A pet that is told to does.
+    ASSERT_TRUE(rules_.creatureSpecial({"Stun Attack"}, {}, special, true));
+    EXPECT_EQ("stun", special.name);
     // Knocked down a moment ago: always the other one. Stunned too: neither.
     roll({0});
     ASSERT_TRUE(rules_.creatureSpecial(two, {"knockdown", "delay"}, special));

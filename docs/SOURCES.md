@@ -113,6 +113,9 @@ Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
   (`docs/FACTIONS.md`): players' comments of November 2003 to June 2004 and the rules as quoted in March 2005, read only in a web search's excerpts.
 - For loot: sightings of credits and things, on the swganh wiki and in players' posts and lists of 2003 to 2005, most of them
   kept in the Jedi Archives (`docs/LOOT.md` names them).
+- For bio-engineers (`docs/BIO_ENGINEER.md`): the official forums' bio-engineer guide of February and March 2005 (what each of the five samples counts for, what a point of experimentation
+  brings, least levels), players' guides of January 2004 to February 2005 (health and damage by hardiness and power), and averages and single figures from a players' creature database of
+  November 2003 to April 2005: about 720 creatures' levels, health, damage and resistances, about 150 kinds' DNA. The database itself isn't in the repository.
 
 ## The swganh wiki
 

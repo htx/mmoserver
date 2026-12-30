@@ -315,6 +315,14 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
             mOwner->setExperimentationPoints(mOwnerExpSkillMod / 10);
             gMessageLib->sendUpdateExperimentationPoints(mOwner);
         }
+        // nor do the skills that bring it have one: the bio-engineers' (schematic_experiment_mods)
+        else if(const uint32 ownMod = gSchematicManager->getExperimentMod(mDraftSchematic->getWeightsBatchId()))
+        {
+            mExpSkillModId = ownMod;
+            mOwnerExpSkillMod = std::max(mOwner->getSkillModValue(ownMod), 0);
+            mOwner->setExperimentationPoints(mOwnerExpSkillMod / 10);
+            gMessageLib->sendUpdateExperimentationPoints(mOwner);
+        }
 
 
         mDatabase->destroyDataBinding(binding);
@@ -744,6 +752,10 @@ bool CraftingSession::selectDraftSchematic(uint32 schematicIndex)
     {
         setCustomization(mOwner->getSkillModValue(SMod_droid_customization));
     }
+    else if(common::MakesClone(mDraftSchematic->getModel().getAnsi()))
+    {
+        setCustomization(255);		// no skill says how many colours
+    }
     else
         setCustomization(mOwner->getSkillModValue(SMod_clothing_customization));
 
@@ -1028,8 +1040,9 @@ void CraftingSession::assemble(uint32 counter)
     mFoodBonus = mOwner->useBuffs("craft_bonus_eff");
     int8 assRoll = _assembleRoll();
 
-    // move to experimentation stage
-    if(mOwner->getExperimentationFlag())
+    // Move to experimentation stage. Where there is nothing to experiment on (a clone's deed) the client goes on to the name and the colours
+    // by itself, and doesn't let one finish from stage 3.
+    if(mOwner->getExperimentationFlag() && !mManufacturingSchematic->getExperimentationPropertiesStore()->empty())
         mStage = 3;
     else
         mStage = 4;
@@ -1076,6 +1089,8 @@ void CraftingSession::assemble(uint32 counter)
     _addMedicineComponents();
     _addParts();
     _addDroidParts();
+    _addTissues();
+    _addDna(static_cast<uint8>(assRoll));
     gAttachmentManager->giveSockets(mItem, mOwnerAssSkillMod);
     if(const LearnedSchematics::Learnable* learned = gLearnedSchematics->find(mSchematicCRC))
     {
@@ -1134,6 +1149,7 @@ void CraftingSession::assemble(uint32 counter)
 
         ++expIt;
     }
+    _showDna();
 
     // send assembly attributes and results
 
@@ -1363,6 +1379,21 @@ void CraftingSession::experiment(uint8 counter,std::vector<std::pair<uint32,uint
 
         //the percentage gets added to / deducted from our attributes value
         float modifier	= getPercentage(roll);
+
+        // "there is one experimental check for Intelligence and one for Cleverness": the template's own way
+        if(mDna)
+        {
+            const uint8 other = _experimentRoll(expPoints);
+            accumulatedRoll += (other + 1u) / 2 + (roll + 1u) / 2 - roll;		// "these two results are melded"
+            const BString& name = chosen->mAttributes->front()->getAttributeKey();
+            const double gains[] = { modifier, getPercentage(other) };
+            common::ExperimentOnDna(*mDna, common::DnaStatOf(name.getAnsi()) / 2, static_cast<int>(expPoints), gains);
+            for(ExperimentationProperty* property : *expAllProps)
+                if(property->mExpAttributeName.getCrc() == chosen->mExpAttributeName.getCrc())
+                    property->mBlueBarSize = property->mBlueBarSize * (1.0f + modifier);
+            _showDna();
+            continue;
+        }
 
         // The property can be there several times, each with item attributes
         // that go by other qualities of the resources: all of them move.

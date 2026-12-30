@@ -1539,7 +1539,7 @@ planet's current spawn of that type (wild meat on Tatooine:
 The radial's harvest meat/hide/bone entries now hang under Harvest corpse
 (their parent index pointed at a missing entry). The greater desert and
 variegated womp rats have no quantities yet (the 2003 table lists no
-resources), so they yield nothing. Milking is not done.
+resources), so they yield nothing. Milking: #290.
 
 ### 26. Sampling into a full resource container records the wrong amount — fixed, to test
 
@@ -2251,8 +2251,9 @@ multi camp's panel is named "Multipersonal Camp Kit" (`item_n:camp_multi`,
 the kit's name; `camp.stf` may have no name for the camp itself).
 
 The Tatooine guild hall (T32) placed with no guild terminal; the generic
-one (after #48) has a Guild Management Terminal. Guilds themselves aren't
-built (roadmap step 7), so the terminal does nothing yet.
+one (after #48) has a Guild Management Terminal. It was outside of the
+Tatooine hall's rooms; since migration 350 it stands in the lobby, and
+guilds are built (#282).
 
 ### 44. A vehicle wouldn't move after mounting again — fixed
 
@@ -2790,7 +2791,8 @@ Not done: nothing throws a grenade (`throwGrenade` has no handler), and in the c
 data grenades, mines and the heavy weapons have no slot at all, while they can be held
 here. Mines have no group and count as bare hands. All of the table but the
 particle beam have no damage or speed values. The lightning rifle is a rifle by its
-group, so its own specials (`fireLightningSingle1` and so on, group 512) refuse it.
+group, so its own specials (`fireLightningSingle1` and so on, group 512) refuse it (it is
+a heavy weapon since #298).
 
 Tested in the game with two scripted players (Dec 2026), the baton too; to test with
 the original client.
@@ -3656,7 +3658,7 @@ It is he who gets something out of it, nothing changes at the terminal.
 - **One at a time:** "Someone is already slicing that device" as long as the other one is there, able to act and has begun less than two
   minutes ago. He has to stay within 16 m. Picking "Slice" again doesn't make it longer: whoever hasn't cut can keep the terminal anew only
   two minutes after that (our own choice); until then he can slice it, but so can everybody else.
-- **Not:** the bounty hunters' terminals, which have no missions yet.
+- **Since #297** the bounty hunters' terminals, too.
 
 Until now the server answered with an empty menu at these terminals. Now everybody gets his client's own entries back.
 
@@ -3710,10 +3712,7 @@ Not tested: the original client.
 - A harder repair of what was sliced: the developers wrote of it, no source has a number.
 - Skill attachments, encoded disks and plans in locked containers: the server has none.
 
-### 129. Open: `/feignDeath` does nothing
-
-The command is accepted and its handler is empty (`OCSmugglerHandlers.cpp`), though all of Dirty Fighting I is about it. `PRECU_AUDIT.md` had it
-as done.
+### 129. `/feignDeath` did nothing — see #296
 
 ### 130. Open: 670 schematics without an assembly skill mod of their own
 
@@ -4102,7 +4101,7 @@ Not tested: the original client; bait; `/medicalforage` since the change; harves
 - **Bigger camps' pieces** are still where we guess (#43).
 - **How often traps work:** the wiki proposes (level / trapping + 0.05) x 70% for failing, its players say that a master ranger traps what is below 120 "with almost no
   problem" and nothing above. We follow the players.
-- **Milking**, which needs a masked scent, isn't there; nor are baby creatures with their quarter of the resources.
+- **Milking** is there since #290, baby creatures since #284.
 - **Droids** that throw traps and harvest are there (#238); resources, traps and hiding for pets wait for creature handlers.
 - **Experience for foraging:** the client's help says there is some, players of 2003 said there wasn't. None here.
 - **Leaving a planet** ends hiding, and a camp whose owner logs out is abandoned after a while: he gets no experience for it.
@@ -4289,7 +4288,7 @@ scout's trap module came out as a drink container. Now the slots take what the c
 ### 240. Open: what droids can't do yet
 
 - **In the group list** they don't appear: the group object knows players only. The command for it shows that the droid doesn't understand.
-- **In a ship:** astromechs and droid programs are there now (#264); the interplanetary survey droid and the bounty hunter's seeker and probe droids for their professions.
+- **In a ship:** astromechs and droid programs are there now (#264); the interplanetary survey droid isn't. (A bounty hunter's droids don't work in space: "You are unable to track your opponent while out in space".)
 - **`/consent`:** a stranger's droid can be painted by somebody of the same group; in the game its master had to consent.
 - **Where one may be called:** everywhere outside a fight. The wiki knows limits outside of towns (`docs/DROIDS.md`, "Questions").
 
@@ -4460,6 +4459,213 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 `ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`.
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
+
+### 300. Wild creatures above level 11 were those of the launch — the strength of December 2003, to test in play
+
+`docs/SPAWNS.md`, "How strong they are". Migration 360, data only; the zones have to be restarted after it.
+
+- **Health, action, mind and damage** of 373 kinds are those that players wrote down in 2004: from level 16 to 30 about three times the health and twice the damage of before, a rancor 10,000 to 12,000 in each pool, a canyon krayt
+  dragon 321,000 to 392,000. Up to level 11 nothing changes, nor for the creatures of quests and theme parks.
+- **Levels:** most stay or go up by a few; leaders go up a lot (a kliknik warrior from 12 to 24), about thirty go down (a quenker from 40 to 23). Experience, and the lairs' distance from towns, number and hit points go with them.
+- **Medium and Strong Disease:** 19 kinds have one of them, none had before.
+- **Clones and DNA** follow: a clone is still as strong as a creature of its level here. A clone that somebody has already keeps its figures; a tamed pet gets the new ones.
+
+Not changed: how fast they recover (nobody knows it), their armour and resistances, which they still don't have, and the strength of their poisons (about 30 kinds have another one on the wiki's pages).
+
+### 299. Open: what bounty hunters don't have yet
+
+- **Players as marks:** wait for the Jedi. Where they fit in: `docs/BOUNTY_HUNTER.md`, "Players as marks".
+- **The strength of the marks** is that of our other armed people of their level. Players of 2004 measured a mark of level 17 with 9,000 to 10,000 in each pool and hits of 300; ours has about 3,500 and hits of 175. The pay is that of 2004.
+- **Uplink terminals** of faction bases (1,000 experience), standing for some kills, the droid vendor's terminal: `docs/BOUNTY_HUNTER.md`, "Not there".
+
+### 298. The light lightning cannon's moves never worked — fixed, to test in play
+
+`docs/COMBAT.md`, "The bounty hunter's moves". Migration 359, data only.
+
+- **The cannon** was in the rifles' weapon group, so its four moves refused it (seen in #84), while the rifle's took it. It is a heavy weapon now, also those that somebody has already.
+- **Its moves reach 16 m**, as players measured; they reached 64.
+- **Fast Blast and Lightning Cone 2** take 2.5 times the weapon's time (3 before); the twelve moves cost what the wiki has for them, with the halves and quarters that the base data had rounded.
+
+Tested with a scripted master on a creature of level 28: all twelve moves with the light lightning cannon, the scatter pistol and a carbine, both cones on two targets, not at 30 m; blinded by Eye Shot, burning by Torso Shot, dizzy
+by Fire Knockdown, dizzy and stunned by Confusion Shot.
+
+### 297. The bounty hunters' terminals were empty, there were no informants, and nothing used their droids — bounties on NPCs, to test in play
+
+`docs/BOUNTY_HUNTER.md` has the rules, where the numbers are from and which are ours. Migration 358: new tables `bounty_settings`, `bounty_levels`, `bounty_places`, `bounty_bodies`, `bounty_marks`, `character_bounties`, 168 informants
+and 72 templates.
+
+- **Terminals** offer bounties by the boxes of Investigation and the weapon in the hand. One at a time.
+- **Informants** speak to those with a mission of their tier.
+- **Probe droids and seekers**, which droid engineers could make but nobody use.
+- **Marks** flee, hide, and are only the hunter's (and his group's, once they fight).
+- **Every mod of the four boxes** does something now: `bounty_mission_level` had no use at all.
+
+A new ZoneServer without the migration says so in its log and has no bounties. An older one with it: the informants chat like other townspeople.
+
+Tested with scripted players: a novice's bounty from the terminal to the pay (3,407 credits, 68 experience), every refusal; a probe droid with countdown, landing, signature and report; a seeker with 13 reports of a mark that stays, jumps and walks;
+hiding within 150 m, a group of two and a stranger, leaving the zone in the middle of the fight, the pay shared, giving up; a report that comes on another planet, a mark that flees from it, most of it with quicker times than usual; a master's
+seeker with the usual ones (91 s, then 23); a hunter whom the mark kills; both droids made by a droid engineer. `bounty_rules_unittest.cc`,
+`mmoserverdb/tests/bounty_test.py`; both migrations as an update, twice, and in a fresh database on MariaDB 10.11 and 11.8.
+With the Publish 14 client, unchanged: a novice's bounty from the terminal (list, details with the mark's picture, "Unknown Planet") over the informant, the waypoint and what the mark says to pay and experience; as a master the probe
+droid from the menu over countdown, landing, "Transmit Biological Signature" and take off to the report, a seeker, the twelve moves, the pay.
+
+Not tested: a whole hunt over planets with the usual times, slicing these terminals, a pet or droid as the one who kills the mark, towns other than Mos Eisley with their informants (they were placed by calculation).
+
+### 296. Smugglers could only slice and make spice — feigning death, dealing with recruiters, searches, to test in play
+
+`docs/SMUGGLER.md` has the rules, where the numbers are from and which are ours. Migration 357, new table `smuggler_settings`.
+
+- **`/feignDeath`** (#129): the next hit brings him down, enemies turn away, `/stand` after 5 s.
+- **Underworld:** 10% off at the recruiters (25% for a master), selling secrets, buying standing. Fast Talker still does nothing: nobody gets or loses standing by a death among players here.
+- **The troops in the towns** stop people and search them for spice, sliced goods and the other side's equipment, with fines, and find out who is on leave from the other side. Smugglers and who is grouped with them get through.
+
+An older ZoneServer runs with the migration, but its recruiters offer smugglers two things that lead nowhere.
+
+Tested with scripted players: feigning in a fight with creatures, getting up too early and in time; selling, buying 200 and 1000 points, every refusal; a search with spice (750 credits), with a sliced weapon and the other
+side's armor (1000, asked and refused), running away, a master in the group, a Rebel on leave found out. With the Publish 14 client, unchanged: feigning, falling and getting up, the recruiter's two offers, a secret sold.
+`smuggler_rules_unittest.cc`, `mmoserverdb/tests/professions_test.py`.
+
+Not tested: the troops of the Rebels, several searches at once.
+
+### 295. Commandos couldn't throw grenades, nor fire heavy weapons — both, to test in play
+
+`docs/COMBAT.md`, "Grenades and heavy weapons". Migration 356, new tables `thrown_weapons`, `thrown_settings`.
+
+- **`/throwGrenade`** did nothing. **`/fireHeavyWeapon`** attacked with whatever was in the hand. Both use up what lies in the inventory now, and hit everybody around the target.
+- **Grenades and disposable heavy weapons in the hand** shot for ever, without a use; they can't be held any more.
+- **The acid rifle's specials** worked with any weapon; those of the flamethrower and the acid rifle reached 64 m, now 16.
+- **Crafted heavy weapons** have the uses that the craftsman gave them; those that are given 30, grenades 5.
+- The launcher pistol brings heavy weapon experience.
+
+An older ZoneServer with this migration doesn't fire heavy weapons at all.
+
+Tested with scripted players: each kind of refusal, the blast around the target and on the thrower, bystanders, the last use, the eight specials of the flamethrower and the acid rifle one by one. With the Publish 14 client,
+unchanged: a thermal detonator and the rocket launcher, by command and from the inventory's menu.
+
+Not tested: every kind of grenade for itself.
+
+### 294. The squad leader's orders did nothing — new, to test in play
+
+`docs/SQUAD_LEADER.md`. Migration 355, new tables `squad_settings`, `character_calls`. The seven commands and the four that set what he calls out, `group_melee_defense` and `group_ranged_defense` for the
+members, and squad leading experience, which nobody could earn. What his mods do for slopes and Burst Run was there (docs/COMBAT.md).
+
+An older ZoneServer with this migration is as before, but that the empty commands cost nothing.
+
+Tested with three scripted players: all orders, their end and their refusals, the volley, experience near, far and alone. With the Publish 14 client, unchanged: steady aim, form up with words of one's own, rally, boost morale,
+retreat, the message to the group. `squad_rules_unittest.cc`.
+
+Not tested: groups of more than three.
+
+### 293. Combat medics couldn't throw poison and disease — new, to test in play
+
+`docs/MEDICINE.md`, "What combat medics throw". `/applyPoison`, `/applyDisease`, "Use" on their packs and an entry in the menu of enemies. No migration is needed: the packs had their values since #110.
+
+Tested with scripted players: creatures, a duel, a bystander in the area, resisting, resistance packs. With the Publish 14 client, unchanged: the command and the menu's entries.
+
+### 292. Doctors couldn't enhance, take states away or revive — all that, with dragging and consent, to test in play
+
+`docs/MEDICINE.md`, "Enhancements" and "Reviving and dragging". Migration 354 (`character_consent`); without it consent lasts until one leaves the zone.
+
+- **Enhancements** of the six stats with the packs that could be made already; what is stronger replaces what is there.
+- **`/healState`**, **`/revivePlayer`**, **`/dragIncapacitatedPlayer`**, **`/consent`**, **`/unconsent`**, **`/haveconsent`**.
+- **Menus:** Heal Damage, Heal Wound, Heal State, Enhance Attribute and Resuscitate join First Aid and the cures.
+
+Open: a city's bonus of a tenth and `/registerWithLocation` (player cities), droid and vehicle packs aside.
+
+The entries 87 to 111 of the menus had no names in the Publish 14 client ("UNNAMED"), First Aid and the cures of before neither: the server sends them now.
+
+Tested with scripted players: the packs, what replaces what, the end after a logout, states, consent, dragging, reviving, grogginess. With the Publish 14 client, unchanged: enhancing oneself and another by command and menu, the icon
+that is still there after a relog, refusing and accepting a revival.
+
+Not tested: a journey to another planet with enhancements.
+
+### 291. Beside a crafting station a thing without experimentation couldn't be finished — fixed
+
+Found with the unmodified client: where a schematic has nothing to experiment on (creatures' deeds are such), the client goes from the assembly to the name and the colours by itself. The server had gone to the experimentation stage because of the station,
+and there "Create Object" did nothing ("Can't finish from here" in the client's own log). The server goes on as well now. Without a station it always worked. Also: the first request for a lair's menu got an empty answer.
+
+### 290. Nobody could get milk or eggs — fixed, to test in play
+
+`docs/BIO_ENGINEER.md`, "Milk and eggs". Migrations 352 and 353. Resources of both kinds were there from the start, but nothing gave any; fifteen schematics ask for them.
+
+- **"Collect Milk"** in the menu of creatures that have some, for everybody they don't notice; four messages, 7 seconds apart; once from each.
+- **"Search Lair"** on three of four animals' lairs: eggs, once from each. No animal samples yet.
+
+### 289. There were no bio-engineers — samples, templates, clones, tissues, to test in play
+
+`docs/BIO_ENGINEER.md` has the rules, where the numbers are from and which are ours. Migrations 352 and 353, new tables `dna_settings`, `dna_levels`, `dna_experience`, `dna_creatures`, `dna_skins`, `schematic_experiment_mods`.
+
+- **Samples** of 628 kinds of animals, by command or menu, and of clones' deeds.
+- **Templates** of five samples, with the experimentation of the time, resistances and up to two special attacks, chosen by which sample goes where.
+- **69 clones** with colours; "Tame" in the deed's menu for whoever may have such a pet. As strong as the creatures here of their level.
+- **Tissues** give clothing its skill mods, which were lost before; slots take only what belongs in them.
+- **Schematics:** 36 deeds asked for a sample or a template that doesn't exist instead of a generic one; synthetic cloth took no casual tissue; vitapacks A and C, stimpack C, the visual camouflage tissue and others had wrong parts
+  or figures; templates pay DNA sampling experience.
+
+### 288. After the next update no guild was on the lists of houses — fixed
+
+`setup.sh update` loads the functions of `mmoserverdb/swganh/functions` again. Migration 349 (#282) had new ones for the entry and ban lists, but the folder kept the old ones: the first update after that migration took `guild:ABC` away again.
+The folder has the new ones now; `setup.sh update` repairs a database where it happened. A migration that changes a function has to change its file, too.
+
+### 287. A vehicle's menu could stop the zone — fixed
+
+A client that sent any other entry of the menu than "Call" or "Store" for a vehicle's control device ran into an `assert` in `VehicleController`: a debug build of the zone ended. Anything else is ignored now.
+
+### 286. Vehicles were there at once, also in a fight, and stayed behind — fixed
+
+A vehicle came without any wait, could be stored in a fight, couldn't be stored by somebody who was dead, and stood where it was after a shuttle on the same planet. Vehicles, droids and pets are called the same way now (`docs/PETS.md`, "Who can have what"): 15 seconds, none in towns, one
+call at a time, not in a fight nor for 30 seconds after one. The control device says whether its vehicle is out (ITNO 3, field 4), and the menu offers "Store" then. Who comes near somebody who rides sees them on the vehicle: the containment had no slot. Droids come at once in towns and camps, too.
+
+### 285. Nobody could ride an animal — creature mounts, to test in play
+
+`docs/PETS.md`, "Mounts": bantha, bol, brackaset, carrion spat, cu pa, dewback, falumpaset and kaadu; training them, riding, `/gallop`, `/gallopStop`, plain attacks from the saddle, those that grow too large.
+
+### 284. There were no creature handlers — babies, taming, training, pets that fight, to test in play
+
+New (Dec 2026), `docs/PETS.md`, migration 351. **The ZoneServers of all planets, the scripts and the migration belong together**: which zone somebody is in doesn't matter for growing, so an old one would let the pets of those who are there stay small.
+
+Tested with scripted players on a server of its own:
+
+- Taming: three lines, too far, somebody else at it, no room, too high, a failure after which it attacks; the pet, its device, the experience. Every word, a word twice, names, `/tellpet` with a name, a friend's words.
+- Limits: how many and which levels are out, others than creature handlers, a kind that the server doesn't know any more, releasing one.
+- Growing with short cycles: online, away, only for a moment, on another planet than where it was tamed.
+- Fights: attack, guard, special attacks, down, two minutes, back up, the master is next; who may loot; experience; a lair.
+- Care: food, food that is used once an hour, tricks, stimpacks, vitality packs, `/emboldenpets`, `/enragepets`, gestures.
+- Riding: getting on and off, gallop, winded, the fight from the saddle, a mount that grows too large, a killed zone while somebody rides.
+- Giving one away by its word and in the trade window: without the word, too high, no room.
+- Vehicles and droids as before (#286).
+- `pet_rules_unittest.cc`, `mmoserverdb/tests/pet_test.py`; the migration on MariaDB 10.11 and 11.8, as an update, twice, and as a new installation.
+
+With the Publish 14 client, unchanged: taming with its speech bubbles, the device with picture, name and lines, all menus, the 15 seconds, "?" and "!", training, the saddle, double click, riding, gallop, winded, coming back with a pet out, `/attack` from the saddle (too far away).
+
+Not tested: a real twelve hours; the trade window, tricks, gestures and the question about its size with that client; most of the 423 kinds; many pets in fights at once.
+
+### 283. The original client doesn't take the group's chat room for the group's — open, to test
+
+Seen while the guild's room was made (#282): the Publish 14 client knows such a room only if it gets it in a `ChatRoomList` of its own before it enters, not by the `ChatOnCreateRoom` that `GroupObject` sends. The group's room is announced
+the old way, so its chat probably isn't shown there. Not tried.
+
+### 282. Guild halls had no guilds — player associations, to test in play
+
+New (Dec 2026), `docs/GUILDS.md`, migrations 348 to 350. **ConnectionServer, ChatServer, ZoneServers and migrations belong together.** Everything the terminal has words for: founding, sponsoring, members, titles, permissions, enemies, other names, leaders and their elections, disbanding; the room, the mails, the
+abbreviation over the head, `guild:ABC` on the lists of houses. **On a server with few players set `Guild_Min_Members` to 1**, or guilds with fewer than five members are disbanded after a week. The Tatooine hall had its
+terminal outside of its rooms (#43): it stands in the lobby now.
+
+Tested with scripted players on a server of its own:
+
+- Founding with wrong, taken and refused names; by somebody else than the owner. Sponsoring: nobody there, no, yes, two guilds. Every option with and without the permission; two who remove or accept the same one at the same moment.
+- One declaration, both, taken back: who can hit whom, on two sides of a fight, also after somebody leaves in the middle of it.
+- Another leader: not near, no, no lots, yes; the leader leaves; elections with votes, abstaining, closing, beginning anew, the same leader again, a new one who takes the hall; the hall of an owner away for 29 days; another name.
+- The weekly check with too few members and with a leader who is away; a deleted character; a hall that is gone. The two weeks and seven days were brought forward in the database.
+- The room: nobody else gets in or puts a member out; leaving it and coming back.
+- Two planets: names, chat, removing and leaving, a guild founded on the other one, a guild changed by hand.
+- Answers to windows of others, from outside, menus from outside, messages between servers sent by a client.
+- In space: the ship's guild, and leaving it there.
+- The migrations on MariaDB 10.11 and 11.8, as an update, twice, and as a new installation.
+
+With the Publish 14 client, unchanged: the menus, founding, sponsoring, accepting, permissions, information, enemies, the abbreviation over the head, the sheet, `/who`, `/guildstatus`, `/guild`, its GuildChat tab, the mails with their names, a mail to `guild`, `/guildremove`.
+
+Not tested: enemies in a fight, elections and the change of leaders with that client; `/transferStructure` of a hall to somebody outside of the guild; droids in a guild war; a real week; hundreds of members; the terminal's new place on foot.
 
 ### 281. The yacht's booster never went out — fixed
 
@@ -5334,12 +5540,9 @@ then lay there for all of the second (34 s); from a house to outside and from ro
 and then one for another; a challenge, before and after the answer. Not tested: the original client,
 medicine in a trade window, the other three camps.
 
-### 109. Open: what healers can't do yet
+### 109. What healers couldn't do — see #292 and #293
 
-Doctors' enhancements of the six stats, `/healState`, `/revivePlayer`, dragging, consent, throwing poison and disease: the commands do
-nothing, but for `/healEnhance` with the packs against poison and disease (#113). Weapons don't poison, infect or burn by themselves, and no clothes
-make resistant; both are prepared (docs/MEDICINE.md). The packs for all that can be made and say what they are worth (#110). Pets can't be healed,
-and player cities add nothing to a healer's place.
+Still open: weapons don't poison, infect or burn by themselves unless they were looted so, and player cities add nothing to a healer's place.
 
 ### 110. Crafted medicine had the values of its kind — it has its own now, to test in play
 

@@ -17,6 +17,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "CraftingTool.h"
 #include "DraftSchematic.h"
 #include "Item.h"
+#include "DraftSchematic.h"
 #include "PlayerObject.h"
 #include "SchematicManager.h"
 #include "Skill.h"
@@ -24,6 +25,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "Trade.h"
 #include "WorldManager.h"
 
+#include "Common/DnaRules.h"
 #include "Common/OutOfBand.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
@@ -107,6 +109,12 @@ const LearnedSchematics::Learnable* LearnedSchematics::find(uint32 schematic) co
 
 bool LearnedSchematics::canManufacture(uint32 schematic) const
 {
+    // "You cannot currently use schematics involving DNA or clones" in a factory (players' guide of February 2005).
+    DraftSchematic* draft = gSchematicManager->getSchematicBySlotId(schematic);
+    if (draft && (common::MakesDnaTemplate(draft->getModel().getAnsi()) || common::MakesClone(draft->getModel().getAnsi())))
+    {
+        return false;
+    }
     const Learnable* learnable = find(schematic);
     return !learnable || learnable->factory;
 }

@@ -51,6 +51,24 @@ Gaps:
 | Where it lives | The guides' planet chapters (2004 guide, pp. 118-159), cited by page |
 | How many, how often | Not in any source: the client has no spawn tables (they were server data). Reconstructed, labelled, and kept in data so a community can tune it |
 
+## How strong they are
+
+Up to level 11 wild creatures have the figures of the 2004 guide. Above that its tables stop, and until migration 360 they had those of the
+guide printed for the launch. On 16 December 2003 all of them were changed: "All creatures in the game have been balanced under one unifying
+scheme", "Major rebalance pass on all creatures to bring similar level creatures to the same power level and/or to have more powerful
+creatures con reflect a higher level" (update notes). So now:
+
+- **Level, health and damage** are those of the swganh wiki's species pages ("Rancor (Species)"), kept in `tools/reference/wild_creatures.csv`.
+  What players noted in 2004 and 2005 agrees with nearly all of them (`docs/SOURCES.md`, "Players' guides"), and so does the 2004 guide up to
+  level 11. Twelve kinds aren't on the wiki: they have what is typical of its creatures of their level.
+- **Experience** is the guide's for the new level, evenly between its levels.
+- **Strength, constitution and the other four** stay as they were, since they say how fast a creature recovers: with the new health in them a
+  krayt dragon would heal over a thousand points a second. *Reconstructed.*
+- **Medium and Strong Disease** are where the wiki has them. The other special attacks were the same already.
+
+`tools/reference/wild_creatures_sql.py` writes the migration, `mmoserverdb/tests/wild_creatures_test.py` checks it. The generator of the lairs
+(`planet_lairs_sql.py`) still writes the figures of the launch: a new planet's creatures have to go through this script as well.
+
 ## Distance bands
 
 Neither guide says where on a planet a creature lives, and the client has

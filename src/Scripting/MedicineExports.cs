@@ -73,6 +73,7 @@ internal unsafe struct MedicineApi
     public delegate* unmanaged<int, double, double, double, double*, int> Lasting;
     // potency; the target's resistance by skill, by medicine and by food
     public delegate* unmanaged<double, double, double, double, double> LastingChance;
+    public delegate* unmanaged<byte*, double> Figure;
 }
 
 internal static unsafe class MedicineHost
@@ -92,6 +93,7 @@ internal static unsafe class MedicineHost
         api->PlaceRating = &PlaceRating;
         api->Lasting = &Lasting;
         api->LastingChance = &LastingChance;
+        api->Figure = &Figure;
     }
 
     [UnmanagedCallersOnly]
@@ -163,6 +165,13 @@ internal static unsafe class MedicineHost
             ScriptHost.Log(LogLevel.Error, $"The medicine rules failed: {e}");
             return double.PositiveInfinity;
         }
+    }
+
+    [UnmanagedCallersOnly]
+    private static double Figure(byte* name)
+    {
+        string asked = TextOf(name);
+        return Ask(rules => rules.Figure(asked));
     }
 
     [UnmanagedCallersOnly]

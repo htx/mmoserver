@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectFactory.h"
+#include "PetManager.h"
 #include "PlayerObject.h"
 #include "VehicleController.h"
 
@@ -162,6 +163,11 @@ void ObjectController::destroyObject(uint64 objectId)
 		if(DroidDevice* droid = dynamic_cast<DroidDevice*>(object))
 		{
 			gDroidManager->destroy(playerObject, droid);
+			return;
+		}
+		if(PetDevice* pet = dynamic_cast<PetDevice*>(object))
+		{
+			gPetManager->destroy(playerObject, pet);
 			return;
 		}
 

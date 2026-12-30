@@ -26,83 +26,88 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ObjectController.h"
-#include "ObjectControllerOpcodes.h"
-#include "ObjectControllerCommandMap.h"
-#include "MessageLib/MessageLib.h"
 
-#include "DatabaseManager/Database.h"
-#include "DatabaseManager/DataBinding.h"
-#include "DatabaseManager/DatabaseResult.h"
-#include "NetworkManager/MessageFactory.h"
+#include "ObjectControllerCommandMap.h"
+#include "ObjectControllerOpcodes.h"
+#include "PlayerObject.h"
+#include "SquadLeader.h"
 #include "NetworkManager/Message.h"
 
+// The squad leader's commands (SquadLeader; docs/SQUAD_LEADER.md).
 
-
-//=============================================================================================================================
-//
-// sysgroup
-//
+namespace
+{
+std::wstring typedText(Message* message)
+{
+    BString typed;
+    message->getStringUnicode16(typed);
+    return typed.getLength() ? typed.getUnicode16() : L"";
+}
+}
 
 void ObjectController::_handleSysGroup(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gSquadLeader->message(leader, typedText(message));
+    }
 }
-
-//=============================================================================================================================
-//
-// steadyaim
-//
 
 void ObjectController::_handleSteadyAim(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gSquadLeader->steadyAim(leader, cmdProperties);
+    }
 }
-
-//=============================================================================================================================
-//
-// volleyfire
-//
 
 void ObjectController::_handleVolleyFire(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gSquadLeader->volley(leader, targetId, cmdProperties);
+    }
 }
-
-//=============================================================================================================================
-//
-// formup
-//
 
 void ObjectController::_handleFormup(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gSquadLeader->formUp(leader, cmdProperties);
+    }
 }
-
-//=============================================================================================================================
-//
-// boostmorale
-//
 
 void ObjectController::_handleBoostMorale(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gSquadLeader->boostMorale(leader, cmdProperties);
+    }
 }
-
-//=============================================================================================================================
-//
-// rally
-//
 
 void ObjectController::_handleRally(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gSquadLeader->rally(leader, cmdProperties);
+    }
 }
-
-//=============================================================================================================================
-//
-// retreat
-//
 
 void ObjectController::_handleRetreat(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gSquadLeader->retreat(leader, cmdProperties);
+    }
 }
 
-//=============================================================================================================================
-
-
-
-
+// /setsteadyaim, /setformup, /setboostmorale, /setretreat
+void ObjectController::_handleSetCall(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if (PlayerObject* leader = dynamic_cast<PlayerObject*>(mObject))
+    {
+        const uint32 crc = cmdProperties->mCmdCrc;
+        const char* order = crc == opOCsetsteadyaim ? "steadyaim" : crc == opOCsetformup ? "formup" : crc == opOCsetboostmorale ? "boostmorale" : "retreat";
+        gSquadLeader->setCall(leader, order, typedText(message));
+    }
+}

@@ -41,60 +41,19 @@ DROP FUNCTION IF EXISTS `sf_AddPermissionList`;
 
 DELIMITER $$
 
-DROP FUNCTION IF EXISTS `swganh`.`sf_AddPermissionList` $$
-CREATE FUNCTION `sf_AddPermissionList`(structure_id BIGINT(20), name CHAR(255), listname CHAR(255)) RETURNS int(11) SQL SECURITY INVOKER
+-- 0 done, 1 nobody of that name, 2 on it already, 3 the list is full, 4 the owner can't be banned
+CREATE FUNCTION sf_AddPermissionList(structure_id BIGINT(20), name CHAR(255), listname CHAR(255)) RETURNS INT(11) SQL SECURITY INVOKER
 BEGIN
-        DECLARE tmpId BIGINT(20);
-        DECLARE nameId BIGINT(20);
-        DECLARE ownerId BIGINT(20);
-        DECLARE listcount INT;
-
-        SELECT id FROM characters WHERE STRCMP(LOWER(firstname),name)=0 INTO nameId;
-
---
--- do we have a valid character?
---
-
-        IF nameId IS NULL THEN RETURN(1);
-        END IF;
-
---
--- make sure we do net end up several times on the list
---
-
-        SELECT id FROM structure_admin_data WHERE (StructureId = structure_id and PlayerID = nameId and AdminType like listname) INTO tmpId;
-
-        IF tmpId IS NOT NULL THEN RETURN(2);
-        END IF;
-
---
--- make sure we do not get hughe lists - no more entries than 36
---
-
-        SELECT COUNT(*) FROM structure_admin_data WHERE (StructureId = structure_id) INTO listcount;
-        IF listcount > 36 THEN RETURN(3);
-        END IF;
-
---
--- make sure we do not add ourselves to the ban list
---
-
-        IF (STRCMP(LOWER(listname),'ban')=0) THEN
-
-          SELECT owner FROM structures WHERE structures.ID = structure_id AND owner = nameId INTO ownerId;
-            IF ownerId IS NOT NULL THEN RETURN(4);
-          END IF;
-
-        END IF;
-
-        INSERT INTO structure_admin_data VALUES (NULL,structure_id,nameId,listname);
-
-        RETURN(0);
+  DECLARE nameId BIGINT(20) DEFAULT sf_PermissionId(name, listname);
+  IF nameId IS NULL THEN RETURN 1; END IF;
+  IF EXISTS (SELECT 1 FROM structure_admin_data a WHERE a.StructureID = structure_id AND a.PlayerID = nameId AND a.AdminType = listname) THEN RETURN 2; END IF;
+  IF (SELECT COUNT(*) FROM structure_admin_data a WHERE a.StructureID = structure_id) > 36 THEN RETURN 3; END IF;
+  IF LOWER(listname) = 'ban' AND EXISTS (SELECT 1 FROM structures s WHERE s.ID = structure_id AND s.owner = nameId) THEN RETURN 4; END IF;
+  INSERT INTO structure_admin_data (StructureID, PlayerID, AdminType) VALUES (structure_id, nameId, listname);
+  RETURN 0;
 END $$
 
 DELIMITER ;
-
-
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;

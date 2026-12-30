@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
+#include "DatabaseManager/EachRow.h"
 #include "DatabaseManager/DataBinding.h"
 
 #include <cppconn/resultset.h>
@@ -76,6 +77,10 @@ SchematicManager::SchematicManager(Database* database)
         }
         mDatabase->destroyResult(result);
     }
+    // migration 352
+    const std::string galaxy = std::string(mDatabase->galaxy()) + ".";
+    eachRow(mDatabase, "SELECT d.weightsbatch_id, m.skillmod_id FROM " + galaxy + "schematic_experiment_mods m INNER JOIN " + galaxy + "draft_schematics d ON d.group_id = m.schematic_group",
+        [this] (const sql::ResultSet& row) { mExperimentMods[row.getUInt(1)] = row.getUInt(2); });
 }
 
 //======================================================================================================================
@@ -114,6 +119,12 @@ uint32 SchematicManager::getAssemblyMod(uint32 weightsBatchId) const
 {
     const auto mod = mAssemblyMods.find(weightsBatchId);
     return mod != mAssemblyMods.end() ? mod->second : 0;
+}
+
+uint32 SchematicManager::getExperimentMod(uint32 weightsBatchId) const
+{
+    const auto mod = mExperimentMods.find(weightsBatchId);
+    return mod != mExperimentMods.end() ? mod->second : 0;
 }
 
 //======================================================================================================================

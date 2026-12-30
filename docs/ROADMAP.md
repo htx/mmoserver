@@ -112,24 +112,22 @@ and friends (#21).
    the towns' troops stand still today; pre-CU some patrolled and others
    guarded the town, and they joined a fight they saw on the side of a
    player in favour with their faction.
-5. **Finish the combat professions**: the remaining states, poison and disease, the
-   medics (`KNOWN_ISSUES.md` #109), the elites and cones;
-   then the professions with commands but no effects (squad leader,
-   commando, bounty hunter with bounty missions, the smuggler's Dirty Fighting
-   and Underworld; his slicing is done, `SLICING.md`).
+5. **Finish the combat professions**: the healers, squad leaders, commandos, smugglers and bounty hunters are done (Dec 2026, `KNOWN_ISSUES.md`
+   #292 to #298). Next: the remaining states, the elites and cones; players as marks once there are Jedi.
 6. **Pets**: **droids** are done (Dec 2026, `docs/DROIDS.md`): devices, commands,
-   power, all modules and the droid engineer's schematics. Next: creature
-   handler (taming, commands), creature mounts, bio-engineer.
-7. **Communities**: guilds, player vendors and merchants, player cities
-   and politicians.
+   power, all modules and the droid engineer's schematics. **Creature
+   handlers and mounts** (`docs/PETS.md`) and **bio-engineers**
+   (`docs/BIO_ENGINEER.md`) as well. Next: pets in groups, hired soldiers.
+7. **Communities**: **guilds** are done (Dec 2026, `docs/GUILDS.md`). Next:
+   player cities and politicians.
 8. **Content** (phase 4, on the script API from phase 3): quests, theme
    parks, points of interest, dungeons.
    The **quest manager** is done (Dec 2026, `docs/QUESTS.md`): one place that
    keeps each player's quests, steps and counters, pays rewards exactly once
    and fills the client's quest journal; the theater managers' quest is on it.
    So is what quests need in the world: kill, fetch, deliver, destroy, steal,
-   and **escort**, with NPCs that follow a player (droids do, too, and pets
-   will). **Jabba's palace**, 27 jobs, is the first theme park (Dec 2026,
+   and **escort**, with NPCs that follow a player (droids and pets do,
+   too). **Jabba's palace**, 27 jobs, is the first theme park (Dec 2026,
    `docs/JABBA.md`), as rows for a script that serves the others, too. The
    **schematics** that quests give and people loot can be learned
    (`docs/SCHEMATICS.md`).

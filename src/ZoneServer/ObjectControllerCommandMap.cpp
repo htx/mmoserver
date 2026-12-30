@@ -342,6 +342,11 @@ void ObjectControllerCommandMap::_registerCppHooks()
 
     // droids
     mCommandMap.insert(std::make_pair(opOCtellpet, std::bind(&ObjectController::_handleTellPet, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCtame, std::bind(&ObjectController::_handleTame, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCemboldenpets, std::bind(&ObjectController::_handleEmboldenPets, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCenragepets, std::bind(&ObjectController::_handleEnragePets, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCgallop, std::bind(&ObjectController::_handleGallop, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCgallopstop, std::bind(&ObjectController::_handleGallopStop, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCdetonatedroid, std::bind(&ObjectController::_handleDetonateDroid, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCrequeststimpack, std::bind(&ObjectController::_handleRequestStimpack, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOChealdroiddamage, std::bind(&ObjectController::_handleHealDroidDamage, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
@@ -364,6 +369,9 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCfirstaid, std::bind(&ObjectController::_handleFirstAid, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCquickheal, std::bind(&ObjectController::_handleQuickHeal, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCdragincapacitatedplayer, std::bind(&ObjectController::_handleDragIncapacitatedPlayer, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCconsent, std::bind(&ObjectController::_handleConsent, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCunconsent, std::bind(&ObjectController::_handleUnconsent, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChaveconsent, std::bind(&ObjectController::_handleHaveConsent, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
     // bio - engineer
     mCommandMap.insert(std::make_pair(opOCsampledna, std::bind(&ObjectController::_handleSampleDNA, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
@@ -386,6 +394,10 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCconceal, std::bind(&ObjectController::_handleConceal, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCrescue, std::bind(&ObjectController::_handleRescue, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
+    // commando
+    mCommandMap.insert(std::make_pair(opOCthrowgrenade, std::bind(&ObjectController::_handleThrown, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCfireheavyweapon, std::bind(&ObjectController::_handleThrown, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+
     // smuggler
     mCommandMap.insert(std::make_pair(opOCfeigndeath, std::bind(&ObjectController::_handleFeignDeath, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
@@ -397,6 +409,11 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCboostmorale, std::bind(&ObjectController::_handleBoostMorale, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCrally, std::bind(&ObjectController::_handleRally, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCretreat, std::bind(&ObjectController::_handleRetreat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCserversysgroup, std::bind(&ObjectController::_handleSysGroup, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCsetsteadyaim, std::bind(&ObjectController::_handleSetCall, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCsetformup, std::bind(&ObjectController::_handleSetCall, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCsetboostmorale, std::bind(&ObjectController::_handleSetCall, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCsetretreat, std::bind(&ObjectController::_handleSetCall, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
     // teras kasi
     mCommandMap.insert(std::make_pair(opOCmeditate, std::bind(&ObjectController::_handleMeditate, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
@@ -503,6 +520,11 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCgtell, std::bind(&ObjectController::_handleGroupChat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCgroupsay, std::bind(&ObjectController::_handleGroupChat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
+    mCommandMap.insert(std::make_pair(opOCguild, std::bind(&ObjectController::_handleGuildChat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCguildsay, std::bind(&ObjectController::_handleGuildChat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCguildchat, std::bind(&ObjectController::_handleGuildChat, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCguildstatus, std::bind(&ObjectController::_handleGuildStatus, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCguildremove, std::bind(&ObjectController::_handleGuildRemove, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCgrouploot, std::bind(&ObjectController::_handleGroupLootMode, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCmakemasterlooter, std::bind(&ObjectController::_handleMakeMasterLooter, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer/SpatialIndexManager.h"
+#include "GuildManager.h"
 
 #include <cassert>
 #include "NetworkManager/MessageFactory.h"
@@ -287,6 +288,12 @@ void SpatialIndexManager::sendCreateTangible(TangibleObject* tangibleObject, Obj
 bool SpatialIndexManager::sendCreatePlayer(PlayerObject* playerObject,PlayerObject* targetObject)
 {
 
+    // a new scene: the guilds, whose names those who come after it have over their heads
+    if(playerObject == targetObject)
+    {
+        gGuildManager->show(playerObject);
+    }
+
     // in space his ship comes first: he is in it
     const bool inSpace = playerObject == targetObject && gWorldManager->isSpace();
     if(inSpace)
@@ -425,15 +432,12 @@ bool SpatialIndexManager::sendCreatePlayer(PlayerObject* playerObject,PlayerObje
     }
 
     //Player mounts
-    if(playerObject->checkIfMountCalled())
+    if(playerObject->getMount())
     {
-        if(playerObject->getMount())
+        sendCreateObject(playerObject->getMount(),targetObject,false);
+        if(playerObject->checkIfMounted())
         {
-            sendCreateObject(playerObject->getMount(),targetObject,false);
-            if(playerObject->checkIfMounted())
-            {
-                gMessageLib->sendContainmentMessage(playerObject->getId(), playerObject->getMount()->getId(), 0xffffffff, targetObject);
-            }
+            gMessageLib->sendContainmentMessage(playerObject->getId(), playerObject->getMount()->getId(), 4, targetObject);
         }
     }
 

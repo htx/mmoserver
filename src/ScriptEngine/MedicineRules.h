@@ -59,7 +59,7 @@ struct Meal
 
 // In the order of Treatment in src/Scripting/Medicine.cs.
 enum class Treatment { Stimpack, TendDamage, QuickHeal, WoundPack, TendWound, FirstAid, RangedStimpack, AreaStimpack, HealMind, FireBlanket,
-    Cure, AreaCure, ResistPack };
+    Cure, AreaCure, ResistPack, EnhancePack, StatePack, Revive, ReviveWounds, ApplyPoison, ApplyDisease };
 
 // What it asks of the healer: points of mind, wounds of focus and of willpower, battle fatigue, wounds of mind.
 struct HealingCost
@@ -132,6 +132,9 @@ public:
     bool    lasting(common::LastingKind kind, double strength, double seconds, double interval, LastingTicks& ticks) const;
     // That it takes hold, in percent. against: the target's.
     double  lastingChance(double potency, const Resistance& against) const;
+
+    // A number by its name (Figures in the script); 0 if it has none.
+    double  figure(const std::string& name) const;
 
 private:
     const DotNetScripts*    mScripts = nullptr;

@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string>
 
 #include "Common/FactionRules.h"
+#include "GuildManager.h"
 #include "CreatureEnums.h"
 #include "CreatureObject.h"
 #include "NPCObject.h"
@@ -58,12 +59,19 @@ inline bool areDueling(PlayerObject* a, PlayerObject* b)
     return a->checkDuelList(b) && b->checkDuelList(a);
 }
 
-// Whether two players may fight: a duel both agreed to, or the civil war
-// (both Special Forces, on opposing sides; docs/FACTIONS.md).
+// Their guilds have both declared war on the other (docs/GUILDS.md).
+inline bool areGuildEnemies(CreatureObject* a, CreatureObject* b)
+{
+    return a && b && gGuildManager->areAtWar(a->getId(), b->getId());
+}
+
+// Whether two players may fight: a duel both agreed to, the civil war
+// (both Special Forces, on opposing sides; docs/FACTIONS.md), or a war
+// of their guilds.
 inline bool playersMayFight(PlayerObject* a, PlayerObject* b)
 {
     return a && b && a != b
-        && (areDueling(a, b) || areFactionEnemies(a, b));
+        && (areDueling(a, b) || areFactionEnemies(a, b) || areGuildEnemies(a, b));
 }
 
 // What a viewer sees of a creature's PvP status: its own flags, and an
@@ -79,14 +87,21 @@ inline uint32 pvpStatusSeenBy(CreatureObject* creature, CreatureObject* viewer)
         status &= ~static_cast<uint32>(CreaturePvPStatus_Attackable | CreaturePvPStatus_Aggressive | CreaturePvPStatus_Enemy);
         return player && creature->attackableFor(player) ? status | CreaturePvPStatus_Attackable | CreaturePvPStatus_Aggressive | CreaturePvPStatus_Enemy : status;
     }
+    NPCObject* npc = dynamic_cast<NPCObject*>(creature);
+    // A bounty hunter's mark is his enemy and his group's, and nobody else's.
+    if (npc && npc->markOf())
+    {
+        const uint32 enemy = CreaturePvPStatus_Attackable | CreaturePvPStatus_Aggressive | CreaturePvPStatus_Enemy;
+        PlayerObject* player = dynamic_cast<PlayerObject*>(viewer);
+        return player && npc->attackableFor(player) ? status | enemy : status & ~enemy;
+    }
     // Only one that can fight shows as an enemy: a side's recruiters and
     // other townsfolk can't, so they stay as they are.
-    NPCObject* npc = dynamic_cast<NPCObject*>(creature);
     if (npc && npc->getNpcFamily() != NpcFamily_AttackableCreatures)
     {
         return status;
     }
-    if (areFactionEnemies(creature, viewer))
+    if (areFactionEnemies(creature, viewer) || areGuildEnemies(creature, viewer))
     {
         status |= CreaturePvPStatus_Attackable | CreaturePvPStatus_Aggressive | CreaturePvPStatus_Enemy;
     }

@@ -36,7 +36,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "CellObject.h"
 #include "NonPersistentNpcFactory.h"
 #include "NpcManager.h"
+#include "PetManager.h"
 #include "PlayerObject.h"
+#include "ScoutManager.h"
 #include "SpatialIndexManager.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -110,11 +112,26 @@ void LairObject::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 i
     {
         mRadialMenu->addItem(1,0,radId_combatAttack,radAction_Default);
         mRadialMenu->addItem(2,0,radId_examine,radAction_Default);
+        if (gScoutManager->wildGoods().canBeSearched(this))
+        {
+            mRadialMenu->addItem(3, 0, radId_serverMenu1, radAction_ObjCallback, "@lair_n:search_lair");
+        }
     }
     else
     {
         mRadialMenu->addItem(1,0,radId_examine,radAction_Default);
     }
+}
+
+void LairObject::handleObjectMenuSelect(uint8 messageType, Object* source)
+{
+    PlayerObject* player = dynamic_cast<PlayerObject*>(source);
+    if (player && messageType == radId_serverMenu1)
+    {
+        gScoutManager->wildGoods().search(player, this);
+        return;
+    }
+    AttackableStaticNpc::handleObjectMenuSelect(messageType, source);
 }
 
 //=============================================================================
@@ -400,6 +417,18 @@ void LairObject::wasHit(void)
     }
 }
 
+// "The first couple creatures spawned by a creature lair will never be Baby creatures" (notes of publish 1).
+void LairObject::send(uint64 creatureTemplate, uint64 npcNewId, const glm::vec3& position)
+{
+    const int32 kNeverBabies = 2;
+    const bool baby = mSent++ >= kNeverBabies && gPetManager->isBaby(creatureTemplate);
+    if (baby)
+    {
+        LOG(INFO) << "Lair " << this->getId() << ": creature " << npcNewId << " is a baby";
+    }
+    gNonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), position, this->mDirection, 0, this->getId(), baby);
+}
+
 // A creature that nothing replaces, out of the lair to fight its attacker.
 uint64 LairObject::comeOut(uint64 creatureTemplate)
 {
@@ -408,7 +437,7 @@ uint64 LairObject::comeOut(uint64 creatureTemplate)
     {
         mCameOut.push_back(npcNewId);
         mRushUntil = Anh_Utils::Clock::getSingleton()->getLocalTime() + 10000;
-        gNonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), this->mPosition, this->mDirection, 0, this->getId());
+        this->send(creatureTemplate, npcNewId, this->mPosition);
     }
     return npcNewId;
 }
@@ -718,7 +747,7 @@ void LairObject::spawnStageWave(void)
         if (npcNewId != 0)
         {
             ++mStageAlive;
-            gNonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), this->slotPosition(i), this->mDirection, 0, this->getId());
+            this->send(creatureTemplate, npcNewId, this->slotPosition(i));
         }
     }
     LOG(INFO) << "Lair " << this->getId() << ": wave " << (mStage + 1) << " of " << mStageEnd.size()
@@ -753,8 +782,6 @@ void LairObject::spawnInitialWave(void)
         }
         // Here we have the type of creature to spawn.
         // But first we have to create him.
-        NonPersistentNpcFactory* nonPersistentNpcFactory = gNonPersistentNpcFactory;
-
         // We need two id's in sequence, since nps'c have an inventory.
         uint64 npcNewId = gWorldManager->getRandomNpNpcIdSequence();
 
@@ -763,7 +790,7 @@ void LairObject::spawnInitialWave(void)
             // Save the id of the creatures in my lair.
             this->mCreatureId[i] = npcNewId;
             this->addCreature(npcNewId);
-            nonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), this->slotPosition(i), this->mDirection, 0, this->getId());
+            this->send(creatureTemplate, npcNewId, this->slotPosition(i));
         }
     }
 }
@@ -1058,8 +1085,6 @@ void LairObject::respawn(void)
             }
         }
 
-        // We do not spawn any babys yet.
-
         for (int32 i = 0; i < this->mWaveSize; i++)
         {
             this->mPassiveCreature[i] = this->mPassiveWaves;
@@ -1300,8 +1325,6 @@ void LairObject::reportedDead(uint64 deadCreatureId)
             // Here we have the type of creature to spawn.
 
             // But first we have to create him.
-            NonPersistentNpcFactory* nonPersistentNpcFactory = gNonPersistentNpcFactory;
-
             // We need two id's in sequence, since nps'c have an inventory.
             uint64 npcNewId = gWorldManager->getRandomNpNpcIdSequence();
             if (npcNewId != 0)
@@ -1310,7 +1333,7 @@ void LairObject::reportedDead(uint64 deadCreatureId)
                 this->mCreatureId[i] = npcNewId;
                 this->addCreature(npcNewId);
                 // nonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getId());
-                nonPersistentNpcFactory->requestNpcObject(NpcManager::Instance(), creatureTemplate, npcNewId, this->getParentId(), this->slotPosition(i), this->mDirection, 0, this->getId());
+                this->send(creatureTemplate, npcNewId, this->slotPosition(i));
             }
         }
     }

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer/AttackableCreature.h"
+#include "ZoneServer/BountyManager.h"
 #include "ZoneServer/Faction.h"
 #include "ZoneServer/Followers.h"
 #include "ZoneServer/BuildingCollision.h"
@@ -51,13 +52,17 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ZoneServer/CellObject.h"
 #include "ZoneServer/CombatManager.h"
+#include "ZoneServer/Companions.h"
 #include "ZoneServer/ContainerManager.h"
 #include "ZoneServer/Heightmap.h"
 #include "ZoneServer/Inventory.h"
 #include "ZoneServer/LastingManager.h"
 #include "ZoneServer/LootManager.h"
+#include "ZoneServer/BioEngineer.h"
 #include "ZoneServer/LairObject.h"
+#include "ZoneServer/MedicManager.h"
 #include "ZoneServer/NpcManager.h"
+#include "ZoneServer/PetManager.h"
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/NonPersistentNpcFactory.h"
 #include "ZoneServer/ResourceContainer.h"
@@ -117,8 +122,26 @@ AttackableCreature::~AttackableCreature()
 
 void AttackableCreature::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
-    // Alive: no menu of the zone's, so the client's own entries (attack, examine) go back to it.
+    // Alive: no menu of the zone's, so the client's own entries (attack, examine) go back to it. A baby can be tamed.
     mRadialMenu.reset();
+    PlayerObject* tamer = mIsBaby && !this->isDead() ? dynamic_cast<PlayerObject*>(creatureObject) : NULL;
+    if (tamer)
+    {
+        mRadialMenu = gPetManager->babyMenu(tamer, this);
+    }
+    if (!mRadialMenu && !this->isDead())
+    {
+        mRadialMenu = gBioEngineer->creatureMenu(dynamic_cast<PlayerObject*>(creatureObject), this);
+    }
+    if (!this->isDead())
+    {
+        mRadialMenu = gMedicManager->creatureMenu(dynamic_cast<PlayerObject*>(creatureObject), this, mRadialMenu);
+        // the probe droid of a bounty hunter
+        if (RadialMenuPtr probe = gBountyManager->probeMenu(dynamic_cast<PlayerObject*>(creatureObject), this))
+        {
+            mRadialMenu = probe;
+        }
+    }
 
     if (this->isDead())
     {
@@ -159,6 +182,24 @@ void AttackableCreature::handleObjectMenuSelect(uint8 messageType,Object* srcObj
     {
         switch(messageType)
         {
+        case radId_serverMenu1:
+        {
+            gBioEngineer->sample(playerObject, this->getId());
+        }
+        break;
+
+        case radId_serverProbeDroidProram:
+        {
+            gBountyManager->probeChosen(playerObject, this, messageType);
+        }
+        break;
+
+        case radId_serverMenu2:
+        {
+            gScoutManager->wildGoods().milk(playerObject, this);
+        }
+        break;
+
         case radId_lootAll:
         {
             // First, we have to have a connected player..
@@ -234,6 +275,9 @@ void AttackableCreature::handleObjectMenuSelect(uint8 messageType,Object* srcObj
         }
         break;
 
+        case radId_petTame:
+            gPetManager->tame(playerObject, this->getId());
+            break;
         case radId_serverHarvestCorpse: //NORMAL HARVEST CORPSE!
             gScoutManager->handleHarvestCorpse(playerObject, this, HARVEST_ANY);
             break;
@@ -246,12 +290,10 @@ void AttackableCreature::handleObjectMenuSelect(uint8 messageType,Object* srcObj
         case radId_diceThreeFace: //HARVESTING OF BONE!
             gScoutManager->handleHarvestCorpse(playerObject, this, HARVEST_BONE);
             break;
-        case radId_serverMenu5: //MILKING!
-            gMessageLib->SendSystemMessage(L"YOU TRIED TO MILK ME! WHY I OUTTA!", playerObject);
-            break;
 
         default:
         {
+            gMedicManager->treat(playerObject, this, messageType);
         }
         break;
 
@@ -695,6 +737,13 @@ void AttackableCreature::_think(void)
             _startFight(player->getId());
             return;
         }
+        // Players' pets as well. "Guard and soldier-type NPCs will no longer attack pets" (notes of publish 4).
+        CompanionObject* pet = hasInternalAttribute("creature_humanoid") ? NULL : gCompanions.prey(this, getAttackRange());
+        if (pet && _withinLeash(pet))
+        {
+            _startFight(pet->getId());
+            return;
+        }
     }
 
     // The civil war: a side's NPCs attack the other side's members, covert
@@ -835,6 +884,11 @@ bool AttackableCreature::_withinLeash(CreatureObject* target) const
         return glm::distance(getWorldPosition(), target->getWorldPosition()) <= _leash() + getWeaponMaxRange();
     }
     return glm::distance(getHomePosition(), target->getWorldPosition()) <= _leash() + getWeaponMaxRange();
+}
+
+bool AttackableCreature::attackableFor(PlayerObject* attacker)
+{
+    return CreatureObject::attackableFor(attacker) && (!markOf() || BountyManager::mayAttack(markOf(), attacker));
 }
 
 void AttackableCreature::setCalm(bool calm)
@@ -2910,6 +2964,11 @@ void AttackableCreature::respawn(void)
         this->mHam.mWillpower.setBaseHitPoints(500);
     }
     _rollHam();
+    if (mIsBaby)
+    {
+        gPetManager->fitBaby(this);
+        this->setWeaponXp(0);		// "Baby creatures will no longer give xp (for killing them, that is)"
+    }
     this->mHam.calcAllModifiedHitPoints();
 
 
@@ -3072,24 +3131,27 @@ float AttackableCreature::getMaxSpawnDistance(void)
 // ("Blinding Strike").
 //
 
+namespace {
+const AttackableCreature::SpecialAttackName kNames[] = {
+    { "Stun Attack", "Stunning Strike", "stunattack" },
+    { "Dizzy Attack", "Dizzy Strike", "dizzyattack" },
+    { "Blind Attack", "Blinding Strike", "blindattack" },
+    { "Intimidation Attack", "Intimidation", "intimidationattack" },
+    { "Knockdown Attack", "Knockdown", "knockdownattack" },
+    { "Posture Down Attack", "Crippling Strike", "posturedownattack" },
+    { "Mild Poison Attack", "Mild Poison", "mildpoison" },
+    { "Mild Poison", "Mild Poison", "mildpoison" },
+    { "Medium Poison", "Medium Poison", "mediumpoison" },
+    { "Strong Poison", "Strong Poison", "strongpoison" },
+    { "Mild Disease Attack", "Mild Disease", "milddisease" },
+    { "Mild Disease", "Mild Disease", "milddisease" },
+    { "Medium Disease", "Medium Disease", "mediumdisease" },
+    { "Strong Disease", "Strong Disease", "strongdisease" },
+};
+}
+
 const AttackableCreature::SpecialAttackName* AttackableCreature::specialAttackName(const std::string& data)
 {
-    static const SpecialAttackName kNames[] = {
-        { "Stun Attack", "Stunning Strike", "stunattack" },
-        { "Dizzy Attack", "Dizzy Strike", "dizzyattack" },
-        { "Blind Attack", "Blinding Strike", "blindattack" },
-        { "Intimidation Attack", "Intimidation", "intimidationattack" },
-        { "Knockdown Attack", "Knockdown", "knockdownattack" },
-        { "Posture Down Attack", "Crippling Strike", "posturedownattack" },
-        { "Mild Poison Attack", "Mild Poison", "mildpoison" },
-        { "Mild Poison", "Mild Poison", "mildpoison" },
-        { "Medium Poison", "Medium Poison", "mediumpoison" },
-        { "Strong Poison", "Strong Poison", "strongpoison" },
-        { "Mild Disease Attack", "Mild Disease", "milddisease" },
-        { "Mild Disease", "Mild Disease", "milddisease" },
-        { "Medium Disease", "Medium Disease", "mediumdisease" },
-        { "Strong Disease", "Strong Disease", "strongdisease" },
-    };
     for (const SpecialAttackName& name : kNames)
     {
         if (data == name.data)
@@ -3098,6 +3160,18 @@ const AttackableCreature::SpecialAttackName* AttackableCreature::specialAttackNa
         }
     }
     return NULL;
+}
+
+std::string AttackableCreature::specialAttackData(const std::string& shown)
+{
+    for (const SpecialAttackName& name : kNames)
+    {
+        if (shown == name.name)
+        {
+            return name.data;
+        }
+    }
+    return "";
 }
 
 //=============================================================================

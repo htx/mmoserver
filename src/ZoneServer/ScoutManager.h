@@ -33,6 +33,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "HiddenPlayers.h"
 #include "Utils/typedefs.h"
 
+#include "WildGoods.h"
+
 #include "Common/ScoutRules.h"
 
 #include <functional>
@@ -95,6 +97,7 @@ public:
     bool			hasRules() const { return !mRules.empty(); }
     HiddenPlayers&	hidden() { return mHidden; }
     AreaTrack&		areaTrack() { return mAreaTrack; }
+    WildGoods&		wildGoods() { return mWildGoods; }
     // Neither a person nor a machine.
     static bool		isAnimal(AttackableCreature* creature);
     // As its client's text says it: "a flesh eating chuba".
@@ -120,6 +123,8 @@ public:
     bool forage(PlayerObject* player);
     // One unit of some edible plant that grows on the planet now; false if he has no room.
     bool giveFlora(PlayerObject* player);
+    // So much of the planet's present resource of this type ("milk_wild_naboo"); false if there is none, or he has no room.
+    bool give(PlayerObject* player, const std::string& typeKey, int amount);
 
     //harvesting
     // Whether he has had his share; without migration 207 there is one for all.
@@ -148,5 +153,6 @@ private:
     std::map<uint64, HarvestSelection>	mLastHarvest;	// by the player's id
     HiddenPlayers			mHidden;
     AreaTrack				mAreaTrack;
+    WildGoods				mWildGoods;
 
 };

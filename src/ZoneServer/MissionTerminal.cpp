@@ -72,7 +72,8 @@ bool MissionTerminal::givesMissions()
     // the kinds that MissionManager::listRequest knows
     const std::string kind = getName().getAnsi();
     return kind == "terminal_mission" || kind == "terminal_mission_scout" || kind == "terminal_mission_artisan"
-        || kind == "terminal_mission_entertainer" || kind == "terminal_mission_imperial" || kind == "terminal_mission_rebel";
+        || kind == "terminal_mission_entertainer" || kind == "terminal_mission_imperial" || kind == "terminal_mission_rebel"
+        || kind == "terminal_mission_bounty";
 }
 
 

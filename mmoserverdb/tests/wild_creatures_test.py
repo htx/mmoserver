@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""The figures of the wild creatures after migration 360, against tools/reference/wild_creatures.csv. Only reads.
+
+    python3 mmoserverdb/tests/wild_creatures_test.py --port 3307 --user root --password ...
+"""
+import argparse
+import csv
+import os
+import sys
+
+import pymysql
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--host", default="127.0.0.1")
+parser.add_argument("--port", type=int, default=3306)
+parser.add_argument("--user", default="root")
+parser.add_argument("--password", default="")
+args = parser.parse_args()
+db = pymysql.connect(host=args.host, port=args.port, user=args.user, password=args.password, database="swganh").cursor()
+wrong = 0
+
+
+def ask(sql):
+    db.execute(sql)
+    return db.fetchall()
+
+
+def expect(what, got, wanted):
+    global wrong
+    wrong += got != wanted
+    print("%s %s%s" % ("ok " if got == wanted else "BAD", what, "" if got == wanted else ": %r, not %r" % (got, wanted)))
+
+
+here = os.path.dirname(os.path.abspath(__file__))
+rows = list(csv.DictReader(open(os.path.join(here, "../../tools/reference/wild_creatures.csv"), encoding="utf-8")))
+levels = dict(ask("SELECT id, level FROM non_persistent_npcs"))
+lines = {}
+for npc, name, value in ask("SELECT v.npc_id, a.name, v.value FROM non_persistent_npc_attributes v JOIN attributes a ON a.id = v.attribute_id"):
+    lines.setdefault(npc, {})[name] = value
+bad = {"level": 0, "health": 0, "damage": 0, "disease": 0, "middle": 0, "experience": 0}
+points = {}
+for row in rows:
+    npc = int(row["id"])
+    has = lines[npc]
+    bad["level"] += levels[npc] != int(row["level"])
+    bad["health"] += float(has["creature_ham_min"]) != float(row["ham_min"]) or float(has["creature_ham_max"]) != float(row["ham_max"])
+    bad["damage"] += float(has["creature_damage_min"]) != float(row["damage_min"]) or float(has["creature_damage_max"]) != float(row["damage_max"])
+    bad["disease"] += any(row["attack_" + n] and has.get("spec_atk_" + n) != row["attack_" + n] for n in "12")
+    bad["middle"] += any(abs(float(has[k]) - (float(row["ham_min"]) + float(row["ham_max"])) / 2) > 1 for k in ("creature_health", "creature_action", "creature_mind"))
+    points.setdefault(levels[npc], set()).add(float(has["creature_xp"]))
+order = [max(points[level]) for level in sorted(points)]
+bad["experience"] = sum(a > b for a, b in zip(order, order[1:])) + sum(len(p) > 1 for p in points.values())
+expect("373 creatures", len(rows), 373)
+for what, count in bad.items():
+    expect(what, count, 0)
+expect("numbers are written as such", ask("SELECT COUNT(*) FROM non_persistent_npc_attributes v JOIN attributes a ON a.id = v.attribute_id "
+       "WHERE a.name REGEXP '^creature_(ham|damage)_(min|max)$' AND v.value NOT REGEXP '^[0-9]+([.][0-9]+)?$'")[0][0], 0)
+lairs = ask("SELECT MAX(n.level), MAX(IF(a.name = 'lair_min_city_distance', v.value + 0, 0)) FROM lairs l JOIN creature_groups g ON g.creature_group_id = l.creature_group "
+            "JOIN non_persistent_npcs n ON n.id = g.creature_id JOIN lair_attributes v ON v.lair_id = l.lair_template JOIN attributes a ON a.id = v.attribute_id "
+            "WHERE n.id BETWEEN 5001 AND 5999 AND a.name = 'lair_min_city_distance' GROUP BY l.id")
+expect("no strong lair near a town", [r for r in lairs if r[1] < (4500 if r[0] > 50 else 3500 if r[0] > 20 else 2500 if r[0] > 11 else 0)], [])
+expect("clones' levels go up", ask("SELECT COUNT(*) FROM dna_levels a JOIN dna_levels b ON b.level > a.level AND (b.pool < a.pool OR b.hit < a.hit)")[0][0], 0)
+expect("clones get all of it", ask("SELECT COUNT(*) FROM dna_levels WHERE pools <> 100 OR damage <> 100")[0][0], 0)
+sys.exit(1 if wrong else 0)

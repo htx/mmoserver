@@ -152,12 +152,6 @@ private:
         std::map<uint64, float>	places;		// how far each of them is; -1: on another planet
     };
 
-    struct Calling
-    {
-        uint64	device;
-        uint64	at;
-    };
-
     // --- life
     DroidDevice*	_deviceById(PlayerObject* player, uint64 id) const;
     std::vector<DroidDevice*>	_devicesOf(PlayerObject* player) const;
@@ -165,11 +159,10 @@ private:
     bool			_read(DatabaseResult* result, DroidData& data) const;
     DroidDevice*	_add(PlayerObject* player, const DroidData& data, bool isNew);
     void			_call(PlayerObject* player, DroidDevice* device);
-    std::string		_whyNotCall(PlayerObject* player, DroidDevice* device, int& seconds) const;
     void			_callNow(PlayerObject* player, DroidDevice* device);
     void			_askThings(DroidDevice* device);
     void			_askItem(ManufacturingSchematic* schematic, DispatchClient* client);
-    bool			_mayStore(PlayerObject* player, DroidObject* droid);
+    bool			_mayStore(PlayerObject* player, DroidObject* droid) const;
     void			_store(DroidObject* droid);
     void			_putThingsBack(DroidDevice* device, bool forGood);
     void			_save(DroidDevice* device);
@@ -177,7 +170,6 @@ private:
     void			_drawAnew(DroidDevice* device);
 
     bool			_process(uint64 callTime, void* ref);
-    void			_processCalls(uint64 now);
     void			_processDroid(DroidObject* droid, uint64 now);
     bool			_usePower(DroidDevice* device, double percent);
     void			_lowPower(DroidObject* droid);
@@ -189,14 +181,8 @@ private:
     void			_program(PlayerObject* player, DroidObject* droid, common::DroidCommand command);
     std::vector<int>	_programs(PlayerObject* player, DroidDevice* device) const;
     void			_listCommands(PlayerObject* player, DroidDevice* device);
-    void			_follow(DroidObject* droid, uint64 leader);
-    void			_carryOn(DroidObject* droid);
     bool			_goFor(DroidObject* droid, DroidErrand errand, uint64 target, uint64 askedBy);
     void			_processErrand(DroidObject* droid, uint64 now);
-    void			_processPatrol(DroidObject* droid);
-    void			_processGuard(DroidObject* droid);
-    void			_attack(DroidObject* droid, PlayerObject* player, uint64 targetId);
-    void			_showConfused(DroidObject* droid);
     // One with a personality says something of this kind (npc_reaction/droid_*.stf), now and then.
     void			_chatter(DroidObject* droid, const char* what, int kinds, int oneIn = 1);
 
@@ -247,11 +233,8 @@ private:
     Database*						mDatabase;
     std::map<uint32, DroidType>		mTypes;
     std::map<uint64, uint64>		mCalled;		// player, droid
-    std::map<uint64, Calling>		mCalling;		// by player
-    std::map<uint64, uint64>		mFoughtAt;		// players with droids: when they last were in a fight
     std::map<uint64, uint64>		mKitAt;			// when somebody may use the next kit
     std::map<uint64, Question>		mQuestions;		// an open window, by player
-    std::set<std::string>			mRefusedNames;	// from name_profane and name_reserved
     uint64							mProcessed = 0;
     uint64							mSaved = 0;
 };

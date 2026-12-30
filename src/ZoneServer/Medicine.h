@@ -30,8 +30,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Item.h"
 #include "Common/LastingRules.h"
 
-// Medicine a healer uses: stimpacks, wound packs, fire blankets, cures of poison and disease and packs
-// against them. What happens is MedicManager's.
+// Medicine a healer uses: stimpacks, wound packs, enhancements, what takes a state away, resuscitation kits, fire
+// blankets, cures of poison and disease and packs against them, and what a combat medic throws at his enemies. What
+// happens is MedicManager's.
 class Medicine : public Item
 {
     friend class ItemFactory;
@@ -52,6 +53,14 @@ public:
     bool			resists(common::LastingKind kind) const;
     // The HamBar_ whose wounds it heals, -1 if it is no wound pack.
     int32			getWoundBar() const;
+    // The HamBar_ that it raises for a while, -1 if it is no such pack.
+    int32			getEnhancedBar() const;
+    // The CreatureState it takes away, 0: none.
+    uint64			getHealedState() const;
+    bool			isResuscitationKit() const;
+    // Whether it is thrown at enemies: poison or disease; also at everybody around the one it is thrown at.
+    bool			applies(common::LastingKind kind) const;
+    bool			isAreaPoison() const;
 
     int32			getHealthHeal() const;
     int32			getActionHeal() const;
@@ -62,6 +71,16 @@ public:
     int32			getResistance() const;
     int32			getResistDuration() const;
     int32			getAbsorption() const;
+    // By how much it raises the stat and for how many seconds, before skill, place and fatigue.
+    int32			getEnhancement() const;
+    int32			getEnhanceDuration() const;
+    // What it does to an enemy: the points of a tick before skill, the seconds, its potency, the HamBar_ it goes at.
+    int32			getDotPower() const;
+    int32			getDotDuration() const;
+    int32			getDotPotency() const;
+    int32			getDotBar() const;
+    // "poison_area_health_a", which can be on somebody only once.
+    std::string		getDotSource() const;
     // All it heals, to tell a stronger pack from a weaker one.
     int32			getPower() const;
     // How far it can be thrown before skill, and how far around the patient it heals: metres.

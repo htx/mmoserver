@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "GroupManager.h"
 #include "LootManager.h"
 #include "PlayerObject.h"
+#include "SquadLeader.h"
 #include "SkillManager.h"
 #include "WorldManager.h"
 
@@ -485,7 +486,7 @@ void NPCObject::updateAttackersXp(uint64 opponent)
 
     // Before the experience takes the shares.
     const bool byPlayers = mDamageShares.playersPart() * 100 >= (gLootManager ? gLootManager->playersShare() : 50)
-        && !mDamageShares.players().empty();
+        && mDamageShares.playersPart() > 0;
     const bool byNobody = mDamageShares.empty();
     _grantExperience();
 
@@ -650,6 +651,8 @@ void NPCObject::_grantExperience(void)
     // "Upped combat xp grant range to 80m" (Publish 3 notes, 8 October 2003).
     const float kGrantRange = 80.0f;
 
+    // By their groups: a squad leader learns by what his people learn.
+    std::map<uint64, int32> squads;
     for (uint64 playerId : mDamageShares.players())
     {
         PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(playerId));
@@ -681,9 +684,17 @@ void NPCObject::_grantExperience(void)
         // all of what weapons without a type did, and a tenth of what a
         // lightsaber earned Jedi experience.
         gSkillManager->addExperience(XpType_combat_general, combat + (total - combat) / 10, player);
+        if (player->getGroupId())
+        {
+            squads[player->getGroupId()] += combat + (total - combat) / 10;
+        }
         gSkillManager->addExperience(XpType_jedi_general, saber / 10, player);
         LOG(INFO) << "Experience for " << playerId << " from " << this->getId() << ": " << total << " of " << mWeaponXp
                   << " at " << percent << "%";
+    }
+    for (const auto& squad : squads)
+    {
+        gSquadLeader->learn(squad.first, squad.second, this, kGrantRange);
     }
     mDamageShares.clear();
 }

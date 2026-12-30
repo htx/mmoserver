@@ -167,6 +167,8 @@ public:
 
     // The one he flies: whose owner he is, or one with rooms at whose controls he sits.
     ShipObject*				shipOf(const PlayerObject* player);
+    // he is in another guild now, or in none: his ship has it too
+    void					guildChanged(PlayerObject* player);
     // What the client says in the name of the ship. False: that isn't his.
     bool					handleShipController(PlayerObject* player, uint64 shipId, uint32 opcode, Message* message);
     // back to a starport of the planet: what a station does

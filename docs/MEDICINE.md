@@ -1,8 +1,8 @@
 # Healing
 
-How medics heal damage, wounds and mind, how everything that hurts over time works, what helps against it, and what crafting makes of
-medicine. Since Dec 2026 (KNOWN_ISSUES #108, #110 to #113). Doctors' enhancements of the six stats, combat medics' poisons and diseases,
-state packs and reviving aren't there yet (#109).
+How medics heal damage, wounds and mind, how everything that hurts over time works, what helps against it, how doctors enhance, revive and
+take states away, what combat medics throw, and what crafting makes of medicine. Since Dec 2026 (KNOWN_ISSUES #108, #110 to #113, #292,
+#293).
 
 The numbers are in the medicine rules (`data/script/medicine/rules.cs`; docs/SCRIPTING.md); who may be treated, with what, where
 and when in `MedicManager`. "What a server owner can change" has the list.
@@ -24,6 +24,10 @@ and when in `MedicManager`. "What a server owner can change" has the list.
 | `/curePoison`, `/cureDisease`, or "Use" on a cure | the same with the poison's or the disease's | 140 | a use | damage | what it took off |
 | the same with an area cure | takes the cure, as it is, off the ticks of everybody around the healer | 140 | one use for all | damage | what it took off them all |
 | `/healEnhance`, or "Use" on a pack against poison or disease | makes resistant ("Against poison and disease") | 140 | a use | wounds | none |
+| the same with an enhancement | raises one of six stats: the pack x place x (100 + wound treatment) / 100 ("Enhancements") | 140 | a use | wounds | half of what is there more than before |
+| `/healState`, or "Use" on a state pack | takes one state away: dizzy, stunned, blinded, intimidated | 140 | a use | damage | none |
+| `/revivePlayer`, or "Use" on a resuscitation kit | brings back who is dead ("Reviving and dragging") | 140 | a use | damage | 700, a quarter of the damage and 2.5 for each wound healed |
+| `/applyPoison`, `/applyDisease`, or "Use" on their packs | hurts enemies ("What combat medics throw") | 140 | a use | damage, ranged | the points of a tick, once for a pack |
 
 - **Experience** only for healing somebody else.
 - **Battle fatigue of the patient** above 250 makes it less by (fatigue - 250) / 1000: 1000 leaves a quarter. Only for damage and wounds,
@@ -44,8 +48,12 @@ creature, a corpse, or his opponent in a duel, heals himself ("the command will 
 treated is refused instead. A duel is one that both agreed to: a challenge without an answer keeps nobody from healing. Members of the two factions, and players whose flags for fighting differ, can't be treated.
 
 **In the menus:** "Use on Self" and "Use on Other" of a medicine say whom it is for; "Use" is the same as the command. "Use on Other" never takes the
-healer himself. Whoever bleeds, is poisoned or diseased has First Aid, Cure Poison and Cure Disease in his menu, for healers who know the command and have a
-cure for it. Entries for damage, wounds and enhancements aren't there yet.
+healer himself. In somebody's menu a healer finds what that one needs, if he knows the command and has a medicine for it: Heal Damage, Heal Wound with the wounded stats,
+Heal State with the states, First Aid, Cure Poison, Cure Disease; Enhance Attribute with every stat he has a pack for ("options that depend on what
+enhancement packs are in the inventory": wiki); Resuscitate on the dead; Apply Poison and Apply Disease on whoever he may fight, creatures too. These are the entries 87 to 111 of
+the client's `radial_menu.iff`, their names among its texts `sui` (`heal_*`), sent along: without them it shows "UNNAMED". Resuscitate has no entry there and brings its text (`base_player:revive_player`).
+
+**Pets** (docs/PETS.md) can be healed, enhanced and freed from a state by who may help their master. They bring no experience.
 
 Within 6 m (`Player_heal_distance`), and in sight as in a fight (docs/COMBAT.md, "Who sees whom"). From inside a building nobody outside
 can be healed, nor the other way round (notes, 16 December 2003).
@@ -55,6 +63,47 @@ by a hit to the head has to wait, or needs a combat medic's Heal Mind. The incap
 
 **Heal Mind** is for others only: "You can not heal your own mind." Who targets nobody, or somebody it can't help, heals nobody. 6 m, in
 sight, and the same rules for enemies and duels.
+
+## Enhancements
+
+A doctor's pack raises health, constitution, strength, action, quickness or stamina for as long as the pack says, whoever uses it and wherever; how much is his work: the
+pack x place x (100 + wound treatment) / 100, less by the patient's battle fatigue above 250. Clothes count up to +25 of the wound treatment, Bivoli Tempari on top.
+A pack of 900 by a master with +25 beside a droid of 1.1 gives 2228 (the doctors' own example of 2004 has 2227).
+
+| Pack | Raises by | Lasts | Uses | Asks for |
+|---|---|---|---|---|
+| A | 10 to 100 | 20 to 60 min | 5 to 10 | 60 to 50 |
+| B | 20 to 200 | 20 to 120 min | 5 to 15 | 70 to 55 |
+| C | 30 to 400 | 20 to 180 min | 5 to 20 | 80 to 60 |
+| D | 40 to 800 | 20 to 237 min | 5 to 25 | 100 to 70 |
+
+Components add to it ("Crafting").
+
+- **One of each stat**, whoever it is from. As strong or stronger takes its place ("Medical enhancements can now be replaced if the new one is of equal or greater strength":
+  notes, 17 March 2004), but not as strong and ending sooner. A weaker one is refused with nothing lost: `no_attrib_to_buff`. Food, spice, entertainers and doctors add up.
+- **`/healEnhance`** without a word gives what the patient hasn't got yet, in the order above, then poison and disease; when he has everything the healer has packs for, it renews.
+  `/healEnhance stamina` and so on names one.
+- **They go on** over logout, travel and zones, with time running on while one is away, and end with death. When one ends, the maximum is exactly what it was, whatever happened meanwhile
+  (`Common/BuffRules.h`).
+- **Experience** for half of what is there *more* than before, for people only: who gives the same again learns nothing. The original paid for every pack, which made two friends with a droid a way to
+  master doctor; our own choice.
+
+## Reviving and dragging
+
+**`/revivePlayer`** (Doctor, Wound Treatment IV) brings back who is dead and hasn't cloned: within 6 m, in sight, in the healer's group or with his consent, by the same rules as healing. The window with
+the cloning facilities closes. Ten minutes after the death it is too late: then the player is cloned anyway.
+
+- He stands where he lay, as open to attacks as before, owes nothing for his death (no wounds, no wear, not on leave), and has 1 to 50 percent of health, action and mind, each by its own
+  roll, and as much of each kind of wound less.
+- Buffs are gone, the stomach is as full as it was.
+- **Grogginess:** 100 less of all nine stats for 60 s. Each further revival adds its time to what is left; being cloned ends it.
+
+**`/dragIncapacitatedPlayer`** (Medic, Injury Treatment Speed II): who is incapacitated or dead comes to where the medic stands, from up to 20 m, with the same consent and rules. Outdoors only, and
+not over more than 8 m of height.
+
+**Consent:** `/consent` for the target or a name, `/unconsent` with names (commas between them) or a window, `/haveconsent` asks whether the target has given his; without a target the first two list who has yours,
+the third who gave you his. It holds until it is revoked, also over a logout (`character_consent`, migration 354), and works for who lies there dead. It serves reviving, dragging and the painting of
+somebody's droid. Fifty at most.
 
 ## Thrown medicine
 
@@ -106,7 +155,7 @@ wounds: `Lasting` in the medicine script; for the bleeding and fire of combat mo
 | Disease | 40 s | damage and as many wounds, both 1% more for each point of battle fatigue; 7.5% of what it is without them as battle fatigue | nobody: one for each of the nine stats |
 
 What causes them: combat moves bleeding and fire (docs/COMBAT.md, "Bleeding and fire"), creatures poison and disease (there, "Creatures' special
-attacks"), weapons all three (docs/LOOT.md, "Damage over time on weapons"). Combat medics' packs aren't there yet; `inflict` is made for them.
+attacks"), weapons all three (docs/LOOT.md, "Damage over time on weapons"), combat medics' packs poison and disease.
 
 - **One in the way of another:** a weaker one does nothing. A stronger one takes its place and begins anew. One as strong lasts anew.
   What always has the same strength (a weapon, a pack) keeps its rhythm then, or a fast weapon's poison would never tick: our own choice.
@@ -137,6 +186,19 @@ Poison). The caller checks whether the attacker may fight the target, and counts
 strength, seconds, potency), its damage type as the source, and the experience type of the weapon, and takes a use whether it took hold or not
 ("Each successful hit on a target consumes one dot usage from the weapon": wiki). An attack on several does so for each. A weapon with two of them calls twice. The
 unit test `WhatWeaponsDoOverTime` has weapons as players had them, up to 1474 a tick for 27 minutes; ours are far weaker (docs/LOOT.md).
+
+## What combat medics throw
+
+`/applyPoison` and `/applyDisease`, "Use" on a pack, or an enemy's menu. The pack flies as far as thrown medicine and is on the same clock.
+
+- **At whom:** whoever the medic may fight, by the rules of any attack: attackable creatures and NPCs, his opponent in a duel, enemies of the civil war and of a war of guilds. Nobody else, himself included
+  (`healing_response_94`, `_95`). Whoever is hit is in a fight with him from then on, also who resists. Droids, vehicles, lairs and turrets can't be poisoned or infected.
+- **An area pack** reaches from the target: everybody of that kind in its area and in the target's sight, for one use. Not the dead and incapacitated, no bystander.
+- **A tick:** the pack x (100 + combat medic effectiveness) / 100, for as long and with the potency the pack says. A disease grows with the victim's battle fatigue.
+- **What meets what:** as in the table above. The source is the kind of pack: "poison_health_a", "poison_area_health_a"... 18 poisons can be on one target, and one disease for each stat.
+- **The commands** take the strongest pack that reaches, first of what isn't on the target yet, single ones before area ones; `/applyPoison mind` names the pool. Our own choice.
+- **Experience:** what a tick does, once for each pack that took hold on anybody (`dot_experience_each` = 1: for each one it holds on). What the ticks drain brings no combat experience
+  (notes, 11 February 2004) but counts for the loot.
 
 ## Against poison and disease
 
@@ -174,6 +236,7 @@ In `data/script/medicine/rules.cs`, with a restart of the zone (docs/SCRIPTING.m
 | experience | `HealingExperience` |
 | where wounds can be treated, and how well | `PlaceRating`, `Camps` |
 | how far medicine flies, at most 64 m; the most a crafted value can be | `HealingRange`, `AtMost` |
+| how long the dead can be revived, grogginess, how far one can be dragged | `Figures` |
 | how often poison and disease tick, what a disease wounds and tires | `PoisonInterval`, `DiseaseInterval`, `DiseaseGrows`, `DiseaseFatigue`, `Lasting` |
 | how hard it is to resist: 2 for half of them at equal values, less is harder for the attacker; the 5% | `EqualResistance`, `LeastChance` |
 
@@ -230,7 +293,11 @@ For creatures, cures and resisting: the wiki's Mild, Medium and Strong Poison (A
 Dot Damage Absorption, Heal Enhance, Food and Skill Buff Effects, and the crafting of cures (all read December 2026); the client's texts and its
 `radial_menu.iff`.
 
-Reconstructed: 0.4 for the wound treatment speed,
+For enhancements, states, reviving, dragging, consent and what combat medics throw: the wiki's Heal Enhance, Heal State, Revive Player, Drag Incapacitated Player, Consent, Apply Poison, Apply Disease and
+Apply Poison Formulas; "How strong are your buffs?" (DoctorGriggs, 26 December 2004); a doctor's posts on reviving there; the notes of 13 November and 16 December 2003, 11 February and 17 March 2004.
+
+Reconstructed: the 1 to 50 percent, the 100 points of grogginess and the experience for what a revival heals (the wiki's proposals; "anywhere from 670 to 1K per revive"); the 8 m of height; the order of the
+enhancements; 0.4 for the wound treatment speed,
 which makes the "about 6 seconds" of the wiki (another of its pages guesses 0.5); 75 to 100 of Tend Damage ("on par to Stim A's"); what Heal
 Mind heals (the wiki's estimate from two reports of 1000 and more; whether chance had a part isn't known, here it has none); Ranged Stimpack D
 and the schematics that had to be filled (migration 183 says which); the 2 in the chance that it takes hold (the wiki's formula has 1.75,

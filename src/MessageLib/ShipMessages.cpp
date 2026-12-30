@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "MessageLib.h"
+#include "ZoneServer/GuildManager.h"
 
 #include <cstring>
 #include <string>
@@ -205,7 +206,7 @@ std::string shipShared(const ShipObject& ship)
     d.slots(ship, 6, 15, [] (int, const common::ShipPart& p, char* to) { return give(to, p.crc); });
     d.text(kNoSide).text(ship.kind).text(kNoSide).text(ship.side);
     d.add<float>(b.shield[0]).add<float>(b.shield[1]);
-    d.add<uint32>(0);
+    d.add<uint32>(ship.pilot() ? gGuildManager->guildIdOf(ship.pilot()->getId()) : 0);
     return d.data();
 }
 
@@ -369,6 +370,10 @@ void MessageLib::sendShipChange(ShipObject* ship, ShipChange what, const PlayerO
     case ShipChange_Droid:
         package = 1;
         d.add<uint16>(1).add<uint16>(37).add<uint64>(ship->droid());
+        break;
+
+    case ShipChange_Guild:
+        d.add<uint16>(1).add<uint16>(22).add<uint32>(ship->pilot() ? gGuildManager->guildIdOf(ship->pilot()->getId()) : 0);
         break;
 
     case ShipChange_Capacitor:

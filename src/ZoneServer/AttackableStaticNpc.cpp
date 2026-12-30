@@ -39,11 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 AttackableStaticNpc::AttackableStaticNpc() : NPCObject(), mDeathEffectId(144)
 {
     mNpcFamily	= NpcFamily_AttackableObject;
-
-    // Use default radial.
-    mRadialMenu = RadialMenuPtr(new RadialMenu());
-    // mRadialMenu->addItem(1,0,radId_combatAttack,radAction_Default);
-    // mRadialMenu->addItem(2,0,radId_examine,radAction_Default);
+    // Its menu is made when somebody asks for it.
 }
 
 //=============================================================================

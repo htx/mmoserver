@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "WorldConfig.h"
+#include "GuildManager.h"
 #include "nonPersistantObjectFactory.h"
 #include "StructureManager.h"
 #include "HarvesterObject.h"
@@ -494,6 +495,7 @@ void StructureManager::_structureTransferred(const StructureAsyncCommand& comman
     // what each of them may still place
     UpdateCharacterLots(command.PlayerId);
     UpdateCharacterLots(command.RecipientId);
+    gGuildManager->structureHandedOver(command.StructureId, command.PlayerId, command.RecipientId, true);
 
     PlayerObject* donor = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.PlayerId));
     PlayerObject* recipient = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.RecipientId));
@@ -532,6 +534,7 @@ void StructureManager::_structureNotTransferred(const StructureAsyncCommand& com
         {
             return;
         }
+        gGuildManager->structureHandedOver(command.StructureId, command.PlayerId, command.RecipientId, false);
         if(PlayerObject* donor = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(command.PlayerId)))
         {
             gMessageLib->SendSystemMessage(failed ? L"Nothing has been changed. Please try again later." : L"That player doesn't have enough lots left for this structure.", donor);

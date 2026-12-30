@@ -26,6 +26,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer.h"
+#include "ConsentManager.h"
+#include "SmugglerManager.h"
+#include "BountyManager.h"
+#include "SquadLeader.h"
 #include "DroidManager.h"
 #include "PilotDroids.h"
 
@@ -47,6 +51,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "EntertainerManager.h"
 #include "ForageManager.h"
 #include "GroupManager.h"
+#include "GuildManager.h"
 #include "LastingManager.h"
 #include "MedicManager.h"
 #include "NpcManager.h"
@@ -56,6 +61,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "StructureManager.h"
 #include "TradeManager.h"
 #include "UIManager.h"
+#include "Companions.h"
+#include "BioEngineer.h"
+#include "PetManager.h"
 #include "WeaponLastingManager.h"
 #include "WorldManager.h"
 
@@ -310,7 +318,14 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     LootManager::Init(mDatabase);
     JunkManager::Init(mDatabase);
     VendorManager::Init(mDatabase);
+    gCompanions.init(mDatabase);
     DroidManager::Init(mDatabase);
+    PetManager::Init(mDatabase);
+    ConsentManager::Init(mDatabase);
+    SquadLeader::Init(mDatabase);
+    SmugglerManager::Init(mDatabase);
+    BountyManager::Init(mDatabase);
+    BioEngineer::Init(mDatabase);
     gPilotDroids->setDatabase(mDatabase);
     SlicingManager::Init(mDatabase);
     AttachmentManager::Init(mDatabase);
@@ -338,6 +353,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     AdminManager::Init(mMessageDispatch);
     EntertainerManager::Init(mDatabase,mMessageDispatch);
     GroupManager::Init(mDatabase,mMessageDispatch);
+    GuildManager::Init(mDatabase, mMessageDispatch);
 
     if(gWorldManager->hasGround())
         StructureManager::Init(mDatabase,mMessageDispatch);

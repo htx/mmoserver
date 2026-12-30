@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <algorithm>
 
 #include "ForageManager.h"
+#include "ConsentManager.h"
 #include "MedicManager.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
@@ -38,12 +39,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/Message.h"
 
 // Whom the command came for, and what was typed after it.
-common::HealingOrder ObjectController::_healingOrder(uint64 targetId, Message* message)
+common::HealingOrder ObjectController::_healingOrder(uint64 targetId, Message* message, bool states)
 {
     BString typed;
     message->getStringUnicode16(typed);
     typed.convert(BSTRType_ANSI);
-    return common::ParseHealingOrder(typed.getLength() ? typed.getAnsi() : "", targetId);
+    return common::ParseHealingOrder(typed.getLength() ? typed.getAnsi() : "", targetId, states);
 }
 
 //=============================================================================
@@ -176,9 +177,52 @@ void ObjectController::_handleQuickHeal(uint64 targetId,Message* message,ObjectC
 
 void ObjectController::_handleDragIncapacitatedPlayer(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if (PlayerObject* medic = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gMedicManager->drag(medic, cmdProperties, _healingOrder(targetId, message));
+    }
     //PlayerObject* Medic = dynamic_cast<PlayerObject*>(mObject);
     //gMessageLib->sendSystemMessage(Medic, "Drag has not been implemented yet. Sorry.");
 }
 
 //=============================================================================================================================
 
+//=============================================================================
+//
+// /consent, /unconsent, /haveconsent: also for who lies there
+//
+
+namespace
+{
+std::string typedNames(Message* message)
+{
+    BString typed;
+    message->getStringUnicode16(typed);
+    typed.convert(BSTRType_ANSI);
+    return typed.getLength() ? typed.getAnsi() : "";
+}
+}
+
+void ObjectController::_handleConsent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gConsentManager->give(player, typedNames(message), targetId);
+    }
+}
+
+void ObjectController::_handleUnconsent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gConsentManager->take(player, typedNames(message));
+    }
+}
+
+void ObjectController::_handleHaveConsent(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
+{
+    if (PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gConsentManager->ask(player, typedNames(message), targetId);
+    }
+}

@@ -26,7 +26,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ContainerManager.h"
+#include "ConsentManager.h"
+#include "SmugglerManager.h"
+#include "BountyManager.h"
+#include "SquadLeader.h"
+#include "Companions.h"
 #include "DroidManager.h"
+#include "PetManager.h"
 #include "WorldManager.h"
 #include "WanderManager.h"
 
@@ -320,9 +326,15 @@ void WorldManager::destroyObject(Object* object)
 				removePlayerFromDisconnectedList(player);
 			}
 			gConversationManager->forget(player);
+			gConsentManager->forget(player->getId());
+			gSquadLeader->forget(player->getId());
+			gSmugglerManager->leaves(player->getId());
+			gBountyManager->leaves(player->getId());
+			gCompanions.forget(player->getId());
 			if(gDroidManager)
 			{
 				gDroidManager->leaves(player);
+				gPetManager->leaves(player);
 			}
 
 			// whatever the way out was, the partner of a trade must not wait for him
@@ -540,7 +552,7 @@ void WorldManager::destroyObject(Object* object)
 
 			if(VehicleController* vehicle = dynamic_cast<VehicleController*>(object))
 			{
-				vehicle->Store();
+				vehicle->putAway();
 			}
 		
 

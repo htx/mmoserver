@@ -74,13 +74,37 @@ bool MessageLib::sendBaselinesITNO_3(IntangibleObject* intangibleObject,PlayerOb
     mMessageFactory->addString(intangibleObject->getName().getAnsi());
     mMessageFactory->addString(customName);
     mMessageFactory->addUint32(intangibleObject->getVolume());
-    mMessageFactory->addUint32(0); //GenericInt(CellID,SchematicQuantity)
+    mMessageFactory->addUint32(intangibleObject->isOut() ? 1 : 0);	// how many are out: the client offers "Store" then
 
     message = mMessageFactory->EndMessage();
 
     (targetObject->getClient())->SendChannelA(message, targetObject->getAccountId(), CR_Client, 5);
 
     return true;
+}
+
+//======================================================================================================================
+//
+// Intangible Deltas Type 3
+// update: whether what it controls is out
+//
+
+void MessageLib::sendUpdateIntangibleOut(IntangibleObject* intangibleObject,PlayerObject* targetObject)
+{
+    if(!(targetObject->isConnected()))
+        return;
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDeltasMessage);
+    mMessageFactory->addUint64(intangibleObject->getId());
+    mMessageFactory->addUint32(opITNO);
+    mMessageFactory->addUint8(3);
+    mMessageFactory->addUint32(8);
+    mMessageFactory->addUint16(1);
+    mMessageFactory->addUint16(4);
+    mMessageFactory->addUint32(intangibleObject->isOut() ? 1 : 0);
+
+    (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetObject->getAccountId(), CR_Client, 5);
 }
 
 //======================================================================================================================

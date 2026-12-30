@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AnalysisTool.h"
 #include "PilotDroids.h"
 #include "DroidManager.h"
+#include "PetManager.h"
 #include "AttachmentManager.h"
 #include "Bank.h"
 #include "BankTerminal.h"
@@ -929,6 +930,20 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	//get our containers
 	Object* newContainer = gWorldManager->getObjectById(targetContainerId);
 	Object* oldContainer = gWorldManager->getObjectById(tangible->getParentId());
+
+	// Dropped on somebody's pet: food or medicine.
+	if (PetObject* pet = dynamic_cast<PetObject*>(newContainer))
+	{
+		Item* item = dynamic_cast<Item*>(itemObject);
+		if (!item || !inventory || tangible->getParentId() != inventory->getId() || playerObject->isDead() || playerObject->isIncapacitated()
+			|| playerObject->getTrade()->isOffered(itemObject))
+		{
+			gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container28"), playerObject);
+			return;
+		}
+		gPetManager->dropOn(playerObject, pet, item);
+		return;
+	}
 
 	// Dropped on somebody's droid: into it.
 	if (DroidObject* droid = dynamic_cast<DroidObject*>(newContainer))
@@ -1924,5 +1939,38 @@ bool burstRunByFood(PlayerObject* player, int cost_less, int rest_less)
 
     gMessageLib->SendSystemMessage(OutOfBand("combat_effects", "instant_burst_run"), player);
     startBurstRun(player, static_cast<uint64_t>(common::PercentLess(command->mDelayMultiplier, rest_less) * 1000));
+    return true;
+}
+
+//======================================================================================================================
+//
+// What a squad leader's /retreat gives: it "does not count against their actual burst run". False if he runs already.
+//
+
+bool burstForRetreat(PlayerObject* player, uint32 seconds)
+{
+    if(player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRun) || player->checkIfMounted()
+            || player->states.checkStatesEither(CreatureState_Dizzy | CreatureState_Frozen | CreatureState_Immobilized)) {
+        return false;
+    }
+    const uint64_t player_id = player->getId();
+    player->setCurrentSpeedModifier(player->getCurrentSpeedModifier() * 2);
+    gMessageLib->sendUpdateMovementProperties(player);
+    player->states.setLocomotion(CreatureLocomotion_Running);
+    player->togglePlayerCustomFlagOn(PlayerCustomFlag_BurstRun);
+    gMessageLib->SendSystemMessage(L"You run as hard as you can!", player);
+    gMessageLib->sendCombatSpam(player, player, 0, "cbt_spam", "burstrun_start", NULL, 0, L"", false);
+
+    gEventDispatcher.Notify(std::make_shared<BurstRunEndEvent>(player_id, seconds * 1000, [player_id] {
+        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(player_id));
+        if(player && player->checkPlayerCustomFlag(PlayerCustomFlag_BurstRun)) {
+            player->setCurrentSpeedModifier(player->getBaseSpeedModifier());
+            gMessageLib->sendUpdateMovementProperties(player);
+            player->states.setLocomotion(CreatureLocomotion_Walking);
+            player->togglePlayerCustomFlagOff(PlayerCustomFlag_BurstRun);
+            gMessageLib->SendSystemMessage(OutOfBand("cbt_spam", "burstrun_stop_single"), player);
+            gMessageLib->sendCombatSpam(player, player, 0, "cbt_spam", "burstrun_stop", NULL, 0, L"", false);
+        }
+    }));
     return true;
 }

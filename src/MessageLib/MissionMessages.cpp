@@ -354,7 +354,9 @@ bool MessageLib::sendMISO_Delta(MissionObject* missionObject,PlayerObject* targe
 
     //vID 6 - destination (as in the baseline: this was the start, so a
     // delivery's pickup and drop-off showed the wrong way round)
-    if(missionObject->getDestination().PlanetCRC > 0)
+    // (a bounty has none, and says so: the offer in its place before may have had one)
+    const bool nowhere = missionObject->getMissionType() == bountry;
+    if(missionObject->getDestination().PlanetCRC > 0 || nowhere)
     {
         update_count++;
         body.write<uint16_t>(0x06);
@@ -393,7 +395,7 @@ bool MessageLib::sendMISO_Delta(MissionObject* missionObject,PlayerObject* targe
 
     //vID 9 - mission location: its start, else its destination
     const Location start = missionObject->getStart().PlanetCRC ? missionObject->getStart() : missionObject->getDestination();
-    if(start.PlanetCRC > 0)
+    if(start.PlanetCRC > 0 || nowhere)
     {
         update_count++;
         body.write<uint16_t>(0x09);

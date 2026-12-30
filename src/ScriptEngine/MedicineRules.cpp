@@ -70,6 +70,12 @@ double MedicineRules::most(const std::string& attribute) const
     return rules ? rules->most(attribute.c_str()) : std::numeric_limits<double>::infinity();
 }
 
+double MedicineRules::figure(const std::string& name) const
+{
+    const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;
+    return rules ? std::max(rules->figure(name.c_str()), 0.0) : 0;
+}
+
 double MedicineRules::sickAgain(double whether, double when) const
 {
     const DotNetMedicineApi* rules = mScripts ? mScripts->medicine() : nullptr;

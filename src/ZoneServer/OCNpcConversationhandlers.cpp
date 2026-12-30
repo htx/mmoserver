@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #endif
 
 #include "BankTerminal.h"
+#include "BountyManager.h"
 #include "ConversationManager.h"
 #include "CraftingTool.h"
 #include "CurrentResource.h"
@@ -157,6 +158,10 @@ void ObjectController::_handleNPCConversationStart(uint64 targetId,Message* mess
     if(gMissionManager && (gMissionManager->checkDeliverMission(player,npc) ||
             gMissionManager->checkCraftingMission(player,npc))
         ) return;
+
+    // a bounty hunters' informant
+    if(gBountyManager->spokenTo(player, npc))
+        return;
 
     // we don't want him to talk
     if(npc->hasInternalAttribute("no_chat"))

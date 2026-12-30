@@ -26,10 +26,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "VehicleController.h"
+#include "Companions.h"
 #include "CreatureObject.h"
 #include "IntangibleObject.h"
+#include "PetManager.h"
 #include "PlayerObject.h"
-#include "StateManager.h"
 #include "MountObject.h"
 #include "Heightmap.h"
 #include "WorldManager.h"
@@ -74,25 +75,13 @@ VehicleController::~VehicleController() {
 
 void VehicleController::handleObjectMenuSelect(uint8_t message_type, Object* source_object) {
 
-    if(dynamic_cast<PlayerObject*>(source_object)) {
-        switch(message_type)	{
-            case radId_vehicleGenerate:
-            case radId_vehicleStore:
-            {
+    // Whatever else a client sends is nothing for it.
+    if(dynamic_cast<PlayerObject*>(source_object) == owner_ && owner_ && (message_type == radId_vehicleGenerate || message_type == radId_vehicleStore)) {
         // If a body for the vehicle exists then store it, if it doesn't then call it.
         if (body_) {
-          Store();
+            Store();
         } else {
-                  Call();
-        }
-            }
-            break;
-
-            default:
-            {
-        assert(false && "Vehicle::handleObjectMenuSelect Unknown radial selection!");
-            }
-            break;
+            Call();
         }
     }
 }
@@ -103,7 +92,7 @@ void VehicleController::prepareCustomRadialMenu(CreatureObject* creature, uint8_
 
 	mRadialMenu = std::make_shared<RadialMenu>();
 
-    mRadialMenu->addItem(1, 0, radId_vehicleGenerate, radAction_ObjCallback, "@pet/pet_menu:menu_call");
+    mRadialMenu->addItem(1, 0, body_ ? radId_vehicleStore : radId_vehicleGenerate, radAction_ObjCallback, body_ ? "@pet/pet_menu:menu_store" : "@pet/pet_menu:menu_call");
     mRadialMenu->addItem(2, 0, radId_itemDestroy, radAction_Default);
     mRadialMenu->addItem(3, 0, radId_examine, radAction_Default);
 }
@@ -113,16 +102,20 @@ void VehicleController::prepareCustomRadialMenu(CreatureObject* creature, uint8_
 //spawns the physical body (CreatureObject)
 
 void VehicleController::Call() {
-    if(body_)	{
-        assert(false && "void Vehicle::call() body already exists");
-        return;
-    }
+    const uint64 id = getId();
+    gCompanions.call(owner_, id, Companions::Kind_Vehicle, [id] (PlayerObject* player) -> std::string {
+        // One vehicle or mount at a time.
+        return player->getMount() || gPetManager->hasMountOut(player->getId()) ? "at_max" : "";
+    }, [id] (PlayerObject* player) {
+        VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(id));
+        if (vehicle && vehicle->owner() == player) {
+            vehicle->Arrive();
+        }
+    });
+}
 
-    if(owner_->checkIfMountCalled()) {
-        return;
-    }
-
-    if(!owner_->isConnected() || owner_->isDead() || owner_->isIncapacitated()) {
+void VehicleController::Arrive() {
+    if (body_ || owner_->getMount() || !owner_->isConnected() || owner_->isDead() || owner_->isIncapacitated() || owner_->getParentId()) {
         return;
     }
 
@@ -182,6 +175,7 @@ void VehicleController::Call() {
     if(!gWorldManager->addObject(body_)) {
 		DLOG(INFO) << "void Vehicle::call() creating vehicle with id "<<body_->getId()<<" failed : couldnt add to world";
         SAFE_DELETE(body_);
+        owner_->setMount(NULL);
         return;
     }
 
@@ -191,125 +185,61 @@ void VehicleController::Call() {
     gMessageLib->sendUpdateTransformMessage(body_);
 
     owner_->setMountCalled(true);
-
-    return;
+    setOut(true);
 }
 
 
 //===============================================================================================
 //stores the physical body
+
+// Not in a fight nor for 30 seconds after one, as with pets (swganh wiki, "Store Pet (Game Messages)").
 void VehicleController::Store()
 {
-    if(!body_)
+    if(body_ && !owner_->isDead() && !owner_->isIncapacitated() && gCompanions.mayStore(owner_, false, 0))
     {
-        DLOG(INFO) << "Vehicle::store() Error: Store was called for a nonexistant body object!";
+        putAway();
+    }
+}
+
+void VehicleController::putAway()
+{
+    if(!body_ || !owner_)
+    {
         return;
     }
-
-    if(!owner_ || owner_->isDead() || owner_->isIncapacitated())
-    {
-        DLOG(INFO) << "Vehicle::store() couldnt find owner";
-        return;
-    }
-
-    // todo auto dismount
-    if(owner_->checkIfMounted())
-    {
-        DismountPlayer();
-    }
-
-    if(!owner_->checkIfMountCalled())
-    {
-        DLOG(INFO) << "Vehicle::store() Mount wasnt called !!!";
-        return;
-    }
+    letOff(owner_);
 
 	//the body is a creature_object!!!
 	gSpatialIndexManager->RemoveObjectFromWorld(body_);
 
     owner_->setMount(NULL);
-
-    owner_->setMounted(false);
     owner_->setMountCalled(false);
 
     // finally unload & destroy the vehicle creature
-    gWorldManager->destroyObject(body_);
-
-    // null the reference
+    CreatureObject* body = body_;
     body_ = NULL;
-
+    gWorldManager->destroyObject(body);
+    setOut(false);
 }
 
 
 //===============================================================================================
-//dismount the owner from the physical body
+//its owner on it and off again
 
-void VehicleController::DismountPlayer() {
-    if(!body_) {
-        assert(false && "Vehicle::mountPlayer() no vehicle body!");
-        return;
-    }
-
-    if(!owner_->checkIfMounted()) {
-        assert(false && "Vehicle::mountPlayer() owner is not mounted!");
-        return;
-    }
-
-    //For safe measures make the player equipped by nothing
-    gMessageLib->sendContainmentMessage_InRange(owner_->getId(), 0, 0xffffffff, owner_);
-	gMessageLib->sendUpdateTransformMessage(body_);
-
-    // TODO: make this more automatic...
-    gStateManager.removeActionState(owner_, CreatureState_RidingMount);
-    // The vehicle's flag directly, as MountPlayer sets it, and the clients
-    // told: through removeActionState it could stay set (a refused removal
-    // is only logged), and the next mount then changed nothing the client
-    // could see, so the vehicle wouldn't move until stored and called (#44).
-    body_->states.toggleActionOff(CreatureState_MountedCreature);
-    gMessageLib->sendStateUpdate(body_);
-
-    owner_->setMounted(false);
-    gMessageLib->sendPostureAndStateUpdate(owner_);  
-    gMessageLib->sendUpdateMovementProperties(owner_);
-}
-
-//===============================================================================================
-//mount the owner on the physical body
-//
-
-void VehicleController::MountPlayer()
+void VehicleController::takeOn(PlayerObject* rider)
 {
-    if (!body_) {
-        assert(false && "Vehicle::mountPlayer() no vehicle body!");
-        return;
-    }
-    //Make the mount equip the player
-    gMessageLib->sendContainmentMessage_InRange(owner_->getId(), body_->getId(), 4, owner_);
-    gMessageLib->sendUpdateTransformMessage(body_);
-  
-    // A flag left set from an earlier ride: clear it and say so first, so
-    // the client sees the vehicle become mounted again.
-    if (body_->states.checkState(CreatureState_MountedCreature))
+    if(body_ && !rider->checkIfMounted())
     {
-        body_->states.toggleActionOff(CreatureState_MountedCreature);
-        gMessageLib->sendStateUpdate(body_);
+        seat(rider, body_);
     }
-    body_->states.toggleActionOn(CreatureState_MountedCreature);
-    gMessageLib->sendStateUpdate(body_);
+}
 
-    // Stand up first: mounted while sitting or kneeling (by a campfire, after
-    // a fight), the client won't drive and the vehicle stays put (#44).
-    if (owner_->states.getPosture() != CreaturePosture_Upright)
+void VehicleController::letOff(PlayerObject* rider)
+{
+    if(body_ && rider->checkIfMounted() && rider->getMount() == body_)
     {
-        gStateManager.setCurrentPostureState(owner_, CreaturePosture_Upright);
+        unseat(rider, body_);
     }
-
-    gStateManager.setCurrentActionState(owner_,CreatureState_RidingMount);
-    //gStateManager.setCurrentPostureState(owner_,CreaturePosture_DrivingVehicle);
-    //gStateManager.setCurrentLocomotionState(owner_,CreatureLocomotion_DrivingVehicle);
-
-    owner_->setMounted(true);
-    gMessageLib->sendUpdateMovementProperties(owner_);
 }
 
 //===============================================================================================

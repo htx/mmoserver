@@ -210,7 +210,12 @@ unsigned int
     SUI_Window_AreaTrackResults_ListBox,
 
     // all of the droids' (DroidManager)
-    SUI_Window_Droid
+    SUI_Window_Droid,
+
+    // all of the guilds' (GuildManager)
+    SUI_Window_Guild,
+    // a fine for contraband (SmugglerManager)
+    SUI_Window_Contraband
 
 };
 

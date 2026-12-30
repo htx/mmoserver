@@ -404,6 +404,37 @@ TEST_F(MedicineRulesTest, CuresAndPacksAgainstPoison) {
     }
 }
 
+TEST_F(MedicineRulesTest, WhatDoctorsEnhance) {
+    // "900 x 1.1 x [(100+100+25)/100]" = 2227, the doctors' example of 2004 without a city's bonus
+    EXPECT_EQ(2228, rules_.heals(Treatment::EnhancePack, {900, 125, 1.1, 0, 0}));
+    // "At 500 Battle Fatigue buff performance is reduced by 25%"
+    EXPECT_EQ(1500, rules_.heals(Treatment::EnhancePack, {1000, 100, 1, 500, 0}));
+    // on the timer of the wounds, a point of experience for every two
+    EXPECT_NEAR(6, rules_.healingWait(Treatment::EnhancePack, 100, 0), .001);
+    EXPECT_EQ(300, rules_.healingExperience(Treatment::EnhancePack, 600));
+    EXPECT_NEAR(4, rules_.healingWait(Treatment::StatePack, 100, 0), .001);
+    EXPECT_EQ(0, rules_.healingExperience(Treatment::StatePack, 1));
+}
+
+TEST_F(MedicineRulesTest, WhoIsRevived) {
+    // between 1 and 50 percent, never nothing
+    EXPECT_EQ(10, rules_.heals(Treatment::Revive, {1000, 0, 0, 0, 0}));
+    EXPECT_NEAR(500, rules_.heals(Treatment::Revive, {1000, 0, 0, 0, .9999}), 1);
+    EXPECT_EQ(1, rules_.heals(Treatment::ReviveWounds, {3, 0, 0, 0, 0}));
+    EXPECT_EQ(0, rules_.heals(Treatment::ReviveWounds, {0, 0, 0, 0, .5}));
+    EXPECT_EQ(700 + 187, rules_.healingExperience(Treatment::Revive, 750));
+    EXPECT_EQ(250, rules_.healingExperience(Treatment::ReviveWounds, 100));
+    EXPECT_EQ(60, rules_.figure("groggy_seconds"));
+    EXPECT_EQ(0, rules_.figure("no such figure"));
+}
+
+TEST_F(MedicineRulesTest, WhatCombatMedicsThrow) {
+    EXPECT_EQ(600, rules_.heals(Treatment::ApplyPoison, {300, 100, 0, 1000, 0}));
+    EXPECT_EQ(90, rules_.heals(Treatment::ApplyDisease, {60, 50, 0, 0, 0}));
+    EXPECT_EQ(600, rules_.healingExperience(Treatment::ApplyPoison, 600));
+    EXPECT_NEAR(4, rules_.healingWait(Treatment::ApplyPoison, 100, 0), .001);
+}
+
 // Exceptional and legendary weapons with a limited number of uses, as players had them ("Exceptional Items Reference
 // Lists", wiki): kind, pool, strength, seconds, potency.
 TEST_F(MedicineRulesTest, WhatWeaponsDoOverTime) {

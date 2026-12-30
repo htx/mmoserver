@@ -409,6 +409,13 @@ bool EquipManager::CheckEquipable(Object* object)
         return(false);
     }
 
+    // Grenades and disposable heavy weapons are used from the inventory: in the hand they would shoot for ever.
+    if(gCombatManager->isUsedUp(dynamic_cast<Weapon*>(item)))
+    {
+        gMessageLib->SendSystemMessage(L"You can't equip this item.", owner);
+        return(false);
+    }
+
     uint64 filter3 = CreatureEquipSlot_Datapad & CreatureEquipSlot_Bank & CreatureEquipSlot_Inventory & CreatureEquipSlot_Mission;
     if(filter3 && item->getEquipSlotMask())
     {

@@ -305,6 +305,7 @@ struct DotNetMedicineApi
     int32_t     (*lasting)(int32_t kind, double strength, double seconds, double interval, double* data);
     // the target's resistance by skill, by medicine and by food
     double      (*lastingChance)(double potency, double skill, double medicine, double food);
+    double      (*figure)(const char* name);
 };
 
 struct DotNetScriptsApi

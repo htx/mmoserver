@@ -26,6 +26,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "CreatureObject.h"
+#include "BountyManager.h"
+#include "MedicManager.h"
 #include "DroidManager.h"
 #include "Utils/logger.h"
 #include "AttackableCreature.h"
@@ -41,7 +43,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SpawnPoint.h"
 #include "TradeManager.h"
 #include "UIManager.h"
-#include "VehicleController.h"
+#include "PetManager.h"
 #include "WorldManager.h"
 #include "SpatialIndexManager.h"
 #include "WorldConfig.h"
@@ -594,6 +596,22 @@ void CreatureObject::endBuff(uint64 id, BuffEnd why)
     _buffEnded(buff, why);
 }
 
+void CreatureObject::endBuffsOf(const std::string& family)
+{
+    std::vector<uint64> ending;
+    for (const Buff& buff : mBuffList)
+    {
+        if (buff.family == family)
+        {
+            ending.push_back(buff.id);
+        }
+    }
+    for (uint64 id : ending)
+    {
+        endBuff(id, BuffEnd::Removed);
+    }
+}
+
 void CreatureObject::_buffEnded(const Buff& buff, BuffEnd why)
 {
     // The icon goes with the last of them. It has the time of the longest already.
@@ -1014,17 +1032,7 @@ void CreatureObject::incap()
             player->getController()->clearCombatQueue();
             gTradeManager->abortTrade(player);
         }
-        //See if our player is mounted -- if so dismount him
-        if(player->checkIfMounted())
-        {
-            //Get the player's mount
-            if(VehicleController* vehicle = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(player->getMount()->controller())))
-            {
-                //Now dismount
-                vehicle->DismountPlayer();
-            }
-
-        }
+        player->getOff();
 
         // advance incaps counter; the combat rules say whether this incap
         // kills and how long it lasts, else the server's settings do
@@ -1247,7 +1255,8 @@ void CreatureObject::die(uint64 killerId)
         if (buildings.size())
         {
             // Set up revive timer in case of user don't clone.
-            gWorldManager->addPlayerObjectForTimedCloning(player->getId(), 10 * 60 * 1000);	// TODO: Don't use hardcoded value.
+            const double minutes = gMedicManager->rules().figure("revive_minutes");
+            gWorldManager->addPlayerObjectForTimedCloning(player->getId(), static_cast<uint64>((minutes > 0 ? minutes : 10) * 60000));
             gUIManager->createNewCloneSelectListBox(player,"cloneSelect","Select Clone Destination","Select clone destination",buildingNames,buildings,player);
         }
         else
@@ -1339,6 +1348,7 @@ void CreatureObject::die(uint64 killerId)
         {
             // Give XP to the one(s) attacking me.
             npc->updateAttackersXp(opponents.empty() ? 0 : opponents.front());
+            gPetManager->killed(npc);
 
             // A lair in waves hears of the death now, not when the corpse goes.
             if (AttackableCreature* creature = dynamic_cast<AttackableCreature*>(npc))
@@ -1352,6 +1362,7 @@ void CreatureObject::die(uint64 killerId)
                 {
                     gDroidManager->killed(creature);
                 }
+                gBountyManager->died(creature);
                 if (LairObject* lair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(creature->getLairId())))
                 {
                     lair->creatureDied(getId());

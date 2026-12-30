@@ -326,7 +326,7 @@ bool isNormalPriority(const ObjectControllerCmdProperties* properties, uint32 se
     }
     static const std::set<uint32> ahead = [] {
         std::set<uint32> crcs;
-        for (const char* name : { "peace", "stand", "kneel", "prone", "counterattack", "combatescape", "volleyfireattack" })
+        for (const char* name : { "peace", "stand", "kneel", "prone", "counterattack", "combatescape" })
         {
             crcs.insert(BString(name).getCrc());
         }
@@ -587,7 +587,7 @@ bool ObjectController::_processCommandQueue()
                                 player->stopFighting(targetId);
                             }
                         }
-                        else
+                        else if (command != opOCvolleyfireattack)     // after a volley everybody goes on with his own
                         {
                             // All is well in la-la-land
                             // Keep track of the target we are attacking, it's not always your "look-at" target.

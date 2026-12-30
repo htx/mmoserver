@@ -262,9 +262,14 @@ public:     // methods
     // the mission gets another place and another lair.
     void	missionLairHasNoRoom(uint64 missionId, uint64 ownerId, uint64 lairId);
 
+    // Bounties: the rest of them is BountyManager's. A mission's waypoint, on whatever planet, saved; and the mark is dead.
+    void	showWaypoint(PlayerObject* player, MissionObject* mission, const glm::vec3& position, uint32 planet);
+    void	bountyDone(PlayerObject* player, MissionObject* mission);
+
     //Mission Generation Functions
     MissionObject* generateDestroyMission(MissionObject* mission, uint64 terminal);
     MissionObject* generateDeliverMission(MissionObject* mission, uint64 terminal = 0);
+    MissionObject* generateBountyMission(MissionObject* mission, uint64 terminal);
     MissionObject* generateEntertainerMission(MissionObject* mission,int count);
     MissionObject* generateSurveyMission(MissionObject* mission);
     MissionObject* generateCraftingMission(MissionObject* mission);

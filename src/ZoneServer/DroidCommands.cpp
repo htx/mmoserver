@@ -14,7 +14,8 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "DroidManager.h"
 #include "PilotDroids.h"
 
-#include "CombatManager.h"
+#include "CompanionMenu.h"
+#include "Companions.h"
 #include "Datapad.h"
 #include "Faction.h"
 #include "Followers.h"
@@ -27,13 +28,8 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "UIManager.h"
 #include "UIWindow.h"
 #include "WorldManager.h"
-#include "ZoneOpcodes.h"
 
-#include "Common/VendorRules.h"
 #include "MessageLib/MessageLib.h"
-#include "NetworkManager/DispatchClient.h"
-#include "NetworkManager/Message.h"
-#include "NetworkManager/MessageFactory.h"
 #include "Utils/clock.h"
 #include "Utils/logger.h"
 #include "Utils/rand.h"
@@ -52,12 +48,6 @@ const uint32 kNoviceScout = 31, kNoviceMedic = 51, kPharmacology4 = 68, kNoviceD
 const float kTellReach = 90.0f;
 const float kHeardReach = 45.0f;		// reconstructed
 
-const float kColumnBehind = 2.5f;		// reconstructed, with the next one
-const float kWedgeBehind = 6.0f;
-
-const size_t kPatrolPoints = 10;		// "up to 10 patrol points", "up to 50 meters apart"
-const float kPatrolApart = 50.0f;
-const float kPatrolSpeed = 1.5f;		// reconstructed
 const float kErrandSpeed = 6.0f;
 const float kErrandReach = 3.0f;
 const uint64 kErrandTakes = 60000;
@@ -152,44 +142,8 @@ const char* chip(int number)
 	return number > 0 && number < 7 ? names[number] : "";
 }
 
-// A menu as the client numbers it: entries from 1, an entry under another names that one's number.
-class Menu
-{
-public:
-	Menu() : mMenu(new RadialMenu()) {}
-	uint8 add(RadialIdentifier id, const std::string& text = "", uint8 under = 0)
-	{
-		mMenu->addItem(++mCount, under, id, text.empty() ? radAction_Default : radAction_ObjCallback, text.c_str());
-		return mCount;
-	}
-	RadialMenuPtr take() const { return mMenu; }
-private:
-	RadialMenuPtr	mMenu;
-	uint8			mCount = 0;
-};
-
 std::string menuText(const char* key) { return std::string("@pet/pet_menu:") + key; }
 std::string moduleText(const char* key) { return std::string("@pet/droid_modules:") + key; }
-
-void sendRows(PlayerObject* player, uint64 id, const std::vector<std::pair<std::string, std::string> >& rows)
-{
-	if (!player->isConnected())
-	{
-		return;
-	}
-	gMessageFactory->StartMessage();
-	gMessageFactory->addUint32(opAttributeListMessage);
-	gMessageFactory->addUint64(id);
-	gMessageFactory->addUint32(static_cast<uint32>(rows.size()));
-	for (const auto& row : rows)
-	{
-		gMessageFactory->addString(BString(row.first.c_str()));
-		BString value(row.second.c_str());
-		value.convert(BSTRType_Unicode16);
-		gMessageFactory->addString(value);
-	}
-	player->getClient()->SendChannelAUnreliable(gMessageFactory->EndMessage(), player->getAccountId(), CR_Client, 9);
-}
 }
 
 //=============================================================================
@@ -204,7 +158,7 @@ bool DroidManager::_masters(PlayerObject* player, DroidObject* droid) const
 RadialMenuPtr DroidManager::deviceMenu(PlayerObject* player, DroidDevice* device)
 {
 	DroidObject* droid = dynamic_cast<DroidObject*>(gWorldManager->getObjectById(device->getId() + 1));
-	Menu menu;
+	CompanionMenu menu;
 	menu.add(droid ? radId_petStore : radId_petCall, menuText(droid ? "menu_release" : "menu_call"));
 	menu.add(kMenu_List, menuText("menu_commandlist"));
 	if (gPilotDroids->memoryOf(player, device->getId()))
@@ -261,16 +215,14 @@ void DroidManager::deviceChosen(PlayerObject* player, DroidDevice* device, uint3
 
 	case kMenu_Awaken:
 	{
-		// "Recapacitation for pets is set to a forced 2 minute wait"
-		const uint64 kForced = 120000;
-		if (droid && droid->isIncapacitated() && now() - droid->disabledAt >= kForced)
+		if (droid && droid->isIncapacitated() && !droid->waitsToWake())
 		{
 			droid->getUp();
-			_carryOn(droid);
+			gCompanions.carryOn(droid);
 		}
 		else if (droid && droid->isIncapacitated())
 		{
-			gMessageLib->SendSystemMessage(L"Your droid can't be reactivated yet. Wait for " + std::to_wstring((kForced - (now() - droid->disabledAt)) / 1000 + 1) + L" seconds.", player);
+			gMessageLib->SendSystemMessage(L"Your droid can't be reactivated yet. Wait for " + std::to_wstring(droid->waitsToWake() / 1000 + 1) + L" seconds.", player);
 		}
 	}
 	break;
@@ -351,7 +303,7 @@ void DroidManager::_chatter(DroidObject* droid, const char* what, int kinds, int
 RadialMenuPtr DroidManager::bodyMenu(PlayerObject* player, DroidObject* droid)
 {
 	DroidDevice* device = deviceOf(droid);
-	Menu menu;
+	CompanionMenu menu;
 	menu.add(radId_examine);
 	if (!device)
 	{
@@ -664,7 +616,7 @@ void DroidManager::sendDeviceAttributes(PlayerObject* player, DroidDevice* devic
 {
 	const DroidData& data = device->data();
 	const DroidType& type = device->type();
-	std::vector<std::pair<std::string, std::string> > rows;
+	ExamineRows rows;
 	const auto add = [&rows] (const std::string& key, const std::string& value) { rows.push_back(std::make_pair(key, value)); };
 
 	const int most = poolOf(type, data);
@@ -676,7 +628,7 @@ void DroidManager::sendDeviceAttributes(PlayerObject* player, DroidDevice* devic
 	DroidData current = data;
 	if (droid)
 	{
-		droid->remember(current);
+		droid->remember(current.pools, current.wounds);
 	}
 	for (int i = 0; i < 3; ++i)
 	{
@@ -746,7 +698,7 @@ void DroidManager::sendDeviceAttributes(PlayerObject* player, DroidDevice* devic
 		add("pet_command_" + std::to_string(word.first), word.second);
 	}
 	gPilotDroids->addAttributes(player, device->getId(), &rows);
-	sendRows(player, device->getId(), rows);
+	sendExamineRows(player, device->getId(), rows);
 }
 
 void DroidManager::sendBodyAttributes(PlayerObject* player, DroidObject* droid)
@@ -757,7 +709,7 @@ void DroidManager::sendBodyAttributes(PlayerObject* player, DroidObject* droid)
 		return;
 	}
 	const DroidData& data = device->data();
-	std::vector<std::pair<std::string, std::string> > rows;
+	ExamineRows rows;
 	if (!data.name.empty())
 	{
 		rows.push_back(std::make_pair("original_name_creature", device->modelName()));
@@ -788,7 +740,7 @@ void DroidManager::sendBodyAttributes(PlayerObject* player, DroidObject* droid)
 			rows.push_back(std::make_pair("max_trap_load", std::to_string(data.traps) + "/" + std::to_string(common::DroidTraps(data.rating("trap_bonus")))));
 		}
 	}
-	sendRows(player, droid->getId(), rows);
+	sendExamineRows(player, droid->getId(), rows);
 }
 
 void DroidManager::_listCommands(PlayerObject* player, DroidDevice* device)
@@ -816,7 +768,7 @@ void DroidManager::_program(PlayerObject* player, DroidObject* droid, DroidComma
 		return;
 	}
 	droid->learns = command;
-	gMessageLib->sendFlyText(droid, "npc_reaction/flytext", "alert", 204, 204, 0, 0);
+	gCompanions.showLearning(droid);
 }
 
 void DroidManager::_learn(DroidObject* droid, PlayerObject* player, const std::string& word)
@@ -829,11 +781,11 @@ void DroidManager::_learn(DroidObject* droid, PlayerObject* player, const std::s
 	if (word.size() < common::kShortestDroidWord || word.size() > common::kLongestDroidWord || word.find_first_of("\n=?") != std::string::npos || taken)
 	{
 		say(player, "pet_nolearn");
-		_showConfused(droid);
+		gCompanions.showConfused(droid);
 		return;
 	}
 	data.words[command] = word;
-	gMessageLib->sendFlyText(droid, "npc_reaction/flytext", "threaten", 0, 204, 0, 0);
+	gCompanions.showUnderstood(droid);
 	say(player, "pet_learn");
 
 	data.taught.push_back(word);
@@ -845,17 +797,11 @@ void DroidManager::_learn(DroidObject* droid, PlayerObject* player, const std::s
 	if (!name.empty() && !device->type().talks)
 	{
 		data.taught.clear();
-		// The list of refused names is for players' names, and good enough for theirs.
-		if (name.size() <= 20 && !common::IsObscene(name, mRefusedNames))
+		if (gCompanions.mayBeNamed(name))
 		{
 			data.name = name;
-			droid->setFirstName(name.c_str());
 			device->setCustomName(name.c_str());
-			gMessageLib->SendSpatialChat(droid, std::wstring(name.begin(), name.end()) + L"?");
-			for (PlayerObject* watcher : *droid->getRegisteredWatchers())
-			{
-				gMessageLib->sendCreatureName(droid, watcher);
-			}
+			gCompanions.named(droid, name);
 			_drawAnew(device);
 			LOG(INFO) << "Droid " << device->getId() << " is called " << name << " by " << player->getId();
 		}
@@ -935,11 +881,6 @@ void DroidManager::tellPet(PlayerObject* player, uint64 targetId, const std::str
 	}
 }
 
-void DroidManager::_showConfused(DroidObject* droid)
-{
-	gMessageLib->sendFlyText(droid, "npc_reaction/flytext", "confused", 204, 204, 0, 0);
-}
-
 //=============================================================================
 //
 // Doing it.
@@ -966,112 +907,29 @@ void DroidManager::_obey(DroidObject* droid, PlayerObject* player, DroidCommand 
 		return;
 	}
 	LOG(INFO) << "Droid " << droid->getId() << " does " << command << " for " << player->getId() << ", target " << targetId;
-	gMessageLib->sendFlyText(droid, "npc_reaction/flytext", "threaten", 0, 204, 0, 0);
+	gCompanions.showUnderstood(droid);
 	CreatureObject* target = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId));
+	if (command == common::DroidCommand_Follow || command == common::DroidCommand_Stay || (command == common::DroidCommand_FollowOther && dynamic_cast<PlayerObject*>(target)))
+	{
+		droid->errand = DroidErrand_None;
+	}
+	if (gCompanions.obey(droid, player, command, targetId))
+	{
+		return;
+	}
 
 	switch (command)
 	{
-	case common::DroidCommand_Follow:
-	case common::DroidCommand_FollowOther:
-	{
-		PlayerObject* leader = command == common::DroidCommand_Follow ? player : dynamic_cast<PlayerObject*>(target);
-		if (!leader)
-		{
-			_showConfused(droid);
-			return;
-		}
-		droid->breakOff();
-		droid->fought = false;
-		droid->errand = DroidErrand_None;
-		_follow(droid, leader->getId());
-	}
-	break;
-
-	case common::DroidCommand_Stay:
-	{
-		droid->breakOff();
-		droid->fought = false;
-		droid->errand = DroidErrand_None;
-		droid->task = DroidTask_Stay;
-		_carryOn(droid);
-	}
-	break;
-
-	case common::DroidCommand_Friend:
-	{
-		PlayerObject* other = dynamic_cast<PlayerObject*>(target);
-		if (!other || !_masters(player, droid) || other == player)
-		{
-			_showConfused(droid);
-			return;
-		}
-		droid->friendId = other->getId();
-	}
-	break;
-
-	case common::DroidCommand_Column:
-	case common::DroidCommand_Wedge:
-	{
-		droid->behind = command == common::DroidCommand_Column ? kColumnBehind : kWedgeBehind;
-		if (droid->task == DroidTask_Follow && droid->errand == DroidErrand_None && !droid->isFighting())
-		{
-			_follow(droid, droid->leader ? droid->leader : player->getId());
-		}
-	}
-	break;
-
-	case common::DroidCommand_GetPatrol:
-	{
-		const DroidPlace place = {player->getParentId(), player->mPosition, player->getWorldPosition()};
-		if (droid->patrol.size() >= kPatrolPoints || (!droid->patrol.empty() && glm::distance(droid->patrol.back().world, place.world) > kPatrolApart))
-		{
-			_showConfused(droid);
-			return;
-		}
-		droid->patrol.push_back(place);
-		say(player, "patrol_added");
-	}
-	break;
-
-	case common::DroidCommand_ClearPatrol:
-	{
-		droid->patrol.clear();
-		say(player, "patrol_removed");
-		if (droid->task == DroidTask_Patrol)
-		{
-			droid->task = DroidTask_Stay;
-			_carryOn(droid);
-		}
-	}
-	break;
-
-	case common::DroidCommand_Patrol:
-	{
-		if (droid->patrol.empty())
-		{
-			_showConfused(droid);
-			return;
-		}
-		droid->breakOff();
-		droid->fought = false;
-		droid->task = DroidTask_Patrol;
-		droid->patrolNext = 0;
-		_carryOn(droid);
-	}
-	break;
-
-	case common::DroidCommand_Guard:
-	{
-		// Again with nobody chosen, or with an enemy: its master, or no longer.
-		PlayerObject* other = dynamic_cast<PlayerObject*>(target);
-		const uint64 guards = other && !playersMayFight(player, other) ? other->getId() : player->getId();
-		droid->guards = droid->guards == guards ? 0 : guards;
-	}
-	break;
-
 	case common::DroidCommand_Attack:
 	{
-		_attack(droid, player, targetId);
+		if (gCompanions.attack(droid, targetId))
+		{
+			_chatter(droid, "attacked", 14);
+		}
+		else
+		{
+			gCompanions.showConfused(droid);
+		}
 	}
 	break;
 
@@ -1079,7 +937,7 @@ void DroidManager::_obey(DroidObject* droid, PlayerObject* player, DroidCommand 
 	{
 		if (!canFight(device->type(), data) || !device->type().ranged)
 		{
-			_showConfused(droid);
+			gCompanions.showConfused(droid);
 			return;
 		}
 		data.set(DroidSwitch_Ranged, !data.has(DroidSwitch_Ranged));
@@ -1092,7 +950,7 @@ void DroidManager::_obey(DroidObject* droid, PlayerObject* player, DroidCommand 
 	case common::DroidCommand_Group:
 	{
 		// The group list knows players only (docs/DROIDS.md, "What is open").
-		_showConfused(droid);
+		gCompanions.showConfused(droid);
 	}
 	break;
 
@@ -1102,7 +960,7 @@ void DroidManager::_obey(DroidObject* droid, PlayerObject* player, DroidCommand 
 		DroidObject* other = dynamic_cast<DroidObject*>(target);
 		if (!other || other == droid || apart(droid, other) > kTellReach)
 		{
-			_showConfused(droid);
+			gCompanions.showConfused(droid);
 			return;
 		}
 		_goFor(droid, command == common::DroidCommand_Repair ? DroidErrand_Repair : DroidErrand_Recharge, other->getId(), player->getId());
@@ -1124,49 +982,9 @@ void DroidManager::_obey(DroidObject* droid, PlayerObject* player, DroidCommand 
 	break;
 
 	default:
-		_showConfused(droid);
+		gCompanions.showConfused(droid);
 		break;
 	}
-}
-
-void DroidManager::_follow(DroidObject* droid, uint64 leader)
-{
-	droid->task = DroidTask_Follow;
-	droid->leader = leader;
-	CreatureObject* body = droid;
-	gFollowers.follow(body, leader, 0, droid->behind);
-}
-
-// Back to what it did before the fight or the errand.
-void DroidManager::_carryOn(DroidObject* droid)
-{
-	if (droid->isIncapacitated())
-	{
-		return;
-	}
-	switch (droid->task)
-	{
-	case DroidTask_Follow:
-		_follow(droid, droid->leader);
-		break;
-	case DroidTask_Stay:
-		gFollowers.stop(droid->getId());
-		break;
-	case DroidTask_Patrol:
-		gFollowers.stop(droid->getId());		// the next look sends it on
-		break;
-	}
-}
-
-void DroidManager::_processPatrol(DroidObject* droid)
-{
-	if (droid->task != DroidTask_Patrol || droid->errand != DroidErrand_None || droid->patrol.empty() || gFollowers.isWalking(droid->getId()))
-	{
-		return;
-	}
-	const DroidPlace& place = droid->patrol[droid->patrolNext % droid->patrol.size()];
-	droid->patrolNext = (droid->patrolNext + 1) % droid->patrol.size();
-	gFollowers.walk(droid, place.room, place.position, kPatrolSpeed);
 }
 
 // It goes there first. False: it can't.
@@ -1175,7 +993,7 @@ bool DroidManager::_goFor(DroidObject* droid, DroidErrand errand, uint64 target,
 	Object* goal = gWorldManager->getObjectById(target);
 	if (!goal)
 	{
-		_showConfused(droid);
+		gCompanions.showConfused(droid);
 		return false;
 	}
 	droid->breakOff();
@@ -1232,56 +1050,6 @@ void DroidManager::_processErrand(DroidObject* droid, uint64 time)
 	}
 	if (droid->errand == DroidErrand_None && droid->corpses.empty())
 	{
-		_carryOn(droid);
-	}
-}
-
-//=============================================================================
-//
-// Fighting for him.
-
-void DroidManager::_attack(DroidObject* droid, PlayerObject* player, uint64 targetId)
-{
-	CreatureObject* target = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(targetId));
-	PlayerObject* master = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(droid->owner()));
-	PlayerObject* other = dynamic_cast<PlayerObject*>(target);
-	DroidObject* droids = dynamic_cast<DroidObject*>(target);
-	const bool allowed = target && master && target != droid && !target->isDead() && !target->isIncapacitated()
-		&& (other ? playersMayFight(master, other) : target->attackableFor(master)) && (!droids || droids->owner() != master->getId());
-	if (!allowed || apart(droid, target) > 64.0f || !droid->attack(target))
-	{
-		_showConfused(droid);
-		return;
-	}
-	droid->fought = true;
-	droid->foughtAt = now();
-	_chatter(droid, "attacked", 14);
-}
-
-// "Your pet will attack anyone who attacks the guarded target."
-void DroidManager::_processGuard(DroidObject* droid)
-{
-	if (!droid->guards || droid->isFighting())
-	{
-		return;
-	}
-	PlayerObject* guarded = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(droid->guards));
-	PlayerObject* master = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(droid->owner()));
-	if (!guarded || !master || apart(droid, guarded) > 64.0f)
-	{
-		return;
-	}
-	for (uint64 id : *guarded->getDefenders())
-	{
-		CreatureObject* enemy = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(id));
-		if (enemy && !enemy->isDead() && !enemy->isIncapacitated() && (enemy->getTargetId() == guarded->getId() || enemy->checkDefenderList(guarded->getId())))
-		{
-			PlayerObject* other = dynamic_cast<PlayerObject*>(enemy);
-			if ((other ? playersMayFight(master, other) : enemy->attackableFor(master)) && droid->attack(enemy))
-			{
-				droid->fought = true;
-				return;
-			}
-		}
+		gCompanions.carryOn(droid);
 	}
 }

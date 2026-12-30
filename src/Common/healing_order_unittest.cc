@@ -48,6 +48,17 @@ TEST(HealingOrderTest, AgainstWhatADoctorEnhances)
     EXPECT_EQ("disease", ParseHealingOrder("mira disease").stat);
 }
 
+TEST(HealingOrderTest, WhichState)
+{
+    EXPECT_EQ("stunned", ParseHealingOrder("self stun", 0, true).stat);
+    EXPECT_EQ("self", ParseHealingOrder("self stun", 0, true).patient);
+    EXPECT_EQ("intimidated", ParseHealingOrder("Intimidated", 0, true).stat);
+    EXPECT_EQ("blinded", ParseHealingOrder("mira blind", 0, true).stat);
+    EXPECT_EQ("", ParseHealingOrder("dizzy").stat);
+    // that isn't a state, but might be somebody
+    EXPECT_EQ("health", ParseHealingOrder("health", 0, true).patient);
+}
+
 TEST(HealingOrderTest, ANameIsTheFirstName)
 {
     EXPECT_EQ("mira", ParseHealingOrder("Mira Sunfall").patient);

@@ -14,14 +14,11 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "DroidManager.h"
 #include "PilotDroids.h"
 
-#include "BuildingCollision.h"
-#include "CellObject.h"
+#include "Companions.h"
 #include "ContainerManager.h"
 #include "Datapad.h"
 #include "Faction.h"
 #include "Followers.h"
-#include "Heightmap.h"
-#include "HouseObject.h"
 #include "Inventory.h"
 #include "Item.h"
 #include "ManufacturingSchematic.h"
@@ -45,18 +42,13 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 
 #include <algorithm>
 #include <cmath>
-#include <iterator>
 #include <sstream>
 
 DroidManager* DroidManager::mSingleton = NULL;
 
 namespace {
-// "There is a 15 second timer before the pet will be spawned", 30 s after a fight, "after 4 minutes if they are
-// not revived", "logged out for longer than 2 minutes" ("Initializing Droids", swganh wiki).
-const uint64 kCallTakes = 15000;
-const uint64 kAfterFight = 30000;
+// "after 4 minutes if they are not revived" ("Initializing Droids", swganh wiki).
 const uint64 kLiesFor = 240000;
-const uint64 kWaitsForMaster = 120000;
 
 const uint64 kPeriod = 500;
 const uint64 kSaveEvery = 300000;
@@ -163,14 +155,6 @@ DroidManager::DroidManager(Database* database) : mDatabase(database)
             type.frame = row.getInt(13);
             type.trim = row.getInt(14);
             mTypes[type.deed] = type;
-        }
-        mDatabase->destroyResult(result);
-    }
-    if (DatabaseResult* result = mDatabase->executeSynchSql("SELECT LOWER(name) FROM %s.name_profane UNION SELECT LOWER(name) FROM %s.name_reserved", mDatabase->galaxy(), mDatabase->galaxy()))
-    {
-        while (result->getResultSet() && result->getResultSet()->next())
-        {
-            mRefusedNames.insert(result->getResultSet()->getString(1).c_str());
         }
         mDatabase->destroyResult(result);
     }
@@ -338,7 +322,7 @@ void DroidManager::_write(DroidDevice* device)
 {
     if (DroidObject* droid = dynamic_cast<DroidObject*>(gWorldManager->getObjectById(device->getId() + 1)))
     {
-        droid->remember(device->data());
+        droid->remember(device->data().pools, device->data().wounds);
     }
     const DroidData& data = device->data();
     std::string words, taught, structures;
@@ -525,7 +509,6 @@ void DroidManager::destroy(PlayerObject* player, DroidDevice* device, bool explo
     }
     LOG(INFO) << "Droid " << device->getId() << " is destroyed by " << player->getId();
     const uint64 id = device->getId(), nr = device->data().nr;
-    mCalling.erase(player->getId());
     // what lies in it, too, however deep
     mDatabase->executePreparedAsync(std::string("DELETE d, i, c, g, r, s FROM (SELECT 1) one LEFT JOIN ") + mDatabase->galaxy() + ".droids d ON d.nr = ? LEFT JOIN " + mDatabase->galaxy()
         + ".items i ON i.parent_id = ? LEFT JOIN " + mDatabase->galaxy() + ".items c ON c.parent_id = i.id LEFT JOIN " + mDatabase->galaxy()
@@ -551,109 +534,37 @@ DroidDevice* DroidManager::deviceOf(DroidObject* droid) const
     return droid ? dynamic_cast<DroidDevice*>(gWorldManager->getObjectById(droid->device())) : NULL;
 }
 
-// A text of pet_menu, or empty.
-std::string DroidManager::_whyNotCall(PlayerObject* player, DroidDevice* device, int& seconds) const
-{
-    if (calledBy(player->getId()))
-    {
-        return "at_max";
-    }
-    if (player->checkIfMounted())
-    {
-        return "mounted_call_warning";
-    }
-    if (player->states.checkState(CreatureState_Combat))
-    {
-        return "cant_call";
-    }
-    const auto fought = mFoughtAt.find(player->getId());
-    if (fought != mFoughtAt.end() && now() - fought->second < kAfterFight)
-    {
-        seconds = static_cast<int>((kAfterFight - (now() - fought->second)) / 1000) + 1;
-        return seconds == 1 ? "cant_call_1sec" : "prose_cant_call_yet";
-    }
-    CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
-    HouseObject* house = cell ? dynamic_cast<HouseObject*>(gWorldManager->getObjectById(cell->getParentId())) : NULL;
-    if (house && !house->hasAdminRights(player->getId()))
-    {
-        return "private_house";
-    }
-    return "";
-}
-
 void DroidManager::_call(PlayerObject* player, DroidDevice* device)
 {
-    if (!player->isConnected() || player->isDead() || player->isIncapacitated())
-    {
-        return;
-    }
-    // On offer or being handed over: what is in it was looked at when it was offered.
-    if (player->getTrade()->isHeld(device) || player->getTrade()->ItemTradeCheck(device->getId()))
-    {
-        return;
-    }
-    if (device->data().awayUntil)
-    {
-        if (static_cast<uint64>(time(NULL)) < device->data().awayUntil)
+    const uint64 id = device->getId();
+    gCompanions.call(player, id, Companions::Kind_Pet, [this, id] (PlayerObject* player) -> std::string {
+        DroidDevice* device = _deviceById(player, id);
+        // On offer or being handed over: what is in it was looked at when it was offered.
+        if (!device || player->getTrade()->isHeld(device) || player->getTrade()->ItemTradeCheck(id))
         {
-            say(player, "droid_maint_on_maint_run", 0, "pet/droid_modules");
-            return;
+            return "-";
         }
-        device->data().awayUntil = 0;
-    }
-    const auto calling = mCalling.find(player->getId());
-    if (calling != mCalling.end())
-    {
-        const uint64 left = calling->second.at > now() ? calling->second.at - now() : 0;
-        say(player, "call_delay_finish_pet", static_cast<int>(left / 1000) + 1);
-        return;
-    }
-    int seconds = 0;
-    const std::string refusal = _whyNotCall(player, device, seconds);
-    if (!refusal.empty())
-    {
-        say(player, refusal.c_str(), seconds);
-        return;
-    }
-    mCalling[player->getId()] = Calling{device->getId(), now() + kCallTakes};
-    say(player, "call_pet_delay", static_cast<int>(kCallTakes / 1000));
-    _askThings(device);
-}
-
-void DroidManager::_processCalls(uint64 time)
-{
-    for (auto it = mCalling.begin(); it != mCalling.end();)
-    {
-        PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(it->first));
-        DroidDevice* device = _deviceById(player, it->second.device);
-        if (!player || !device || !player->isConnected() || player->isDead() || player->isIncapacitated())
+        if (calledBy(player->getId()))
         {
-            it = mCalling.erase(it);
-            continue;
+            return "at_max";
         }
-        if (player->states.checkState(CreatureState_Combat))
+        if (device->data().awayUntil)
         {
-            say(player, "cant_call");
-            it = mCalling.erase(it);
-            continue;
+            if (static_cast<uint64>(time(NULL)) < device->data().awayUntil)
+            {
+                say(player, "droid_maint_on_maint_run", 0, "pet/droid_modules");
+                return "-";
+            }
+            device->data().awayUntil = 0;
         }
-        if (time < it->second.at)
-        {
-            ++it;
-            continue;
-        }
-        it = mCalling.erase(it);
-        int seconds = 0;
-        const std::string refusal = _whyNotCall(player, device, seconds);
-        if (refusal.empty())
+        _askThings(device);
+        return "";
+    }, [this, id] (PlayerObject* player) {
+        if (DroidDevice* device = _deviceById(player, id))
         {
             _callNow(player, device);
         }
-        else
-        {
-            say(player, refusal.c_str(), seconds);
-        }
-    }
+    });
 }
 
 void DroidManager::_callNow(PlayerObject* player, DroidDevice* device)
@@ -679,35 +590,9 @@ void DroidManager::_callNow(PlayerObject* player, DroidDevice* device)
 
     DroidObject* droid = new DroidObject(device, player->getId());
     droid->fitOut(device->type(), data);
-    droid->putBack(data);
+    droid->putBack(data.pools, data.wounds);
 
-    // beside him, where he could go himself
-    droid->mDirection = player->mDirection;
-    droid->mPosition = player->mPosition;
-    const uint64 room = player->getParentId();
-    droid->setParentId(room);
-    droid->moveForward(2.0f);
-    if (room)
-    {
-        CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(room));
-        Object* building = cell ? gWorldManager->getObjectById(cell->getParentId()) : NULL;
-        glm::vec3 there;
-        if (!building || !gBuildingCollision->nextStepInCell(building, BuildingCollision::cellIndex(building, room), player->mPosition, droid->mPosition, &there)
-            || glm::distance(there, droid->mPosition) > 0.5f)
-        {
-            droid->mPosition = player->mPosition;
-        }
-    }
-    else
-    {
-        if (!gBuildingCollision->straightWay(player->mPosition, droid->mPosition))
-        {
-            droid->mPosition = player->mPosition;
-        }
-        const float ground = gHeightmap->getCachedHeight(droid->mPosition.x, droid->mPosition.z);
-        droid->mPosition.y = std::fabs(ground - player->mPosition.y) < 3.0f ? ground : player->mPosition.y;
-    }
-
+    gCompanions.placeBeside(droid, player);
     if (!gWorldManager->addObject(droid, true))
     {
         delete droid;
@@ -715,6 +600,7 @@ void DroidManager::_callNow(PlayerObject* player, DroidDevice* device)
         return;
     }
     mCalled[player->getId()] = droid->getId();
+    device->setOut(true);
     droid->handleEvents();		// it is there, in its room, too
     droid->breakOff();
     gWorldManager->addDormantNpc(droid->getId(), 1000);
@@ -727,7 +613,7 @@ void DroidManager::_callNow(PlayerObject* player, DroidDevice* device)
     }
     droid->getHam()->updateRegenRates();
     droid->getHam()->checkForRegen();
-    _follow(droid, player->getId());
+    gCompanions.follow(droid, player->getId());
     LOG(INFO) << "Droid " << device->getId() << " (" << device->type().name << ") is called by " << player->getId();
     _save(device);
 }
@@ -835,20 +721,9 @@ void DroidManager::_putThingsBack(DroidDevice* device, bool forGood)
     device->thingsAsked = false;
 }
 
-bool DroidManager::_mayStore(PlayerObject* player, DroidObject* droid)
+bool DroidManager::_mayStore(PlayerObject* player, DroidObject* droid) const
 {
-    if (player->states.checkState(CreatureState_Combat) || droid->isFighting())
-    {
-        say(player, "prose_cant_store_yet", static_cast<int>(kAfterFight / 1000));
-        return false;
-    }
-    if (droid->foughtAt && now() - droid->foughtAt < kAfterFight)
-    {
-        const int seconds = static_cast<int>((kAfterFight - (now() - droid->foughtAt)) / 1000) + 1;
-        say(player, seconds == 1 ? "cant_store_1sec" : "prose_cant_store_yet", seconds);
-        return false;
-    }
-    return true;
+    return gCompanions.mayStore(player, droid->isFighting(), droid->foughtAt);
 }
 
 void DroidManager::_store(DroidObject* droid)
@@ -864,8 +739,9 @@ void DroidManager::_store(DroidObject* droid)
     droid->leaveCombat(false);
     if (device)
     {
-        droid->remember(device->data());
+        droid->remember(device->data().pools, device->data().wounds);
         device->storedAt = now();
+        device->setOut(false);
         _putThingsBack(device, false);
     }
     mCalled.erase(owner);
@@ -879,9 +755,7 @@ void DroidManager::_store(DroidObject* droid)
 
 void DroidManager::leaves(PlayerObject* player)
 {
-    mCalling.erase(player->getId());
     mQuestions.erase(player->getId());
-    mFoughtAt.erase(player->getId());
     mKitAt.erase(player->getId());
     if (DroidObject* droid = calledBy(player->getId()))
     {
@@ -938,16 +812,6 @@ bool DroidManager::_process(uint64 callTime, void* ref)
     const uint64 time = now();
     const double minutes = mProcessed ? (time - mProcessed) / 60000.0 : 0.0;
     mProcessed = time;
-    for (const auto& entry : *gWorldManager->getPlayerAccMap())
-    {
-        PlayerObject* player = const_cast<PlayerObject*>(entry.second);
-        if (player && player->states.checkState(CreatureState_Combat))
-        {
-            mFoughtAt[player->getId()] = time;
-        }
-    }
-    _processCalls(time);
-
     const std::map<uint64, uint64> called = mCalled;
     for (const auto& entry : called)
     {
@@ -985,18 +849,10 @@ void DroidManager::_processDroid(DroidObject* droid, uint64 time)
 {
     DroidDevice* device = deviceOf(droid);
     PlayerObject* master = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(droid->owner()));
-    if (!master || !master->isConnected())
+    if (!gCompanions.waitsFor(droid, time))
     {
-        droid->masterLeftAt = droid->masterLeftAt ? droid->masterLeftAt : time;
-        if (time - droid->masterLeftAt > kWaitsForMaster)
-        {
-            _store(droid);
-            return;
-        }
-    }
-    else
-    {
-        droid->masterLeftAt = 0;
+        _store(droid);
+        return;
     }
     if (droid->isIncapacitated())
     {
@@ -1014,33 +870,8 @@ void DroidManager::_processDroid(DroidObject* droid, uint64 time)
         _lowPower(droid);
     }
 
-    if (droid->states.checkState(CreatureState_Combat) || droid->isFighting())
+    if (gCompanions.settle(droid, time, power <= 0.0))
     {
-        droid->foughtAt = time;
-    }
-    if (droid->isFighting())
-    {
-        droid->fought = true;
-        // out of power; or a duel or its enemy's part in the war is over
-        CreatureObject* enemy = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(droid->getTargetId()));
-        DroidObject* other = dynamic_cast<DroidObject*>(enemy);
-        PlayerObject* player = dynamic_cast<PlayerObject*>(other ? gWorldManager->getObjectById(other->owner()) : enemy);
-        const bool over = (player || other) && (!master || !player || !playersMayFight(master, player));
-        if (power <= 0.0 || over)
-        {
-            droid->breakOff();
-        }
-        if (over)
-        {
-            droid->leaveCombat(false);
-            gStateManager.endCombat(droid);
-        }
-    }
-    else if (droid->fought)
-    {
-        droid->fought = false;
-        droid->breakOff();
-        _carryOn(droid);
         _chatter(droid, "gloat", 16, 2);
     }
     // "The droid will also randomly say something while it is called - usually 1-2 times per hour" (swganh wiki, Droid
@@ -1052,21 +883,6 @@ void DroidManager::_processDroid(DroidObject* droid, uint64 time)
             _chatter(droid, "calm", 16);
         }
         droid->chatterAt = time + 1800000 + gRandom->getRand() % 1800000;
-    }
-
-    // Its enemies are gone, or have given up: it wasn't in the fight itself.
-    if (!droid->isFighting() && droid->states.checkState(CreatureState_Combat))
-    {
-        const ObjectIDList* enemies = droid->getDefenders();
-        const bool left = std::any_of(enemies->begin(), enemies->end(), [droid] (uint64 id) {
-            CreatureObject* enemy = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(id));
-            return enemy && !enemy->isDead() && !enemy->isIncapacitated() && enemy->checkDefenderList(droid->getId());
-        });
-        if (!left)
-        {
-            droid->leaveCombat(false);
-            gStateManager.endCombat(droid);
-        }
     }
 
     if (_processBomb(droid, time))
@@ -1089,9 +905,12 @@ void DroidManager::_processDroid(DroidObject* droid, uint64 time)
     if (!droid->isFighting())
     {
         _processErrand(droid, time);
-        _processPatrol(droid);
+        if (droid->errand == DroidErrand_None)
+        {
+            gCompanions.patrol(droid);
+        }
     }
-    _processGuard(droid);
+    gCompanions.guard(droid);
     _autoRepair(droid, time);
     _processEffects(droid, time);
     _processTrack(droid, time);
@@ -1104,9 +923,8 @@ void DroidManager::_processDroid(DroidObject* droid, uint64 time)
 
 bool DroidManager::mayGive(PlayerObject* player, DroidDevice* device) const
 {
-    const auto calling = mCalling.find(player->getId());
     return _deviceById(player, device->getId()) && !gWorldManager->getObjectById(device->getId() + 1) && device->data().awayUntil <= static_cast<uint64>(time(NULL))
-        && (calling == mCalling.end() || calling->second.device != device->getId());
+        && !gCompanions.isCalling(player->getId(), device->getId());
 }
 
 bool DroidManager::hasRoom(PlayerObject* player, int droids) const

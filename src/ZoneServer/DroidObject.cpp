@@ -41,73 +41,29 @@ const int32 kStat = 500;
 const float kMeleeReach = 4.0f;
 const float kRangedReach = 40.0f;		// reconstructed
 
-// So far from its master it goes after somebody.
-const float kDroidLeash = 64.0f;
-
 const char* const kArmorTypes[] = { "kinetic", "energy", "blast", "stun", "elemental_heat", "elemental_cold", "elemental_acid", "elemental_electrical" };
 }
 
 //=============================================================================
 
-DroidObject::DroidObject(DroidDevice* device, uint64 owner) : AttackableCreature(0), mOwner(owner), mDevice(device->getId())
+DroidObject::DroidObject(DroidDevice* device, uint64 owner) : CompanionObject(device, owner)
 {
-    setId(device->getId() + 1);
-    setType(ObjType_Creature);
-    setCreoGroup(CreoGroup_Creature);
-    setModelString(device->getPhysicalModelString());
     setSpeciesGroup("droid_name");
     setSpeciesString(device->type().name.c_str());
     setFirstName(device->data().name.c_str());
-    mFaction = "";
-    mScale = 1.0f;
     mMachine = 1;
     mBodyRadius = 0.5f;
     mBodyLength = 1.0f;
-    mStalkerDistanceMax = kDroidLeash;
-    states.setPosture(CreaturePosture_Upright);
-
-    Inventory* inventory = new Inventory();
-    inventory->setCapacity(0);
-    inventory->setParent(this);
-    inventory->setId(getId() + INVENTORY_OFFSET);
-    inventory->setParentId(getId());
-    inventory->setModelString("object/tangible/inventory/shared_creature_inventory.iff");
-    inventory->setName("inventory");
-    inventory->setNameFile("item_n");
-    inventory->setTangibleGroup(TanGroup_Inventory);
-    inventory->setTangibleType(TanType_CreatureInventory);
-    mEquipManager.addEquippedObject(CreatureEquipSlot_Inventory, inventory);
-
-    Weapon* weapon = new Weapon();
-    weapon->setId(gWorldManager->getRandomNpId());
-    weapon->setParentId(getId());
-    weapon->setEquipSlotMask(CreatureEquipSlot_Hold_Left);
-    mEquipManager.setDefaultWeapon(weapon);
-    mEquipManager.equipDefaultWeapon();
     setRanged(false);
-    setLoadState(LoadState_Loaded);
 }
 
 DroidObject::~DroidObject()
 {
 }
 
-//=============================================================================
-
-// The client plays a creature's attack as one from afar unless its weapon is one for close fights
-// (NonPersistentNpcFactory has the same).
 void DroidObject::setRanged(bool ranged)
 {
-    Weapon* weapon = mEquipManager.getDefaultWeapon();
-    weapon->setModelString(ranged ? "object/weapon/creature/shared_creature_default_weapon.iff" : "object/weapon/melee/base/shared_base_melee.iff");
-    weapon->setGroup(ranged ? WeaponGroup_Pistol : WeaponGroup_Unarmed);
-    weapon->setInternalAttribute("weapon_group", ranged ? "32" : "1");
-    if (!weapon->hasInternalAttribute("weapon_group"))
-    {
-        weapon->addInternalAttribute("weapon_group", ranged ? "32" : "1");
-    }
-    mWeaponMaxRange = ranged ? kRangedReach : kMeleeReach;
-    mMaxAggroRange = kDroidLeash;
+    _setRanged(ranged, ranged ? kRangedReach : kMeleeReach);
 }
 
 void DroidObject::fitOut(const DroidType& type, const DroidData& data)
@@ -166,118 +122,12 @@ void DroidObject::wear(int frame, int trim)
     setCustomizationStr(::common::CustomizationText(shown, 3).c_str());
 }
 
-void DroidObject::putBack(const DroidData& data)
+void DroidObject::_down(uint64 by)
 {
-    for (int i = 0; i < 3; ++i)
-    {
-        const uint8 bar = kMainPoolBars[i];
-        const int32 most = mHam.getPropertyValue(bar, HamProperty_MaxHitpoints);
-        const int32 wounds = std::min(data.wounds[i], most - 1);
-        mHam.setPropertyValue(bar, HamProperty_Wounds, wounds);
-        mHam.setPropertyValue(bar, HamProperty_CurrentHitpoints, data.pools[i] < 0 ? most - wounds : std::max(1, std::min(data.pools[i], most - wounds)));
-    }
-    mHam.calcAllModifiedHitPoints();
-}
-
-void DroidObject::remember(DroidData& data)
-{
-    for (int i = 0; i < 3; ++i)
-    {
-        const uint8 bar = kMainPoolBars[i];
-        data.wounds[i] = mHam.getPropertyValue(bar, HamProperty_Wounds);
-        const int32 now = mHam.getPropertyValue(bar, HamProperty_CurrentHitpoints);
-        data.pools[i] = now >= mHam.getPropertyValue(bar, HamProperty_MaxHitpoints) - data.wounds[i] ? -1 : std::max(1, now);
-    }
+    gDroidManager->disabled(this, by);
 }
 
 //=============================================================================
-//
-// Nobody can kill it.
-
-void DroidObject::incap()
-{
-    if (isIncapacitated() || isDead())
-    {
-        return;
-    }
-    LOG(INFO) << "Droid " << getId() << " of " << mOwner << " is disabled by " << mLastHitBy;
-    breakOff();
-    gFollowers.stop(getId());
-    leaveCombat(false);
-    states.unblock();
-    states.clearAllStates();
-    gCombatManager->statesCleared(getId());
-    gLastingManager->clear(this);
-    states.setPosture(CreaturePosture_Incapacitated);
-    states.setLocomotion(CreatureLocomotion_Incapacitated);
-    mHam.updateRegenRates();
-    gWorldManager->removeCreatureHamToProcess(mHam.getTaskId());
-    mHam.setTaskId(0);
-    gMessageLib->sendPostureAndStateUpdate(this);
-    gDroidManager->disabled(this, mLastHitBy);
-}
-
-void DroidObject::getUp()
-{
-    if (!isIncapacitated())
-    {
-        return;
-    }
-    states.unblock();
-    states.setPosture(CreaturePosture_Upright);
-    states.setLocomotion(CreatureLocomotion_Standing);
-    mHam.recover();
-    mHam.updateRegenRates();
-    mHam.checkForRegen();
-    disabledAt = 0;
-    gMessageLib->sendPostureAndStateUpdate(this);
-}
-
-// By those who may fight its master.
-bool DroidObject::attackableFor(PlayerObject* attacker)
-{
-    PlayerObject* master = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mOwner));
-    return attacker && master && !isIncapacitated() && playersMayFight(attacker, master);
-}
-
-bool DroidObject::attack(CreatureObject* target)
-{
-    if (!mFights || isIncapacitated() || !target)
-    {
-        return false;
-    }
-    gFollowers.stop(getId());
-    fight(target->getId());
-    return isFighting();
-}
-
-void DroidObject::breakOff()
-{
-    setCalm(true);
-    // Only one with a personality is spoken to (8 for the client), and it isn't out of everybody's reach.
-    const uint32 options = mTalks ? 0x8 : 0;
-    if (mTypeOptions != options)
-    {
-        mTypeOptions = options;
-        for (PlayerObject* player : *getRegisteredWatchers())
-        {
-            gMessageLib->sendUpdateTypeOption(this, player);
-        }
-    }
-}
-
-//=============================================================================
-
-void DroidObject::handleEvents(void)
-{
-    // Its home is where its master is: that far it goes from him.
-    PlayerObject* master = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(mOwner));
-    if (master && master->getParentId() == getParentId())
-    {
-        mHomePosition = master->mPosition;
-    }
-    AttackableCreature::handleEvents();
-}
 
 void DroidObject::prepareCustomRadialMenu(CreatureObject* creature, uint8 itemCount)
 {

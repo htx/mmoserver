@@ -9,8 +9,8 @@ it outright, *ours* that none says anything.
 ## What every droid does
 
 - **From a deed:** its menu makes the control device in the datapad (`sf_DroidCreate`: the deed goes and the droid comes, or neither). Five at most.
-- **Calling** takes 15 seconds and ends with a fight. Not in a fight nor for 30 seconds after one, not on a mount, not in somebody else's house. One at a
-  time. It can be called anywhere else, also far from a city (see "Questions").
+- **Calling** takes 15 seconds and ends with a fight; in towns, camps and buildings it is there at once. Not in a fight nor for 30 seconds after one, not on a mount, not in somebody else's house. One at a
+  time. It can be called anywhere else, also far from a city: "players will no longer be required to be in camps" (notes of publish 7). Vehicles and pets are called the same way (`docs/PETS.md`).
 - **Storing** from its menu, the device's, or by the word for it; not for 30 seconds after a fight. It is stored by itself when its master travels, logs out, or has
   been gone for two minutes after a lost connection.
 - **Teaching:** choose a command under "Program", then say the word, 2 to 30 letters. It answers to that word only, spoken within 45 m (reconstructed) or with
@@ -95,6 +95,7 @@ Migration 266 repairs the schematics: five advanced models asked for the finishe
 | `src/Common/DroidRules` | the figures and words, with unit tests |
 | `DroidManager` | their life, saving, commands (`DroidCommands.cpp`), modules (`DroidModules.cpp`, `DroidPerformance.cpp`, `DroidMaintenance.cpp`), repair (`DroidRepair.cpp`) |
 | `DroidDevice`, `DroidObject` | the control device; the droid that was called, which walks with `gFollowers` and fights as NPCs do |
+| `Companions`, `CompanionObject` | what droids and pets do alike: calling, storing, following, guarding, patrols, names, being down |
 | Tables | `droids` (a line for each), `droid_types` (the models); what it carries is in `items`, in a container that belongs to the device |
 | Numbers | device 4398046511104 + 8 x `nr`, the called droid one more |
 
@@ -103,12 +104,10 @@ The line is written when something changes, every five minutes and when the droi
 ## What is open
 
 - **Group:** the group list knows players only; the command shows that it isn't understood.
-- **In a ship:** astromechs and their programs are there (`docs/SPACE_DROIDS.md`); the interplanetary survey droid and the bounty hunter's seeker and probe droids.
+- **In a ship:** astromechs and their programs are there (`docs/SPACE_DROIDS.md`); the interplanetary survey droid isn't. A bounty hunter's droids (`docs/BOUNTY_HUNTER.md`) don't work there, as the client says.
 - **Data disks** in its memory: they belong to the warren, which isn't here.
 - **`/consent`** for painting, see above.
 
 ## Questions
 
-- **Where it may be called:** the wiki says that in a city one has to be outside for it, and far from one in a camp, near the declared residence or in a building.
-  The client has no text for such a refusal, so it isn't built. It would need the declared residence, too.
 - The wiki also says that somebody who is no creature handler has to store his droid before he calls a vehicle. Here both can be out.

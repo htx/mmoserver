@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Medicine.h"
 #include "DroidManager.h"
+#include "PetManager.h"
 
 #include "ContainerManager.h"
 #include "Ham.h"
@@ -51,6 +52,22 @@ const struct { uint8 bar; const char* attribute; } kWoundPacks[] = {
     { HamBar_Quickness,     "examine_heal_wound_quickness" },
     { HamBar_Stamina,       "examine_heal_wound_stamina" },
     { HamBar_Strength,      "examine_heal_wound_strength" },
+};
+// Enhancements: four grades of each.
+const int32 kEnhanceGrades = 4;
+const struct { uint32 first; uint8 bar; const char* stat; } kEnhancePacks[] = {
+    { ItemType_Enhance_Action_A,        HamBar_Action,          "action" },
+    { ItemType_Enhance_Constitution_A,  HamBar_Constitution,    "constitution" },
+    { ItemType_Enhance_Health_A,        HamBar_Health,          "health" },
+    { ItemType_Enhance_Quickness_A,     HamBar_Quickness,       "quickness" },
+    { ItemType_Enhance_Stamina_A,       HamBar_Stamina,         "stamina" },
+    { ItemType_Enhance_Strength_A,      HamBar_Strength,        "strength" },
+};
+// By the names the packs' models have.
+const struct { const char* name; uint8 bar; } kBars[] = {
+    { "health", HamBar_Health }, { "strength", HamBar_Strength }, { "constitution", HamBar_Constitution },
+    { "action", HamBar_Action }, { "quickness", HamBar_Quickness }, { "stamina", HamBar_Stamina },
+    { "mind", HamBar_Mind }, { "focus", HamBar_Focus }, { "willpower", HamBar_Willpower },
 };
 } // namespace
 
@@ -110,6 +127,67 @@ int32 Medicine::getWoundBar() const
         ? kWoundPacks[(mItemType - ItemType_Wound_Action_A) / kGrades].bar : -1;
 }
 
+int32 Medicine::getEnhancedBar() const
+{
+    for (const auto& pack : kEnhancePacks)
+    {
+        if (mItemType >= pack.first && mItemType < pack.first + kEnhanceGrades)
+        {
+            return pack.bar;
+        }
+    }
+    return -1;
+}
+
+uint64 Medicine::getHealedState() const
+{
+    switch (mItemType)
+    {
+    case ItemType_State_Dizzy:          return CreatureState_Dizzy;
+    case ItemType_State_Stunned:        return CreatureState_Stunned;
+    case ItemType_State_Blinded:        return CreatureState_Blinded;
+    case ItemType_State_Intimidated:    return CreatureState_Intimidated;
+    default:                            return 0;
+    }
+}
+
+bool Medicine::isResuscitationKit() const
+{
+    return mItemType == ItemType_Resuscitation_Kit;
+}
+
+bool Medicine::applies(LastingKind kind) const
+{
+    return (kind == LastingKind::Poison && mItemType >= ItemType_Apply_Poison_First && mItemType <= ItemType_Apply_Poison_Last)
+        || (kind == LastingKind::Disease && mItemType >= ItemType_Apply_Disease_First && mItemType <= ItemType_Apply_Disease_Last);
+}
+
+// "poison_area_health_a" of ".../crafted/shared_medpack_poison_area_health_a.iff"
+std::string Medicine::getDotSource() const
+{
+    const std::string model = const_cast<Medicine*>(this)->getModelString().getAnsi(), before = "medpack_";
+    const size_t at = model.find(before), end = model.rfind(".iff");
+    return at == std::string::npos || end == std::string::npos ? std::string() : model.substr(at + before.size(), end - at - before.size());
+}
+
+bool Medicine::isAreaPoison() const
+{
+    return getDotSource().find("_area_") != std::string::npos;
+}
+
+int32 Medicine::getDotBar() const
+{
+    const std::string source = getDotSource();
+    for (const auto& bar : kBars)
+    {
+        if (source.find(std::string("_") + bar.name + "_") != std::string::npos)
+        {
+            return bar.bar;
+        }
+    }
+    return -1;
+}
+
 //=============================================================================
 //handles the radial selection
 
@@ -139,7 +217,7 @@ void Medicine::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         case radId_itemUseSelf:
         case radId_itemUseOther:
         {
-            if (gDroidManager->useKit(player, this, player->getTargetId()))
+            if (gPetManager->useMedicine(player, this, player->getTargetId()) || gDroidManager->useKit(player, this, player->getTargetId()))
             {
                 break;
             }
@@ -199,8 +277,59 @@ int32 Medicine::getAbsorption() const
     return _number("examine_heal_absorption");
 }
 
+int32 Medicine::getEnhancement() const
+{
+    for (const auto& pack : kEnhancePacks)
+    {
+        if (mItemType >= pack.first && mItemType < pack.first + kEnhanceGrades)
+        {
+            return _number((std::string("examine_enhance_") + pack.stat).c_str());
+        }
+    }
+    return 0;
+}
+
+int32 Medicine::getEnhanceDuration() const
+{
+    for (const auto& pack : kEnhancePacks)
+    {
+        if (mItemType >= pack.first && mItemType < pack.first + kEnhanceGrades)
+        {
+            return _number((std::string("examine_duration_") + pack.stat).c_str());
+        }
+    }
+    return 0;
+}
+
+int32 Medicine::getDotPower() const
+{
+    return _number("examine_dot_apply_power");
+}
+
+int32 Medicine::getDotDuration() const
+{
+    return _number("examine_dot_duration");
+}
+
+int32 Medicine::getDotPotency() const
+{
+    return _number("examine_dot_potency");
+}
+
 int32 Medicine::getPower() const
 {
+    if (isResuscitationKit() || getHealedState())
+    {
+        return 1;   // "Effectiveness on these items does not matter" (swganh wiki, Heal State)
+    }
+    if (getEnhancedBar() >= 0)
+    {
+        return getEnhancement();
+    }
+    if (applies(LastingKind::Poison) || applies(LastingKind::Disease))
+    {
+        return getDotPower();
+    }
     if (cures(LastingKind::Fire) || cures(LastingKind::Poison) || cures(LastingKind::Disease))
     {
         return getCure();
@@ -263,7 +392,8 @@ void Medicine::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 ite
     radial->addItem(next++,0,radId_itemUse,radAction_ObjCallback,"");
     // "Choose from the Use Item on Self and Use Item on Target options" (swganh wiki, Cure Poison; Heal
     // Enhance). An area cure is for everybody around the healer. New players in the tutorial find one "Use".
-    if (!isAreaCure() && !gWorldConfig->isTutorial())
+    const bool harms = applies(LastingKind::Poison) || applies(LastingKind::Disease);
+    if (!isAreaCure() && !harms && !isResuscitationKit() && !gWorldConfig->isTutorial())
     {
         radial->addItem(next++,1,radId_itemUseSelf,radAction_ObjCallback,"");
         radial->addItem(next++,1,radId_itemUseOther,radAction_ObjCallback,"");

@@ -26,7 +26,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Item.h"
+#include "BountyManager.h"
 #include "DroidManager.h"
+#include "PetManager.h"
 #include "LearnedSchematics.h"
 #include "ScriptedItem.h"
 #include "PlayerObject.h"
@@ -111,12 +113,17 @@ void Item::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCou
     {
         mRadialMenu = scripts;
     }
-    if (player && gDroidManager->isKit(this))
+    if (player && (gDroidManager->isKit(this) || gPetManager->isPetMedicine(this)))
     {
         mRadialMenu = RadialMenuPtr(new RadialMenu());
         mRadialMenu->addItem(1,0,radId_itemUse,radAction_ObjCallback,"");
         mRadialMenu->addItem(2,0,radId_examine,radAction_ObjCallback,"");
         mRadialMenu->addItem(3,0,radId_itemDestroy,radAction_ObjCallback,"");
+    }
+    // a bounty hunter's droids
+    if (RadialMenuPtr droids = player ? gBountyManager->itemMenu(player, this) : RadialMenuPtr())
+    {
+        mRadialMenu = droids;
     }
     // a schematic to learn
     if (RadialMenuPtr learn = gLearnedSchematics->menuFor(this))
@@ -151,7 +158,7 @@ void Item::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
         case radId_itemUse:
         {
-            if (gDroidManager->useKit(player, this, player->getTargetId()))
+            if (gPetManager->useMedicine(player, this, player->getTargetId()) || gDroidManager->useKit(player, this, player->getTargetId()))
             {
                 return;
             }
@@ -160,7 +167,7 @@ void Item::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
         default:
             // it may be used up: nothing of it after that
-            if (ScriptedItem::menuChosen(player, this, messageType) || gLearnedSchematics->menuChosen(player, this, messageType))
+            if (gBountyManager->itemChosen(player, this, messageType) || ScriptedItem::menuChosen(player, this, messageType) || gLearnedSchematics->menuChosen(player, this, messageType))
             {
                 return;
             }

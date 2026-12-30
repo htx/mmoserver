@@ -278,9 +278,10 @@ public:
                              float& strength, float& duration, std::string& reason, float* delay = nullptr);
     // A creature attacks: whether with one of its special attacks (their names in
     // the creature data, "Stun Attack"). futile: the effects the target has or can't
-    // take now, "poison" and "disease" if they never hurt it.
+    // take now, "poison" and "disease" if they never hurt it. ordered: its master has told it
+    // to, so it isn't left to chance.
     bool            creatureSpecial(const std::vector<std::string>& names, const std::vector<std::string>& futile,
-                                    CreatureSpecial& special);
+                                    CreatureSpecial& special, bool ordered = false);
     // A scout's harvest of a creature table quantity with the given
     // creature_harvesting skill mod: units and scout XP.
     bool            harvest(int quantity, int skill, int& amount, int& xp);

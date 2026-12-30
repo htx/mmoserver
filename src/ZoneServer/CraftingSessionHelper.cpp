@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "CraftingSession.h"
+#include "BioEngineer.h"
 #include "DroidManager.h"
 
 #include "CraftBatch.h"
@@ -62,9 +63,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
+#include "Common/DnaRules.h"
 #include "Common/MedicineCrafting.h"
 #include "Common/ShipPartLines.h"
 #include "Common/WeaponParts.h"
+#include "Common/WornMods.h"
 #include "Utils/clock.h"
 
 #include <boost/lexical_cast.hpp>
@@ -445,8 +448,9 @@ void CraftingSession::handleFillSlotComponent(uint64 componentId,uint32 slotId,u
         return;
     }
 
-    // The client offers only what fits into a droid's slots; whether it does is looked at here, too.
-    if(!common::DroidPartFits(DroidSlotOf(manSlot), component->getModelString().getAnsi()))
+    // The client offers only what fits into the slots of droids and of the bio-engineers' things; whether it does is looked at here, too.
+    if(!common::DroidPartFits(DroidSlotOf(manSlot), component->getModelString().getAnsi())
+        || !common::BioPartFits(DroidSlotOf(manSlot), component->getModelString().getAnsi()))
     {
         gMessageLib->sendCraftAcknowledge(opCraftFillSlot,CraftError_Bad_Component_Chosen,counter,mOwner);
         return;
@@ -1961,6 +1965,7 @@ void CraftingSession::applyCraftedStats()
         {"attackhealthcost", "cat_wpn_attack_cost.wpn_attack_cost_health", 1.0f, 0},
         {"attackactioncost", "cat_wpn_attack_cost.wpn_attack_cost_action", 1.0f, 0},
         {"attackmindcost",   "cat_wpn_attack_cost.wpn_attack_cost_mind",   1.0f, 0},
+        {"charges",          "counter_uses_remaining",                     1.0f, 0},
         {"armor_health_encumbrance", "cat_armor_encumbrance.armor_health_encumbrance", 1.0f, 0},
         {"armor_action_encumbrance", "cat_armor_encumbrance.armor_action_encumbrance", 1.0f, 0},
         {"armor_mind_encumbrance",   "cat_armor_encumbrance.armor_mind_encumbrance",   1.0f, 0},
@@ -1990,6 +1995,7 @@ void CraftingSession::applyCraftedStats()
     }
 
     _applyCraftedArmor();
+    _applyDna();
 
     // Unit integrity is the item's condition.
     if(mItem->hasAttribute("hitpoints") && mItem->hasAttribute("condition"))
@@ -2062,4 +2068,182 @@ void CraftingSession::_applyCraftedArmor()
     };
     for (const char* key : used)
         mItem->removeAttributeIncDB(key);
+}
+
+//===============================================================
+//
+// The bio-engineers' things (docs/BIO_ENGINEER.md).
+
+namespace {
+
+// What is written on a thing, by the lines' names.
+std::map<std::string, std::string> linesOf(Item* item)
+{
+    std::map<std::string, std::string> lines;
+    for (const auto& line : *item->getAttributeMap())
+        lines[gWorldManager->getAttributeKey(line.first).getAnsi()] = line.second;
+    if (item->hasInternalAttribute("dna_special"))
+        lines["dna_special"] = item->getInternalAttribute<std::string>("dna_special");
+    return lines;
+}
+
+double randomPart()
+{
+    return (gRandom->getRand() % 1000000) / 1000000.0;
+}
+
+}
+
+void CraftingSession::_addDna(uint8 roll)
+{
+    mDna.reset();
+    mClone.reset();
+    const std::string schematic = mDraftSchematic->getModel().getAnsi();
+    const bool isTemplate = common::MakesDnaTemplate(schematic);
+    if(!isTemplate && !common::MakesClone(schematic))
+        return;
+
+    std::vector<common::Dna> parts;
+    for(ManufactureSlot* slot : *mManufacturingSchematic->getManufactureSlots())
+    {
+        if((slot->getFilledType() != DST_IdentComponent && slot->getFilledType() != DST_SimiliarComponent) || slot->mFilledResources.empty())
+            continue;
+        Item* part = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
+        common::Dna dna;
+        if(part && common::DnaOf(linesOf(part), &dna))
+            parts.push_back(dna);
+    }
+    if(isTemplate && parts.size() == common::kDnaSlots)
+    {
+        common::Dna samples[common::kDnaSlots];
+        std::copy(parts.begin(), parts.end(), samples);
+        mDna.reset(new common::DnaTemplate(common::CombineDna(gBioEngineer->rules(), samples, 1.0 - roll / 7.0, randomPart)));
+    }
+    else if(!isTemplate && !parts.empty())
+    {
+        if(const BioEngineer::Skin* skin = gBioEngineer->skinOf(mItem->getItemType()))
+        {
+            // "Final combine randomizes this a bit"
+            const double luck = 1 + (3 - roll) * gBioEngineer->rules()["clone_luck"] / 100;
+            mClone.reset(new common::DnaCreature(common::CreatureOf(gBioEngineer->rules(), parts.front(), skin->leastLevel, skin->ranged, luck)));
+        }
+    }
+    else
+    {
+        LOG(WARNING) << "CraftingSession::_addDna: " << mOwner->getId() << " has parts without DNA in " << schematic;
+    }
+}
+
+void CraftingSession::_showDna()
+{
+    if(!mDna)
+        return;
+    for(ExperimentationProperty* property : *mManufacturingSchematic->getExperimentationProperties())
+    {
+        for(CraftAttribute* attribute : *property->mAttributes)
+        {
+            const int stat = common::DnaStatOf(attribute->getAttributeKey().getAnsi());
+            if(stat < 0)
+                continue;
+            const float range = std::max(attribute->getMax() - attribute->getMin(), 1.0f);
+            property->mMaxExpValue = (static_cast<float>(mDna->most[stat]) - attribute->getMin()) / range;
+            property->mExpAttributeValue = (static_cast<float>(mDna->now.stats[stat]) - attribute->getMin()) / range;
+            modifyAttributeValue(attribute, static_cast<float>(mDna->now.stats[stat]));
+        }
+    }
+    mManufacturingSchematic->mMaxExpValueChange = true;
+}
+
+// What the finished thing says of itself, by the client's names.
+void CraftingSession::_applyDna()
+{
+    if(mDna)
+    {
+        for(int i = 0; i < common::kDnaStats; ++i)
+        {
+            if(mItem->hasAttribute(common::DnaStatName(i)))
+                mItem->removeAttributeIncDB(common::DnaStatName(i));
+        }
+        int specials = 0;
+        for(int i = 0; i < common::kDnaResists; ++i)
+            specials |= mDna->now.special[i] ? 1 << i : 0;
+        for(const auto& line : common::LinesOf(mDna->now))
+            mItem->setAttributeIncDB(line.first.c_str(), line.second);
+        mItem->setInternalAttributeIncDB("dna_special", std::to_string(specials));
+    }
+    if(mClone)
+    {
+        char text[32];
+        const common::Dna& dna = mClone->dna;
+        mItem->setAttributeIncDB("challenge_level", std::to_string(mClone->level));
+        static const char* const pools[] = {"creature_health", "creature_action", "creature_mind"};
+        for(int i = 0; i < 3; ++i)
+            mItem->setAttributeIncDB(pools[i], std::to_string(mClone->pools[i]));
+        snprintf(text, sizeof(text), "%.2f", mClone->seconds);
+        mItem->setAttributeIncDB("creature_attack", text);
+        snprintf(text, sizeof(text), "%.2f", mClone->toHit);
+        mItem->setAttributeIncDB("creature_tohit", text);
+        mItem->setAttributeIncDB("creature_damage", std::to_string(mClone->minDamage) + "-" + std::to_string(mClone->maxDamage));
+        mItem->setAttributeIncDB("armor_rating", dna.armored ? "Light" : "None");
+        for(int i = 0; i < common::kDnaResists; ++i)
+        {
+            if(dna.resists[i])
+            {
+                const char* category = dna.resists[i] < 0 ? "cat_armor_vulnerability" : dna.special[i] ? "cat_armor_special_protection" : "cat_armor_effectiveness";
+                mItem->setAttributeIncDB((std::string(category) + ".armor_eff_" + common::DnaResistName(i)).c_str(), dna.resists[i] < 0 ? "-" : std::to_string(dna.resists[i]) + "%");
+            }
+        }
+        for(int i = 0; i < 2; ++i)
+            mItem->setAttributeIncDB(i ? "spec_atk_2" : "spec_atk_1", dna.attacks[i].empty() ? "---" : dna.attacks[i]);
+        mItem->setAttributeIncDB("dna_comp_ranged_attack", dna.ranged ? "Yes" : "No");
+        mItem->setAttributeIncDB("dna_comp_dependability", std::to_string(static_cast<int>(dna.stats[common::Dna_Dependability] + 0.5)));
+        const BioEngineer::Skin* skin = gBioEngineer->skinOf(mItem->getItemType());
+        mItem->setAttributeIncDB("aggro", skin && skin->aggressive ? "Yes" : "No");
+        mItem->setInternalAttributeIncDB("dna_profile", common::PackedDna(dna));
+    }
+
+    // a tissue's values by the skills they are for
+    for(const auto& mod : common::ModsOfTissue(mItem->getModelString().getAnsi()))
+    {
+        if(mItem->hasAttribute(mod.first.c_str()))
+        {
+            const int value = static_cast<int>(atof(mItem->getAttribute<std::string>(mod.first.c_str()).c_str()) + 0.5);
+            mItem->setAttributeIncDB(common::TissueLine(mod.second).c_str(), std::to_string(std::max(value, 1)));
+            mItem->removeAttributeIncDB(mod.first.c_str());
+        }
+    }
+}
+
+// "The modifiers are transferred into the component, and when that is used to create a piece of clothing, into this as well", "different
+// slots stack", "BE mods cannot be transferred into armor" ("Bio-Engineer Tissue Enhancing", swganh wiki). Once for each slot, however
+// many pieces it takes.
+void CraftingSession::_addTissues()
+{
+    const std::string model = mItem->getModelString().getAnsi();
+    const bool isCloth = model.find("/component/clothing/") != std::string::npos;
+    const bool isWorn = model.find("/wearables/") != std::string::npos && model.find("/wearables/armor/") == std::string::npos;
+    if(!isCloth && !isWorn)
+        return;
+
+    std::map<std::string, int> sums;
+    for(ManufactureSlot* slot : *mManufacturingSchematic->getManufactureSlots())
+    {
+        if((slot->getFilledType() != DST_IdentComponent && slot->getFilledType() != DST_SimiliarComponent) || slot->mFilledResources.empty())
+            continue;
+        Item* part = dynamic_cast<Item*>(gWorldManager->getObjectById(slot->mFilledResources.front().first));
+        for(const auto& line : part ? linesOf(part) : std::map<std::string, std::string>())
+        {
+            const std::string mod = common::ModOfTissueLine(line.first);
+            if(!mod.empty())
+                sums[mod] += atoi(line.second.c_str());
+        }
+    }
+    const int most = static_cast<int>(gBioEngineer->rules()["cloth_most"]);
+    size_t different = 0;
+    for(const auto& sum : sums)
+    {
+        if(sum.second <= 0 || (isWorn && ++different > static_cast<size_t>(gBioEngineer->rules()["cloth_mods"])))
+            continue;
+        mItem->setAttributeIncDB((isCloth ? common::TissueLine(sum.first) : common::kModLine + sum.first).c_str(), std::to_string(std::min(sum.second, most)));
+    }
 }

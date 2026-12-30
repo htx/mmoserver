@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "Utils/logger.h"
+#include "GuildManager.h"
 
 #include "Badge.h"
 #include "Bank.h"
@@ -316,9 +317,17 @@ void CharSheetManager::_processStomachRequest(Message* message,DispatchClient* c
 
 //=========================================================================================
 
+// Asked for with the character sheet (his own) and when somebody is examined.
 void CharSheetManager::_processGuildRequest(Message* message,DispatchClient* client)
 {
-
+    const PlayerObject* player = gWorldManager->getPlayerByAccId(client->getAccountId());
+    const uint64 character = message->getUint64();
+    if (!player)
+    {
+        return;
+    }
+    const common::Guild* guild = gGuildManager->guildOf(character);
+    gMessageLib->sendGuildResponse(character, guild ? guild->name : "", guild ? guild->member(character)->title : "", player);
 }
 
 //=========================================================================================

@@ -25,29 +25,15 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 
+#include "BioEngineer.h"
 #include "ObjectController.h"
-#include "ObjectControllerOpcodes.h"
-#include "ObjectControllerCommandMap.h"
-//#include "WorldManager.h"
-//#include "DatabaseManager/Database.h"
-//#include "DatabaseManager/DataBinding.h"
-//#include "DatabaseManager/DatabaseResult.h"
-//#include "NetworkManager/MessageFactory.h"
-//#include "NetworkManager/Message.h"
-//#include "MessageLib/MessageLib.h"
-//
+#include "PlayerObject.h"
 
-
-//=============================================================================================================================
-//
-// sampledna
-//
-
+// /sampledna, and what the menus of creatures and deeds do.
 void ObjectController::_handleSampleDNA(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
+    if(PlayerObject* player = dynamic_cast<PlayerObject*>(mObject))
+    {
+        gBioEngineer->sample(player, targetId ? targetId : player->getTargetId());
+    }
 }
-
-//=============================================================================================================================
-
-
-

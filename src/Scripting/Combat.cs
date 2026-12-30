@@ -438,8 +438,9 @@ public abstract class CombatRules
     /// <param name="names">Its special attacks as the creature data calls them ("Stun Attack").</param>
     /// <param name="futile">The effects the target is under already, or can't take just now.</param>
     /// <param name="immune">What never hurts it: a droid can't be poisoned.</param>
+    /// <param name="ordered">Its master has told it to: it isn't left to chance.</param>
     public abstract CreatureSpecial? SpecialOf(IReadOnlyList<string> names, IReadOnlyCollection<CombatEffect> futile,
-        IReadOnlyCollection<LastingKind> immune);
+        IReadOnlyCollection<LastingKind> immune, bool ordered);
 
     /// <summary>What a harvest of a creature's quantity gives a scout: units and experience.</summary>
     public abstract (int Amount, int Experience) Harvest(int quantity, int skill);

@@ -41,40 +41,21 @@ DROP FUNCTION IF EXISTS `sf_CheckPermissionList`;
 
 DELIMITER $$
 
-DROP FUNCTION IF EXISTS `swganh`.`sf_CheckPermissionList` $$
-CREATE FUNCTION `sf_CheckPermissionList`(structure_id BIGINT(20), name CHAR(255), listname CHAR(255)) RETURNS int(11) SQL SECURITY INVOKER
+-- Whether a character is on a list, by name or with their guild: 0 yes, 1 nobody of that name, 2 no, 3 yes and the owner. Admins count as on the entry and hopper lists.
+CREATE FUNCTION sf_CheckPermissionList(structure_id BIGINT(20), name CHAR(255), listname CHAR(255)) RETURNS INT(11) SQL SECURITY INVOKER
 BEGIN
-        DECLARE tmpId BIGINT(20);
-        DECLARE nameId BIGINT(20);
-        DECLARE listcount INT;
-        DECLARE ownerId BIGINT(20);
-
-        SELECT id FROM characters WHERE STRCMP(LOWER(firstname),name)=0 INTO nameId;
-
-        IF nameId IS NULL THEN RETURN(1);
-        END IF;
-
-
-        IF STRCMP(LOWER(listname),'hopper')=0  THEN
-           SELECT id FROM structure_admin_data WHERE (StructureId = structure_id and PlayerID = nameId and ((AdminType like 'HOPPER') OR (AdminType like 'ADMIN')))  LIMIT 1 INTO tmpId;
-        ELSE
-          IF STRCMP(LOWER(listname),'entry')=0  THEN
-             SELECT id FROM structure_admin_data WHERE (StructureId = structure_id and PlayerID = nameId and ((AdminType like 'ENTRY') OR (AdminType like 'ADMIN')))  LIMIT 1 INTO tmpId;
-          ELSE
-
-             SELECT id FROM structure_admin_data WHERE (StructureId = structure_id and PlayerID = nameId and AdminType like listname) INTO tmpId;
-          END IF;
-        END IF;
-
-        IF tmpId IS NULL THEN RETURN(2);
-        END IF;
-
-        SELECT owner FROM structures WHERE structures.ID = structure_id AND owner = nameId INTO ownerId;
-
-        IF ownerId IS NOT NULL THEN RETURN(3);
-        END IF;
-
-        RETURN(0);
+  DECLARE nameId BIGINT(20) DEFAULT (SELECT c.id FROM characters c WHERE STRCMP(LOWER(c.firstname), LOWER(name)) = 0 LIMIT 1);
+  DECLARE guildId INT(10) UNSIGNED DEFAULT NULL;
+  IF nameId IS NULL THEN RETURN 1; END IF;
+  IF LOWER(listname) IN ('entry', 'ban') THEN
+    SET guildId = (SELECT m.guild_id FROM guild_members m WHERE m.character_id = nameId);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM structure_admin_data a WHERE a.StructureID = structure_id AND (a.PlayerID = nameId OR a.PlayerID = guildId)
+      AND (a.AdminType = listname OR (LOWER(listname) IN ('entry', 'hopper') AND a.AdminType = 'ADMIN'))) THEN
+    RETURN 2;
+  END IF;
+  IF EXISTS (SELECT 1 FROM structures s WHERE s.ID = structure_id AND s.owner = nameId) THEN RETURN 3; END IF;
+  RETURN 0;
 END $$
 
 DELIMITER ;

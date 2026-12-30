@@ -886,7 +886,7 @@ void Ham::checkForRegen()
                || mAction.getCurrentHitPoints()	< mAction.getModifiedHitPoints()
                || mMind.getCurrentHitPoints()		< mMind.getModifiedHitPoints()
                || mCurrentForce					< mMaxForce)
-            && !mParent->isIncapacitated() && !mParent->isDead())
+            && (!mParent->isIncapacitated() || mParent->feigns()) && !mParent->isDead())
     {
         mTaskId = gWorldManager->addCreatureHamToProccess(this);
     }

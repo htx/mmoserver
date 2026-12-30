@@ -28,11 +28,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_CRAFTINGSESSION_H
 #define ANH_ZONESERVER_CRAFTINGSESSION_H
 
-//#include "Utils/typedefs.h"
+#include "Utils/typedefs.h"
 #include <map>
+#include <memory>
 #include <vector>
 #include "math.h"
 #include "DatabaseManager/DatabaseCallback.h"
+#include "Common/DnaRules.h"
 #include "Common/FoodRules.h"
 #include "Utils/bstring.h"
 #include "Utils/rand.h"
@@ -242,6 +244,13 @@ public:
     void					_addMedicineComponents();
     void					_addParts();
     void					_addDroidParts();
+    // What five samples make of a DNA template, and what that makes of a clone (docs/BIO_ENGINEER.md). `roll`: the assembly's.
+    void					_addDna(uint8 roll);
+    // The templates' ten figures as the schematic has them: what they are, and how far experiments get.
+    void					_showDna();
+    // Skill mods: out of a tissue into cloth, out of cloth into clothes.
+    void					_addTissues();
+    void					_applyDna();
     void					_applyCraftedArmor();
 
     //the percentage modifying our attribute based on the roll
@@ -313,6 +322,8 @@ private:
 
     common::FoodAdditives			mFoodAdditives;
     const DroidType*				mDroidDeed = nullptr;	// what droid it is the deed of
+    std::unique_ptr<common::DnaTemplate>	mDna;		// the template that is being made
+    std::unique_ptr<common::DnaCreature>	mClone;		// or the clone
     int32							mFoodBonus = 0;		// for the assembly, or the experiment
     std::map<std::string,double>	mMedicineAdds;		// power, charges, range...
     uint32							mCustomization;

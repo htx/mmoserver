@@ -130,9 +130,12 @@ public sealed class Rules : MedicineRules
         {
             if (only.EndsWith("speciespet", StringComparison.Ordinal))
             {
-                return Meal.No("error_message:pets_only");
+                if (species != "pet")
+                {
+                    return Meal.No("error_message:pets_only");
+                }
             }
-            if (!only.EndsWith($"species{Array.IndexOf(Species, species)}", StringComparison.Ordinal))
+            else if (!only.EndsWith($"species{Array.IndexOf(Species, species)}", StringComparison.Ordinal))
             {
                 return Meal.No("error_message:race_restriction");
             }
@@ -147,6 +150,26 @@ public sealed class Rules : MedicineRules
         }
         return Effects(food) with { Food = food.Number("stomach_food"), Drink = food.Number("stomach_drink") };
     }
+
+    // What the rest of the medics' work goes by.
+    private static readonly Dictionary<string, double> Figures = new()
+    {
+        // "There is also a death timer of about 10 minutes in which the player must be revived within else they
+        // will have to clone" (wiki, Revive Player): the time after which one is cloned anyway.
+        ["revive_minutes"] = 10,
+        // "There is a grogginess effect that lasts for 60 seconds. This effect causes the player to lose 100
+        // points to all their attributes" (the same page; its -100 is an estimate), and another revival adds as much time.
+        ["groggy_seconds"] = 60,
+        ["groggy_stats"] = 100,
+        // "The distance that the medic can be from the target to initiate a drag is 20 meters" (wiki, Drag
+        // Incapacitated Player). How far above or below "too far" is: reconstructed.
+        ["drag_range"] = 20,
+        ["drag_height"] = 8,
+        // Poison and disease from one pack bring their experience once, however many they hold on; 1: for each. Reconstructed.
+        ["dot_experience_each"] = 0
+    };
+
+    public override double Figure(string name) => Figures.GetValueOrDefault(name, 0);
 
     public override double SickAgain(double whether, double when) =>
         whether < SickAgainChance ? SickAgainLeast + when * (SickAgainMost - SickAgainLeast) : 0;
@@ -359,6 +382,19 @@ public sealed class Rules : MedicineRules
         {
             return Whole(healing.Power);
         }
+        // "Real tick damage = ((disease effectiveness) * (1 + (CM effectiveness) / 100))", and the same for poison (the combat
+        // medics' FAQ; wiki, Apply Poison Formulas). What the target's battle fatigue adds comes with each tick.
+        if (treatment is Treatment.ApplyPoison or Treatment.ApplyDisease)
+        {
+            return Whole(healing.Power * (100 + healing.Skill) / 100);
+        }
+        // "I would recommend that the resuscitation packs give a random amount of ham between 1-50% of the player's max
+        // health and also the same with the chance to cure the player's current wounds" (wiki, Revive Player): nobody
+        // knew the numbers, only that there is some health and that wounds go.
+        if (treatment is Treatment.Revive or Treatment.ReviveWounds)
+        {
+            return healing.Power <= 0 ? 0 : Math.Max(Whole(healing.Power * (1 + healing.Roll * 49) / 100), 1);
+        }
         // "base heal amount x (1 + ((100 + CM_Effectiveness_Mod) / 100))", with a base of 400: the wiki's
         // estimate from two reports of 1000 and more. Whether part of it was chance isn't known: it
         // is always all of it, our own choice. "Unaffected by battle fatigue".
@@ -376,11 +412,11 @@ public sealed class Rules : MedicineRules
         };
 
         // "Heal Power x Environment x [(100 + Injury Treatment Skill ...) / 100]" and the same for
-        // wounds. Damage can be healed everywhere, and no place makes less of it: our own choice.
+        // wounds and for what raises a stat. Damage can be healed everywhere, and no place makes less of it: our own choice.
         // Thrown ones know no place: "((stimpack power) * (1 + (CM effectiveness) / 100))".
         double place = treatment switch
         {
-            Treatment.WoundPack or Treatment.TendWound => healing.Place,
+            Treatment.WoundPack or Treatment.TendWound or Treatment.EnhancePack => healing.Place,
             Treatment.RangedStimpack or Treatment.AreaStimpack => 1,
             _ => Math.Max(healing.Place, 1)
         };
@@ -403,7 +439,7 @@ public sealed class Rules : MedicineRules
     // injury treatment speed.
     public override double HealingWait(Treatment treatment, double speed, double less)
     {
-        bool wounds = treatment is Treatment.WoundPack or Treatment.TendWound or Treatment.ResistPack;
+        bool wounds = treatment is Treatment.WoundPack or Treatment.TendWound or Treatment.ResistPack or Treatment.EnhancePack;
         double seconds = 10 * (100 - Math.Min(speed, 100) * (wounds ? 0.4 : 1)) / 100;
         return Math.Max(seconds * (100 - Math.Min(less, 100)) / 100, wounds ? 1 : 4);
     }
@@ -415,14 +451,25 @@ public sealed class Rules : MedicineRules
     // "Total Damage Healed / 4", "2.5 * wound amount healed", and "You do not gain experience for
     // using this" for what needs no medicine. A cure as much as it takes off the ticks: reconstructed, after
     // the combat medics' "the xp equivalent to the rated effectiveness of the poison pack". Whether what makes
-    // resistant brings any "is currently unknown" (wiki, Heal Enhance): none.
+    // resistant brings any "is currently unknown" (wiki, Heal Enhance): none. What raises a stat: "1 point of
+    // experience for every 2 points increased" (there). Poison and disease: "((poison pack effectiveness) * (1 + (CM
+    // effectiveness) / 100))" (wiki, Apply Poison).
     public override double HealingExperience(Treatment treatment, double healed) => treatment switch
     {
         Treatment.Stimpack or Treatment.RangedStimpack or Treatment.AreaStimpack => Math.Floor(healed / 4),
         Treatment.WoundPack => Math.Floor(healed * 2.5),
         Treatment.FireBlanket or Treatment.Cure or Treatment.AreaCure => healed,
+        Treatment.EnhancePack => Math.Floor(healed / 2),
+        Treatment.Revive => ReviveExperience + Math.Floor(healed / 4),
+        Treatment.ReviveWounds => Math.Floor(healed * 2.5),
+        Treatment.ApplyPoison or Treatment.ApplyDisease => healed,
         _ => 0
     };
+
+    // "Revive player offers a base experience of about 700", and more for "amount of health healed" and "amount of wounds
+    // healed" (wiki, Revive Player); "anywhere from 670 to 1K per revive" (a doctor, there). By the rates of the other packs:
+    // reconstructed.
+    private const double ReviveExperience = 700;
 
     // "All player structures ... have a 1.0 rating, as do NPC med centers", "a basic camp has a
     // rating of .65" (wiki, Medical Rating); the others: Camp Healing Rates, oldid 60713, and the

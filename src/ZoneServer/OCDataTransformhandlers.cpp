@@ -57,7 +57,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpaceManager.h"
 #include "ZoneServer/Tutorial.h"
-#include "ZoneServer/VehicleController.h"
 #include "ZoneServer/WorldConfig.h"
 #include "ZoneServer/WorldManager.h"
 #include "ZoneServer/Zmap.h"
@@ -308,8 +307,9 @@ void ObjectController::handleDataTransformWithParent(Message* message,bool inRan
                 //Can't ride into a building with a mount! :-p
                 //However, its easy to do so we have handling incase the client is tricked.
 
-                if(VehicleController* datapad_pet = dynamic_cast<VehicleController*>(gWorldManager->getObjectById(player->getMount()->controller())))	{
-                    datapad_pet->Store();
+                if(Carrier* carrier = player->getCarrier())	{
+                    carrier->letOff(player);
+                    carrier->putAway();
                 }
 
             }

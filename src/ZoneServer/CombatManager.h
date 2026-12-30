@@ -33,8 +33,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/bstring.h"
 #include "Utils/typedefs.h"
 #include "DatabaseManager/DatabaseCallback.h"
+#include "Common/PetRules.h"
 #include "Common/TimedStates.h"
 #include "ScriptEngine/CombatRules.h"
+#include "CreatureEnums.h"
 #include "Ham.h"
 
 #include <glm/glm.hpp>
@@ -64,6 +66,26 @@ struct TrapType;
 typedef	std::vector<CMWeaponGroup*>	WeaponGroups;
 
 //=========================================================================================
+
+// A row of thrown_weapons (docs/COMBAT.md, "Grenades and heavy weapons").
+struct ThrownKind
+{
+    uint32		command = 0;		// what it is used with; 0: it is held as any weapon, and here are only its ranges
+    float		idealRange = 0;
+    float		maxRange = 0;
+    float		radius = 0;
+    int32		uses = 0;
+    std::string	animation;			// "fragmentation" of the client's throw_grenade_near_fragmentation; a heavy weapon's whole
+    std::string	spam;				// what the lines in the combat log begin with
+    bool		everybody = false;	// needs no certificate, and brings combat experience only
+};
+
+// What the clients see of an attack on several, told in one message after the last blow.
+struct ShownAttack
+{
+    std::string	spam;
+    std::vector<std::pair<CreatureObject*, uint8> >	hits;	// whom, and what became of it (CombatManager::Defense)
+};
 
 class CombatManager : public DatabaseCallback
 {
@@ -97,9 +119,20 @@ public:
     // A ranger's Rescue: the creatures that fight a player he doesn't fight himself turn on
     // the ranger, if one roll for all of them succeeds (rules.MOVES).
     bool					handleRescue(PlayerObject* ranger, uint64 targetId, ObjectControllerCmdProperties* cmdProperties);
+    // Throws a grenade or fires a disposable heavy weapon that the player carries: `weaponId`, or the first he has learned to use (0). Takes
+    // delayMs, its time. False if nothing happened.
+    bool					handleThrown(PlayerObject* player, uint64 targetId, uint64 weaponId, ObjectControllerCmdProperties* cmdProperties, uint64* delayMs);
+    // The metres around the target within which such a weapon hits everybody, and how often one works that doesn't say.
+    const ThrownKind*		thrownKind(const Weapon* weapon) const;
+    // "near", "medium" or "far": the client has a throw for each. Where one ends isn't known: reconstructed.
+    static const char*		throwName(float distance) { return distance < 10 ? "near" : distance < 22 ? "medium" : "far"; }
+    // It is thrown or fired from the inventory (NULL: no).
+    bool					isUsedUp(const Weapon* weapon) const { const ThrownKind* kind = weapon ? thrownKind(weapon) : nullptr; return kind && kind->command; }
     // Throws a trap at an animal (docs/SCOUT.md). False if it wasn't thrown.
     bool					handleTrap(PlayerObject* player, uint64 targetId, Scout* trap, ObjectControllerCmdProperties* cmdProperties);
     bool					canFight(CreatureObject* attacker, CreatureObject* target) { return _canFight(attacker, target); }
+    // Both are in combat from now on, without a blow; false if they can't be.
+    bool					beginFight(CreatureObject* player, CreatureObject* target);
     bool					mayTrap(PlayerObject* player, AttackableCreature* target);
     void					springTrap(PlayerObject* player, CreatureObject* thrower, AttackableCreature* target, const common::TrapType& type, int32 skill);
     // How fast it still is: 1, less in a trap's poison, 0 when a trap holds it.
@@ -123,8 +156,19 @@ public:
     // (HamService) less what his skill and his group's leader take off, those of
     // others, which their own code charges, as they are.
     void					flatCosts(CreatureObject* creature, const ObjectControllerCmdProperties* cmdProperties, int32& health, int32& action, int32& mind);
+    // Charges the creature so much, less what its stats spare it as with any move; false (nothing charged) if it can't pay.
+    bool					payOrder(CreatureObject* creature, int32 health, int32 action, int32 mind);
+    // A squad leader's orders (docs/SQUAD_LEADER.md): so many points of accuracy more for the next attack, whatever the weapon; and for a while
+    // more accuracy and better defences.
+    void					steady(CreatureObject* creature, float accuracy, float seconds);
+    void					rally(CreatureObject* creature, const common::PetSettings& numbers);
+    // He feigns death at the next hit, if one comes in that time; and so much more damage goes into him, as the last did.
+    void					awaitHit(CreatureObject* creature, float seconds);
+    void					takeMore(CreatureObject* creature, int32 damage);
     // Ends the creature's self buffs at once, without messages (cloning).
     void					clearSelfBuffs(CreatureObject* creature);
+    // Ends a state of the creature before its time, with what is seen of it.
+    void					endState(CreatureObject* creature, CreatureState state);
     // Takes the state off the creature again after this time.
     void					timeState(uint64 creatureId, uint64 state, uint64 durationMs);
     // Delayed (Warcry, Panic Shot, a dizzy fall): it can walk, but nothing of its
@@ -214,7 +258,15 @@ private:
     // delays nothing more. Returns 0 hit, 1 miss, kNotPaid if the attacker
     // could not pay for the special.
     static const uint8		kNotPaid = 2;
-    uint8					_executeAttack(CreatureObject* attacker,CreatureObject* defender,ObjectControllerCmdProperties *cmdProperties,Weapon* weapon, uint64* delayMs, bool secondary = false);
+    uint8					_executeAttack(CreatureObject* attacker,CreatureObject* defender,ObjectControllerCmdProperties *cmdProperties,Weapon* weapon, uint64* delayMs, bool secondary = false,
+                                           ShownAttack* shown = nullptr);
+    // Whether it can be used up here and now; tells him if not.
+    bool					_mayUse(PlayerObject* player, Weapon* weapon, uint32 command);
+    // The thrower stands in the blast of his own grenade.
+    void					_hurtThrower(PlayerObject* player, Weapon* weapon, ObjectControllerCmdProperties* cmdProperties);
+    // One use less, and gone after the last.
+    void					_useUp(PlayerObject* player, Weapon* weapon, int32 left);
+    float					_setting(const char* name) const;
     // An area or cone special also hits every other target it reaches.
     void					_attackArea(CreatureObject* attacker, CreatureObject* defender, ObjectControllerCmdProperties* cmdProperties, Weapon* weapon);
     // The posture a special leaves the attacker in (Dive Shot: prone...).
@@ -244,6 +296,7 @@ private:
     // A ranged attack has used up its aim.
     void					_endAim(CreatureObject* attacker, Weapon* weapon);
     void					_leaveCover(CreatureObject* creature);
+    void					_feigns(PlayerObject* player, int32 damage);
     void					_damagePools(CreatureObject* defender, MainPools damage, uint64 playerId, uint32 xpType);
     // Charges a special's HAM costs; false (nothing charged) if the attacker
     // cannot pay them.
@@ -280,6 +333,7 @@ private:
     // Charges a command's flat HAM costs; false (nothing charged) if the
     // creature cannot pay them.
     bool					_payFlatCosts(CreatureObject* creature, ObjectControllerCmdProperties* cmdProperties);
+    bool					_pay(CreatureObject* creature, int32 health, int32 action, int32 mind);
 
     // TimedStates that are no states of the creature: when it stands up again...
     static const uint64		kStandUp = 0;
@@ -306,6 +360,9 @@ private:
     WeaponGroups			mWeaponGroups;
     // The damage type of each weapon model, for weapons that don't say (NPCs').
     std::map<std::string, std::string>	mDamageTypes;
+    // By item type; and the two settings that go with them.
+    std::map<uint32, ThrownKind>	mThrownKinds;
+    std::map<std::string, float>	mThrownSettings;
     // The skills that teach the use of a weapon, by its item type. A weapon without
     // any is for everybody.
     std::map<uint32, std::vector<uint32> >	mCertificates;

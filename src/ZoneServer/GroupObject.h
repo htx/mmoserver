@@ -86,10 +86,15 @@ public:
     int32				getLeaderSlopeMove() const	{
         return mLeaderSlopeMove;
     }
-    void				setLeader(uint64 id, int32 burstRun, int32 slopeMove)	{
+    int32				getLeaderDefense(bool ranged) const	{
+        return ranged ? mLeaderRangedDefense : mLeaderMeleeDefense;
+    }
+    void				setLeader(uint64 id, int32 burstRun, int32 slopeMove, int32 meleeDefense, int32 rangedDefense)	{
         mLeader = id;
         mLeaderBurstRun = burstRun;
         mLeaderSlopeMove = slopeMove;
+        mLeaderMeleeDefense = meleeDefense;
+        mLeaderRangedDefense = rangedDefense;
     }
 
 private:
@@ -99,6 +104,8 @@ private:
     uint64			mLeader = 0;
     int32			mLeaderBurstRun = 0;
     int32			mLeaderSlopeMove = 0;
+    int32			mLeaderMeleeDefense = 0;
+    int32			mLeaderRangedDefense = 0;
 };
 
 

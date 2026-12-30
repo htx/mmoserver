@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Deed.h"
+#include "BioEngineer.h"
 #include "DroidManager.h"
 #include "Datapad.h"
 #include "Inventory.h"
@@ -64,6 +65,11 @@ void Deed::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 {
     if(PlayerObject* player = dynamic_cast<PlayerObject*>(srcObject))
     {
+        if(gBioEngineer->skinOf(this->getItemType()))
+        {
+            gBioEngineer->deedChosen(player, this, messageType);
+            return;
+        }
         switch(messageType)
         {
         case radId_itemUse:
@@ -221,6 +227,12 @@ void Deed::sendAttributes(PlayerObject* playerObject)
 
 void Deed::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
+    PlayerObject* player = dynamic_cast<PlayerObject*>(creatureObject);
+    if(player && gBioEngineer->skinOf(this->getItemType()))
+    {
+        mRadialMenu = gBioEngineer->deedMenu(player, this);
+        return;
+    }
 
     RadialMenu* radial	= new RadialMenu();
 

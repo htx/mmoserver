@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ObjectControllerOpcodes.h"
 #include "ObjectControllerCommandMap.h"
 #include "PlayerObject.h"
+#include "SmugglerManager.h"
 #include "StateManager.h"
 #include "CellObject.h"
 #include "WorldManager.h"
@@ -179,7 +180,7 @@ void ObjectController::_handleStand(uint64 targetId,Message* message,ObjectContr
 {
     PlayerObject*	playerObject = dynamic_cast<PlayerObject*>(mObject);
 
-    if(playerObject && !fallsInstead(playerObject, CreaturePosture_Upright, cmdProperties))
+    if(playerObject && gSmugglerManager->getUp(playerObject) && !fallsInstead(playerObject, CreaturePosture_Upright, cmdProperties))
     {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Upright);
         stopPerformanceOnPostureChange(playerObject);
@@ -195,7 +196,7 @@ void ObjectController::_handleProne(uint64 targetId,Message* message,ObjectContr
 {
     PlayerObject*	playerObject	= dynamic_cast<PlayerObject*>(mObject);
 
-    if(playerObject && !fallsInstead(playerObject, CreaturePosture_Prone, cmdProperties))
+    if(playerObject && gSmugglerManager->getUp(playerObject) && !fallsInstead(playerObject, CreaturePosture_Prone, cmdProperties))
     {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Prone);
         stopPerformanceOnPostureChange(playerObject);
@@ -211,7 +212,7 @@ void ObjectController::_handleKneel(uint64 targetId,Message* message,ObjectContr
 {
     PlayerObject*	playerObject = dynamic_cast<PlayerObject*>(mObject);
 
-    if(playerObject && !fallsInstead(playerObject, CreaturePosture_Crouched, cmdProperties))
+    if(playerObject && gSmugglerManager->getUp(playerObject) && !fallsInstead(playerObject, CreaturePosture_Crouched, cmdProperties))
     {
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Crouched);
         stopPerformanceOnPostureChange(playerObject);

@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ZoneServer/FactionManager.h"
+#include "SmugglerManager.h"
 
 #include <algorithm>
 #include <cmath>
@@ -329,7 +330,7 @@ bool FactionManager::openRequisition(PlayerObject* player, const std::string& ca
         if (item.faction == side && item.category == category)
         {
             choices.push_back(i);
-            items.push_back((item.name + " - " + std::to_string(perkCost(side, item.cost))).c_str());
+            items.push_back((item.name + " - " + std::to_string(perkCost(player, side, item.cost))).c_str());
         }
     }
     if (choices.empty())
@@ -358,7 +359,7 @@ void FactionManager::_handleRequisition(PlayerObject* player, uint32 action, int
         return;
     }
     const uint32 id = factionId(side);
-    const int32 cost = perkCost(side, item.cost);
+    const int32 cost = perkCost(player, side, item.cost);
     if (standing(player, id) - cost < mSettings.joinMinimum)
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("faction_recruiter", "not_enough_standing_spend", L"", L"",
@@ -725,13 +726,14 @@ std::string FactionManager::warHeadline() const
     return "headline_" + newsFeed() + (balance > 0 ? "_rebel_winning_" : "_rebel_losing_") + std::to_string(step);
 }
 
-int32 FactionManager::perkCost(const std::string& side, int32 cost) const
+int32 FactionManager::perkCost(PlayerObject* player, const std::string& side, int32 cost) const
 {
     // Publish 14: "Items on a planet you are losing now cost more"; how
     // much is RECONSTRUCTED (warPriceRise at the worst).
     const float balance = side == "rebel" ? warBalance() : -warBalance();
     const float losing = std::max(0.0f, -balance);
-    return static_cast<int32>(cost * (1.0f + mSettings.warPriceRise * losing) + 0.5f);
+    const float less = 1.0f - gSmugglerManager->perkDiscount(player) / 100.0f;
+    return static_cast<int32>(cost * (1.0f + mSettings.warPriceRise * losing) * less + 0.5f);
 }
 
 void FactionManager::_processWar(uint64 now)
@@ -779,6 +781,20 @@ void FactionManager::applyDue(PlayerObject* player)
     {
         _setStatus(player, common::kFactionOvert, "overt_complete");
     }
+}
+
+void FactionManager::uncover(PlayerObject* player)
+{
+    if (common::IsFactionMember(player->getFaction().getAnsi()) && player->getFactionStatus() == common::kFactionOnLeave)
+    {
+        _setStatus(player, common::kFactionCovert, NULL);
+    }
+}
+
+bool FactionManager::isGoodsOf(uint32 itemType, const std::string& side) const
+{
+    const auto rule = mWearRules.find(itemType);
+    return rule != mWearRules.end() && rule->second.side == side;
 }
 
 void FactionManager::_setStatus(PlayerObject* player, uint8 status, const char* message)

@@ -69,7 +69,6 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "UIOfferTeachBox.h"
 #include "UIPlayerSelectBox.h"
 #include "UICloneSelectListBox.h"
-#include "VehicleController.h"
 #include "Weapon.h"
 #include "WorldConfig.h"
 #include "WorldManager.h"
@@ -180,17 +179,28 @@ PlayerObject::PlayerObject()
 
 //=============================================================================
 
+Carrier* PlayerObject::getCarrier()
+{
+    return mMount ? dynamic_cast<Carrier*>(gWorldManager->getObjectById(mMount->getId() - 1)) : NULL;
+}
+
+void PlayerObject::getOff()
+{
+    Carrier* carrier = mMounted ? getCarrier() : NULL;
+    if(carrier)
+    {
+        carrier->letOff(this);
+    }
+}
+
+//=============================================================================
+
 PlayerObject::~PlayerObject()
 {
     // store any eventually spawned vehicle
-    Datapad* datapad			= getDataPad();
-
-    if(mMount && datapad)
+    if(Carrier* carrier = getCarrier())
     {
-        if(VehicleController* datapad_pet = dynamic_cast<VehicleController*>(datapad->getDataById(mMount->controller())))
-        {
-            datapad_pet->Store();
-        }
+        carrier->putAway();
     }
 
     // make sure we stop entertaining if we are an entertainer, and leave the audiences we're in
@@ -1713,6 +1723,8 @@ void PlayerObject::clone(uint64 parentId, const glm::quat& dir, const glm::vec3&
     }
     states.setPosture(CreaturePosture_Upright);
     states.setLocomotion(CreatureLocomotion_Standing);
+    // "The groggy effect and timer can be reset if the player is slain and clones" (swganh wiki, Revive Player)
+    endBuffsOf("medic.groggy");
     payForDeath(preDesignatedFacility);
     // The civil war: a member clones on leave (docs/FACTIONS.md).
     if (gFactionManager)
@@ -1785,6 +1797,7 @@ void PlayerObject::killedBy(CreatureObject* killer)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(killer);
     mOwesForDeath = true;
+    mDiedAt = Anh_Utils::Clock::getSingleton()->getLocalTime();
     mDeathCause = player && areDueling(this, player) ? DeathCause::Duel
         : areFactionEnemies(killer, this) ? DeathCause::Faction : DeathCause::Ordinary;
 }

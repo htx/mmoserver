@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ChatManager.h"
 #include "CSRManager.h"
 #include "GroupManager.h"
+#include "GuildManager.h"
 #include "TradeManagerChat.h"
 #include "StructureManagerChat.h"
 #include "CharacterAdminHandler.h"
@@ -132,6 +133,7 @@ ChatServer::ChatServer(int argc, char* argv[])
 
     // load up GroupManager
     mGroupManager = GroupManager::Init(mMessageDispatch);
+    mGuildManager = GuildManager::Init(mDatabase, mMessageDispatch, mClient);
 
     mCharacterAdminHandler = new CharacterAdminHandler(mDatabase, mMessageDispatch);
 
@@ -166,6 +168,7 @@ ChatServer::~ChatServer()
 
     delete (mChatManager);
     delete (mCSRManager);
+    delete mGuildManager;
     mTradeManagerChatHandler->Shutdown();
     delete (mTradeManagerChatHandler);
 
@@ -197,6 +200,7 @@ void ChatServer::Process()
     mPlanetMapHandler->Process();
     mTradeManagerChatHandler->Process();
     mStructureManagerChatHandler->Process();
+    mGuildManager->Process();
 
 
     // Heartbeat once in awhile

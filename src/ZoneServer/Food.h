@@ -52,13 +52,16 @@ public:
     virtual void	prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount);
     virtual void	handleObjectMenuSelect(uint8 messageType,Object* srcObject);
 
+    // One of its doses, or all of it.
+    void			useDose(PlayerObject* player);
+    bool			isUsedUp() const { return mUsedUp; }
+
 private:
 
     // False if nothing was eaten: he has been told why, and it has cost nothing.
     bool			_eat(PlayerObject* player);
     // What happens at once. False if it can't, after telling him.
     bool			_effect(PlayerObject* player, const Meal& meal);
-    void			_useDose(PlayerObject* player);
 
     bool			mUsedUp;	// only waits for its deletion
 };

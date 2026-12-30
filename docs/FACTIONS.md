@@ -245,9 +245,7 @@ dying (RECONSTRUCTED). The 3 indoors stay townsfolk for now.
   over 100: a stormtrooper 88, a dark trooper 105; RECONSTRUCTED) in place
   of level times `factionPointsPerLevel`.
 
-Still to come: the scans (a trooper cross-referencing an on-leave member
-and turning them back into a combatant, `prose_covert_uncloak`; the
-smugglers' contraband scans, `smuggler_scan_fail` / `_success`), patrols
+The scans, for contraband and for who is on leave from the other side: docs/SMUGGLER.md. Still to come: patrols
 and cantina visits, and the faction destroy missions against them.
 
 ## Faction missions

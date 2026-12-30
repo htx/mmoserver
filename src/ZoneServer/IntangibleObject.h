@@ -110,6 +110,11 @@ public:
     void				setPhysicalModelString(BString physical_model) {
         mPhysicalModel = physical_model;
     }
+    // Whether what it controls is in the world: the client offers to store it then, else to call it.
+    bool				isOut() const {
+        return mOut;
+    }
+    void				setOut(bool out);
 protected:
     float				mComplexity;
     int32				mVolume;
@@ -122,6 +127,7 @@ protected:
     int					mItnoGroup;
 
 private:
+    bool				mOut = false;
 
 };
 

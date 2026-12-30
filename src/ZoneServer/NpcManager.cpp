@@ -29,6 +29,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NpcManager.h"
 #include "AttackableCreature.h"
 #include "CombatManager.h"
+#include "Companions.h"
+#include "LairObject.h"
 #include "CreatureObject.h"
 #include "LastingManager.h"
 #include "PlayerObject.h"
@@ -574,9 +576,9 @@ bool NpcManager::_verifyCombatState(CreatureObject* attacker, uint64 defenderId)
 					defenderPlayer->getController()->enqueueAutoAttack(attackerNpc->getId());
 				}
 			}
-			else if (dynamic_cast<AttackableCreature*>(defender))
+			else if (dynamic_cast<NPCObject*>(defender))
 			{
-				// The target (defender) is another npc: a battle (lair_enemies).
+				// The target (defender) is another npc: a battle (lair_enemies), or what a pet is sent to, a lair too.
 				// It used the player branch's pointer, null here, and would have
 				// crashed the zone at the first npc-on-npc attack.
 
@@ -688,8 +690,18 @@ int NpcManager::_chooseSpecial(AttackableCreature* attacker, CreatureObject* def
             numbers.push_back(i);
         }
     }
+    // A pet uses them when it is told to.
+    CompanionObject* companion = dynamic_cast<CompanionObject*>(attacker);
+    if (companion)
+    {
+        const int wanted = companion->special;
+        companion->special = -1;
+        const auto known = std::find(numbers.begin(), numbers.end(), wanted);
+        names = known != numbers.end() ? std::vector<std::string>(1, names[known - numbers.begin()]) : std::vector<std::string>();
+        numbers = std::vector<int>(names.size(), wanted);
+    }
     CreatureSpecial special;
-    if (names.empty() || !gCombatManager->rules().creatureSpecial(names, gCombatManager->futileEffects(defender), special)
+    if (names.empty() || !gCombatManager->rules().creatureSpecial(names, gCombatManager->futileEffects(defender), special, companion != NULL)
             || special.which < 0 || special.which >= static_cast<int>(names.size()))
     {
         return -1;
@@ -774,6 +786,15 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
 
     const CombatManager::Defense defense = CombatManager::defenseOf(outcome);
 
+    // "Pets can now attack creature lairs" (notes of publish 1): it calls for help against them as well.
+    CompanionObject* companion = dynamic_cast<CompanionObject*>(attacker);
+    LairObject* lair = companion ? dynamic_cast<LairObject*>(defender) : NULL;
+    if (lair)
+    {
+        lair->attackedBy(attacker->getId());
+        outcome.damage = lair->takes(outcome.damage);
+    }
+
     // The effects land also when the defender got out of the way of the damage.
     if (outcome.hit)
     {
@@ -782,8 +803,17 @@ uint8 NpcManager::_executeAttack(CreatureObject* attacker,CreatureObject* defend
     if (CombatManager::doesDamage(defense))
     {
         defender->setLastHitBy(attacker->getId());
-        gCombatManager->applyDamage(defender, outcome);
+        if (companion)
+        {
+            // Its master has a right to what it kills, but the weapon experience of its part is nobody's.
+            gCompanions.hits(companion, defender, outcome.damage);
+        }
+        gCombatManager->applyDamage(defender, outcome, companion ? ::common::DamageShares::kCompanions : ::common::DamageShares::kNobody);
         gCombatManager->applyWounds(attacker, defender, outcome);
+        if (lair)
+        {
+            lair->wasHit();
+        }
         /*
         if (defender->isIncapacitated())
         {

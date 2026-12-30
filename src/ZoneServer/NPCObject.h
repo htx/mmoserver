@@ -182,6 +182,10 @@ public:
     void	updateAggro(uint64 playerId, uint64 groupId, uint8 attackerPosture);
     // opponent: a player it was fighting, 0: none
     void	updateAttackersXp(uint64 opponent);
+
+    // A bounty hunter's mark: his and his group's to attack, nobody else's (BountyManager). 0: it is none.
+    uint64	markOf() const { return mMarkOf; }
+    void	setMarkOf(uint64 hunterId) { mMarkOf = hunterId; }
     // Damage about to be done to the pools, by this player with a weapon of this
     // kind (SMXpType); player 0: by a creature or an NPC.
     void	creditDamage(uint64 playerId, uint32 xpType, const MainPools& damage);
@@ -222,6 +226,7 @@ protected:
 
 private:
 
+    uint64			mMarkOf = 0;
     DamageDealers	mDamageDealers;
     DamageDealers	mDamageByGroups;
     common::DamageShares	mDamageShares;	// for the experience

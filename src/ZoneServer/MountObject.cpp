@@ -45,9 +45,6 @@ void MountObject::prepareCustomRadialMenu(CreatureObject* creature, uint8_t item
     PlayerObject*	player	= dynamic_cast<PlayerObject*>(creature);
 
     if (!player) {
-        // Verify the data passed in is what is expected. In debug mode the assert will
-        // trigger and crash the server.
-        assert(false && "MountObject::handleObjectMenuSelect - Menu preparation requested for a non-player object.");
         return;
     }
 
@@ -80,9 +77,6 @@ void MountObject::handleObjectMenuSelect(uint8 message_type, Object* source_obje
     PlayerObject*	player	= dynamic_cast<PlayerObject*>(source_object);
 
     if (!player) {
-        // Verify the data passed in is what is expected. In debug mode the assert will
-        // trigger and crash the server.
-        assert(false && "MountObject::handleObjectMenuSelect - Menu selection requested from a non-player object.");
         return;
     }
 

@@ -888,9 +888,10 @@ void StructureManager::OpenStructureEntryList(uint64 structureId, uint64 playerI
     asyncContainer->mStructureId = structureId;
     asyncContainer->mPlayerId = playerId;
 
-    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT c.firstname FROM %s.structure_admin_data sad  "
-        "INNER JOIN %s.characters c ON (sad.PlayerID = c.ID)where sad.StructureID = %" PRIu64 " AND sad.AdminType like 'Entry'",
-        mDatabase->galaxy(),mDatabase->galaxy(),structureId);
+    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT IFNULL(c.firstname, CONCAT('guild:', g.abbreviation)) FROM %s.structure_admin_data sad "
+        "LEFT JOIN %s.characters c ON (sad.PlayerID = c.ID) LEFT JOIN %s.guilds g ON (sad.PlayerID = g.id) "
+        "WHERE sad.StructureID = %" PRIu64 " AND sad.AdminType LIKE 'Entry' AND (c.ID IS NOT NULL OR g.id IS NOT NULL)",
+        mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),structureId);
 
 }
 
@@ -909,9 +910,10 @@ void StructureManager::OpenStructureBanList(uint64 structureId, uint64 playerId)
     asyncContainer->mStructureId = structureId;
     asyncContainer->mPlayerId = playerId;
 
-    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT c.firstname FROM %s.structure_admin_data sad  "
-        "INNER JOIN %s.characters c ON (sad.PlayerID = c.ID)where sad.StructureID = %" PRIu64 " AND sad.AdminType like 'BAN'",
-        mDatabase->galaxy(),mDatabase->galaxy(),structureId);
+    mDatabase->executeSqlAsync(this,asyncContainer,"SELECT IFNULL(c.firstname, CONCAT('guild:', g.abbreviation)) FROM %s.structure_admin_data sad "
+        "LEFT JOIN %s.characters c ON (sad.PlayerID = c.ID) LEFT JOIN %s.guilds g ON (sad.PlayerID = g.id) "
+        "WHERE sad.StructureID = %" PRIu64 " AND sad.AdminType LIKE 'BAN' AND (c.ID IS NOT NULL OR g.id IS NOT NULL)",
+        mDatabase->galaxy(),mDatabase->galaxy(),mDatabase->galaxy(),structureId);
 
 
 }

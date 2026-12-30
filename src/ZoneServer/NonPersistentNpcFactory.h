@@ -101,7 +101,11 @@ public:
                                      const glm::vec3& spawnPosition,
                                      const glm::quat&	spawnDirection,
                                      uint64 respawnDelay,
-                                     uint64 parentLairId = 0);
+                                     uint64 parentLairId = 0,
+                                     bool baby = false);
+
+    // NULL: there is none.
+    const NpcTemplates::Npc*	templateOf(uint64 id) const { return mTemplates.npc(id); }
 
 
 protected:
@@ -121,6 +125,7 @@ private:
         glm::quat				spawnDirection;
         uint64					respawnDelay;
         uint64					parentLairId;
+        bool					baby;
     };
 
     // NULL: it can't be made.

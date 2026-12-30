@@ -738,6 +738,7 @@ PlayerObject* PlayerObjectFactory::_createPlayer(DatabaseResult* result)
             CreatureState_ShipInterior |
             CreatureState_PilotingPobShip |
             // timed ones, whose timers a login doesn't bring back
+            CreatureState_Rallied |
             CreatureState_Stunned |
             CreatureState_Blinded |
             CreatureState_Dizzy |

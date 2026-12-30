@@ -127,6 +127,7 @@ enum zone_opcodes
     opNotifyChatRemoveIgnore			=	0xbb8f85f4,
 
     opGRUP								=	0x47525550,
+    opGILD								=	0x47494C44,
     opCREO								=	0x4352454F,
     opPLAY								=	0x504c4159,
     opTANO								=	0x54414e4f,
@@ -178,6 +179,11 @@ enum zone_opcodes
 
     // Fake code, crc-based an the word "opIsmGroupSay".
     opIsmGroupSay					= 0x39360616,	//[ZO->CH]  // Fake code, crc-based on the word "opIsmGroupSay".
+
+    // guilds (docs/GUILDS.md); the numbers are the checksums of the names
+    opIsmGuildRequest				= 0x2A9E81B2,	//[ZO->CH]	<uint8 common::GuildRequest><uint64 who><uint32 number><ascii><ascii>
+    opIsmGuildChanged				= 0x7A0FE237,	//[CH->ZO]	<uint32 guild>	to every zone, for account {AdminAccountId}
+    opIsmGuildSay					= 0xF731BE0B,	//[ZO->CH]	<unicode text>
     opChatNotifySceneReady			= 0x75C4DD84,	//[ZO ->CH] // Fake code, crc-based on the word "chatcmdsceneready".
     opBankTipDeduct					= 0x723BF836,	// not sent any more; a zone before opIsmBankChanged adds what it says to the bank
     opIsmBankChanged				= 0x1E33D16F,	//[ZO->CH->ZO]	<uint64 characterId>	crc-based on its name

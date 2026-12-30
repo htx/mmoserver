@@ -21,9 +21,7 @@ heal, trade) are in place. The gaps are in three areas:
    points of interest.
 2. **Systems that were never built.** Factions and the Galactic Civil War,
    guilds, player cities, vendors, pets, and Jedi.
-3. **Professions with commands but no effects.** Bounty hunter, smuggler,
-   commando, squad leader, ranger, creature handler and bio-engineer have
-   only a few handlers each.
+3. **Professions with commands but no effects.** None any more (Dec 2026).
 
 ## By system
 
@@ -63,7 +61,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Players' worn armour in combat | Code | Migration 150; `docs/COMBAT.md`, "Worn armour" |
 | Encumbrance | Code | KNOWN_ISSUES #124; `docs/COMBAT.md`, "Worn armour" |
 | Dizzy, knockdown, stun, blind, intimidate | Partial | Brawler moves tested; the rest of the states not reviewed |
-| Poison and disease (damage over time) | Partial | Creatures poison and infect, doctors cure and protect (#112, #113), looted weapons cause them (#165); combat medics' are open (#109) |
+| Poison and disease (damage over time) | Partial | Creatures poison and infect, doctors cure and protect (#112, #113), looted weapons (#165) and combat medics (#293) cause them |
 | Duels | Code | |
 | Incapacitation, death, cloning | Tested | #24 |
 | Insurance and item decay | Partial | On death: `docs/COMBAT.md`, "Death and cloning" (#97). Not by use, and no repairs |
@@ -86,18 +84,18 @@ the boxes give is below.
 | Profession | State | Notes |
 |---|---|---|
 | Marksman, brawler, and the weapon elites (pistoleer, rifleman, carbineer, fencer, swordsman, pikeman, TKA) | Partial | Specials and moves tested; elite reviews and cones still to do |
-| Medic, doctor, combat medic | Partial | Healing damage, wounds, bleeding, fire and mind, thrown and area stimpacks, crafted values, cures, packs against poison and disease done (#108, #110 to #113); buffs, state packs, reviving, throwing poison and disease open (#109) |
+| Medic, doctor, combat medic | Tested | `MEDICINE.md`, #108 to #113, #292, #293; a city's bonus and registering in a hospital wait for player cities |
 | Entertainer, dancer, musician | Tested | Including healing mind and battle fatigue |
 | Image designer | Code | `ImageDesignManager.cpp` (937 lines) |
 | Artisan and the crafting professions | Code | Crafting, experimentation and schematics are the largest system |
 | Scout | Code | Hiding, traps, camps, harvesting, foraging, creature knowledge (`SCOUT.md`, KNOWN_ISSUES #172 to #176) |
 | Ranger | Partial | Camouflage, area track, rescue, traps, camps (`SCOUT.md`); no sense for stalkers, no faction goods in field bases (#176) |
-| Creature handler | Missing | Taming, pets and their commands; handler file is empty |
-| Bio-engineer | Stub | 53 lines |
-| Bounty hunter | Stub | No bounty missions or player bounties |
-| Smuggler | Partial | Spice (`SPICE.md`), slicing (`SLICING.md`). `/feignDeath` does nothing yet (KNOWN_ISSUES #129) |
-| Commando | Stub | |
-| Squad leader | Stub | 108 lines; group buffs not done |
+| Creature handler | Tested | #284, `PETS.md`; open: pets in the group |
+| Bio-engineer | Tested | #289, `BIO_ENGINEER.md` |
+| Bounty hunter | Tested | Bounties on NPCs with informants and droids, all moves (`BOUNTY_HUNTER.md`, #297, #298); no bounties on players yet |
+| Smuggler | Tested | Spice (`SPICE.md`), slicing (`SLICING.md`), Dirty Fighting, Underworld and the searches (`SMUGGLER.md`, #296); Fast Talker does nothing |
+| Commando | Tested | Grenades, heavy weapons, flamethrower, acid rifle (`COMBAT.md`, "Grenades and heavy weapons", #295); no mines |
+| Squad leader | Tested | `SQUAD_LEADER.md`, #294 |
 | Politician | Missing | Needs player cities |
 | Merchant | Partly | Vendors that sell, no NPCs yet (KNOWN_ISSUES #102, #105, #106) |
 | Architect, armoursmith, weaponsmith, droid engineer, tailor, chef | Code | Through crafting; the droid engineer's droids: `DROIDS.md` |
@@ -114,7 +112,7 @@ the boxes give is below.
 | Bank, credits, trading between players | Code | Trade window used during tests |
 | Bazaar | Partial | Selling, buying, fetching, taking back, auctions, searching and the mails tested with scripted players (`BAZAAR.md`; #86, #89, #90, #170) |
 | Player vendors | Partly | Terminals and droids; selling and upkeep tested with scripted players (KNOWN_ISSUES #102, #103, #105, #106); offers, NPCs and the planet map missing |
-| Mission terminals: destroy, deliver, survey, crafting, entertainer, recon | Code | `MissionManager.cpp`; bounty, hunting and escort missions missing |
+| Mission terminals: destroy, deliver, survey, crafting, entertainer, recon | Code | `MissionManager.cpp`; bounties: `BountyManager.cpp`; hunting and escort missions missing |
 
 ### Housing and communities
 
@@ -122,8 +120,8 @@ the boxes give is below.
 |---|---|---|
 | Placing houses, permissions, entry and ban lists, transferring | Code | `StructureManager.cpp` |
 | Furniture and decorating | Code | |
-| Guild halls (placing) | Code | Placement only |
-| Guilds (membership, tags, guild chat) | Missing | Nothing in the ChatServer |
+| Guild halls (placing) | Tested | #48, #282 |
+| Guilds (membership, tags, guild chat, wars, elections) | Tested | #282, `GUILDS.md` |
 | Player cities (ranks, mayors, taxes, civic buildings) | Missing | `City.cpp` is a region only |
 | Groups: invites, leader, group XP, loot rules | Code | `GroupManager.cpp` |
 | Mail, chat rooms, friends and ignore lists | Tested | #2f, #2g, #22 |
@@ -133,9 +131,9 @@ the boxes give is below.
 | System | State | Notes |
 |---|---|---|
 | Swoops and speeders | Partial | `VehicleController.cpp` calls, stores, mounts; vehicle crafting and damage not checked |
-| Creature mounts | Missing | Needs pets |
+| Creature mounts | Tested | #285, `PETS.md` |
 | Droids: calling, commands, power, modules, repair | Tested | With scripted players (`DROIDS.md`, #238) |
-| Pets of the creature handler | Missing | |
+| Pets of the creature handler | Tested | #284, `PETS.md` |
 
 ## Jump to Lightspeed
 
@@ -200,10 +198,10 @@ From this audit, after the bazaar pass:
    faction kills. Needed by the PvP, the pilot professions and the theme
    parks.
 3. **Finish the combat professions**: the states, poison and
-   disease, the elites, then the stub professions (squad leader, commando,
-   bounty hunter with bounty missions, smuggler).
-4. **Pets**: creature handler, creature mounts (droids are done, `DROIDS.md`).
-5. **Communities**: guilds, vendors and merchants, player cities and
+   disease, the elites; the stub professions (squad leader, commando,
+   bounty hunter with bounty missions, smuggler) are done.
+4. **Pets**: done but for hired soldiers and pets in groups (`PETS.md`, `BIO_ENGINEER.md`, `DROIDS.md`).
+5. **Communities**: vendors and merchants, player cities and
    politicians.
 6. **Content**: quests, theme parks, points of interest, dungeons (phase
    4, on the script API from phase 3).

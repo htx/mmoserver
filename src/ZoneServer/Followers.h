@@ -53,7 +53,9 @@ public:
 
     // The NPC follows from where it stands. follower_arrived once it is near
     // `arriveAt`, or in that building; 0: nowhere. So many metres behind him; 0: as usual.
-    void	follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt, float behind = 0.0f);
+    // `fastest`: metres a second, 0: as usual. `beside`: a pet is never lost, so far behind
+    // it is put beside him, wherever he is and however he got there; 0: it can be lost.
+    void	follow(CreatureObject* npc, uint64 playerId, uint64 arriveAt, float behind = 0.0f, float fastest = 0.0f, float beside = 0.0f);
     // It waits where it is until it is told to come on.
     void	stay(uint64 npcId, bool stays);
     void	stop(uint64 npcId);
@@ -81,6 +83,8 @@ private:
         uint64	leader = 0;
         uint64	arriveAt = 0;
         float	behind = 0.0f;
+        float	fastest = 0.0f;
+        float	beside = 0.0f;
         bool	stays = false;
         bool	lost = false;		// the leader was too fast
         uint64	awaySince = 0;		// he isn't in the zone, or has no connection
