@@ -84,7 +84,7 @@ internal sealed class Enclaves(Councils councils, Masters masters) : Script
     private void Terminal(Enclave house, string kind, (int Room, Vector3 At, float Facing) where, Func<Player, Task> used)
     {
         WorldObject terminal = Put($"object/tangible/terminal/shared_terminal_{house.Name}_enclave_{kind}.iff", ("terminal_name", $"terminal_{house.Name}_enclave_{kind}"),
-            new Place(house.Cell(where.Room), where.At) { Facing = where.Facing });
+            new Place(house.Cell(where.Room), where.At) { Facing = where.Facing }, "@ui_radial:item_use");
         OnUse(terminal, player => _ = Once(player, async () =>
         {
             if (Council.Of(player) != house.Side || !Here(player, house, where))
@@ -719,6 +719,9 @@ internal sealed class Enclaves(Councils councils, Masters masters) : Script
         mTicks = true;
         try
         {
+            // Those whose character has been deleted leave their place.
+            await Db.Query($"DELETE m FROM {Db.Table("council_members")} m LEFT JOIN {Db.Table("characters")} c ON (c.id = m.character_id AND c.archived = 0) WHERE c.id IS NULL");
+            await Db.Query($"DELETE p FROM {Db.Table("council_petitions")} p LEFT JOIN {Db.Table("council_members")} m ON (m.character_id = p.character_id AND m.side = p.side AND m.`rank` = p.`rank` - 1) WHERE m.character_id IS NULL");
             foreach (Enclave house in mHouses)
             {
                 List<Member> members = await Members(house.Side);

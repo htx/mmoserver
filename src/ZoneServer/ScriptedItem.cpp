@@ -221,6 +221,8 @@ ScriptedThing::ScriptedThing()
 {
     mTanGroup = TanGroup_None;
     mTanType = TanType_None;
+    // as a terminal's: without it the Publish 14 client shows its own menu and doesn't ask for this one
+    setTypeOptions(0x100);
 }
 
 ScriptedThing::~ScriptedThing()
