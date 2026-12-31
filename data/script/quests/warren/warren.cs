@@ -42,6 +42,7 @@ internal sealed class TheWarren : Script
         On("cell_entered", e => _ = Entered(new Player(e.Source), (ulong)e.Number("previous_cell")), Room(1));
         Start(new Escapee());
         Start(new Inmates(machines));
+        Start(new Stores());
         LiesThere(machines);
         Terminals();
     }

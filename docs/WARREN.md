@@ -38,6 +38,7 @@ Rooms by their numbers in the building (room n is cell 8575671 + n).
 | | |
 |---|---|
 | Corpses, chests, rods, terminals | never empty: everybody finds his own, one at a time |
+| The lockers in 26, the crates in 32, the drum in 63 | 30 minutes; what is in them is for whoever opens them first: 40 to 160 credits and one thing (junk, a stim or a weapon; components or broken gadgets). Ours |
 | The turret, with another code | 30 minutes after it was switched off. An old disk is worth nothing then; the corpse has a new one |
 | Each lock of the lift | an hour |
 | The debris | 30 minutes, not while somebody is in the passage |
@@ -73,5 +74,4 @@ Crazed workers and scientists 10; escaped animals 9 to 18; droids 18; loyalists 
 
 ## Not here
 
-- Loot in the other containers (the lockers in 26, the crates in 32 and 63).
 - Nobody needs the encryption key and the Inquisitor's disk; they weren't needed in 2004 either.
