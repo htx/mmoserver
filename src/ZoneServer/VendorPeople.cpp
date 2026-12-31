@@ -564,7 +564,7 @@ void VendorManager::_askCategory(PlayerObject* player, Vendor* vendor)
     BStringVector rows;
     for (const auto& one : mMapCategories)
     {
-        rows.push_back(("@find_display:vendor_" + one.second).c_str());
+        rows.push_back(("@map_loc_cat_n:vendor_" + one.second).c_str());
     }
     mAbout[std::make_pair(player->getId(), SUI_Window_Vendor_Category)] = vendor->getId();
     gUIManager->createNewListBox(this, "vendorCategory", "@player_structure:vendor_mapcat_t", "@player_structure:vendor_mapcat_d", rows, player, SUI_Window_Vendor_Category, SUI_LB_OKCANCEL, vendor->getId(), 16.0f);

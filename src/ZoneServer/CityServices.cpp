@@ -72,7 +72,8 @@ namespace {
 const uint32 kShuttleAway = 60000;
 const uint32 kShuttleInPort = 275000;
 
-// The client's categories (datatables/player/planet_map_cat.iff); the names are also those of string/en/find_display.stf.
+// The client's categories (datatables/player/planet_map_cat.iff); the names are also those of string/en/find_display.stf, but for
+// the theater and most kinds of vendors: those are only in the map's own, map_loc_cat_n.stf.
 struct MapCategory
 {
     const char* name;
@@ -87,6 +88,13 @@ const std::vector<MapCategory>& mapCategories()
         {"vendor_housing", 29, 36}, {"vendor_resources", 29, 37}, {"vendor_tools", 29, 38}, {"vendor_weapons", 29, 39}, {"vendor_junk", 29, 40}, {"terminal", 41, 0}, {"terminal_bank", 41, 42},
         {"terminal_bazaar", 41, 43}, {"terminal_mission", 41, 44}, {"theater", 51, 0}, {"vendor_pets", 29, 52}, {"vendor_medical", 29, 53}, {"museum", 56, 0}, {"salon", 57, 0}};
     return categories;
+}
+
+std::string textOf(const MapCategory& category)
+{
+    const std::string name = category.name;
+    const bool ofTheMap = name == "theater" || (name.compare(0, 7, "vendor_") == 0 && name != "vendor_junk");
+    return (ofTheMap ? "@map_loc_cat_n:" : "@find_display:") + name;
 }
 
 template <typename T>
@@ -530,7 +538,7 @@ void PlayerCityManager::find(PlayerObject* player, const std::string& typed)
     std::vector<std::string> rows;
     for (const MapCategory& category : mapCategories())
     {
-        rows.push_back(std::string("@find_display:") + category.name);
+        rows.push_back(textOf(category));
         talk.rows.push_back(1);
         talk.keys.push_back(category.name);
     }
@@ -574,7 +582,7 @@ void PlayerCityManager::_findPlace(PlayerObject* player, const std::string& name
                 at = glm::vec3(x, 0, z);
             }
         }
-        const std::string kind = std::string("@find_display:") + wanted.name;
+        const std::string kind = textOf(wanted);
         if (nearest < 0)
         {
             _say(player, "base_player:prose_find_unfound", "", kind);
