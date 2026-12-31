@@ -1,7 +1,7 @@
 # Jedi
 
 After the Village (`docs/VILLAGE.md`): the trials of a padawan, the disciplines, the Force and the lightsabers, as they were between Publish 10 and 14
-(late 2004 to spring 2005). The knight, visibility and players who hunt Jedi are not here yet ("Where the knight begins").
+(late 2004 to spring 2005); and after them who sees and hunts them, the trials of a knight, the enclaves and their ranks.
 
 ## Sources
 
@@ -15,6 +15,9 @@ After the Village (`docs/VILLAGE.md`): the trials of a padawan, the disciplines,
 | swganh wiki | each power and special move, crystals, the trials' windows, update notes |
 | Update notes, 29 June 2004 to 2 October 2004 | what Publishes 9 and 10 and the days after them changed |
 | Reports of players, December 2004 to March 2005 | experience for a kill |
+| Client: `force_rank`, `pvp_rating`, `mission/mission_bounty_jedi`, the enclaves' rooms and furniture | votes, challenges, seats, texts |
+| swganh wiki, "Player Bounties", "Knight trials"; the game's help on visibility, April 2005 | hunters, windows, what makes visible |
+| "Fixing the FRS", February 2005 | rank experience, what the ranks' modifiers were taken for |
 
 Where they disagree or are silent it says so below: **reconstructed** means put together from hints, **ours** that nothing was found.
 
@@ -173,12 +176,129 @@ account's own number, and one more while one of its characters there is a padawa
 account's row locked, so that two requests at once don't make two; before, nothing on the server counted. Whoever deletes his Jedi keeps his characters but can't make
 another. 0 in the account means as many as he wants. The client of Publish 14 needs nothing: it gets the number at login and offers "create" while there is room.
 
-## Where the knight begins
+## Seen as a Jedi
 
-- The shrines: `Trials.Meditate` sends whoever is a padawan away with a piece of wisdom; the knight's trials go on there.
-- `became_padawan` is raised for scripts when somebody becomes one.
-- `force_title_jedi_rank_03` and above, `force_rank_*`: nobody teaches them.
-- `force_used` is raised for every power, with its name: what visibility would count. So far nobody listens.
+Whoever shows that he is a Jedi becomes visible, and from a certain point on he stands at the bounty hunters' terminals.
+
+- **What does it** (update notes, 2 October 2004; the game's help of April 2005): to equip a lightsaber, to begin a fight with one, to use a power that costs Force. Not a robe,
+  and not a lightsaber that is only held: nobody of the time knew, and the help names these three.
+- **Who counts:** every player and every NPC that isn't an animal, within 32 m, also those of his own group. Whoever is of the other side of the civil war counts fully, his own side
+  a quarter, everybody else half; to a Jedi of no side all are the latter.
+- **It fades** to nothing within three weeks (notes, 21 September 2004), and at once when a bounty hunter with a mission on him kills him; no other death does it.
+
+**Ours:** nobody has written numbers down, only "a little at a time in front of a few", "in front of a lot of people (like in a starport) and you will almost immediately appear".
+Here it goes up to 1,000; a lightsaber equipped or a fight begun is 10, a power 2, each times whoever sees it, and from 250 on he is at the terminals. They are settings.
+
+In the server: `VisibilityManager`, `common/VisibilityRules.h`, table `jedi_visibility`; the event `jedi_seen` tells scripts of each.
+
+## Hunted
+
+A Jedi is a mark like the others of a "hard" bounty (`docs/BOUNTY_HUNTER.md`), with an informant of the third tier and the same droids. The difference is who he is.
+
+- **At the terminals** he stands with his name, as often as he is visible ("proportional to visibility", a player's guess), while he is in the game (ours). Only hunters who have
+  Investigation III see him (a player's list of February 2005; `jedi_boxes`, 5 would be masters only), and never himself, nor those of his account.
+- **Five hunters** can be after him at once.
+- **The pay** is 1,000 for each skill point he has in the disciplines and the branches of the Force, 25,000 at least and 250,000 at most (Publish 10.3). A Jedi of the ranks is worth 50,000
+  at least; that each rank adds 50,000 is reconstructed from "the cap payout appears to be over 750,000". For three days after a hunter has killed him he is worth the least.
+- **The droids** know his place to within 20 seconds ("less than 30 seconds out of date", 14 July 2004). When he isn't in the game: "Your target is not online."
+- **Who may attack whom:** the hunter him, from the mission on. He the hunter as soon as the hunter has attacked, and then for five minutes after the last blow (ours). **Nobody else:** no
+  group, no guild, no side is drawn into it. The sources tell of groups that were, as of a bug.
+- **While they fight** nobody else can heal either of them or help in another way (wiki).
+- **He dies by the hunter's hand:** the hunter has his pay and the experience; the Jedi loses twice the pay as experience, 50,000 to 500,000, besides what cloning costs him; his visibility
+  is gone, and the missions of the others have failed.
+- **The hunter dies by his:** the hunter's mission has failed; all others go on (wiki; a guide of January 2005 has it that all fail). Only a death blow counts.
+- Neither counts in a duel. If somebody else kills one of the two, nothing changes.
+- **Logging off** ends nothing: the mission waits, for as long as he is known. When he isn't at the terminals any more, it still goes on.
+
+In the server: `BountyManager`, with `character_bounties.target_player`; `Feuds` says which two players may fight besides duel, civil war and guilds.
+
+## The trials of a knight
+
+Who has two complete branches in the disciplines, and at least 230 skill points in them and the branches of the Force (guide, January 2005; the 20 left are for whatever he wants),
+hears of the councils: a window with the planet of a shrine. There, at one certain shrine, he kneels, meditates and says that he wants to. Fourteen trials follow, in this order; for each
+next one he has to go to a shrine on another planet. At any shrine he hears what to do, and how many he has.
+
+| | Whom | Where they are here |
+|---|---|---|
+| 1 | 19 Tusken Raiders | Tatooine: Fort Tusken and their camps; only those called "Tusken Raider" |
+| 2 | 8 ancient bull rancors | Dathomir, lairs |
+| 3 | 8 stintaril prowlers | Yavin IV, lairs (new) |
+| 4 | 3 blurrg raptors | Endor, lairs (new) |
+| 5 | 3 enraged kimogilas | Lok, lairs |
+| 6 | 2 peko peko albatrosses | Naboo, lairs (new) |
+| 7 | 2 graul marauders | Dantooine, lairs (new) |
+| | **the choice:** light or dark | at the shrine; he has to belong to its side, or to none, and needs to have joined it to go on |
+| 8 | 47 Stormtrooper Commandos, or Rebel Commandos | their patrols near Bestine and the Emperor's Retreat; at the mining outpost of Yavin IV and the abandoned base of Dantooine |
+| 9 | 22 generals and marshals of the other side | near Bela Vistal, and near the lake retreat |
+| 10 | officers of a corvette | not asked here: there is no corvette to board |
+| 11 | an acklay | Yavin IV, the Geonosian laboratory |
+| 12 | a Nightsister elder | Dathomir, their stronghold |
+| 13 | Kiin'Dray | Dathomir, the Nightspider cave |
+| 14 | a giant canyon krayt dragon | Tatooine, always the last |
+
+Whoever has hurt it when it dies has part in the kill (reconstructed). Who no longer meets the conditions is warned, and out when he completes a trial like that.
+
+**At the end** he is a Knight: the title (`force_title_jedi_rank_03`), the lowest rank of his council, its robe, and a waypoint to the enclave. From then on he belongs to the Special
+Forces of the Rebellion or the Empire, for as long as he is in the council: he can't become covert, go on leave or resign, and a cloning facility doesn't change it.
+
+## The enclaves
+
+Both are on Yavin IV and in the client's world: the light one at -5514 4912, the dark one at 5070 310.
+
+- **Who gets in:** its own members. "A strange force repels you and keeps you from entering", and pets go back into the datapad.
+- **The rooms:** in the light enclave there is one for each of the five tiers, and the client's furniture says so: 40, 27, 16, 11 seats and a throne, as many as there are places in the
+  ranks of each. Members of the tier and of higher ones may enter. In the dark one the chamber with its eleven chairs is the Council's; the four other rooms are everybody's (ours).
+- **Two terminals** stand in the auditorium and in the main room: for the votes, and for the challenges. A trainer of the council teaches the disciplines to every member (client:
+  `jedi_trainer_light`, `jedi_trainer_dark`); the sentinels at the dark enclave's door are the wiki's.
+
+## The ranks
+
+Eleven above the lowest, with places for a few: ranks 1 to 4 ten each, 5 to 7 nine, 8 and 9 eight, the Council eleven, its Leader one (client). Tiers: 1-4, 5-7, 8 and 9, the Council, its
+Leader.
+
+| Rank | Light, dark | Costs | A day | Robe, title |
+|---|---|---|---|---|
+| 0 | Rank Member | | 0 | the first |
+| 1-4 | Sentinel, Enforcer | 10,000 20,000 30,000 40,000 | 100 x rank | the second |
+| 5-7 | Consular, Templar | 60,000 80,000 100,000 | | the third |
+| 8, 9 | Arbiter, Oppressor | 150,000 200,000 | | the fourth |
+| 10 | The Council | 300,000 | | the fifth |
+| 11 | Council Leader | 500,000 | | |
+
+- **Rank experience** comes from killing members of the other council, and bounty hunters who have a mission on him. Not in a duel, and the same one counts again only when three days have passed
+  without another kill, or twenty others came after him. About 750 for two of the lowest rank, never more than 5,000 (February 2005); **ours:** 250 more for each rank of the dead, a tenth more or
+  less for each rank between the two, shared by damage. The dead one loses as much, also when somebody else has killed him.
+- **What a rank costs is gone** when he takes it (its costs all together were called what one needs for the top).
+- **Duty:** 100 x rank each day (after November 2004). Who falls below zero is demoted and stands at zero.
+- **Jedi Guardian and Jedi Master** are titles for the fifth and the eighth rank (the latter: guide; the former: ours). They stay, like the Knight's, whatever becomes of the rank.
+- **Leaving:** who gives up the lowest rank leaves the council, after a warning, and has to go through the trials again. While he is in it he can't give up what he needed for the trials.
+
+**What the ranks do** (skills: `force_control_*`, `_manipulation_*`, `_power_*`): "increases the strength of any healing or enhancement", "the efficiency of any Force ability", "the strength of
+any offensive Force attack". Players of 2005 took them for percent, and tested that little of it worked. **Ours:** power is that many percent more damage, control that many percent more healing
+and a longer life of what he does to himself, manipulation makes everything cheaper: cost / (1 + manipulation / 100).
+
+### Votes
+
+1. **A place is free:** it can be petitioned for at the voting terminal by who has the rank below and the experience. From the first petition on (ours) it is open for a day.
+2. **Voting,** a day: everybody in the tier that the place belongs to, but not who petitions. The votes of the rank itself count double. For the Leader the Council votes. Who has a vote and doesn't
+   use it loses 100 x rank experience (client: "you have missed a vote"; how much is ours).
+3. **Acceptance,** a day: whoever has the most votes, as many as there are places; ties are drawn. He accepts at the terminal. Without a free place he waits for the next one.
+
+In the dark council those who petition for the same rank can attack each other while it is voted on. Who is killed by a rival is out, and his votes go to the killer.
+
+**Demoting:** who is two tiers higher, and the Leader everybody, once a day, for 1,000 x the rank of the demoted (ours: how often, how much).
+
+### Challenges
+
+**Light: no confidence.** At least of the first rank one can call for a vote against somebody of the next rank, for 1,000 x that rank, once a week. All up to that rank vote for a day; with two thirds for
+it he is demoted by one.
+
+**Dark: the arena.** Everybody from the first rank on can challenge the next rank, if it has no free place and he has the experience. Each of its members can accept within the hour, at the terminal. Both are
+then taken into the arena, and it is to the death. Who dies, leaves, or isn't there when it is accepted has lost: the challenger takes the place and the other goes down one, or the challenger loses experience.
+Every 30 hours it is counted whether a rank has met half of its challenges; if not it loses a point, and at -8 all of the rank are demoted to the lowest. For the last six of the thirty hours the arena is closed (ours).
+
+In the server: `data/script/jedi/knights.cs`, `enclaves.cs`, `ranks.cs`, `rank_rules.cs`. All that has a term is done by the zone of Yavin IV, where the enclaves are; what somebody elsewhere, or offline,
+gains or loses lies in `force_rank_dues` until he is there ("this loss may not take effect until your next login").
 
 ## For tests
 
