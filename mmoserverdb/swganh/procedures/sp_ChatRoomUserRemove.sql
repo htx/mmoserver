@@ -42,18 +42,18 @@ DROP PROCEDURE IF EXISTS `sp_ChatRoomUserRemove`;
 DELIMITER $$
 
 /*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */ $$
-CREATE PROCEDURE `sp_ChatRoomUserRemove`(IN roomID BIGINT, charID CHAR) SQL SECURITY INVOKER
+CREATE PROCEDURE `sp_ChatRoomUserRemove`(IN characterID BIGINT, roomID BIGINT) SQL SECURITY INVOKER
 BEGIN
 
   ##
-  ## sp_ChatRoomUserRemove (roomID, charID)
+  ## sp_ChatRoomUserRemove (characterID, roomID)
   ##
   ## Removes a user from a chat room
   ##
   ## Returns nothing
   ##
 
-  DELETE FROM chat_char_channels WHERE channel_id = roomID AND character_id = charID;
+  DELETE FROM chat_char_channels WHERE channel_id = roomID AND character_id = characterID;
 
 END $$
 /*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$

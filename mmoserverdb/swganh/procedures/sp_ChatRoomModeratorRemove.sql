@@ -42,7 +42,7 @@ DROP PROCEDURE IF EXISTS `sp_ChatRoomModeratorRemove`;
 DELIMITER $$
 
 /*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */ $$
-CREATE PROCEDURE `sp_ChatRoomModeratorRemove`(IN roomID BIGINT, characterName CHAR) SQL SECURITY INVOKER
+CREATE PROCEDURE `sp_ChatRoomModeratorRemove`(IN roomID BIGINT, characterName CHAR(32)) SQL SECURITY INVOKER
 BEGIN
 
   ##
@@ -53,7 +53,7 @@ BEGIN
   ## Returns nothing
   ##
 
-  DELETE FROM chat_channels_moderators WHERE char_name = characterName AND channel_id = room_id;
+  DELETE FROM chat_channels_moderators WHERE char_name = characterName AND channel_id = roomID;
 
 END $$
 /*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$

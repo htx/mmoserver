@@ -2062,7 +2062,7 @@ void ChatManager::_processRemoveAvatarFromRoom(Message* message,DispatchClient* 
         }
     else
     {
-        mDatabase->executeProcedureAsync(NULL, NULL, "CALL %s.sp_ChatRoomUserRemove(%u, %" PRIu64 ");", mDatabase->galaxy(),  avatar->getPlayer()->getCharId(), channel->getId());
+        mDatabase->executeProcedureAsync(NULL, NULL, "CALL %s.sp_ChatRoomUserRemove(%" PRIu64 ", %u);", mDatabase->galaxy(),  avatar->getPlayer()->getCharId(), channel->getId());
         
         gChatMessageLib->sendChatOnLeaveRoom(client, avatar, channel, 0, errorCode);
     }
@@ -2160,7 +2160,7 @@ void ChatManager::_processBanAvatarFromRoom(Message* message,DispatchClient* cli
         ChatAvatarId* avatar = channel->findUser(playerName);
         if (avatar)
         {
-            mDatabase->executeProcedureAsync(NULL, NULL, "CALL %s.sp_ChatRoomUserRemove(%u, %" PRIu64 ");", mDatabase->galaxy(),  avatar->getPlayer()->getCharId(), channel->getId());
+            mDatabase->executeProcedureAsync(NULL, NULL, "CALL %s.sp_ChatRoomUserRemove(%" PRIu64 ", %u);", mDatabase->galaxy(),  avatar->getPlayer()->getCharId(), channel->getId());
 
             gChatMessageLib->sendChatOnLeaveRoom(client, avatar, channel, 0, errorCode);
             channel->removeUser(playerName);

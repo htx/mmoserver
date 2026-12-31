@@ -42,18 +42,18 @@ DROP PROCEDURE IF EXISTS `sp_ChatRoomUserUnInvite`;
 DELIMITER $$
 
 /*!50003 SET @TEMP_SQL_MODE=@@SQL_MODE, SQL_MODE='NO_AUTO_VALUE_ON_ZERO' */ $$
-CREATE PROCEDURE `sp_ChatRoomUserUnInvite`(IN roomID BIGINT, characterName CHAR) SQL SECURITY INVOKER
+CREATE PROCEDURE `sp_ChatRoomUserUnInvite`(IN roomID BIGINT, characterName CHAR(32)) SQL SECURITY INVOKER
 BEGIN
 
   ##
   ## sp_ChatRoomUserUnInvite (roomID, characterName)
   ##
-  ## Adds a Moderator to a created chatroom
+  ## Takes an invitation into a chatroom back
   ##
   ## Returns nothing
   ##
 
-  DELETE FROM chat_channels_invited WHERE char_name = characterName AND channel_id = room_id;
+  DELETE FROM chat_channels_invited WHERE char_name = characterName AND channel_id = roomID;
 
 END $$
 /*!50003 SET SESSION SQL_MODE=@TEMP_SQL_MODE */  $$
