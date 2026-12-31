@@ -139,7 +139,7 @@ internal sealed class Inmates(Machines machines) : Script
         }, TheWarren.Room(room));
         On("creature_died", e =>
         {
-            if (now != null && e.Number("is_player") != 0 && e.Source == now.Id)
+            if (now != null && wins != "" && e.Number("is_player") != 0 && e.Source == now.Id)
             {
                 now.Say("@theme_park/warren/warren:" + wins);
             }
