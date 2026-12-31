@@ -265,6 +265,7 @@ public:     // methods
     // Bounties: the rest of them is BountyManager's. A mission's waypoint, on whatever planet, saved; and the mark is dead.
     void	showWaypoint(PlayerObject* player, MissionObject* mission, const glm::vec3& position, uint32 planet);
     void	bountyDone(PlayerObject* player, MissionObject* mission);
+    void	bountyFailed(PlayerObject* player, MissionObject* mission);
 
     //Mission Generation Functions
     MissionObject* generateDestroyMission(MissionObject* mission, uint64 terminal);

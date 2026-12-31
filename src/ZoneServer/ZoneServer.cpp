@@ -32,6 +32,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "BountyManager.h"
 #include "SquadLeader.h"
 #include "ForceManager.h"
+#include "VisibilityManager.h"
 #include "DroidManager.h"
 #include "PilotDroids.h"
 
@@ -328,6 +329,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     ConsentManager::Init(mDatabase);
     SquadLeader::Init(mDatabase);
     ForceManager::Init(mDatabase);
+    VisibilityManager::Init(mDatabase);
     SmugglerManager::Init(mDatabase);
     BountyManager::Init(mDatabase);
     BioEngineer::Init(mDatabase);

@@ -72,6 +72,20 @@ public:
     // --- the mission's life
     void	accepted(PlayerObject* player, MissionObject* mission);
     void	restored(PlayerObject* player, MissionObject* mission);
+    // --- a Jedi as the mark (docs/JEDI.md, "Hunted")
+    // A new list at a terminal: which Jedi are on it this time.
+    void	lists(PlayerObject* player);
+    // One of them for this offer; false: it is an ordinary one.
+    bool	offerJedi(PlayerObject* player, MissionObject* mission);
+    // This one is after that one.
+    bool	hunts(const PlayerObject* hunter, const PlayerObject* jedi) const;
+    // The one attacks the other: whoever is attacked by his hunter may do the same.
+    void	struck(PlayerObject* attacker, PlayerObject* defender);
+    // He fights with his hunter, or with his mark: nobody else may help him.
+    bool	isLocked(PlayerObject* player) const;
+    // A player is dead. killer: NULL if it was no player, or in a duel.
+    void	killed(PlayerObject* victim, PlayerObject* killer);
+
     // Done, failed or given up.
     void	ended(uint64 playerId);
     // He is gone from this zone. It goes on elsewhere, or when he is back.
@@ -105,7 +119,8 @@ private:
         bool		moves = false;
         std::string	model;
         uint64		templateId = 0;
-        uint64		targetPlayer = 0;	// 0: an NPC. Players as marks: not yet
+        uint64		targetPlayer = 0;	// 0: an NPC
+        int64		takenAt = 0;
         bool		signature = false;	// he has been to an informant
 
         uint32			planet = 0;
@@ -161,6 +176,9 @@ private:
     void	_goProbe(PlayerObject* player, Bounty& bounty, int64 now);
     void	_goSeeker(PlayerObject* player, Bounty& bounty, int64 now);
     void	_goMark(PlayerObject* player, Bounty& bounty, int64 now);
+    // The Jedi he is after: where he is now, or that it is over. False: it is.
+    bool	_goJedi(PlayerObject* player, Bounty& bounty);
+    void	_fails(PlayerObject* hunter);
     void	_goBody(PlayerObject* player, Bounty& bounty, AttackableCreature* body, int64 now);
 
     bool	_useProbe(PlayerObject* player, Bounty& bounty, Item* item);
@@ -174,6 +192,8 @@ private:
     // Now it hides, somewhere near.
     void	_hide(PlayerObject* player, Bounty& bounty, int64 now) const;
     glm::vec3	_where(const Bounty& bounty, int64 now) const;
+    // A Jedi that isn't in the game.
+    bool	_offline(const Bounty& bounty) const;
     // Where one can stand, at most so far from there; false: there is no such place.
     bool	_spotNear(const glm::vec3& around, float least, float most, glm::vec3* spot) const;
     void	_showWaypoint(PlayerObject* player, Bounty& bounty, int64 now) const;
@@ -196,6 +216,8 @@ private:
     std::map<uint32, std::vector<glm::vec3> >	mPlaces;	// by planet: where marks are found
     std::map<uint32, std::vector<glm::vec3> >	mTowns;		// and where they run to
     std::map<uint64, Bounty>	mBounties;		// by hunter
+    std::map<uint64, std::vector<uint64> >	mListed;	// by hunter: the Jedi of the list he looks at that have no offer yet
+    std::map<uint64, uint64>	mOffered;		// by the offer's id: the Jedi it is for
     std::map<uint64, Coming>	mComing;		// by the new object's id
     std::map<uint64, int64>		mRises;			// seekers that take off then
     std::map<uint64, int64>		mGoes;			// seekers and probes on their way up: when they are gone

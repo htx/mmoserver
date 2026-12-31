@@ -36,6 +36,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 #include "SkillManager.h"
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
+#include "VisibilityManager.h"
 #include "Weapon.h"
 #include "WorldManager.h"
 
@@ -204,6 +205,8 @@ void ForceManager::refresh(PlayerObject* player)
             gMessageLib->sendUpdateJediState(player);
         }
     }
+
+    gVisibilityManager->arrives(player);
 
     Ham* ham = player->getHam();
     const int32 most = std::max(player->getSkillModValue(SMod_jedi_force_power_max), 0);
@@ -531,7 +534,12 @@ void ForceManager::use(PlayerObject* jedi, uint64 targetId, const ObjectControll
         gMessageLib->sendPlayClientEffectObjectMessage(power.effect, "", jedi);
     }
     *delay = power.delay;
-    // For whoever keeps count of the Jedi that show themselves.
+    // What costs nothing isn't seen ("any Jedi-related skills that consume Force power").
+    if (costs > 0)
+    {
+        gVisibilityManager->seen(jedi, VisibilityManager::Power);
+    }
+    // For whoever has something to do with it.
     gScriptEngine->raiseEvent(ScriptEvent("force_used", jedi->getId(), targetId).set("power", power.command));
 }
 

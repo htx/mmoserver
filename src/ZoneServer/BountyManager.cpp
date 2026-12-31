@@ -46,11 +46,15 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "SkillManager.h"
 #include "StructureManager.h"
+#include "Feuds.h"
+#include "VisibilityManager.h"
 #include "WorldManager.h"
+#include "Common/ForceRules.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/EachRow.h"
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "Utils/rand.h"
 
 using ::common::OutOfBand;
@@ -61,6 +65,7 @@ namespace
 {
 const char* const kTexts = "mission/mission_generic";
 const char* const kInformantTexts = "mission/mission_bounty_informant";
+const char* const kJediTexts = "mission/mission_bounty_jedi";
 const char* const kNovice = "combat_bountyhunter_novice";
 const char* const kMaster = "combat_bountyhunter_master";
 const char* const kInvestigation[] = { "combat_bountyhunter_investigation_01", "combat_bountyhunter_investigation_02", "combat_bountyhunter_investigation_03",
@@ -255,6 +260,169 @@ const common::BountyLevel* BountyManager::offer(PlayerObject* player, MissionObj
     return row;
 }
 
+//=============================================================================
+//
+// Jedi as marks (docs/JEDI.md, "Hunted").
+//
+
+void BountyManager::lists(PlayerObject* player)
+{
+    std::vector<uint64>& listed = mListed[player->getId()];
+    listed.clear();
+    if (_boxes(player) < mRules["jedi_boxes"])
+    {
+        return;
+    }
+    for (const auto& entry : gVisibilityManager->marks())
+    {
+        const JediMark& jedi = entry.second;
+        // Somebody with several characters isn't to hunt himself.
+        if (jedi.online && jedi.id != player->getId() && jedi.account != player->getAccountId() && jedi.hunters < mRules["jedi_hunters"]
+            && chance() < common::ListedChance(gVisibilityManager->rules(), jedi.visibility))
+        {
+            listed.insert(listed.begin() + dice() % (listed.size() + 1), jedi.id);
+        }
+    }
+    listed.resize(std::min<size_t>(listed.size(), static_cast<size_t>(mRules["jedi_offers"])));
+}
+
+bool BountyManager::offerJedi(PlayerObject* player, MissionObject* mission)
+{
+    mOffered.erase(mission->getId());
+    std::vector<uint64>& listed = mListed[player->getId()];
+    const JediMark* jedi = listed.empty() ? NULL : gVisibilityManager->mark(listed.back());
+    if (!listed.empty())
+    {
+        listed.pop_back();
+    }
+    if (!jedi)
+    {
+        return false;
+    }
+    mOffered[mission->getId()] = jedi->id;
+    mission->setDifficulty(std::max(jedi->points / 3, 1));
+    mission->setReward(common::JediWorth(jedi->points, jedi->rank, now() - jedi->huntedAt < common::kWorthLittle));
+    mission->setTarget(jedi->name.c_str());
+    mission->setTargetModel(BString(jedi->model.c_str()).getCrc());
+    return true;
+}
+
+bool BountyManager::hunts(const PlayerObject* hunter, const PlayerObject* jedi) const
+{
+    const auto bounty = mBounties.find(hunter->getId());
+    return bounty != mBounties.end() && bounty->second.targetPlayer && bounty->second.targetPlayer == jedi->getId();
+}
+
+// "Once the BH attacks the Jedi the BH TEF will be shared, allowing the Jedi to attack the BH back" (swganh wiki, Player Bounties).
+void BountyManager::struck(PlayerObject* attacker, PlayerObject* defender)
+{
+    if (hunts(attacker, defender))
+    {
+        gFeuds->allow(defender->getId(), attacker->getId(), static_cast<uint32>(mRules["jedi_strikes_back"]));
+    }
+    else if (hunts(defender, attacker) && gFeuds->may(attacker->getId(), defender->getId()))
+    {
+        gFeuds->allow(attacker->getId(), defender->getId(), static_cast<uint32>(mRules["jedi_strikes_back"]));
+    }
+}
+
+bool BountyManager::isLocked(PlayerObject* player) const
+{
+    if (!player->states.checkState(CreatureState_Combat) && !player->isIncapacitated())
+    {
+        return false;
+    }
+    for (uint64 id : *player->getDefenders())
+    {
+        const PlayerObject* other = playerOf(id);
+        if (other && (hunts(player, other) || hunts(other, player)))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void BountyManager::_fails(PlayerObject* hunter)
+{
+    if (MissionObject* mission = bountyOf(hunter))
+    {
+        const uint64 jedi = mBounties[hunter->getId()].targetPlayer;
+        LOG(INFO) << "Bounty: " << hunter->getId() << " has failed with the Jedi " << jedi;
+        gMissionManager->bountyFailed(hunter, mission);
+        gFeuds->end(hunter->getId(), jedi);
+        Feuds::show(hunter->getId(), jedi);
+    }
+}
+
+void BountyManager::killed(PlayerObject* victim, PlayerObject* killer)
+{
+    if (!killer)
+    {
+        return;
+    }
+    if (hunts(victim, killer))
+    {
+        // "If the Jedi kills the BH, then only that BH will fail the mission."
+        gScriptEngine->raiseEvent(ScriptEvent("hunter_beaten", victim->getId(), killer->getId()).set("master", knows(victim, kMaster) ? 1.0 : 0.0));
+        _fails(victim);
+        return;
+    }
+    if (!hunts(killer, victim))
+    {
+        return;
+    }
+    MissionObject* mission = bountyOf(killer);
+    if (!mission)
+    {
+        return;
+    }
+    const JediMark* mark = gVisibilityManager->mark(victim->getId());
+    const int32 worth = mark ? common::JediWorth(mark->points, -1, now() - mark->huntedAt < common::kWorthLittle) : 25000;
+    const int32 loss = common::HuntedLoss(worth);
+    const int experience = common::BountyExperience(mRules, mission->getReward());
+    LOG(INFO) << "Bounty: " << killer->getId() << " has the Jedi " << victim->getId() << ": " << mission->getReward() << " credits, " << experience << " experience; the Jedi loses " << loss;
+    gSkillManager->loseExperience(victim, XpType_jedi_general, loss, common::kDeepestDebt);
+    gMessageLib->SendSystemMessage(OutOfBand("base_player", "prose_revoke_xp", "", "", "", "", "exp_n", "jedi_general", loss), victim);
+    gVisibilityManager->hunted(victim);
+    gScriptEngine->raiseEvent(ScriptEvent("jedi_hunted", victim->getId(), killer->getId()));
+    gSkillManager->addExperience(XpType_bountyhunter, experience, killer);
+    gMissionManager->bountyDone(killer, mission);
+    gFeuds->end(killer->getId(), victim->getId());
+    Feuds::show(killer->getId(), victim->getId());
+    // "All other BHs with the mission should fail it": those here now, those elsewhere when their zone hears of it (_goJedi).
+}
+
+bool BountyManager::_goJedi(PlayerObject* player, Bounty& bounty)
+{
+    const JediMark* jedi = gVisibilityManager->mark(bounty.targetPlayer);
+    if (!jedi)
+    {
+        // Read at least twice since he took it: there is no such Jedi any more.
+        if (gVisibilityManager->knowsMarks() && now() - bounty.seenAt > 60)
+        {
+            _fails(player);
+            return false;
+        }
+        return true;
+    }
+    bounty.seenAt = now();
+    if (jedi->huntedAt >= bounty.takenAt)
+    {
+        _fails(player);
+        return false;
+    }
+    bounty.planet = jedi->planet;
+    bounty.place = glm::vec3(jedi->x, 0.0f, jedi->z);
+    if (PlayerObject* here = playerOf(bounty.targetPlayer))
+    {
+        bounty.planet = gWorldManager->getZoneId();
+        bounty.place = here->getWorldPosition();
+    }
+    bounty.hides = true;        // no way of its own to go: it is where he is
+    return true;
+}
+
 bool BountyManager::isBounty(const MissionObject* mission)
 {
     return mission && const_cast<MissionObject*>(mission)->getMissionType() == bountry;
@@ -309,6 +477,22 @@ void BountyManager::accepted(PlayerObject* player, MissionObject* mission)
     Bounty bounty;
     bounty.number = mission->getSaveNumber();
     bounty.missionId = mission->getId();
+    const auto offered = mOffered.find(mission->getId());
+    if (offered != mOffered.end())
+    {
+        const JediMark* jedi = gVisibilityManager->mark(offered->second);
+        bounty.targetPlayer = offered->second;
+        bounty.tier = 3;
+        bounty.model = jedi ? jedi->model : std::string();
+        bounty.takenAt = bounty.seenAt = now();
+        LOG(INFO) << "Bounty: " << player->getId() << " takes the Jedi " << bounty.targetPlayer << " for " << mission->getReward();
+        mOffered.erase(offered);
+        mBounties[player->getId()] = bounty;
+        _goJedi(player, mBounties[player->getId()]);
+        _save(player->getId(), bounty);
+        Feuds::show(player->getId(), bounty.targetPlayer);
+        return;
+    }
     // The offer may be older than his last box: its text says whose it is.
     const std::string file = mission->getTitleFile().getAnsi();
     bounty.tier = file.find("_hard") != std::string::npos ? 3 : file.find("_medium") != std::string::npos ? 2 : 1;
@@ -390,6 +574,11 @@ void BountyManager::_loaded(uint64 playerId, DatabaseResult* result)
     }
     if (!result || !result->getResultSet() || !result->getResultSet()->next())
     {
+        if (mission->getTitleFile().getAnsi() == std::string(kJediTexts))
+        {
+            gMissionManager->bountyFailed(player, mission);
+            return;
+        }
         LOG(WARNING) << "Bounty of player " << playerId << ": nothing is known about the mark, it starts anew";
         accepted(player, mission);
         return;
@@ -403,6 +592,8 @@ void BountyManager::_loaded(uint64 playerId, DatabaseResult* result)
     bounty.model = row.getString("model").c_str();
     bounty.templateId = row.getUInt64("npc_id");
     bounty.targetPlayer = row.getUInt64("target_player");
+    bounty.takenAt = row.getInt64("taken_at");
+    bounty.seenAt = now();
     bounty.signature = row.getInt("signature") != 0;
     bounty.planet = row.getUInt("planet_id");
     bounty.way.fromX = row.getDouble("from_x");
@@ -424,13 +615,17 @@ void BountyManager::_loaded(uint64 playerId, DatabaseResult* result)
     bounty.seekerFirst = row.getInt("seeker_first") != 0;
     bounty.seekerLeft = row.getInt("seeker_left");
     mBounties[playerId] = bounty;
+    if (bounty.targetPlayer)
+    {
+        Feuds::show(playerId, bounty.targetPlayer);
+    }
 }
 
 void BountyManager::_save(uint64 playerId, const Bounty& bounty) const
 {
     const std::vector<std::pair<std::string, std::string> > columns = {
         { "tier", std::to_string(bounty.tier) }, { "moves", std::to_string(bounty.moves) }, { "model", bounty.model }, { "npc_id", std::to_string(bounty.templateId) },
-        { "target_player", std::to_string(bounty.targetPlayer) }, { "signature", std::to_string(bounty.signature) }, { "planet_id", std::to_string(bounty.planet) },
+        { "target_player", std::to_string(bounty.targetPlayer) }, { "taken_at", std::to_string(bounty.takenAt) }, { "signature", std::to_string(bounty.signature) }, { "planet_id", std::to_string(bounty.planet) },
         { "from_x", std::to_string(bounty.way.fromX) }, { "from_z", std::to_string(bounty.way.fromZ) }, { "leaves", std::to_string(bounty.way.leaves) },
         { "turn_x", std::to_string(bounty.way.turnX) }, { "turn_z", std::to_string(bounty.way.turnZ) }, { "goal_x", std::to_string(bounty.way.goalX) },
         { "goal_z", std::to_string(bounty.way.goalZ) }, { "gone", std::to_string(bounty.way.gone) }, { "found", std::to_string(bounty.found) },
@@ -456,15 +651,22 @@ void BountyManager::ended(uint64 playerId)
     const auto bounty = mBounties.find(playerId);
     if (bounty != mBounties.end())
     {
+        const uint64 jedi = bounty->second.targetPlayer;
         _removeProbe(bounty->second);
         _removeBody(bounty->second);
         mBounties.erase(bounty);
+        if (jedi)
+        {
+            // Given up in the middle of a fight, it goes on for the Jedi as long as it would have.
+            Feuds::show(playerId, jedi);
+        }
     }
     mDatabase->executeAsyncSql(std::string("DELETE FROM ") + mDatabase->galaxy() + ".character_bounties WHERE character_id = " + std::to_string(playerId));
 }
 
 void BountyManager::leaves(uint64 playerId)
 {
+    mListed.erase(playerId);
     const auto bounty = mBounties.find(playerId);
     if (bounty != mBounties.end())
     {
@@ -492,6 +694,12 @@ bool BountyManager::_spotNear(const glm::vec3& around, float least, float most, 
         }
     }
     return false;
+}
+
+bool BountyManager::_offline(const Bounty& bounty) const
+{
+    const JediMark* jedi = bounty.targetPlayer ? gVisibilityManager->mark(bounty.targetPlayer) : NULL;
+    return bounty.targetPlayer && (!jedi || !jedi->online);
 }
 
 glm::vec3 BountyManager::_where(const Bounty& bounty, int64 now) const
@@ -813,6 +1021,13 @@ void BountyManager::_goProbe(PlayerObject* player, Bounty& bounty, int64 now)
     }
     else
     {
+        if (bounty.targetPlayer && (_offline(bounty) || bounty.planet > 9))
+        {
+            // Out in space, or not in the game.
+            tell(player, _offline(bounty) ? "jedi_not_online" : "target_located_dungeon1");
+            _save(player->getId(), bounty);
+            return;
+        }
         const std::string planet = gWorldManager->getPlanetNameById(static_cast<uint8>(bounty.planet));
         tell(player, "target_located_" + planet);
         bounty.found = true;
@@ -829,6 +1044,11 @@ bool BountyManager::_useSeeker(PlayerObject* player, Bounty& bounty, Item* item,
     if (bounty.seekerDue)
     {
         tell(player, "bounty_already_tracking");
+        return false;
+    }
+    if (_offline(bounty))
+    {
+        tell(player, "jedi_not_online");
         return false;
     }
     if (bounty.planet != gWorldManager->getZoneId())
@@ -869,6 +1089,10 @@ void BountyManager::_goSeeker(PlayerObject* player, Bounty& bounty, int64 now)
     if (bounty.seekerLost)
     {
         tell(player, "target_not_found_" + std::to_string(dice() % 6 + 1));
+    }
+    else if (_offline(bounty))
+    {
+        tell(player, "jedi_not_online");
     }
     else if (bounty.planet != gWorldManager->getZoneId())
     {
@@ -949,6 +1173,16 @@ bool BountyManager::_process(uint64, void*)
 
 void BountyManager::_go(PlayerObject* player, Bounty& bounty, int64 now)
 {
+    if (bounty.targetPlayer)
+    {
+        if (_goJedi(player, bounty))
+        {
+            _goLaunch(player, bounty, now);
+            _goProbe(player, bounty, now);
+            _goSeeker(player, bounty, now);
+        }
+        return;
+    }
     // In the town it has found a ship: on another planet nobody knows where it is.
     if (!bounty.hides && bounty.way.gone && now >= bounty.way.gone)
     {

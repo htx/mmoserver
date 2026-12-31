@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CreatureObject.h"
 #include "BountyManager.h"
+#include "Faction.h"
 #include "MedicManager.h"
 #include "DroidManager.h"
 #include "Utils/logger.h"
@@ -1134,8 +1135,12 @@ void CreatureObject::die(uint64 killerId)
     }
 
     const NPCObject* npc = dynamic_cast<NPCObject*>(this);
+    PlayerObject* victim = dynamic_cast<PlayerObject*>(this);
+    PlayerObject* last = victim ? dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(killerId ? killerId : mLastHitBy)) : NULL;
     gScriptEngine->raiseEvent(ScriptEvent("creature_died", getId(), killerId)
-        .set("is_player", (dynamic_cast<PlayerObject*>(this) != NULL) ? 1.0 : 0.0)
+        .set("is_player", victim ? 1.0 : 0.0)
+        .set("shares", victim ? victim->whoHurtHim() : std::string())
+        .set("duel", last && areDueling(victim, last) ? 1.0 : 0.0)
         .set("by", npc ? npc->whoHitIt() : std::string())
         .set("template", npc ? static_cast<double>(npc->getTemplateId()) : 0.0));
 

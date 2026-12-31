@@ -31,6 +31,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <string>
 
 #include "Common/FactionRules.h"
+#include "BountyManager.h"
+#include "Feuds.h"
 #include "GuildManager.h"
 #include "CreatureEnums.h"
 #include "CreatureObject.h"
@@ -66,12 +68,15 @@ inline bool areGuildEnemies(CreatureObject* a, CreatureObject* b)
 }
 
 // Whether two players may fight: a duel both agreed to, the civil war
-// (both Special Forces, on opposing sides; docs/FACTIONS.md), or a war
-// of their guilds.
+// (both Special Forces, on opposing sides; docs/FACTIONS.md), a war
+// of their guilds, or something between the two of them alone (a hunter and
+// his Jedi, rivals of the dark council; docs/JEDI.md). The last is one way: a
+// may attack b.
 inline bool playersMayFight(PlayerObject* a, PlayerObject* b)
 {
     return a && b && a != b
-        && (areDueling(a, b) || areFactionEnemies(a, b) || areGuildEnemies(a, b));
+        && (areDueling(a, b) || areFactionEnemies(a, b) || areGuildEnemies(a, b)
+            || gBountyManager->hunts(a, b) || gFeuds->may(a->getId(), b->getId()));
 }
 
 // What a viewer sees of a creature's PvP status: its own flags, and an
@@ -101,7 +106,10 @@ inline uint32 pvpStatusSeenBy(CreatureObject* creature, CreatureObject* viewer)
     {
         return status;
     }
-    if (areFactionEnemies(creature, viewer) || areGuildEnemies(creature, viewer))
+    PlayerObject* player = dynamic_cast<PlayerObject*>(creature);
+    PlayerObject* watcher = player && player != viewer ? dynamic_cast<PlayerObject*>(viewer) : NULL;
+    if (areFactionEnemies(creature, viewer) || areGuildEnemies(creature, viewer)
+        || (watcher && (gBountyManager->hunts(watcher, player) || gFeuds->may(watcher->getId(), player->getId()))))
     {
         status |= CreaturePvPStatus_Attackable | CreaturePvPStatus_Aggressive | CreaturePvPStatus_Enemy;
     }

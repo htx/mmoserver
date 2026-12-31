@@ -523,6 +523,10 @@ void MissionManager::listRequest(PlayerObject* player, uint64 terminal_id,uint8 
     // A bounty hunters' terminal has nothing for others.
     const bool bounties = !strcmp(terminal_name, "terminal_mission_bounty");
     const bool mayHunt = bounties && gBountyManager->mayUseTerminal(player);
+    if (mayHunt)
+    {
+        gBountyManager->lists(player);
+    }
 
     // A smuggler has sliced a terminal: this list pays more, the next one doesn't.
     const int32 more = player->getBuffAmount(kSlicedPay);
@@ -1784,6 +1788,13 @@ void MissionManager::bountyDone(PlayerObject* player, MissionObject* mission)
     delete mission;
 }
 
+void MissionManager::bountyFailed(PlayerObject* player, MissionObject* mission)
+{
+    missionFailed(player, mission);
+    player->getDataPad()->removeMission(mission);
+    delete mission;
+}
+
 //======================================================================================================================
 
 void MissionManager::_saveMission(PlayerObject* player, MissionObject* mission)
@@ -2125,6 +2136,20 @@ MissionObject* MissionManager::generateDestroyMission(MissionObject* mission, ui
 
 MissionObject* MissionManager::generateBountyMission(MissionObject* mission, uint64 terminal)
 {
+    if (gBountyManager->offerJedi(mission->getOwner(), mission))
+    {
+        // One of the client's six for Jedi; two of them say who asks for it.
+        const int number = gRandom->getRand() % 6 + 1;
+        const std::string key = "m" + std::to_string(number);
+        mission->setMissionType(bountry);
+        mission->setNum(number);
+        mission->setTitleFile("mission/mission_bounty_jedi");
+        mission->setTitle((key + "t").c_str());
+        mission->setDetailFile("mission/mission_bounty_jedi");
+        mission->setDetail((key + "d").c_str());
+        mission->setCreator(number == 1 ? "Jake the Fixer" : "Anonymous");
+        return mission;
+    }
     const ::common::BountyLevel* level = gBountyManager->offer(mission->getOwner(), mission);
     Terminal_Type* type = level ? _terminalMissions(terminal) : NULL;
     Terminal_Mission_Link* link = NULL;

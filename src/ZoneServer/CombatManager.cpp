@@ -48,6 +48,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SkillManager.h"
 #include "SkillEnums.h"
 #include "ForceManager.h"
+#include "BountyManager.h"
+#include "VisibilityManager.h"
 #include "GroupManager.h"
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
@@ -300,6 +302,20 @@ BString CombatManager::getDefaultSpam(uint32 weaponGroup)
 
 //=============================================================================================================================
 //
+// "Initiating Combat with a Lightsaber equipped" (docs/JEDI.md, "Seen as a Jedi").
+//
+
+static void showsSaber(PlayerObject* player)
+{
+	Weapon* held = dynamic_cast<Weapon*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left));
+	if (held && held->getGroup() == WeaponGroup_Saber && !player->states.checkState(CreatureState_Combat))
+	{
+		gVisibilityManager->seen(player, VisibilityManager::Fight);
+	}
+}
+
+//======================================================================================================================
+//
 // verify combat state
 //
 
@@ -349,7 +365,9 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 				return(false);
 			}
 
+			gBountyManager->struck(playerAttacker, defenderPlayer);
 			gForceManager->disturb(attacker);
+			showsSaber(playerAttacker);
 			// put us in combat state	
 			gStateManager.setCurrentActionState(attacker, CreatureState_Combat);
             gStateManager.setCurrentActionState(attacker, CreatureState_CombatAttitudeNormal);
@@ -406,6 +424,7 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 			// if (!playerAttacker->states.checkState((CreatureState)(CreatureState_Combat + CreatureState_CombatAttitudeNormal)))
 			{
 				// playerAttacker->togglePvPStateOn((CreaturePvPStatus)(CreaturePvPStatus_Attackable + CreaturePvPStatus_Aggressive + CreaturePvPStatus_Enemy));
+				showsSaber(playerAttacker);
 				gMessageLib->sendUpdatePvpStatus(playerAttacker,playerAttacker, playerAttacker->getPvPStatus() | CreaturePvPStatus_Attackable);
 
 				// TEST STATE MANAGER!
@@ -1361,6 +1380,10 @@ void CombatManager::_damagePools(CreatureObject* defender, MainPools damage, uin
     if (NPCObject* npc = dynamic_cast<NPCObject*>(defender))
     {
         npc->creditDamage(playerId, xpType, damage);
+    }
+    else if (PlayerObject* player = dynamic_cast<PlayerObject*>(defender))
+    {
+        player->hurtBy(playerId, total);
     }
     if (object)
     {

@@ -206,7 +206,7 @@ A Jedi is a mark like the others of a "hard" bounty (`docs/BOUNTY_HUNTER.md`), w
 - **While they fight** nobody else can heal either of them or help in another way (wiki).
 - **He dies by the hunter's hand:** the hunter has his pay and the experience; the Jedi loses twice the pay as experience, 50,000 to 500,000, besides what cloning costs him; his visibility
   is gone, and the missions of the others have failed.
-- **The hunter dies by his:** the hunter's mission has failed; all others go on (wiki; a guide of January 2005 has it that all fail). Only a death blow counts.
+- **The hunter dies by his:** the hunter's mission has failed; all others go on (wiki; a guide of January 2005 has it that all fail). To bring somebody down isn't enough; a death counts, by a death blow or a third fall.
 - Neither counts in a duel. If somebody else kills one of the two, nothing changes.
 - **Logging off** ends nothing: the mission waits, for as long as he is known. When he isn't at the terminals any more, it still goes on.
 

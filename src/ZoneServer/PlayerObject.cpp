@@ -1799,9 +1799,42 @@ bool PlayerObject::revive(float part)
 
 //=============================================================================
 
+// How long ago somebody else's last blow may be for the earlier ones to count still.
+static const uint64 kSameFight = 5 * 60 * 1000;
+
+void PlayerObject::hurtBy(uint64 playerId, int32 damage)
+{
+    const uint64 time = Anh_Utils::Clock::getSingleton()->getLocalTime();
+    if (time > mHurtAt + kSameFight)
+    {
+        mHurtBy.clear();
+    }
+    if (playerId && playerId != getId() && damage > 0)
+    {
+        mHurtAt = time;
+        mHurtBy[playerId] += damage;
+    }
+}
+
+std::string PlayerObject::whoHurtHim() const
+{
+    std::string shares;
+    if (Anh_Utils::Clock::getSingleton()->getLocalTime() <= mHurtAt + kSameFight)
+    {
+        for (const auto& each : mHurtBy)
+        {
+            shares += (shares.empty() ? "" : " ") + std::to_string(each.first) + ":" + std::to_string(each.second);
+        }
+    }
+    return shares;
+}
+
+//=============================================================================
+
 void PlayerObject::killedBy(CreatureObject* killer)
 {
     PlayerObject* player = dynamic_cast<PlayerObject*>(killer);
+    gBountyManager->killed(this, player && player != this && !areDueling(this, player) ? player : NULL);
     mOwesForDeath = true;
     mDiedAt = Anh_Utils::Clock::getSingleton()->getLocalTime();
     mDeathCause = player && areDueling(this, player) ? DeathCause::Duel

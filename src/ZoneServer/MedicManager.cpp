@@ -276,7 +276,8 @@ CreatureObject* MedicManager::_patientOrPet(PlayerObject* medic, const HealingOr
 
 const char* MedicManager::_mayNotHelp(PlayerObject* medic, PlayerObject* patient)
 {
-    if (areDueling(medic, patient))
+    // A hunter and his Jedi in a fight: "outside parties (including group members) cannot perform healing or beneficial actions on either" (swganh wiki).
+    if (areDueling(medic, patient) || (medic != patient && gBountyManager->isLocked(patient)))
     {
         return "pvp_no_help";
     }

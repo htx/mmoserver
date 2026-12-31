@@ -451,6 +451,9 @@ class PlayerObject : public CreatureObject
         void				cloneAtNearestCloningFacility(void);
         // killer: null if it isn't there any more
         void				killedBy(CreatureObject* killer);
+        // Which players have hurt him in this fight, and how much: "id:damage id:damage".
+        void				hurtBy(uint64 playerId, int32 damage);
+        std::string			whoHurtHim() const;
         // What a clone costs (rules.Clone): wounds, battle fatigue and the condition of
         // what he has with him; once for each death. storedClone: at the facility that
         // has his clone data. The pools are full after it but for the wounds.
@@ -635,6 +638,8 @@ class PlayerObject : public CreatureObject
         bool				mOwesForDeath = false;
         uint64				mDiedAt = 0;
         DeathCause			mDeathCause{};
+        std::map<uint64, int32>	mHurtBy;
+        uint64				mHurtAt = 0;
         BStringVector		mWornOut;
         
         bool				mTrading;

@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/Inventory.h"
 #include "ZoneServer/Lightsaber.h"
+#include "ZoneServer/VisibilityManager.h"
 #include "ZoneServer/SkillManager.h"
 #include "ZoneServer/Object.h"
 #include "ZoneServer/Weapon.h"
@@ -291,6 +292,10 @@ bool EquipManager::EquipItem(Object* object)
         if(weapon && !gCombatManager->isCertified(owner, weapon))
         {
             gMessageLib->SendSystemMessage(::common::OutOfBand("combat_effects", "no_proficiency"), owner);
+        }
+        if(weapon && weapon->getGroup() == WeaponGroup_Saber)
+        {
+            gVisibilityManager->seen(owner, VisibilityManager::Saber);
         }
     }
 
