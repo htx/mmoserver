@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "UICloneSelectListBox.h"
 #include "UIInputBox.h"
 #include "UIListBox.h"
+#include "UIColorPicker.h"
 #include "UIScriptWindow.h"
 #include "UIMessageBox.h"
 #include "UIOfferTeachBox.h"
@@ -199,6 +200,11 @@ void UIManager::createNewMessageBox(UICallback* callback,const int8* eventStr,co
     UIMessageBox* messageBox =  new UIMessageBox(callback,mbId,windowType,eventStr,caption,text,playerObject,mbType,container);
 
     _openWindow(messageBox,playerObject);
+}
+
+void UIManager::createColorPicker(UICallback* callback, uint64 thing, const std::string& variable, int last, PlayerObject* player, ui_window_types windowType)
+{
+    _openWindow(new UIColorPicker(callback, _getFreeId(), windowType, thing, variable, last, player), player);
 }
 
 uint32 UIManager::createScriptWindow(UICallback* callback, const std::string& page, const std::string& commands, PlayerObject* player)

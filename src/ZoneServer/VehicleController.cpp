@@ -34,21 +34,19 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MountObject.h"
 #include "Heightmap.h"
 #include "WorldManager.h"
+
+#include "Common/OutOfBand.h"
+#include "Common/VehicleColors.h"
+#include "DatabaseManager/Database.h"
 #include "MessageLib/MessageLib.h"
 
 
-//very temp
-unsigned char Swoop_Customization[99] =	{ 0x61, 0x00, 0x02, 0x11, 0xC3, //customization data
-                                        0x9D, 0x28, 0xC3, 0xBF, 0x01, 0xC3, 0x9E, 0xC3, 0x8D, 0xC3, 0xBF, 0x01,
-                                        0xC3, 0xA2, 0x1E, 0xC3, 0xBF, 0x01, 0xC3, 0x9B, 0x1D, 0xC3, 0xBF, 0x01,
-                                        0xC3, 0x98, 0x2D, 0xC3,	0xBF, 0x01, 0xC3, 0x9A, 0x63, 0xC3, 0xBF, 0x01,
-                                        0xC3, 0x99, 0x05, 0xC3, 0xBF, 0x01, 0xC3, 0xA1, 0x19, 0xC3, 0xBF, 0x01,
-                                        0xC3, 0xA0, 0x14, 0xC3, 0xBF, 0x01, 0xC3, 0x9F, 0x05, 0xC3, 0xBF, 0x01,
-                                        0xC3, 0x9C, 0x46, 0xC3, 0xBF, 0x01, 0xC3, 0x95, 0x19, 0xC3, 0xBF, 0x01,
-                                        0x01, 0x04, 0xC3, 0x96, 0x67, 0xC3, 0xBF, 0x01, 0x22, 0x11, 0xC3, 0x97,
-                                        0xC3, 0x9B, 0xC3, 0xBF, 0x01, 0x02, 0x11, 0xC3, 0xBF, 0x03
-                                        };
-
+namespace {
+void tell(const PlayerObject* player, const char* key)
+{
+    gMessageLib->SendSystemMessage(::common::OutOfBand("pet/pet_menu", key), player);
+}
+}
 
 VehicleController::VehicleController()
     : IntangibleObject()
@@ -56,7 +54,10 @@ VehicleController::VehicleController()
     , body_(0)
     , flat_acceleration_(0)
     , hit_point_loss_(0)
-    , incline_acceleration_(0) {
+    , incline_acceleration_(0)
+    , frame_(-1)
+    , trim_(-1)
+    , paint_lasts_(0) {
 
     // Over-ride base settings.
     mType       = ObjType_Intangible;
@@ -121,9 +122,7 @@ void VehicleController::Arrive() {
 
     body_ = new MountObject();
 
-    BString cust;
-    cust.initRawBSTR((int8*)Swoop_Customization, BSTRType_ANSI);
-    body_->setCustomizationStr(cust.getAnsi());
+    body_->setCustomizationStr(::common::VehicleCustomization(frame_, trim_).c_str());
     body_->setCreoGroup(CreoGroup_Vehicle);
     body_->setTypeOptions(0x1080);
     body_->setMoodId(0);
@@ -186,6 +185,62 @@ void VehicleController::Arrive() {
 
     owner_->setMountCalled(true);
     setOut(true);
+    Fade();
+}
+
+//===============================================================================================
+//its paint
+
+void VehicleController::Paint(bool trim, int color) {
+    (trim ? trim_ : frame_) = color;
+    paint_lasts_ = ::common::kPaintLasts;
+    SavePaint();
+    if (body_) {
+        body_->setCustomizationStr(::common::VehicleCustomization(frame_, trim_).c_str());
+        gMessageLib->sendCustomizationUpdateCreo3(body_);
+    }
+}
+
+// Each call takes some of it. After the last one it still looks like that, until it is stored.
+void VehicleController::Fade() {
+    if (paint_lasts_ <= 0) {
+        return;
+    }
+    if (--paint_lasts_ <= 0) {
+        frame_ = trim_ = -1;
+        tell(owner_, "customization_gone_veh");
+    } else if (paint_lasts_ <= ::common::kPaintFadesFrom) {
+        tell(owner_, "customization_fading_veh");
+    }
+    SavePaint();
+}
+
+void VehicleController::SavePaint() {
+    Database* database = gWorldManager->getDatabase();
+    const std::string table = std::string(database->galaxy()) + ".vehicle_paint", id = std::to_string(getId());
+    // what he sees of it in his datapad
+    if (owner_ && owner_->isConnected()) {
+        sendAttributes(owner_);
+    }
+    if (paint_lasts_ <= 0) {
+        database->executeAsyncSql("DELETE FROM " + table + " WHERE vehicle_id = " + id);
+        return;
+    }
+    database->executeAsyncSql("INSERT INTO " + table + " (vehicle_id, frame_color, trim_color, lasts) VALUES (" + id + ", NULLIF(" + std::to_string(frame_) + ", -1), NULLIF("
+                              + std::to_string(trim_) + ", -1), " + std::to_string(paint_lasts_)
+                              + ") ON DUPLICATE KEY UPDATE frame_color = VALUES(frame_color), trim_color = VALUES(trim_color), lasts = VALUES(lasts)");
+}
+
+// "Customization Lifespan"
+void VehicleController::sendAttributes(PlayerObject* player) {
+    const bool shown = hasAttribute("customization_cnt");
+    if (paint_lasts_ > 0) {
+        const std::string left = std::to_string(paint_lasts_);
+        shown ? setAttribute("customization_cnt", left) : addAttribute("customization_cnt", left);
+    } else if (shown) {
+        removeAttribute("customization_cnt");
+    }
+    IntangibleObject::sendAttributes(player);
 }
 
 

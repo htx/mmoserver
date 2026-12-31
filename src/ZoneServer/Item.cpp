@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Item.h"
 #include "BountyManager.h"
 #include "DroidManager.h"
+#include "VehiclePaint.h"
 #include "PetManager.h"
 #include "LearnedSchematics.h"
 #include "ScriptedItem.h"
@@ -158,7 +159,8 @@ void Item::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
 
         case radId_itemUse:
         {
-            if (gPetManager->useMedicine(player, this, player->getTargetId()) || gDroidManager->useKit(player, this, player->getTargetId()))
+            if (gPetManager->useMedicine(player, this, player->getTargetId()) || gDroidManager->useKit(player, this, player->getTargetId())
+                    || gVehiclePaint.use(player, this, player->getTargetId()))
             {
                 return;
             }

@@ -80,7 +80,12 @@ float apart(const Object* a, const Object* b)
 }
 
 // One use less of it.
-void useUp(PlayerObject* player, Item* kit, const char* line)
+}
+
+//=============================================================================
+
+// One of what is left of it.
+void DroidManager::useUp(PlayerObject* player, Item* kit, const char* line)
 {
     const int32 left = numberOf(kit, line) - 1;
     if (left > 0)
@@ -91,9 +96,6 @@ void useUp(PlayerObject* player, Item* kit, const char* line)
     }
     gContainerManager->deleteObject(kit, gWorldManager->getObjectById(kit->getParentId()) ? gWorldManager->getObjectById(kit->getParentId()) : player->getInventory());
 }
-}
-
-//=============================================================================
 
 bool DroidManager::isKit(Item* item) const
 {
@@ -368,8 +370,8 @@ void DroidManager::_painted(PlayerObject* player, const Question& question, int3
         next.what = "color";
         next.list.push_back(static_cast<uint64>(element));
         mQuestions[player->getId()] = next;
-        gUIManager->createNewInputBox(this, "droid", element ? "@tool/customizer:opt_color_trim" : "@tool/customizer:opt_color_frame", ("Color: 0 to " + std::to_string(highest)).c_str(), BStringVector(), player,
-            SUI_IB_NODROPDOWN_OKCANCEL, SUI_Window_Droid, 2);
+        // the client's variables of a droid: DroidObject::wear
+        gUIManager->createColorPicker(this, droid->getId(), element ? "private/index_color_2" : "private/index_color_1", highest, player, SUI_Window_Droid);
         return;
     }
     const int color = atoi(typed.c_str());

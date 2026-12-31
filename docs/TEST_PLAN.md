@@ -183,6 +183,7 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | Stability | Early disconnect in the tutorial [1] (T10) | Idle in the tutorial, still connected and loaded |
 | Stability | Out-of-memory kill of the tutorial zone [10] | Reproduced with heaptrack: Loot all on the bandit's corpse; fixed, see T5 |
 | Travel | Tickets to "Nym's Stronghold" never created [5k]; boarding a cross-planet shuttle did nothing [5l] | Bought a Bestine Starport to Nym's Stronghold ticket and landed on Lok |
+| T90 | Paint for vehicles [330] | Call a speeder, target it, use a vehicle customization kit: frame, then again trim; examine it in the datapad; store and call it; with a second player with and without `/consent` | The window shows the palette and the speeder the colour at once; one charge gone for each; 200, then 199 calls; the colours stay after a relog |
 | Stability | Overnight run with a player (T11) | Character logged in on Lok overnight with tutorial, Tatooine and Lok zones under gdb: all seven servers running in the morning, the player still in Lok's saves, no crash, zone memory flat at its fresh size (tutorial 106 MB, Tatooine 274 MB, Lok 239 MB) |
 | Windows | Native build | Windows 11, Visual Studio 2022 (MSVC 14.44): `build_server.ps1 -Test` built everything with vcpkg, 134/134 tests pass |
 | Windows | Servers on Windows | All servers started with `server.ps1` against the database on the Linux VM; logged in and played in Bestine on Tatooine (after fixing the grid crash, KNOWN_ISSUES #11) |

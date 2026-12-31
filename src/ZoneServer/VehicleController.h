@@ -184,6 +184,10 @@ public:
     virtual void prepareCustomRadialMenu(CreatureObject* creature, uint8_t item_count);
     virtual void handleObjectMenuSelect(uint8_t message_type, Object* source_object);
     virtual void ResetRadialMenu() { mRadialMenu.reset(); }
+    virtual void sendAttributes(PlayerObject* player);
+
+    /// Paints its frame or its trim, as a customization kit does (VehiclePaint).
+    void Paint(bool trim, int color);
 
 private:
 
@@ -194,6 +198,14 @@ private:
     uint32_t hit_point_loss_; //amount of hitpoints lost during travel
     uint32_t incline_acceleration_;
     uint32_t type_id_;
+
+    // its colours (Common/VehicleColors.h; -1: as it comes), and how many calls they last
+    int32_t frame_;
+    int32_t trim_;
+    int32_t paint_lasts_;
+
+    void Fade();
+    void SavePaint();
 };
 
 

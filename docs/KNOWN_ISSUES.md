@@ -4460,6 +4460,12 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 330. Vehicles can be painted — new, to test in play
+
+`docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.
+
+Tested: unit tests (what the client gets of an unpainted vehicle is byte for byte what it was). See T90 for what to look at.
+
 ### 317. The Geonosian laboratory on Yavin IV — new, to test in play
 
 `docs/GEONOSIAN_LAB.md`. Migration 380. 44 rooms, nine doors with keypads, gas, electricity, shelves, some 95 inhabitants, those who tell of it and a miner who buys what comes from there; with it what crafters wanted: power cubes, cores, the

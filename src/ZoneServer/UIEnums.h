@@ -225,6 +225,7 @@ unsigned int
 
     // all of the droids' (DroidManager)
     SUI_Window_Droid,
+    SUI_Window_VehiclePaint,
 
     // all of the guilds' (GuildManager)
     SUI_Window_Guild,

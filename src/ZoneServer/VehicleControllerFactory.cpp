@@ -164,7 +164,9 @@ void VehicleControllerFactory::handleDatabaseJobComplete(void* ref,DatabaseResul
         aContainer->mObject = (Object*)(IntangibleObject*)vehicleController;
 
 
-        mDatabase->executeSqlAsync(this,aContainer,"SELECT vehicle_types_id, parent, vehicle_hitpoint_loss, vehicle_incline_acceleration, vehicle_flat_acceleration FROM %s.vehicles WHERE id = %" PRIu64 "",mDatabase->galaxy(),vehicleController->getId());
+        mDatabase->executeSqlAsync(this,aContainer,"SELECT v.vehicle_types_id, v.parent, v.vehicle_hitpoint_loss, v.vehicle_incline_acceleration, v.vehicle_flat_acceleration,"
+                                   " IFNULL(p.frame_color, -1), IFNULL(p.trim_color, -1), IFNULL(p.lasts, 0)"
+                                   " FROM %s.vehicles v LEFT JOIN %s.vehicle_paint p ON (p.vehicle_id = v.id) WHERE v.id = %" PRIu64 "",mDatabase->galaxy(),mDatabase->galaxy(),vehicleController->getId());
         
     }
     break;
@@ -249,12 +251,15 @@ void VehicleControllerFactory::_setupDatabindings()
     mVehicleItno_Binding->addField(DFT_bstring,offsetof(VehicleController,mName),64,4);
 
     //vehicles_types_id, parent, vehicle_hitpoint_loss,vehicle_incline_acceleration,vehicle_flat_acceleration
-    mVehicleCreo_Binding = mDatabase->createDataBinding(5);
+    mVehicleCreo_Binding = mDatabase->createDataBinding(8);
     mVehicleCreo_Binding->addField(DFT_uint32,offsetof(VehicleController,type_id_),4,0);
     mVehicleCreo_Binding->addField(DFT_uint64,offsetof(VehicleController,mParentId),8,1);
     mVehicleCreo_Binding->addField(DFT_uint32,offsetof(VehicleController,hit_point_loss_),4,2);
     mVehicleCreo_Binding->addField(DFT_uint32,offsetof(VehicleController,incline_acceleration_),4,3);
     mVehicleCreo_Binding->addField(DFT_uint32,offsetof(VehicleController,flat_acceleration_),4,4);
+    mVehicleCreo_Binding->addField(DFT_int32,offsetof(VehicleController,frame_),4,5);
+    mVehicleCreo_Binding->addField(DFT_int32,offsetof(VehicleController,trim_),4,6);
+    mVehicleCreo_Binding->addField(DFT_int32,offsetof(VehicleController,paint_lasts_),4,7);
 
 
 }

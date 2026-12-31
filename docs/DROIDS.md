@@ -78,7 +78,7 @@ Modules of a kind add up. Storage, data, armour and medical modules come in six 
 - **Damage kits** (everybody) and **wound kits** (Novice Droid Engineer), within 6 m, every 15 seconds: `/healdroiddamage`, `/healdroidwound` or "Use". Half for health,
   half for action, and what one doesn't need for the other. 140 mind (what healing costs; ours).
 - **A customization kit** paints the body or the trim. Its master's droid, or one of the group (the game asked for the master's consent; there is no `/consent` here yet).
-  Everybody has 16 colours, more with the skill mod "droid customization" (ours). They last for 2000 calls; from the fifth last one the droid says so.
+  The colour is picked in the client's own window (`UIColorPicker`). Everybody has 16 colours, more with the skill mod "droid customization" (ours). They last for 2000 calls; from the fifth last one the droid says so.
 
 ## Making them
 

@@ -114,6 +114,9 @@ public:
     bool			stimpackFor(PlayerObject* player, Medicine* pack);
     bool			equipTrap(PlayerObject* player, Scout* trap);
     bool			takesTraps(PlayerObject* player) const;
+    // One use of a kit is gone, with the last one the kit; line: the attribute that counts them.
+    static void				useUp(PlayerObject* player, Item* kit, const char* line);
+
     // Kits, packs and paint, used on a droid; true: it was one of those.
     bool			useKit(PlayerObject* player, Item* kit, uint64 targetId);
     bool			isKit(Item* item) const;
