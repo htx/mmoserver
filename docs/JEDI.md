@@ -215,7 +215,7 @@ In the server: `BountyManager`, with `character_bounties.target_player`; `Feuds`
 ## The trials of a knight
 
 Who has two complete branches in the disciplines, and at least 230 skill points in them and the branches of the Force (guide, January 2005; the 20 left are for whatever he wants),
-hears of the councils: a window with the planet of a shrine. There, at one certain shrine, he kneels, meditates and says that he wants to. Fourteen trials follow, in this order; for each
+hears of the councils: a window with the planet of a shrine. There, at one certain shrine, he kneels, meditates and says that he wants to. Thirteen trials follow, in this order; for each
 next one he has to go to a shrine on another planet. At any shrine he hears what to do, and how many he has.
 
 | | Whom | Where they are here |
@@ -227,16 +227,17 @@ next one he has to go to a shrine on another planet. At any shrine he hears what
 | 5 | 3 enraged kimogilas | Lok, lairs |
 | 6 | 2 peko peko albatrosses | Naboo, lairs (new) |
 | 7 | 2 graul marauders | Dantooine, lairs (new) |
-| | **the choice:** light or dark | at the shrine; he has to belong to its side, or to none, and needs to have joined it to go on |
-| 8 | 47 Stormtrooper Commandos, or Rebel Commandos | their patrols near Bestine and the Emperor's Retreat; at the mining outpost of Yavin IV and the abandoned base of Dantooine |
-| 9 | 22 generals and marshals of the other side | near Bela Vistal, and near the lake retreat |
-| 10 | officers of a corvette | not asked here: there is no corvette to board |
-| 11 | an acklay | Yavin IV, the Geonosian laboratory |
-| 12 | a Nightsister elder | Dathomir, their stronghold |
-| 13 | Kiin'Dray | Dathomir, the Nightspider cave |
-| 14 | a giant canyon krayt dragon | Tatooine, always the last |
+| | **the choice:** light or dark | at the shrine; not by a member of the other side of the civil war. Who belongs to none joins at the end (ours; the guide has him join here) |
+| 8 | 47 Stormtrooper Commandos, or Rebel Commandos | the hilltop bunker of Bestine and the hills of the Emperor's Retreat; the mining outpost of Yavin IV and the abandoned base of Dantooine |
+| 9 | 22 generals, high generals and surface marshals of the other side | the base near Bela Vistal and the Lake Retreat; the Rebel hideout in the west of Corellia (ours) |
+| | officers of a corvette | not asked here: there is no corvette to board. Nor for a Death Watch overlord and super battle droids, whom the client has texts for and the guide doesn't name |
+| 10 | an acklay | Yavin IV, the Geonosian laboratory |
+| 11 | a Nightsister elder | Dathomir, their stronghold |
+| 12 | Kiin'Dray | Dathomir, the Nightspider cave |
+| 13 | a giant canyon krayt dragon | Tatooine, always the last |
 
-Whoever has hurt it when it dies has part in the kill (reconstructed). Who no longer meets the conditions is warned, and out when he completes a trial like that.
+Those who stand somewhere are in the table `knight_foes`, with their number and how soon there are others (commandos 5 minutes, officers 15, the elder an hour: ours; the two in the caves two
+hours). Whoever has hurt one when it dies has part in the kill (reconstructed). Who no longer meets the conditions is warned, and out when he completes a trial like that.
 
 **At the end** he is a Knight: the title (`force_title_jedi_rank_03`), the lowest rank of his council, its robe, and a waypoint to the enclave. From then on he belongs to the Special
 Forces of the Rebellion or the Empire, for as long as he is in the council: he can't become covert, go on leave or resign, and a cloning facility doesn't change it.
@@ -248,8 +249,8 @@ Both are on Yavin IV and in the client's world: the light one at -5514 4912, the
 - **Who gets in:** its own members. "A strange force repels you and keeps you from entering", and pets go back into the datapad.
 - **The rooms:** in the light enclave there is one for each of the five tiers, and the client's furniture says so: 40, 27, 16, 11 seats and a throne, as many as there are places in the
   ranks of each. Members of the tier and of higher ones may enter. In the dark one the chamber with its eleven chairs is the Council's; the four other rooms are everybody's (ours).
-- **Two terminals** stand in the auditorium and in the main room: for the votes, and for the challenges. A trainer of the council teaches the disciplines to every member (client:
-  `jedi_trainer_light`, `jedi_trainer_dark`); the sentinels at the dark enclave's door are the wiki's.
+- **Two terminals** stand in the lobby and in the foyer: for the votes, and for the challenges. A trainer of the council teaches the disciplines to every member (client:
+  `jedi_trainer_light`, `jedi_trainer_dark`). Two sentinels guard each door, as strong as the wiki has them (over a million points): nobody of the other side gets by.
 
 ## The ranks
 
@@ -297,20 +298,26 @@ it he is demoted by one.
 then taken into the arena, and it is to the death. Who dies, leaves, or isn't there when it is accepted has lost: the challenger takes the place and the other goes down one, or the challenger loses experience.
 Every 30 hours it is counted whether a rank has met half of its challenges; if not it loses a point, and at -8 all of the rank are demoted to the lowest. For the last six of the thirty hours the arena is closed (ours).
 
-In the server: `data/script/jedi/knights.cs`, `enclaves.cs`, `ranks.cs`, `rank_rules.cs`. All that has a term is done by the zone of Yavin IV, where the enclaves are; what somebody elsewhere, or offline,
+In the server: `data/script/jedi/knights.cs`, `knight_rules.cs`, `councils.cs`, `enclaves.cs`, `rank_rules.cs`; migrations 375 (`tools/reference/knights_sql.py`) and 376 (`councils_sql.py`); all times
+and amounts are in `jedi_settings` (`council_*`, `knight_*`). All that has a term is done by the zone of Yavin IV, where the enclaves are; what somebody elsewhere, or offline,
 gains or loses lies in `force_rank_dues` until he is there ("this loss may not take effect until your next login").
 
 ## For tests
 
 - `UPDATE jedi_settings SET value = 60 WHERE name = 'holocron_seconds';`: another holocron after a minute.
+- Hunted: `UPDATE jedi_visibility SET value = 1000, value_at = UNIX_TIMESTAMP() WHERE character_id = ...` while he is logged off. The hunter needs another account.
+- Votes within minutes: `UPDATE jedi_settings SET value = 60 WHERE name IN ('council_petition_seconds', 'council_vote_seconds');` (read once a minute).
+- A knight without the trials: a row in `council_members` (side 1 or 2, `rank`), the skill `force_title_jedi_rank_03`, logged off; the ranks' skills, side and robe's terminal follow.
 - A Jedi without the Village: the skills `force_title_jedi_novice` and `_rank_01`, `_rank_02`, `jedistate` = 2 and `padawan_trials` as done, logged off. The mail, the robe
   and the message come only with the real end of the trials.
 - The next trial of the order: step (number x 100) of `padawan_trials` in `character_quests`, logged off.
-- `force_rules_unittest.cc`, `combat_rules_unittest.cc` and `village_unittest.cc` test the rules, `mmoserverdb/tests/jedi_test.py` the database.
+- `force_rules_unittest.cc`, `visibility_rules_unittest.cc`, `combat_rules_unittest.cc` and `village_unittest.cc` test the rules, `mmoserverdb/tests/jedi_test.py` and `council_test.py` the database.
 
 ## Not here
 
-- The knight, the council, visibility, bounties on Jedi, the enclaves and their shrines.
+- The corvette's trials, the shrines that the enclaves may have had, and what else the client has texts for but no source tells of: vendettas, banishing, the purge of the council.
+- `/showPvPRating`: the rating of players who fight each other has nothing to do with Jedi alone, and isn't there.
+- Rank experience for what a Force power has done while the target was somebody else's: it is shared by damage, whoever did it with what.
 - Crystals don't wear out in use, and a smuggler's slicing hasn't been tried on a lightsaber.
 - Experience of the group's bonus doesn't count for the Jedi's.
 - Lightsabers of the fifth generation (Publish 15 and later); their drafts stay closed.

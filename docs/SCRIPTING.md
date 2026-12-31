@@ -99,7 +99,7 @@ false (`IsDead` true), telling it does nothing.
 |---|---|
 | listen, wait | `On`, `WaitEvent`, `Raise` ([Events](#events)); `On(AnyEvent, ...)` |
 | the zone | `World`: players, weather, system messages, the time |
-| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, whether they have a skill, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into; whether he kneels (`IsKneeling`), a mail from the game (`Mail`), a Jedi's Force (`FillForce`, `PayForce`) |
+| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, whether they have a skill, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into; whether he kneels (`IsKneeling`), a mail from the game (`Mail`), a Jedi's Force (`FillForce`, `PayForce`); experience without a word (`ChangeExperience`), the points and number of his skills by their names (`SkillPointsIn`, `SkillsIn`), binding him to a side (`Bind`), a quarrel between two alone (`Feud`), his pets and droids away (`SendCompanionsAway`) |
 | quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
 | creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |
@@ -210,13 +210,18 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 |---|---|---|---|
 | `player_entered_zone` | player | 0 | `player_name`, `planet`, `players` (count in the zone) |
 | `player_left_zone` | player | 0 | `player_name`, `planet`, `players` |
-| `creature_died` | the creature or player that died | the killer, for a death blow; otherwise 0 | `is_player` (1 or 0); `by`: the ids of all players who hurt an NPC, with spaces; `template`: the kind of NPC (`non_persistent_npcs.id`) |
+| `creature_died` | the creature or player that died | the killer, for a death blow; otherwise 0 | `is_player` (1 or 0); `by`: the ids of all players who hurt an NPC, with spaces; `template`: the kind of NPC (`non_persistent_npcs.id`); of a player: `last`, the player who has hurt him last (also without a death blow), `shares`: "id:damage id:damage", and `duel` (1: it was one) |
 | `player_incapacitated` | player | who hit him last, or 0 | |
 | `creature_healed` | whom a medic has healed | the medic | |
 | `item_crafted` | player | the thing, still in the crafting tool | `type`: its item type |
 | `crystal_tuned` | player | the crystal | `color`: 0 to 30, -1 for one without; from `jedi/sabers.cs` (`docs/JEDI.md`) |
 | `force_used` | the Jedi | whom he has used it on, or 0 | `power`: the command, e.g. `forceLightningSingle1` |
 | `became_padawan` | player | 0 | he has passed the trials; from `jedi/trials.cs` |
+| `became_knight` | player | 0 | `side`: `light` or `dark`; from `jedi/knights.cs` |
+| `rank_given_up` | player | 0 | he wants to give up a rank of his council; `jedi/councils.cs` asks him |
+| `jedi_seen` | the Jedi | 0 | `action`: `saber` (equipped), `fight` (begun with one), `power`; `viewers`: how many have seen it, `visibility` after it |
+| `jedi_hunted` | the Jedi | his hunter | the hunter has killed him |
+| `hunter_beaten` | the hunter | the Jedi | and the other way; `master`: 1, the hunter is a master |
 | `resource_surveyed` | player | 0 | `kind` ("Rhodium Steel"), `resource` (its name), `here` (0 to 1): how much there is where he stands |
 | `conversation_started` | NPC | player | `conversation` (its id) |
 | `conversation_option_selected` | NPC | player | `option` (index chosen), `page` (page it was chosen on) |

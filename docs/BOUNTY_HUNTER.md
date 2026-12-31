@@ -1,7 +1,7 @@
 # Bounty hunters
 
 Bounties on NPCs: the terminals, the informants, the droids that search, and the marks. Since Dec 2026 (KNOWN_ISSUES #297 to #299). The moves are in docs/COMBAT.md ("The bounty hunter's
-moves"). Players as marks are **not** here yet ("Players as marks" below says where they fit in).
+moves"). Jedi as marks: "Players as marks" below, and `docs/JEDI.md`, "Hunted".
 
 Numbers are in the tables `bounty_settings` and `bounty_levels` (migration 358), each with its source; *reconstructed* ones are ours. Zones read them when they start.
 
@@ -77,8 +77,13 @@ gave 3,968 weapon experience; the other had 8,935, 9,920 and 9,767. Armed people
 
 ## Players as marks
 
-Not here: Jedi come last. What is ready for them: `character_bounties.target_player`, the client's texts (`mission_bounty_jedi`, "Your target is not online."), and one place each in `BountyManager` that says
-where a mark is (`_where`) and who may attack it (`mayAttack`).
+Jedi who have shown themselves too often stand on the same lists (migration 374; the rules and their sources: `docs/JEDI.md`, "Hunted"). `character_bounties.target_player` says whom the mission is on. What
+differs from an NPC:
+
+- **On the list** with his name, and the client's texts for Jedi (`mission_bounty_jedi`), for hunters with Investigation III, at most `jedi_offers` at once and `jedi_hunters` after each.
+- **Where he is** the zones write down every ten seconds (`jedi_visibility`); the droids tell that place. No way of his own is reckoned, and he hides nowhere.
+- **Only the two can fight each other.** In a group nobody else gets the right to it.
+- **It is over** when one of the two dies by the other, or somebody else has had him.
 
 ## Not there
 

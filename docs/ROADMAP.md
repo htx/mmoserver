@@ -151,7 +151,8 @@ and friends (#21).
    the hologrind as a setting, is there (`docs/VILLAGE.md`, Dec 2026).
    **The padawan trials**, the Jedi's skills, Force powers, lightsabers
    and the place for another character are there too (`docs/JEDI.md`).
-   Next: the knight, visibility and bounties on Jedi.
+   **Visibility and hunters of Jedi, the trials of a knight, the enclaves
+   and the ranks of the councils** as well (#310 to #313).
 
 Refactoring, scripts first (phase 3), comes in where a step needs it:
 content (step 8) waits on the script API.

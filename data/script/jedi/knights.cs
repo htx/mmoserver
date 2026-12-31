@@ -243,6 +243,21 @@ internal sealed class Knights(Councils councils) : Script
 
     private sealed record Post(ulong Kind, ulong Building, int Room, Vector3 At, float Spread, TimeSpan Again);
 
+    // Between the walls of a base there is no clear ground: somewhere to where one can walk from its middle, not all in one place.
+    private static Vector3 Near(Vector3 middle)
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            float angle = Random.Shared.NextSingle() * MathF.Tau, away = 3 + Random.Shared.NextSingle() * 12;
+            Vector3 at = middle + new Vector3(MathF.Sin(angle) * away, 0, MathF.Cos(angle) * away);
+            if (World.FreeWay(middle, at))
+            {
+                return at;
+            }
+        }
+        return middle;
+    }
+
     private async Task Stand()
     {
         List<(Post Post, TimeSpan When)> due = [];
@@ -271,7 +286,7 @@ internal sealed class Knights(Councils councils) : Script
                 Vector3 at = one.Post.At;
                 if (one.Post.Building == 0)
                 {
-                    at = World.ClearGround(at, 0, one.Post.Spread, true) ?? at;
+                    at = World.ClearGround(at, 0, one.Post.Spread, true) ?? Near(at);
                     at.Y = World.GroundHeight(at.X, at.Z);
                 }
                 if (await Spawn(one.Post.Kind, new Place(one.Post.Building == 0 ? 0 : one.Post.Building + (ulong)one.Post.Room, at) { Facing = Random.Shared.NextSingle() * MathF.Tau }) is { } npc)

@@ -43,6 +43,15 @@ cannot heal members of the opposing faction", *An Empire Divided*, p. 380;
 "no longer make[s] players vulnerable to PvP without declaring faction",
 so a covert or on-leave player can't be attacked by a player.
 
+Two players can have a reason of their own besides: a hunted Jedi and his
+hunter, rivals of the dark council (`Feuds`, `docs/JEDI.md`). It is
+between them alone and one way: who may attack whom is asked for each.
+
+**A Jedi's council binds its members** to its side as Special Forces: they
+can't become covert, go on leave or resign, and a cloning facility
+changes nothing (`FactionManager::isBound`; the client's
+`jedi_cant_go_covert`, `jedi_cant_resign`).
+
 What a player sees follows the same rules: an enemy of their side (an
 Imperial NPC to a covert Rebel, an overt Rebel to an overt Imperial) shows
 as attackable, aggressive, with a red name (`pvpStatusSeenBy`,

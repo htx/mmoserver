@@ -26,7 +26,7 @@ def trials(db):
     expect("the robe at the end, once", db.one("SELECT GROUP_CONCAT(r.step, ' ', t.object_string) FROM quest_rewards r JOIN quest_definitions d ON d.quest_id = r.quest_id"
            " JOIN item_types t ON t.id = r.item_type WHERE d.name = 'padawan_trials'"), "9000 object/tangible/wearables/robe/shared_robe_jedi_padawan.iff")
     expect("only a padawan wears it", db.one("SELECT f.attribute_value FROM item_family_attribute_defaults f JOIN attributes a ON a.id = f.attribute_id JOIN item_types t ON t.id = f.item_type_id"
-           " WHERE t.object_string LIKE '%%shared\\_robe\\_jedi\\_padawan.iff' AND a.name = 'skill_required'"), PADAWAN)
+           " WHERE t.object_string LIKE '%%shared\\_robe\\_jedi\\_padawan.iff' AND a.name = 'skill_required'"), "@skl_n:" + PADAWAN)
     mine = "conversation_id BETWEEN 2861 AND 2899"
     expect("twenty-four talks", db.one(f"SELECT COUNT(DISTINCT conversation_id) FROM conversation_pages WHERE {mine}"), 24)
     expect("no answer leads to nowhere", db.one("SELECT COUNT(*) FROM conversation_pages p JOIN conversation_option_batches b ON b.id = p.option_batch JOIN conversation_options o ON o.id = b.option_id"

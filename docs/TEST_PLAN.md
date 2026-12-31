@@ -105,6 +105,12 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T64 | A lightsaber [308] | Craft one at a Jedi toolkit, tune a coloured and a power crystal, open the saber, put both in, equip it, use a special move | The blade has the crystal's colour; the saber's figures have the crystal's; nobody else can use it |
 | T65 | Dying as a Jedi [309] | Note the Jedi experience, die, be cloned; again, but let a doctor revive you | Less by the table of `JEDI.md`; nothing less |
 | T66 | Another character [309] | An account with one character, which becomes a padawan; log in again | There is room for one more; without a padawan there is none |
+| T67 | A hunted Jedi [310] | A Jedi uses powers and his lightsaber in a starport, for a while (or `jedi_visibility`, see `JEDI.md`); a bounty hunter with Investigation III on another account looks at the terminal, takes him, goes to an informant for hard bounties, sends a seeker | His name on the list; the waypoint is where he is; the hunter can attack him, he the hunter once he has been; nobody else either of them, and nobody can heal them. Dead: pay, less Jedi experience, no longer on the list |
+| T68 | The hunter loses [310] | The Jedi kills him with a death blow | "Mission failed"; the Jedi stays on the list |
+| T69 | The trials of a knight [311] | A padawan with two complete branches of the disciplines and 230 points: a window names a planet; kneel at its shrines and meditate until it is the right one | "Would you like to start them?"; then each trial and its number at any shrine; before the eighth the choice between light and dark |
+| T70 | The enclave [312] | As a knight go to the waypoint on Yavin IV; try it with a pet, and with somebody who is no knight | In through the door; pets go into the datapad; others are kept out; the rooms of higher tiers are locked |
+| T71 | A vote [313] | With the experience for the next rank **Petition** at the voting terminal; others of the tier **Record Vote** a day later; **Accept Promotion** (times: `JEDI.md`, "For tests") | Mails for each; the rank with its skill, title and robe, its costs gone |
+| T72 | No confidence, the arena [313] | Light: call for a vote against somebody of the next rank. Dark: when all its places are taken challenge the next rank; one of them accepts within the hour | Two thirds demote him; both are in the arena, and the winner has the place |
 
 ## Confirmed
 

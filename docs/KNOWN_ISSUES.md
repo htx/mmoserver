@@ -4460,6 +4460,40 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 313. The councils of the Jedi and their ranks — new, to test in play
+
+`docs/JEDI.md`, "The ranks". Migration 376: `council_*`, 23 settings. All that has a term is done by the zone of Yavin IV; **without that zone nothing goes on**, but nothing is lost either.
+
+- **Eleven ranks** with the client's places, costs, robes and titles; petitions, votes, demoting; no confidence in the light council, the arena in the dark one; a daily duty.
+- **Rank experience** for kills of the other council and of hunters, once in three days for the same one.
+- **The ranks' modifiers** count: power, healing, what it costs.
+
+Tested: unit tests, the database test (`council_test.py`), scripted players for each of the above; the voting terminal and `/showCouncilRank` in the original client. Not tested: the ranks above the third, more than three at once.
+
+### 312. The enclaves on Yavin IV — new, to test in play
+
+`docs/JEDI.md`, "The enclaves". The houses were there already. Doors and rooms by council and tier, terminals, trainers, sentinels.
+
+- **Found on the way:** the Publish 14 client never asked for the menu of what a script puts up (terminals of missions, boxes, shrines), unless it was of the client's own world: such things have the options of a terminal now.
+- A robe's "Required Skill" is shown and asked for; before, whoever had the attribute from the base data could wear a padawan's robe without the skill.
+
+### 311. The trials of a knight — new, to test in play
+
+`docs/JEDI.md`, "The trials of a knight". Migration 375: four wild creatures, an acklay, Kiin'Dray, a Nightsister elder and officers of both sides, with the wiki's figures; the table `knight_foes`.
+
+- **At the end** a knight belongs to his council's side of the civil war for good: he can't be covert or resign until he gives up his rank.
+
+Tested: scripted players for the shrines, the choice and the end, each kind of foe at its place; not all thirteen in a row.
+
+### 310. Nobody could hunt Jedi — new, to test in play
+
+`docs/JEDI.md`, "Seen as a Jedi" and "Hunted"; `docs/BOUNTY_HUNTER.md`, "Players as marks". Migration 374: `jedi_visibility`, `character_bounties.taken_at`.
+
+- **Visible** by equipping a lightsaber, beginning a fight with it and using powers before others; it fades within three weeks.
+- **At the terminals** for hunters with Investigation III; the fight is between the two alone, and nobody can heal them meanwhile.
+
+Tested: unit tests, scripted players: two hunters, both ways to die, droids, logging off, a duel. Not tested: such a mission in the original client.
+
 ### 309. What dying costs a Jedi, and his other character — new, to test in play
 
 `docs/JEDI.md`, "The disciplines" and "The other character". Migration 372; **LoginServer and ConnectionServer have to be replaced too.**
