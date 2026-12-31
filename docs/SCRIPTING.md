@@ -111,7 +111,7 @@ false (`IsDead` true), telling it does nothing.
 | space | `CallShip`: a ship of a kit, for a mission of a player or, without one, for everybody; `SpaceShip`: fly a way, attack, call out to somebody (`Taunt`), mend, go. `Player.Ships`: what he has and flies, `Jump` to a system that isn't on the galaxy map, `Land`. `Player.DropSkills` takes skills away |
 | conversations | `Converse(number, IConversation)`, see below |
 | using an item | `OnUse(item type, ...)`; with an entry of its own in the menu also for clothes and jewelry, and for a dead player; `Item.Show(attribute, value)` tells the zone what a database function has written into a thing |
-| containers | `OnOpen(thing, ...)`, `OnPut`, `OnTake`: what goes into a script's container and out of it; `OnTake` also for something that lies on a corpse (`Npc.Carry`) |
+| containers | `OnOpen(thing, ...)`, `OnPut`, `OnTake`: what goes into a script's container and out of it; `OnPut` also for what is dropped on an NPC of the script's; `OnTake` also for something that lies on a corpse (`Npc.Carry`) |
 | windows | `Choose(player, title, text, lines, ...)`: a list; gives the line he has chosen |
 | any window of the client's | `Show(player, new Window("Script.messageBox").Set(part, property, value)....On(part, what, properties...))`: what its parts look like, what is heard of it, and what comes with it. The answer has the number of the `On` and the values. `null`: he left, or didn't answer in ten minutes |
 | several entries in an item's menu | `OnUse(item type, ["@file:key", ">@file:key", ...], ...)`: those with ">" are under the one before; `Item.Entry` says which one it was. 10 at most |

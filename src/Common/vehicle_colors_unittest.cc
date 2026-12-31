@@ -45,4 +45,10 @@ TEST(VehicleColorsTests, TheFirstAndTheLastColorAndHighOnesAreWrittenOut) {
     EXPECT_EQ("\x02\xC3\x88\xC3\xBF\x03", high.substr(high.size() - 6));
 }
 
+TEST(VehicleColorsTests, AJetpackHoversHigher) {
+    const std::string plain = VehicleCustomization(-1, -1), jetpack = VehicleCustomization(-1, -1, kJetpackHoverHeight);
+    ASSERT_EQ(plain.size(), jetpack.size());
+    EXPECT_NE(std::string::npos, jetpack.find("\xC3\x99\x10\xC3\xBF\x01"));
+}
+
 }  // namespace

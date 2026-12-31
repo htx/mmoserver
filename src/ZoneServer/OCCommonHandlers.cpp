@@ -701,6 +701,35 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 	return true;
 }
 
+// Given to an NPC: what a script wants to have there (Script.OnPut). It has to lie in the inventory itself.
+static void giveTo(PlayerObject* player, NPCObject* npc, TangibleObject* thing)
+{
+	Inventory* inventory = player->getInventory();
+	int64_t done = 0;
+	if (!inventory || thing->getParentId() != inventory->getId() || player->isDead() || player->isIncapacitated() || player->getTrade()->isOffered(thing)
+		|| glm::distance(player->getWorldPosition(), npc->getWorldPosition()) > 10
+		|| !gScriptEngine->dotNet().ask(ScriptQuestion::PutInto, {npc->getId(), player->getId(), thing->getId()}, done))
+	{
+		gMessageLib->SendSystemMessage(::common::OutOfBand("container_error_message", "container28"), player);
+	}
+}
+
+//=============================================================================
+//
+// What the client sends when something is dropped on somebody: the thing, and who gets it. Between players it begins a trade instead.
+
+void ObjectController::_handleGiveItem(uint64 targetId, Message* message, ObjectControllerCmdProperties* cmdProperties)
+{
+	BString text;
+	message->getStringUnicode16(text);
+	uint64 receiver = 0;
+	if (swscanf(text.getUnicode16().c_str(), L"%" WidePRIu64, &receiver) == 1 && !dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(receiver))
+		&& dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(receiver)))
+	{
+		_transferItem(targetId, receiver, 0xffffffff, 0, 0, 0);
+	}
+}
+
 //=============================================================================
 //
 // removes our item from the container containing it
@@ -904,28 +933,31 @@ void noTradeBind(Object* object, uint64 playerId)
 
 void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties)
 {
-	//we need to make sure that ONLY equipped items are contained by the player
-	//all other items are contained by the inventory!!!!!!!!
-
-	PlayerObject*	playerObject	=	dynamic_cast<PlayerObject*>(mObject);
-	Object*			itemObject		=	gWorldManager->getObjectById(targetId);
-	Inventory*		inventory		=	dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-
 	BString			dataStr;
 	uint64			targetContainerId;
 	uint32			linkType;
 	float			x,y,z;
-	CellObject*		cell;
 
 	message->getStringUnicode16(dataStr);
-
-
 
 	if(swscanf(dataStr.getUnicode16().c_str(),L"%" WidePRIu64 L" %u %f %f %f",&targetContainerId,&linkType,&x,&y,&z) != 5)
 	{
 		LOG(INFO) << "Transfer of " << targetId << " refused: bad parameters";
 		return;
 	}
+	_transferItem(targetId, targetContainerId, linkType, x, y, z);
+}
+
+void ObjectController::_transferItem(uint64 targetId, uint64 targetContainerId, uint32 linkType, float x, float y, float z)
+{
+	//we need to make sure that ONLY equipped items are contained by the player
+	//all other items are contained by the inventory!!!!!!!!
+
+	PlayerObject*	playerObject	=	dynamic_cast<PlayerObject*>(mObject);
+	Object*			itemObject		=	gWorldManager->getObjectById(targetId);
+	Inventory*		inventory		=	dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
+	CellObject*		cell;
+
 	// for the client a lightsaber has an inventory of its own in it
 	targetContainerId = lightsaber::real(targetContainerId);
 
@@ -982,6 +1014,12 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 			return;
 		}
 		newContainer = gWorldManager->getObjectById(targetContainerId);
+	}
+
+	if (NPCObject* npc = dynamic_cast<NPCObject*>(newContainer))
+	{
+		giveTo(playerObject, npc, tangible);
+		return;
 	}
 
 	// Into a script's container, or out of it (Script.OnPut, OnTake): the script does it.

@@ -28,6 +28,8 @@ public:
     // Who may and where is looked at before (ObjectController::_handleMount).
     virtual void	takeOn(PlayerObject* rider) = 0;
     virtual void	letOff(PlayerObject* rider) = 0;
+    // He has got off by himself.
+    virtual void	hasGotOff(PlayerObject* rider) {}
     // Into the datapad, whoever sits on it.
     virtual void	putAway() = 0;
 

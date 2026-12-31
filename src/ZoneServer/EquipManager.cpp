@@ -368,6 +368,27 @@ bool EquipManager::unEquipItem(Object* object)
 }
 //=============================================================================
 
+// "Only Master Bounty Hunters, Commandos, Squad Leaders, and Rangers can wear Mandalorian Armor" (armorsmiths' forum, May 2004). Bounty hunter's armor is for all.
+static bool isMandalorian(Item* item)
+{
+    return std::string(item->getModelString().getAnsi()).find("/armor/mandalorian/") != std::string::npos;
+}
+
+static bool mayWearMandalorian(PlayerObject* player)
+{
+    for(const char* master : {"combat_bountyhunter_master", "combat_commando_master", "outdoors_squadleader_master", "outdoors_ranger_master"})
+    {
+        const Skill* skill = gSkillManager->getSkillByName(master);
+        if(skill && player->checkSkill(skill->mId))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+//=============================================================================
+
 bool EquipManager::CheckEquipable(Object* object)
 {
     Item* item = dynamic_cast<Item*>(object);
@@ -436,6 +457,13 @@ bool EquipManager::CheckEquipable(Object* object)
             gMessageLib->SendSystemMessage(::common::OutOfBand("jedi_spam", "must_be_higher_rank", "", "", "", "", "skl_n", name), owner);
             return(false);
         }
+    }
+
+    if(isMandalorian(item) && !mayWearMandalorian(owner))
+    {
+        // the client has no words for it
+        gMessageLib->SendSystemMessage(L"Only master bounty hunters, commandos, squad leaders and rangers can wear Mandalorian armor.", owner);
+        return(false);
     }
 
     // Grenades and disposable heavy weapons are used from the inventory: in the hand they would shoot for ever.

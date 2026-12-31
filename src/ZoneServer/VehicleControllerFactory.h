@@ -28,6 +28,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_VEHICLECONTROLLER_FACTORY_H
 #define ANH_ZONESERVER_VEHICLECONTROLLER_FACTORY_H
 
+#include <set>
+
 #include "FactoryBase.h"
 #include "ObjectFactoryCallback.h"
 
@@ -72,7 +74,8 @@ public:
     virtual void			handleDatabaseJobComplete(void* ref,DatabaseResult* result);
     virtual void			handleObjectReady(Object* object,DispatchClient* client);
     void					requestObject(ObjectFactoryCallback* ofCallback,uint64 id,uint16 subGroup,uint16 subType,DispatchClient* client);
-    void					createVehicle(uint32 vehicle_type,PlayerObject* targetPlayer);
+    // Out of this deed, which is gone when the vehicle is there.
+    void					createVehicle(uint32 vehicle_type,PlayerObject* targetPlayer, uint64 deed = 0);
 
 
 private:
@@ -83,6 +86,8 @@ private:
     void						_destroyDatabindings();
 
     VehicleController*			_createVehicle(DatabaseResult* result);
+
+    std::set<uint64>			mDeeds;		// whose vehicles are being made
 
     static VehicleControllerFactory*	mSingleton;
     static bool					mInsFlag;

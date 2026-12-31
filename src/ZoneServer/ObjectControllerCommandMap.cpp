@@ -273,6 +273,8 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCresourcecontainertransfer, std::bind(&ObjectController::_handleResourceContainerTransfer, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCresourcecontainersplit, std::bind(&ObjectController::_handleResourceContainerSplit, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
+    mCommandMap.insert(std::make_pair(opOCgiveitem, std::bind(&ObjectController::_handleGiveItem, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+
     //pets,mounts
     mCommandMap.insert(std::make_pair(opOCmount, std::bind(&ObjectController::_handleMount, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
     mCommandMap.insert(std::make_pair(opOCdismount, std::bind(&ObjectController::_handleDismount, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));

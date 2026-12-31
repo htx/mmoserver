@@ -233,6 +233,7 @@ public sealed class Player(ulong id) : Creature(id)
 
     /// <summary>A badge by its name in the client's texts; false if the player has it, or there is none.</summary>
     public bool GiveBadge(string badge) => Zone.Call("player_badge", Id, badge).Yes;
+    public bool HasBadge(string badge) => Zone.Call("player_has_badge", Id, badge).Yes;
 
     /// <summary>
     /// A waypoint in the datapad, for this planet or another one. The name is also

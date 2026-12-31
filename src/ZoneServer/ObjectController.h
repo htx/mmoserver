@@ -374,6 +374,8 @@ private:
     void	_handleCloseContainer(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleTransferItem(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleTransferItemMisc(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_handleGiveItem(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
+    void	_transferItem(uint64 targetId, uint64 targetContainerId, uint32 linkType, float x, float y, float z);
     void	_handleTransferItemMisc2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     bool	checkTargetContainer(uint64 targetId, Object* object);
 

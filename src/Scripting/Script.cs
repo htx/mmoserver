@@ -101,7 +101,9 @@ public abstract class Script
     /// <summary>A container of this script's (<see cref="Put(string, ValueTuple{string, string}, Place, string, int, int)"/>): whether it opens for this player.</summary>
     protected void OnOpen(WorldObject thing, Func<Player, bool> opens) => ScriptHost.InCharge(this, (Question.OpenThing, thing.Id), opens);
 
-    /// <summary>A player puts something of his into it. It is still in his inventory: the script takes it, or says why not.</summary>
+    /// <summary>
+    /// A player puts something of his into it, or drops it on it if it is an NPC of the script's. It is still in his inventory: the script takes it, or says why not.
+    /// </summary>
     protected void OnPut(WorldObject thing, Action<Player, Item> put) => ScriptHost.InCharge(this, (Question.PutInto, thing.Id), put);
 
     /// <summary>

@@ -440,7 +440,8 @@ enum object_controller_generic_functions
     opOCEndBurstRun						= 0xc79ecec6,
 
     opOCmount							= 0xE007BF31,
-    opOCdismount						= 0x06F978ED
+    opOCdismount						= 0x06F978ED,
+    opOCgiveitem						= 0x8B36DD88
 };
 
 //=======================================================================

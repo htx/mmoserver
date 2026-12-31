@@ -98,4 +98,31 @@ TEST_F(ParkTest, WhatLiesInTheLaboratory) {
     EXPECT_EQ(0, finds.numbers.at("keys"));
 }
 
+TEST_F(ParkTest, TheFourPumps) {
+    const ScriptEvent valves = run("bunker_rules", "valves");
+    EXPECT_EQ(16, valves.numbers.at("solved"));
+    EXPECT_EQ(0, valves.numbers.at("all_at_once"));
+    EXPECT_EQ("1100", valves.strings.at("neighbours"));
+}
+
+TEST_F(ParkTest, TheDroidThatListens) {
+    EXPECT_EQ("Go5,0 Go0,10 Go0,-3 Go-1,0 Reset Detonate - - - - -", run("bunker_rules", "orders").strings.at("heard"));
+    const ScriptEvent drive = run("bunker_rules", "drive");
+    EXPECT_EQ(1, drive.numbers.at("start"));
+    EXPECT_EQ(1, drive.numbers.at("there"));
+    EXPECT_EQ("80,-113.5", drive.strings.at("wall"));
+    EXPECT_EQ("85,-121", drive.strings.at("free"));
+}
+
+TEST_F(ParkTest, WhatTheForgesTake) {
+    const ScriptEvent craft = run("bunker_rules", "craft");
+    EXPECT_EQ(4, craft.numbers.at("empty"));
+    EXPECT_EQ(0, craft.numbers.at("full"));
+    EXPECT_EQ("ok|making_something_else|already_has_component|", craft.strings.at("refused"));
+    EXPECT_EQ(5, craft.numbers.at("jetpack"));
+    EXPECT_EQ(0, craft.numbers.at("named"));
+    EXPECT_EQ(10, craft.numbers.at("pieces"));
+    EXPECT_EQ("25.0 50.0 60.0 25.0 1.0", craft.strings.at("protection"));
+}
+
 }  // namespace

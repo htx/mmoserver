@@ -3957,7 +3957,7 @@ Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in th
 - **Components of creatures and enhancements** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood, energy capacitors, vibro motors): the slots are there, and what goes into a weapon's counts now (#215); nobody drops them.
 - **Crystals, pearls, lightsabers:** with the Jedi (holocrons: #303). **Treasure maps.**
 - **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
-- **Black Sun, Death Watch, the Corvette** (the Geonosians are there since #317): none of them are on the server, so nor is what they dropped.
+- **The Corvette** (the Geonosians are there since #317, Death Watch and Black Sun since #318): it isn't on the server, so nor is what they dropped.
 - **Lairs** have nothing, and how much the Force sensitives' luck brings is our own figure (#303).
 - **Clothes of the Nightsisters and the Singing Mountain clan, stormtrooper, marauder and Mandalorian armor:** no source of the time says that they dropped (docs/LOOT.md, "Whose own things").
 
@@ -4465,6 +4465,22 @@ Not tested: parts in factory crates, launchers (they go in, but don't fire).
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.
 
 Tested: unit tests (what the client gets of an unpainted vehicle is byte for byte what it was). See T90 for what to look at.
+
+### 318. The Death Watch bunker on Endor — new, to test in play
+
+`docs/DEATH_WATCH.md`. Migration 381. 65 rooms, four doors with alarms and men who have the keys, the foreman's battery and pumps, the air of the mines and what helps against it, a droid that listens, three forges for Mandalorian armor and the
+jetpack, two errands, some 140 inhabitants of level 76 to 228; ten bands of Black Sun in the open on Endor, Yavin IV and Dathomir.
+
+- **The jetpack** is a vehicle like the others: the deed of every vehicle whose name is in `vehicle_types` works now, not only three.
+- **Things can be dropped on an NPC** of a script's (`OnPut`): the droids of the forges, the one that cleans the battery. The Publish 14 client sends a command of its own for it (`giveItem`), which nobody answered before; it now also gives something
+  to a pet or a droid.
+- A deed is only gone when its vehicle is there. Before, a vehicle that the database refused took the deed with it and stopped the zone.
+- Boba Fett and the general in Bestine, who stood there without a word, have something to say; the general is Commander D'krn.
+- `Player.HasBadge`; `Visits` and `Searches` came out of the laboratory's rules, for both.
+- Mandalorian armor can only be put on by master bounty hunters, commandos, squad leaders and rangers. Who isn't one any more keeps on what he wears.
+
+Tested: unit tests (valves, orders, the forges' parts), the database test (`caves_test.py`), scripted players through every door, alarm, talk and forge. Not tested: a group fighting its way through; it was made for twenty strong players of 2004, and whether
+it can be done here nobody knows.
 
 ### 317. The Geonosian laboratory on Yavin IV — new, to test in play
 

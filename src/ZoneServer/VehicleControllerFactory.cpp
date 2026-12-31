@@ -27,12 +27,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "VehicleControllerFactory.h"
 #include "CreatureObject.h"
+#include "ContainerManager.h"
 #include "Datapad.h"
 #include "FactoryBase.h"
 #include "IntangibleObject.h"
 #include "Object.h"
 #include "ObjectFactoryCallback.h"
 #include "PlayerObject.h"
+#include "TangibleObject.h"
 #include "VehicleController.h"
 #include "WorldManager.h"
 #include "DatabaseManager/DatabaseCallback.h"
@@ -105,6 +107,13 @@ void VehicleControllerFactory::handleDatabaseJobComplete(void* ref,DatabaseResul
     case VehicleControllerFactoryQuery_Create:
     {
         //get id of newly created vehicle
+        const uint64 deed = asyncContainer->mId;
+        mDeeds.erase(deed);
+        if(!result)
+        {
+            LOG(ERR) << "No vehicle for the deed " << deed << ": the database refused";
+            break;
+        }
         DataBinding* binding = mDatabase->createDataBinding(1);
         binding->addField(DFT_uint64,0,8);
         uint64	id		= 0;
@@ -120,8 +129,14 @@ void VehicleControllerFactory::handleDatabaseJobComplete(void* ref,DatabaseResul
 
         if(!id)
         {
-            mDatabase->destroyDataBinding(binding);
-            return;
+            LOG(ERR) << "No vehicle for the deed " << deed << ": there is none of its name";
+            break;
+        }
+        TangibleObject* paper = deed ? dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(deed)) : NULL;
+        Object* holder = paper ? gWorldManager->getObjectById(paper->getParentId()) : NULL;
+        if(TangibleObject* container = dynamic_cast<TangibleObject*>(holder))
+        {
+            gContainerManager->deleteObject(paper, container);
         }
 
         gVehicleControllerFactory->requestObject(asyncContainer->mOfCallback,id,0,0,asyncContainer->mClient);
@@ -218,12 +233,16 @@ void VehicleControllerFactory::handleDatabaseJobComplete(void* ref,DatabaseResul
 
 //=============================================================================
 
-void VehicleControllerFactory::createVehicle(uint32 vehicle_type,PlayerObject* targetPlayer)
+void VehicleControllerFactory::createVehicle(uint32 vehicle_type,PlayerObject* targetPlayer, uint64 deed)
 {
+    if(deed && !mDeeds.insert(deed).second)
+    {
+        return;		// it is on its way
+    }
     int8 sql[256];
 
     sprintf(sql, "SELECT %s.sf_DefaultVehicleCreate(%u, %" PRIu64 ")", mDatabase->galaxy(), vehicle_type,targetPlayer->getId());
-    mDatabase->executeSqlAsync(this,new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(this,VehicleControllerFactoryQuery_Create,targetPlayer->getClient()),sql);
+    mDatabase->executeSqlAsync(this,new(mQueryContainerPool.ordered_malloc()) QueryContainerBase(this,VehicleControllerFactoryQuery_Create,targetPlayer->getClient(),deed),sql);
     
 }
 //=============================================================================

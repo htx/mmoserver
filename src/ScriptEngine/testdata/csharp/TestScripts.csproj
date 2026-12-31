@@ -11,6 +11,7 @@
     <Compile Include="../../../../data/script/tutorial/*.cs" />
     <Compile Include="../../../../data/script/quests/jobs.cs" />
     <Compile Include="../../../../data/script/quests/barrier.cs" />
+    <Compile Include="../../../../data/script/quests/bunker/*.cs" />
     <Compile Include="../../../../data/script/quests/carried.cs" />
     <Compile Include="../../../../data/script/quests/closed_rooms.cs" />
     <Compile Include="../../../../data/script/quests/for_a_time.cs" />
@@ -18,6 +19,7 @@
     <Compile Include="../../../../data/script/quests/hero/*.cs" />
     <Compile Include="../../../../data/script/quests/laboratory/*.cs" />
     <Compile Include="../../../../data/script/quests/nym/*.cs" />
+    <Compile Include="../../../../data/script/quests/visits.cs" />
     <Compile Include="../../../../data/script/quests/warren/*.cs" />
     <Compile Include="../../../../data/script/jedi/*.cs" />
     <ProjectReference Include="../../../Scripting/Mmo.Scripting.csproj" Private="false" ExcludeAssets="runtime" />

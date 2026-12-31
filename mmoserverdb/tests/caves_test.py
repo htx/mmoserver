@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of Nym's theme park, the Warren and the Geonosian laboratory (migrations 377, 378, 380) is in the database: INSERT IGNORE leaves out a row whose number is
+"""Tests that everything of Nym's theme park, the Warren, the Geonosian laboratory and the Death Watch bunker (migrations 377, 378, 380, 381) is in the database: INSERT IGNORE leaves out a row whose number is
 taken, or that names something that isn't there, without a word. Reads only.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -14,6 +14,7 @@ import sys
 import pymysql
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "reference"))
+import bunker_sql as bunker  # noqa: E402
 import laboratory_sql as lab  # noqa: E402
 import nym_sql as nym  # noqa: E402
 import warren_sql as warren  # noqa: E402
@@ -64,6 +65,22 @@ QUESTIONS = {
                                  " INNER JOIN item_types t ON (t.id = r.item_type AND t.stf_name = 'geonosian_tenloss_dxr6_schematic') INNER JOIN schematic_items s ON (s.item_type_id = t.id)",
     "the laboratory: what the miner buys": "SELECT COUNT(*) = 7 FROM junk_items j INNER JOIN item_types t ON (t.id = j.item_type_id AND t.stf_name LIKE 'relic\\_gbb%') WHERE j.buyer = 'geonosian'",
     "the laboratory: its script": "SELECT GROUP_CONCAT(planet_id ORDER BY planet_id) = '0,5,9' FROM config_zone_scripts WHERE file = 'script/quests/laboratory/laboratory.cs'",
+**questions("the bunker", bunker.NPC, bunker.KINDS, bunker.ITEM, bunker.TALK, bunker.spots("bunker_places.csv"), bunker.FIRST_LAIR, "5996314"),
+    # two of them are clothes and a deed
+    "the bunker: things": f"SELECT COUNT(DISTINCT d.item_type_id) = {len(bunker.ITEM)} FROM item_types t INNER JOIN item_family_attribute_defaults d ON (d.item_type_id = t.id AND d.family_id ="
+                          f" CASE t.id WHEN {bunker.REBREATHER} THEN 7 WHEN {bunker.DEED} THEN 15 ELSE 9 END) WHERE t.id BETWEEN {min(bunker.ITEM.values())} AND {max(bunker.ITEM.values())}",
+    "the bunker: the jetpack's deed": f"SELECT COUNT(*) = 1 FROM item_types t INNER JOIN vehicle_types v ON (v.vehicle_object_string LIKE CONCAT('%', t.stf_name, '.iff') AND v.vehicle_itno_object_string IS NOT NULL) WHERE t.id = {bunker.DEED}",
+    "the bunker: a rebreather is worn like the other": f"SELECT COUNT(DISTINCT equipSlots, object_string) = 1 FROM item_types WHERE id IN (628, {bunker.REBREATHER})",
+    "the bunker: loot": f"SELECT COUNT(*) = {len(bunker.RULES)} FROM loot_rules r WHERE r.id BETWEEN {bunker.FIRST_RULE} AND {bunker.FIRST_RULE + len(bunker.RULES) - 1} AND EXISTS (SELECT 1 FROM loot_pool_items p WHERE p.pool = r.pool)"
+                        " AND (r.npc_match = 'humanoid' OR EXISTS (SELECT 1 FROM non_persistent_npcs n WHERE n.stf_variable_id LIKE r.npc_match))",
+    "the bunker: every loot has its kind": f"SELECT COUNT(*) = {sum(map(len, bunker.POOLS.values()))} FROM loot_pool_items p WHERE p.pool IN ({', '.join(map(repr, bunker.POOLS))})"
+                                          " AND EXISTS (SELECT 1 FROM item_family_attribute_defaults d WHERE d.item_type_id = p.item_type_id AND d.family_id = p.item_family)",
+    "the bunker: what the rewards are": "SELECT COUNT(*) = 5 FROM quest_rewards r INNER JOIN quest_definitions d ON (d.quest_id = r.quest_id) WHERE d.name LIKE 'watch\\_%' AND (r.kind = 'faction' OR EXISTS"
+                                       " (SELECT 1 FROM item_family_attribute_defaults v WHERE v.item_type_id = r.item_type AND v.family_id = r.item_family))",
+    "the bunker: who stands there already": f"SELECT COUNT(*) = {len(bunker.STANDING)} FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id) INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name = 'base_conversation')"
+                                            f" WHERE n.family = 13 AND n.id IN ({', '.join(map(str, bunker.STANDING))})",
+    "the bunker: the Black Sun of the open": f"SELECT COUNT(*) = 10 FROM lairs l INNER JOIN spawns s ON (s.id = l.creature_spawn_region) WHERE l.id BETWEEN {bunker.FIRST_LAIR + 200} AND {bunker.FIRST_LAIR + 260} AND s.spawn_planet IN (2, 3, 9)",
+    "the bunker: its script": "SELECT GROUP_CONCAT(planet_id ORDER BY planet_id) = '3,8' FROM config_zone_scripts WHERE file = 'script/quests/bunker/bunker.cs'",
     "Nym's people have their talk": f"SELECT COUNT(*) = 5 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id) INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name = 'base_conversation')"
                                     f" WHERE n.family = 13 AND n.id IN ({', '.join(map(str, nym.STANDING))}) AND v.value BETWEEN 2901 AND 2907",
     "the carbine": "SELECT COUNT(*) = 1 FROM quest_rewards r INNER JOIN item_types t ON (t.id = r.item_type AND t.stf_name = 'carbine_nym_slugthrower') INNER JOIN quest_definitions d ON (d.quest_id = r.quest_id AND d.name = 'nym_theme_park')"

@@ -27,9 +27,13 @@ const int kFrameOfVehicles = 17, kTrimOfVehicles = 4;
 // reaches 5 calls remaining" (swganh wiki, Using Vehicle Customization tools).
 const int kPaintLasts = 200, kPaintFadesFrom = 5;
 
-// The client's variables of a vehicle: how it hovers and drives, the same for all, and its two colours. In the client's way to write them (version 2,
+// How high a vehicle hovers, in tenths of a metre. Whoever wears a jetpack hangs below it, so with the height of the others he would be in the ground to
+// his waist (the height is ours: his feet are just clear of it).
+const int kHoverHeight = 5, kJetpackHoverHeight = 16;
+
+// The client's variables of a vehicle: how it hovers and drives, nearly the same for all, and its two colours. In the client's way to write them (version 2,
 // how many, then each with its value; 0 is FF 01, 255 is FF 02, the end FF 03), and that as UTF-8.
-inline std::string VehicleCustomization(int frame, int trim)
+inline std::string VehicleCustomization(int frame, int trim, int hover = kHoverHeight)
 {
     struct Variable
     {
@@ -38,7 +42,7 @@ inline std::string VehicleCustomization(int frame, int trim)
         bool	wide;		// two bytes
     };
     const Variable variables[] = {
-        {0xDD, 0x28, true}, {0xDE, 0xCD, true}, {0xE2, 0x1E, true}, {0xDB, 0x1D, true}, {0xD8, 0x2D, true}, {0xDA, 0x63, true}, {0xD9, 0x05, true}, {0xE1, 0x19, true},
+        {0xDD, 0x28, true}, {0xDE, 0xCD, true}, {0xE2, 0x1E, true}, {0xDB, 0x1D, true}, {0xD8, 0x2D, true}, {0xDA, 0x63, true}, {0xD9, hover, true}, {0xE1, 0x19, true},
         {0xE0, 0x14, true}, {0xDF, 0x05, true}, {0xDC, 0x46, true}, {0xD5, 0x19, true}, {0x01, trim < 0 ? kTrimOfVehicles : trim & 0xFF, false}, {0xD6, 0x67, true}, {0x22, 0x11, false},
         {0xD7, 0xDB, true}, {0x02, frame < 0 ? kFrameOfVehicles : frame & 0xFF, false}};
 

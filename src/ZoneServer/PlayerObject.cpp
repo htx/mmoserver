@@ -191,6 +191,7 @@ void PlayerObject::getOff()
     if(carrier)
     {
         carrier->letOff(this);
+        carrier->hasGotOff(this);
     }
 }
 

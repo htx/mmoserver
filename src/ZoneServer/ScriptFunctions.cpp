@@ -730,6 +730,11 @@ const Named kFunctions[] = {
             player->addBadge(badge->getId(), in.yes(2));
         }
     }},
+    {"player_has_badge", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        Badge* badge = gCharSheetManager->getBadgeByName(in.text(1).c_str());
+        out = player && badge && player->checkBadges(badge->getId());
+    }},
     // On this planet if none is named. In its place if there is one of that name.
     {"player_waypoint", [] (const Values& in, Answer&) {
         PlayerObject* player = in.as<PlayerObject>(0);

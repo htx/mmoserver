@@ -75,6 +75,9 @@ public:
     /**
      * @returns uint32_t The type id of the vehicle.
      */
+    // worn, not driven
+    bool isWorn() const;
+
     uint32_t type_id() const {
         return type_id_;
     }
@@ -178,6 +181,7 @@ public:
 
     virtual void takeOn(PlayerObject* rider);
     virtual void letOff(PlayerObject* rider);
+    virtual void hasGotOff(PlayerObject* rider);
     /// Into the datapad without asking: he leaves, dies, or goes where it can't go.
     virtual void putAway();
 

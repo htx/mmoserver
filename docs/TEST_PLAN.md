@@ -118,6 +118,11 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T77 | The Geonosian laboratory: the way [317] | Yavin IV: ask the miner in the outpost, go to -6449 -400; talk to everybody who isn't attacking, type the codes; the assistant's datapad to the engineer, his key at door 24; gas, cables, debris (`GEONOSIAN_LAB.md`) | Each door opens only for who has used its keypad, and stays open for him until he leaves the building; a rebreather keeps the gas away |
 | T78 | The laboratory: keypads [317] | With a passkey, and as a smuggler, open a door without its code | The passkey is gone; slicing works about every other time, and a spoilt keypad has to be repaired (ten seconds) |
 | T79 | The laboratory: loot [317] | Clear it with a group, down to the acklay | Power cubes from droidekas, guards and sentries, now and then cores and schematics; the acklay always has something; the miner buys relics |
+| T80 | The Death Watch bunker: the doors [318] | After Jabba's park speak to Boba Fett in his throne room; Endor -4684 4334: the terminals without a key, the men who come, their keys (`DEATH_WATCH.md`) | The door opens for him and his group; who joins later stays outside |
+| T81 | The foreman [318] | Down in the mines: Haldo, the cure, the battery, the pumps | A crate of alum minerals, and another one three days later |
+| T82 | The overlord [318] | One speaks to the droid from the balcony of the hall, the others wait at the debris | The way is clear for ten minutes, with the switch behind it for an hour; the overlord has a stabilizer |
+| T83 | The forges [318] | A master of the right craft with all four parts; for the jetpack a droid engineer and an artisan | A piece of Mandalorian armor as good as the bounty hunter's was; a jetpack that can be flown; all are put out |
+| T84 | The air of the mines [318] | Without anything; with the augmented rebreather; after the technician's droid has done its work | It hurts; it doesn't |
 
 ## Confirmed
 

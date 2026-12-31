@@ -122,7 +122,7 @@ void VehicleController::Arrive() {
 
     body_ = new MountObject();
 
-    body_->setCustomizationStr(::common::VehicleCustomization(frame_, trim_).c_str());
+    body_->setCustomizationStr(::common::VehicleCustomization(frame_, trim_, isWorn() ? ::common::kJetpackHoverHeight : ::common::kHoverHeight).c_str());
     body_->setCreoGroup(CreoGroup_Vehicle);
     body_->setTypeOptions(0x1080);
     body_->setMoodId(0);
@@ -186,6 +186,26 @@ void VehicleController::Arrive() {
     owner_->setMountCalled(true);
     setOut(true);
     Fade();
+
+    // "Once you call it, you will automatically mount it. If you dismount, it will also store instantly" (players' guide, December 2004).
+    if (isWorn())
+    {
+        takeOn(owner_);
+    }
+}
+
+// A jetpack stands nowhere without somebody in it.
+bool VehicleController::isWorn() const
+{
+    return type_id_ == VehicleType_JetPack;
+}
+
+void VehicleController::hasGotOff(PlayerObject* rider)
+{
+    if (isWorn() && rider == owner_)
+    {
+        putAway();
+    }
 }
 
 //===============================================================================================
@@ -196,7 +216,7 @@ void VehicleController::Paint(bool trim, int color) {
     paint_lasts_ = ::common::kPaintLasts;
     SavePaint();
     if (body_) {
-        body_->setCustomizationStr(::common::VehicleCustomization(frame_, trim_).c_str());
+        body_->setCustomizationStr(::common::VehicleCustomization(frame_, trim_, isWorn() ? ::common::kJetpackHoverHeight : ::common::kHoverHeight).c_str());
         gMessageLib->sendCustomizationUpdateCreo3(body_);
     }
 }

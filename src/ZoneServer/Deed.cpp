@@ -76,17 +76,15 @@ void Deed::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
         case radId_itemUse:
         {
 
-            if(this->getItemType() >= ItemType_Deed_X34 && this->getItemType() <= ItemType_Deed_Swoop) //landspeeder x34, speederbike, swoop
+            // which vehicle: by the deed's name (sf_DefaultVehicleCreate)
+            if(std::string(this->getModelString().getAnsi()).find("/deed/vehicle_deed/") != std::string::npos)
             {
                 // create the vehicle and put in datapad
                 Datapad*		datapad = player->getDataPad();
 
                 if(datapad->getCapacity())
                 {
-                    	gVehicleControllerFactory->createVehicle(this->getItemType(),player);
-
-						Inventory* inventory = player->getInventory();
-						gContainerManager->deleteObject(this,inventory);						
+                    gVehicleControllerFactory->createVehicle(this->getItemType(), player, this->getId());
                 }
                 else
                 {
