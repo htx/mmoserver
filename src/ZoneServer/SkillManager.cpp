@@ -869,6 +869,12 @@ bool SkillManager::checkTeachSkill(uint32 skillId,PlayerObject* pupilObject)
         return false;
     }
 
+    // "Players are now disallowed from teaching Force sensitive skills" (notes, 31 August 2004)
+    if(strncmp(skillString.getAnsi(),"force_",6) == 0)
+    {
+        return false;
+    }
+
     //1) dont add the basic skill nodes for languages - only speak and comprehend
     if(strstr(skillString.getAnsi(),"language"))
     {
@@ -1328,8 +1334,9 @@ void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* pla
 
         // Nobody has the lightsaber and Jedi types from the start (restrictedXpType): the first kill brings them.
         // It is the same with a pilot's.
+        // The Force-sensitive ones begin with the first that is turned into them.
         const bool newType = ((xpType >= XpType_combat_meleespecialize_onehandlightsaber && xpType <= XpType_jedi_general)
-                              || xpType == XpType_space_combat_general)
+                              || xpType == XpType_space_combat_general || (xpType >= XpType_fs_combat && xpType <= XpType_fs_reflex))
                              && !playerObject->checkXpType(xpType);
         if (newType)
         {
@@ -1366,22 +1373,23 @@ void SkillManager::addExperience(uint32 xpType,int32 valueDiff,PlayerObject* pla
 
 //======================================================================================================================
 
-/*
-// This will be needed when we have to drop XP, like trading FS XP in the Village, so don't delete...
-void SkillManager::removeExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject)
+// "Lowers cost of skill training" (players' guide, December 2004): a hundredth for each point of force_persuade, which is our own figure.
+int32 SkillManager::trainingPrice(PlayerObject* player, const Skill* skill) const
 {
-	if(!(playerObject->UpdateXp(xpType,-valueDiff)))
-	{
-		gLogger->log(LogManager::DEBUG,"SkillManager::gainXp: could not find xptype %u for %" PRIu64 "",xpType,playerObject->getId());
-		return;
-	}
-
-	gLogger->log(LogManager::DEBUG,"SkillManager::removeExperience: Removing %i xp of type %u", -valueDiff, xpType);
-	mDatabase->ExecuteSqlAsync(NULL,NULL,"UPDATE character_xp SET value=value-%i WHERE character_id=%" PRIu64 " AND xp_id=%u",valueDiff,playerObject->getId(),xpType);
-
-	gMessageLib->sendXpUpdate(xpType,playerObject);
+    const int32 less = std::max(0, std::min(player->getSkillModValue(SMod_force_persuade), 100));
+    return static_cast<int32>(static_cast<int64>(skill->mMoneyRequired) * (100 - less) / 100);
 }
-*/
+
+// Here and at the client only: whoever takes it has it in the database already (sf_ForceConvert).
+bool SkillManager::removeExperience(uint32 xpType,int32 amount,PlayerObject* playerObject)
+{
+    if (amount <= 0 || !playerObject->UpdateXp(xpType,-amount))
+    {
+        return false;
+    }
+    gMessageLib->sendXpUpdate(xpType,playerObject);
+    return true;
+}
 //======================================================================================================================
 
 

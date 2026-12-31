@@ -64,6 +64,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WoundTreatmentEvent.h"
 #include "Common/FactionRules.h"
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "Utils/rand.h"
 
 using ::common::HealingOrder;
@@ -552,6 +553,14 @@ void MedicManager::usePack(PlayerObject* medic, Medicine* pack, const HealingOrd
 // what it costs and what it brings
 //
 
+void MedicManager::_tellScripts(PlayerObject* medic, CreatureObject* patient)
+{
+    if (gScriptEngine && patient && patient != medic)
+    {
+        gScriptEngine->raiseEvent(ScriptEvent("creature_healed", patient->getId(), medic->getId()));
+    }
+}
+
 bool MedicManager::_pay(PlayerObject* medic, Treatment treatment)
 {
     HealingCost cost;
@@ -778,6 +787,7 @@ uint64 MedicManager::healDamage(PlayerObject* medic, Treatment treatment, const 
     for (const Healed& healed : patients)
     {
         const int32 points = _healDamageOf(medic, healed.who, treatment, healed.health, healed.action);
+        _tellScripts(medic, healed.who);
         // "Changed medic XP such that you no longer get XP for healing pets" (26 August 2003)
         if (PlayerObject* player = dynamic_cast<PlayerObject*>(healed.who))
         {
@@ -886,6 +896,7 @@ uint64 MedicManager::healMind(PlayerObject* medic, const ObjectControllerCmdProp
     {
         return 0;
     }
+    _tellScripts(medic, patient);
     const int32 healed = std::min(heals, missing);
     patient->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, healed);
     LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << healed << " mind";
@@ -1065,6 +1076,7 @@ uint64 MedicManager::firstAid(PlayerObject* medic, const ObjectControllerCmdProp
     {
         return 0;
     }
+    _tellScripts(medic, patient);
     gMessageLib->sendCreatureAnimation(medic, BString(isSelf ? "heal_self" : "heal_other"));
     if (isSelf)
     {
@@ -1156,6 +1168,7 @@ uint64 MedicManager::cure(PlayerObject* medic, LastingKind kind, const ObjectCon
     int32 others = 0;
     for (PlayerObject* who : patients)
     {
+        _tellScripts(medic, who);
         if (who == medic)
         {
             tell(medic, "healing_response", texts.self);

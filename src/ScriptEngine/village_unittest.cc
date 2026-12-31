@@ -1,0 +1,132 @@
+/*
+---------------------------------------------------------------------------------------
+This source file is part of SWG:ANH (Star Wars Galaxies - A New Hope - Server Emulator)
+
+For more information, visit http://www.swganh.com
+
+Copyright (c) 2006 - 2010 The SWG:ANH Team
+---------------------------------------------------------------------------------------
+Use of this source code is governed by the GPL v3 license that can be found
+in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
+---------------------------------------------------------------------------------------
+*/
+
+
+
+// The rules of the Village of Aurilia (data/script/jedi, docs/VILLAGE.md): who feels the Force, what its boxes cost, where the Shadows' bases are, the calibrator's
+// games, the core and the plant. testdata/csharp/village_tests.cs does it and tells the result.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <string>
+
+#include "ScriptEngine/DotNetScripts.h"
+#include "ScriptEngine/ScriptEvent.h"
+#include "ScriptEngine/testdata/dotnet_test.h"
+
+using dotnet_test::raised;
+using dotnet_test::scripts;
+
+namespace {
+
+class VillageTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        if (!dotnet_test::ready()) {
+            FAIL() << "the test scripts are not there: build csharp_test_scripts";
+        }
+        raised.clear();
+        dotnet_test::errors.clear();
+    }
+
+    void TearDown() override { EXPECT_TRUE(dotnet_test::errors.empty()) << dotnet_test::errors.front(); }
+
+    // What the script says at once.
+    static ScriptEvent run(const std::string& script, const std::string& event) {
+        EXPECT_TRUE(scripts().run("script/test/" + script + ".cs"));
+        const auto found = std::find_if(raised.begin(), raised.end(), [&event] (const ScriptEvent& e) { return e.name == event; });
+        EXPECT_NE(raised.end(), found);
+        return found != raised.end() ? *found : ScriptEvent(event, 0);
+    }
+};
+
+TEST_F(VillageTest, HowMuchOfTheForceSomebodyFeels) {
+    const ScriptEvent levels = run("force_levels", "levels");
+    EXPECT_EQ(0, levels.numbers.at("none"));
+    EXPECT_EQ(0, levels.numbers.at("seven"));
+    EXPECT_EQ(1, levels.numbers.at("eight"));
+    EXPECT_EQ(2, levels.numbers.at("eleven"));
+    // fifteen of sixteen: it matters which one is missing
+    EXPECT_EQ(3, levels.numbers.at("content"));
+    EXPECT_EQ(4, levels.numbers.at("master"));
+    EXPECT_EQ(5, levels.numbers.at("all"));
+    // more of one kind is no use
+    EXPECT_EQ(0, levels.numbers.at("more"));
+    EXPECT_EQ("0 1 2 3 4 5 5", levels.strings.at("mastered"));
+    EXPECT_EQ(5, levels.numbers.at("needs none"));
+}
+
+TEST_F(VillageTest, TheOldManTakesHisTime) {
+    const ScriptEvent levels = run("force_levels", "levels");
+    EXPECT_EQ(1, levels.numbers.at("soonest"));
+    EXPECT_EQ(72, levels.numbers.at("latest"));
+    EXPECT_EQ(5, levels.numbers.at("upside down"));
+    EXPECT_EQ("1 2 3 4 1 2 3 4 1", levels.strings.at("phases"));
+}
+
+TEST_F(VillageTest, SixteenBranchesOfTheForce) {
+    const ScriptEvent boxes = run("force_boxes", "boxes");
+    EXPECT_EQ(16, boxes.numbers.at("branches"));
+    EXPECT_EQ(16, boxes.numbers.at("quests"));
+    // four in each phase, and one of each tree
+    EXPECT_EQ("4 4 4 4", boxes.strings.at("a phase"));
+    EXPECT_EQ("4 4 4 4", boxes.strings.at("trees"));
+    EXPECT_EQ(72, boxes.numbers.at("all"));
+    EXPECT_EQ(64, boxes.numbers.at("points"));
+    EXPECT_EQ(1, boxes.numbers.at("order"));
+    EXPECT_EQ(50000, boxes.numbers.at("novice"));
+    EXPECT_EQ(1225000, boxes.numbers.at("branch"));
+    EXPECT_EQ("force_sensitive_heightened_senses_healing_04 force_sensitive_heightened_senses_luck_04 force_sensitive_heightened_senses_persuasion_04 "
+              "force_sensitive_heightened_senses_surveying_04", boxes.strings.at("master needs"));
+}
+
+TEST_F(VillageTest, TheBasesAreElsewhereEveryTime) {
+    const ScriptEvent bases = run("force_bases", "bases");
+    EXPECT_EQ(100, bases.numbers.at("whole"));
+    EXPECT_EQ(100, bases.numbers.at("found"));
+    EXPECT_GT(bases.numbers.at("first"), 15);
+    EXPECT_EQ(-1, bases.numbers.at("unknown"));
+}
+
+TEST_F(VillageTest, EveryCalibrationCanBeDone) {
+    const ScriptEvent puzzles = run("force_puzzles", "puzzles");
+    EXPECT_EQ(300, puzzles.numbers.at("games"));
+    EXPECT_EQ(300, puzzles.numbers.at("unsolved"));
+    EXPECT_EQ(300, puzzles.numbers.at("kept"));
+    EXPECT_EQ(300, puzzles.numbers.at("triangles"));
+    EXPECT_EQ(900, puzzles.numbers.at("sliders"));
+}
+
+TEST_F(VillageTest, TheCoreSaysHowManyWiresAreRight) {
+    const ScriptEvent things = run("force_things", "things");
+    EXPECT_EQ("4/0", things.strings.at("right"));
+    EXPECT_EQ("0/4", things.strings.at("moved"));
+    EXPECT_EQ("0/0", things.strings.at("none"));
+    EXPECT_EQ("1/2", things.strings.at("once"));
+    EXPECT_EQ("100 98 88 73 0 0 0", things.strings.at("integrity"));
+}
+
+TEST_F(VillageTest, WhatAMedicineIsForAndHowAPlantGrows) {
+    const ScriptEvent things = run("force_things", "things");
+    EXPECT_EQ("0 0 1 6 11 11 11", things.strings.at("symptoms"));
+    EXPECT_EQ("9 9 9 9 7 2 0 73000", things.strings.at("a day"));
+    EXPECT_EQ(1, things.numbers.at("not yet"));
+    EXPECT_EQ(1, things.numbers.at("wilts"));
+    EXPECT_EQ(1, things.numbers.at("fruit"));
+    EXPECT_EQ(1, things.numbers.at("a year"));
+    EXPECT_EQ(1, things.numbers.at("again"));
+    EXPECT_EQ(1, things.numbers.at("nonsense"));
+}
+
+}  // namespace

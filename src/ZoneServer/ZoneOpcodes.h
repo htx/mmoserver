@@ -40,6 +40,7 @@ enum zone_opcodes
     opNewbieTutorialResponse			=	0xca88fbad,
     opNewbieTutorialRequest				=   0x90DD61AF,
     opOpenHolocronToPageMessage			=	0x7CB65021,
+    opExecuteConsoleCommand				=	0xB1CFCE1C,
     opChatServerStatus					=	0x7102B15F,
     opParametersMessage					=	0x487652DA,
     opCmdStartScene						=	0x3AE6DFAE,

@@ -107,7 +107,7 @@ bool ActiveConversation::updateCurrentPage(uint32 selectId)
             Skill* skill	= gSkillManager->getSkillByName(option->mStfVariable);
             // We need them both...
             DI				= skill->mSkillPointsRequired;
-            mDI				= skill->mMoneyRequired;
+            mDI				= gSkillManager->trainingPrice(mPlayer, skill);
             mTOStfFile		= option->mStfFile.getAnsi();
             mTOStfVariable	= option->mStfVariable.getAnsi();
             // string playerName(dynamic_cast<PlayerObject*>(mPlayer)->getFirstName());

@@ -305,6 +305,7 @@ uint64 MedicManager::healState(PlayerObject* medic, const ObjectControllerCmdPro
     {
         return 0;
     }
+    _tellScripts(medic, patient);
     // you_remove, state_from, state_from_yourself, removes_the, state_from_you
     if (isSelf)
     {
@@ -403,6 +404,7 @@ uint64 MedicManager::revive(PlayerObject* medic, const ObjectControllerCmdProper
     {
         return 0;
     }
+    _tellScripts(medic, patient);
     showHealing(medic, patient, "clienteffect/healing_healdamage.cef");
     patient->revive(0);
 

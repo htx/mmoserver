@@ -138,6 +138,11 @@ protected:
                     {"hunt", "6", "item", "", "9", "13", "1", "13", "1", "0", "2"}, {"hunt", "6", "item", "", "9", "14", "1", "14", "1", "0", "2"}});
             EXPECT_EQ(1u, dotnet_test::errors.size());      // broken
             dotnet_test::errors.clear();
+            // rows of the client's journal by step: always, at the first, at the second, and when it is done
+            ASSERT_NE(std::string::npos, asked().find("information_schema"));
+            answer({{"1"}});
+            ASSERT_NE(std::string::npos, asked().find("quest_journal_rows"));
+            answer({{"records", "0", "74"}, {"records", "1", "126"}, {"records", "2", "169"}, {"records", "1000", "78"}, {"nobody's", "0", "5"}});
         }
         ASSERT_NE(std::string::npos, asked().find("FROM swganh.character_quests WHERE character_id = 8589934593"));
         answer(quests);
@@ -176,6 +181,24 @@ TEST_F(QuestsTest, NothingBeforeThePlayersQuestsAreThere) {
     scripts().event(ScriptEvent("player_entered_zone", kPlayer));
     tell("ready");
     EXPECT_EQ(0, did());
+}
+
+TEST_F(QuestsTest, AStepHasItsRowInTheJournal) {
+    const auto journal = [this] (const std::string& state, const std::string& step) {
+        enter({{"20", state, step, "0", "1", "0", "1", state == "done" ? "1" : "0", "0"}});
+        tell("start");
+        answer({{"1"}});
+        std::string found;
+        for (const std::string& text : done) {
+            if (text.compare(0, 14, "player_journal") == 0) found = text;
+        }
+        scripts().event(ScriptEvent("player_left_zone", kPlayer));
+        return found;
+    };
+    // what is on, then what is over
+    EXPECT_EQ("player_journal 74 126 33  quest/lf_safety1 1 0 0 1", journal("active", "1"));
+    EXPECT_EQ("player_journal 74 169 33 126 quest/lf_safety1 1 0 0 1", journal("active", "2"));
+    EXPECT_EQ("player_journal 33 74 126 169 78 quest/lf_safety1 1 0 0 1", journal("done", "2"));
 }
 
 TEST_F(QuestsTest, AStepIsPaidWhenTheDatabaseHasIt) {

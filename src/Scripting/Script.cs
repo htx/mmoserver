@@ -89,6 +89,12 @@ public abstract class Script
         OnUse(itemType, used);
     }
 
+    /// <summary>
+    /// The same with several entries: those that begin with ">" are under the one before that doesn't (and does nothing by itself).
+    /// <see cref="Item.Entry"/> says which one it is.
+    /// </summary>
+    protected void OnUse(int itemType, IEnumerable<string> menu, Action<Player, Item> used) => OnUse(itemType, string.Join('\n', menu), used);
+
     /// <summary>A container of this script's (<see cref="Put(string, ValueTuple{string, string}, Place, string, int, int)"/>): whether it opens for this player.</summary>
     protected void OnOpen(WorldObject thing, Func<Player, bool> opens) => ScriptHost.InCharge(this, (Question.OpenThing, thing.Id), opens);
 
@@ -114,6 +120,28 @@ public abstract class Script
             {
                 return answer.Number("line") is >= 0 and double line ? (int)line : null;
             }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// One of the client's scripted windows ("Script.calibration.game1") until something in it is pressed, or it is closed. Null if he has left, or
+    /// didn't answer in ten minutes.
+    /// </summary>
+    protected async Task<WindowAnswer?> Show(Player player, Window window)
+    {
+        ulong id = Zone.Call("player_window", player.Id, window.Page, window.Commands).Integer;
+        TimeSpan until = World.Time + TimeSpan.FromMinutes(10);
+        while (id != 0 && player.Exists && World.Time < until)
+        {
+            if (await WaitEvent("window_answered", player.Id, TimeSpan.FromSeconds(30)) is { } answer && (ulong)answer.Number("window") == id)
+            {
+                return new WindowAnswer((int)answer.Number("event"), answer.Text("values").Split('\x1f'));
+            }
+        }
+        if (id != 0 && player.Exists)
+        {
+            Zone.Call("player_window_close", player.Id, id);
         }
         return null;
     }
@@ -151,12 +179,13 @@ public abstract class Script
     /// with a name from its string files. It goes when the script stops. <paramref name="menu"/> is what its menu calls the use ("@file:key").
     /// One that <paramref name="holds"/> something is opened instead (<see cref="OnOpen"/>, <see cref="OnPut"/>). What
     /// is static ("object/static/...") is only to be seen, and in the way. To one with a <paramref name="conversation"/>
-    /// a player can speak as to an NPC (<see cref="Converse"/>): an intercom.
+    /// a player can speak as to an NPC (<see cref="Converse"/>): an intercom. What the client's own world has there already has a
+    /// number for the client: with that as <paramref name="known"/> it can be used.
     /// </summary>
-    protected WorldObject Put(string template, (string File, string Key) name, Place place, string menu = "", int holds = 0, int conversation = 0)
+    protected WorldObject Put(string template, (string File, string Key) name, Place place, string menu = "", int holds = 0, int conversation = 0, ulong known = 0)
     {
         WorldObject thing = new(Zone.Call("thing_create", template, name.File, name.Key, place.Cell, place.Position.X, place.Position.Y, place.Position.Z,
-            place.Facing, menu, holds, conversation).Integer);
+            place.Facing, menu, holds, conversation, known).Integer);
         ScriptHost.Own(this, thing).Ready = true;
         return thing;
     }
@@ -191,6 +220,40 @@ public abstract class Script
 
     internal bool Stopped => mStop.IsCancellationRequested;
     internal void Stop() => mStop.Cancel();
+}
+
+/// <summary>
+/// One of the client's scripted windows: what its parts look like, and what of it the script hears. The answer has the number of the
+/// event, in the order they were given, and what was asked for with it.
+/// </summary>
+public sealed class Window(string page)
+{
+    public const int Pressed = 1, Ok = 9, Cancelled = 10;
+
+    private readonly List<string> mCommands = [];
+
+    public string Page { get; } = page;
+    internal string Commands => string.Join('\x1e', mCommands);
+
+    public Window Set(string part, string property, string value)
+    {
+        mCommands.Add(string.Join('\x1f', "set", part, property, value));
+        return this;
+    }
+
+    public Window Set(string part, string property, int value) => Set(part, property, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+
+    /// <summary>When this happens to a part, "" the window itself; with it come these properties of these parts.</summary>
+    public Window On(string part, int what, params (string Part, string Property)[] with)
+    {
+        mCommands.Add(string.Join('\x1f', [part == "" ? "" : part, .. new[] { what.ToString(System.Globalization.CultureInfo.InvariantCulture) }, .. with.SelectMany(w => new[] { w.Part, w.Property })]).Insert(0, "on\x1f"));
+        return this;
+    }
+}
+
+public sealed record WindowAnswer(int Event, IReadOnlyList<string> Values)
+{
+    public int Int(int value) => value < Values.Count && double.TryParse(Values[value], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double number) ? (int)number : 0;
 }
 
 /// <summary>A script for one player: it stops when the player leaves the zone.</summary>

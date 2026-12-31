@@ -57,6 +57,10 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ShipObject.h"
 #include "SkillManager.h"
 #include "SpaceManager.h"
+#include "RegionObject.h"
+#include "Stomach.h"
+#include "ResourceContainer.h"
+#include "Ham.h"
 #include "SpatialIndexManager.h"
 #include "TradeManager.h"
 #include "Tutorial.h"
@@ -72,6 +76,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Utils/logger.h"
 #include "Utils/rand.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -240,11 +245,12 @@ uint64 createBuilding(const std::string& model, const glm::vec3& position, float
 
 // Something that can be used (Script.OnUse), until it is destroyed; one that holds so many
 // things opens instead (Script.OnOpen), one with a conversation speaks. `parentId`: a room, or a container of a script's.
+// `known`: what the client's own world has there already has this id for it, too.
 uint64 createThing(const std::string& model, const std::string& nameFile, const std::string& name, uint64 parentId, const glm::vec3& position,
-                   float facing, const std::string& menuText, uint16 holds, uint32 conversation)
+                   float facing, const std::string& menuText, uint16 holds, uint32 conversation, uint64 known)
 {
     ScriptedThing* thing = new ScriptedThing();
-    thing->setId(gWorldManager->getRandomNpId());
+    thing->setId(known && !gWorldManager->getObjectById(known) ? known : gWorldManager->getRandomNpId());
     thing->setModelString(model.c_str());
     thing->setNameFile(nameFile.c_str());
     thing->setName(name.c_str());
@@ -356,7 +362,7 @@ const Named kFunctions[] = {
     }},
     {"thing_create", [] (const Values& in, Answer& out) {
         out = createThing(in.text(0), in.text(1), in.text(2), in.id(3), glm::vec3(in.number(4), in.number(5), in.number(6)), in.number(7),
-                          in.text(8), static_cast<uint16>(in.integer(9)), static_cast<uint32>(in.integer(10)));
+                          in.text(8), static_cast<uint16>(in.integer(9)), static_cast<uint32>(in.integer(10)), in.id(11));
     }},
 
     // anything
@@ -966,6 +972,113 @@ const Named kFunctions[] = {
                                                       lines, player, SUI_Window_ListBox, SUI_LB_OKCANCEL, 0, 0, NULL, in.text(4), in.text(5)));
         }
     }},
+    // Any of the client's scripted windows: the page, and what it looks like (UIScriptWindow). Its number; the event window_answered tells the rest.
+    {"player_window", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->isConnected() ? uint64(gUIManager->createScriptWindow(&ScriptFunctions::Instance(), in.text(1), in.text(2), player)) : uint64(0);
+    }},
+    {"player_window_close", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        UIWindow* window = gUIManager->getUIWindow(static_cast<uint32>(in.integer(1)));
+        if(player && window && window->getOwner() == player)
+        {
+            player->removeUIWindow(window->getId());
+            gUIManager->destroyUIWindow(window->getId(), true);
+        }
+    }},
+    // For a while: more of a stat ("attr_health") or a skill mod. Family, name, amount, seconds, icon, whether another of the family is in its
+    // way (else it takes its place). False if it is.
+    {"player_buff", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = false;
+        if(player && !player->isDead())
+        {
+            Buff buff;
+            buff.family = in.text(1);
+            buff.same = in.yes(6) ? ::common::SameBuff::Refused : ::common::SameBuff::StrongerWins;
+            buff.strength = in.integer(3);
+            buff.lasts = static_cast<uint64>(in.number(4) * 1000.0f);
+            buff.icon = in.text(5).empty() ? 0 : BString(in.text(5).c_str()).getCrc();
+            buff.amounts[in.text(2)] = in.integer(3);
+            out = player->addBuff(buff) != 0;
+        }
+    }},
+    // Whether a buff of that family is running ("medic.attr_health").
+    {"player_has_buff", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const std::string family = in.text(1);
+        out = player && std::any_of(player->getBuffs().begin(), player->getBuffs().end(), [&family] (const Buff& buff) { return buff.family == family; });
+    }},
+    // Here and for the client only: the database has it already.
+    {"player_experience_take", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gSkillManager->removeExperience(static_cast<uint32>(in.integer(1)), in.integer(2), player);
+    }},
+    // Food for so many points of the stomach; false if there is no room for it.
+    {"player_eat", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->getStomach() && player->getStomach()->getFood() + in.number(1) <= player->getStomach()->getMax();
+        if(out.value.integer)
+        {
+            player->getStomach()->add(in.number(1), 0);
+        }
+    }},
+    {"player_heal", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(player && !player->isDead() && !player->isIncapacitated())
+        {
+            player->getHam()->updatePropertyValue(HamBar_Health, HamProperty_CurrentHitpoints, in.integer(1));
+            player->getHam()->updatePropertyValue(HamBar_Action, HamProperty_CurrentHitpoints, in.integer(2));
+            player->getHam()->updatePropertyValue(HamBar_Mind, HamProperty_CurrentHitpoints, in.integer(3));
+        }
+    }},
+    // Out of a container of resources in the player's inventory; false if there isn't so much.
+    {"resource_take", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        ResourceContainer* container = in.as<ResourceContainer>(1);
+        const uint32 amount = static_cast<uint32>(in.integer(2));
+        out = player && container && container->getParentId() == player->getInventory()->getId() && amount > 0 && container->getAmount() >= amount;
+        if(!out.value.integer)
+        {
+            return;
+        }
+        container->setAmount(container->getAmount() - amount);
+        if(container->getAmount())
+        {
+            gMessageLib->sendResourceContainerUpdateAmount(container, player);
+            database()->executeSqlAsync(NULL, NULL, "UPDATE %s.resource_containers SET amount=%u WHERE id=%" PRIu64 "", database()->galaxy(), container->getAmount(), container->getId());
+        }
+        else
+        {
+            gContainerManager->deleteObject(container, player->getInventory());
+        }
+    }},
+    {"player_mounted", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->checkIfMounted();
+    }},
+    {"player_incapacitated", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->isIncapacitated();
+    }},
+    // Within a town of the planet's own (not of the players'), or so near to it.
+    {"player_in_town", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gSpatialIndexManager->findRegionNear(player->getWorldPosition(), Region_City, in.number(1));
+    }},
+    // What he would type into the console ("/ui action questJournal").
+    {"player_console", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(player && player->isConnected())
+        {
+            gMessageLib->sendExecuteConsoleCommand(player, in.text(1));
+        }
+    }},
+    // The group with those of other planets, for the script to know who belongs together: its number, 0 for none.
+    {"player_group_id", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player ? uint64(player->getGroupId()) : uint64(0);
+    }},
     // From the dead, with this much of health, action and mind.
     {"player_revive", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
@@ -1020,6 +1133,29 @@ const Named kFunctions[] = {
             gFollowers.walk(npc, in.id(1), glm::vec3(in.number(2), in.number(3), in.number(4)), in.number(5));
         }
     }},
+    {"npc_mend", [] (const Values& in, Answer&) {
+        CreatureObject* npc = in.as<CreatureObject>(0);
+        if(npc && !npc->isDead())
+        {
+            for(uint8 bar : {HamBar_Health, HamBar_Action, HamBar_Mind})
+            {
+                npc->getHam()->updatePropertyValue(bar, HamProperty_CurrentHitpoints, in.integer(1));
+            }
+        }
+    }},
+    {"npc_can_be_hit", [] (const Values& in, Answer&) {
+        if(NPCObject* npc = in.as<NPCObject>(0))
+        {
+            in.yes(1) ? npc->togglePvPStateOn(CreaturePvPStatus_Attackable) : npc->togglePvPStateOff(CreaturePvPStatus_Attackable);
+            for(PlayerObject* player : *npc->getRegisteredWatchers())
+            {
+                gMessageLib->sendUpdatePvpStatus(npc, player);
+            }
+        }
+    }},
+    // An entry of a script's own in its menu, and with the ticket droids for one player (radId_serverMenu10).
+    {"object_entry", [] (const Values& in, Answer&) { setObjectEntry(in.id(0), in.text(1)); }},
+    {"ticket_entry", [] (const Values& in, Answer&) { setTicketDroidEntry(in.id(0), in.text(1)); }},
     {"npc_face", [] (const Values& in, Answer&) {
         AttackableCreature* npc = in.as<AttackableCreature>(0);
         if(npc && in.object(1))
@@ -1054,6 +1190,8 @@ const Named kFunctions[] = {
     }},
     // An entry of the item's menu that uses it (Script.OnUse).
     {"item_menu", [] (const Values& in, Answer&) { ScriptedItem::setMenuText(static_cast<uint32>(in.integer(0)), in.text(1)); }},
+    // Which entry of its menu is being used, from 0.
+    {"item_menu_entry", [] (const Values&, Answer& out) { out = ScriptedItem::chosenEntry(); }},
     // What it is called in the table attributes; the client shows those that aren't internal.
     {"item_value", [] (const Values& in, Answer& out) {
         Object* item = in.object(0);
@@ -1268,6 +1406,10 @@ void ScriptFunctions::handleObjectReady(Object* object)
             creature->setCalm(spawn.calm);
         }
         npc->respawn();		// into the world, and to the NPCs' AI
+        if(creature)
+        {
+            creature->handleEvents();		// at once: a script may send it into a fight before its first turn
+        }
     }
     else
     {

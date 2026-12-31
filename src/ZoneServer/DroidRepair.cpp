@@ -219,6 +219,8 @@ void DroidManager::_repairKit(PlayerObject* player, Item* kit, DroidObject* droi
     {
         left = numberOf(kit, wounds ? "power" : "energy");
     }
+    // The Force: "Increases your chances to repair" (players' guide, December 2004). A droid's kit always mends: with it it mends more.
+    left += left * std::max(0, player->getSkillModValue(SMod_force_repair_bonus)) / 100;
     // Damage: half for each, and what one doesn't need for the other. Wounds: one after the other.
     std::map<uint8, int32> gives;
     if (!wounds)

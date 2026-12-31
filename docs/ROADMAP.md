@@ -146,7 +146,11 @@ and friends (#21).
    community picks one or writes its own. The lightsaber components
    (krayt pearls, power crystals) come with it: loot pools for the
    creatures that dropped them (migration 110's `loot_pool_items`), and
-   their quality when lightsaber crafting exists.
+   their quality when lightsaber crafting exists. **The Village of
+   Aurilia** with the Force-sensitive skills and both ways to it, badges or
+   the hologrind as a setting, is there (`docs/VILLAGE.md`, Dec 2026).
+   Next: the padawan trials, the Jedi's skills, Force powers,
+   lightsabers, the slot for another character, bounties on Jedi.
 
 Refactoring, scripts first (phase 3), comes in where a step needs it:
 content (step 8) waits on the script API.

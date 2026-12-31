@@ -557,6 +557,19 @@ void NPCObject::updateAttackersXp(uint64 opponent)
     }
 }
 
+std::string NPCObject::whoHitIt() const
+{
+    std::string ids;
+    for (const DamageDealer* dealer : mDamageDealers)
+    {
+        if (dealer->mPlayerId && dealer->mDamage > 0)
+        {
+            ids += std::to_string(dealer->mPlayerId) + ' ';
+        }
+    }
+    return ids;
+}
+
 //=============================================================================
 //
 //	Track all that do damage to me.

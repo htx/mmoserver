@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "NetworkManager/MessageFactory.h"
 
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 
 #include "ZoneServer/ArtisanHeightmapAsyncContainer.h"
 #include "ZoneServer/Buff.h"
@@ -788,6 +789,10 @@ void ArtisanManager::surveyEvent(PlayerObject* player, CurrentResource* resource
     {
         Datapad* datapad					= player->getDataPad();
         ResourceLocation	highestDist		= gMessageLib->sendSurveyMessage(tool->getInternalAttribute<uint16>("survey_range"),tool->getInternalAttribute<uint16>("survey_points"),resource,player);
+
+        gScriptEngine->raiseEvent(ScriptEvent("resource_surveyed", player->getId())
+            .set("kind", std::string(resource->getType()->getName().getAnsi())).set("resource", std::string(resource->getName().getAnsi()))
+            .set("here", static_cast<double>(resource->getDistribution(player->mPosition.x, player->mPosition.z))));
 
         // this is 0, if resource is not located
         if(highestDist.position.y == 5.0)

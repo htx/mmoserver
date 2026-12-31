@@ -145,6 +145,8 @@ private:
     void _tellNoPack(PlayerObject* medic, const Medicine* tooDifficult);
 
     bool _pay(PlayerObject* medic, Treatment treatment);
+    // The event creature_healed, for whoever was helped by somebody else.
+    static void				_tellScripts(PlayerObject* medic, CreatureObject* patient);
     // Below 0: there are no rules.
     int32 _heals(CreatureObject* patient, Treatment treatment, int32 power, int32 skill, double place);
     // Tells the patient how much his battle fatigue takes away.

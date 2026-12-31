@@ -1159,7 +1159,11 @@ uint8 CraftingSession::_experimentRoll(uint32 expPoints)
     // "A 15% bonus to the final result roll" in a city that is a Research Center (client, city.stf)
     rating	+= gPlayerCities->bonus(mOwner, "research", "bonus_experimentation");
 
-    float risk		= 100.0f - rating;
+    // The Force: "Increases your chances of getting Amazing Successes", "Decreases your chances of failing (lowering
+    // experimental risk)" (players' guide, December 2004). It comes on top of what a skill can reach.
+    rating	+= mOwner->getSkillModValue(SMod_force_experimentation);
+
+    float risk		= 100.0f - rating - mOwner->getSkillModValue(SMod_force_failure_reduction);
 
     riskRoll		= (int32)(floor(((double)gRandom->getRand() / (RAND_MAX  + 1.0f) * (100.0f - 1.0f) + 1.0f)));
 
@@ -1238,7 +1242,10 @@ uint8 CraftingSession::_assembleRoll()
     // "a 10% bonus to prototype assembly results, significantly reducing the chance of failures" in a Manufacturing Center (client, city.stf)
     rating += gPlayerCities->bonus(mOwner, "industry", "bonus_assembly");
 
-    float risk		= 100.0f - rating;
+    // "Increases your ability to succeed while assembling an item", and the crafting technique (players' guide, December 2004)
+    rating += mOwner->getSkillModValue(SMod_force_assembly);
+
+    float risk		= 100.0f - rating - mOwner->getSkillModValue(SMod_force_failure_reduction);
 
     mManufacturingSchematic->setExpFailureChance(risk);
 

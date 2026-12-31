@@ -142,6 +142,8 @@ The original client (April 2005) shows two kinds of quests, and only those in it
 messages, waypoints and mails, as the theater managers' had.
 
 - `journal_row`: a row of `datatables/player/quests` (188, nearly all of them the Force-sensitive village's).
+- `quest_journal_rows` (migration 367): several of those rows for one quest: with step 0 as long as he is on it, with a step's number at that step; once it is behind him, or the
+  quest is done, the row is completed. A row that is on again (the third camp of eight) is only on.
 - `journal_list`: a quest of `datatables/questlist` (`quest/lf_safety1`), with its tasks from
   `datatables/questtask`: step 1 is the first task, step 2 the second, up to 16.
 

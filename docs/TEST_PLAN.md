@@ -94,6 +94,11 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T53 | A vendor that is a person [302] | As a merchant **Create Vendor**, NPC; drop, initialize, **Enable Ad Barking**; somebody else comes within 8 m | Looks by chance; he turns, moves and speaks, once in 75 seconds |
 | T54 | Offers and the search [302] | Somebody offers something at the vendor; its owner looks under Offers; a third one searches at a bazaar terminal, "Galaxy" | Bought into the stockroom or rejected with a mail; the terminal lists what vendors have |
 | T55 | An access fee [302] | **Set Access Fee** at a public house's terminal, 15 minutes; somebody else walks in | He stands outside and is asked; paid, he comes in; out again after 15 minutes |
+| T56 | The way to the Village [303] | Set `visit_least_seconds` and `visit_most_seconds` in `jedi_settings` to 60; with a character that has the badges (or `hologrind` = 1 and the five professions) type `/checkForceStatus`, then stay outdoors away from towns | "An inner glow"; the old man comes, a crystal, two attackers with a datapad, their camp, another datapad, the Village on Dathomir; its journal shows all of it. A mist keeps everybody else out |
+| T57 | Learning [303] | In the Village: Paemos, "convert"; the Force-sensitive trainer Noldan | The client's window with two sides moves experience; Noldan lists what is unlocked |
+| T58 | The calibrator's four games [304] | First phase, Quharek: take the components out at the array's terminal, analyze, craft, calibrate | Bars, triangles, sliders look as in the original and can be solved |
+| T59 | A phase each [304] | `UPDATE village_phase SET number = number + 1, begun_at = UNIX_TIMESTAMP();` between them; one quest in each | Other people, huts and walls; what was not finished has failed |
+| T60 | Mellichae [305] | With six complete branches wait for the old man again; go there with friends | Four crystals, one of them green; he dies last, "you may begin the trials" in the journal |
 
 ## Confirmed
 

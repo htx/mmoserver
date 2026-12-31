@@ -1075,6 +1075,7 @@ void CreatureObject::incap()
 
             // send timer updates
             mCurrentIncapTime = static_cast<uint64>(incapSeconds) * 1000;
+            gScriptEngine->raiseEvent(ScriptEvent("player_incapacitated", getId(), mLastHitBy));
             LOG(INFO) << "Player " << getId() << " incapacitated (" << static_cast<int>(mIncapCount) << " in the window) for " << incapSeconds << " s";
             gMessageLib->sendIncapTimerUpdate(this);
             if (player)
@@ -1132,8 +1133,10 @@ void CreatureObject::die(uint64 killerId)
         return;
     }
 
+    const NPCObject* npc = dynamic_cast<NPCObject*>(this);
     gScriptEngine->raiseEvent(ScriptEvent("creature_died", getId(), killerId)
-        .set("is_player", (dynamic_cast<PlayerObject*>(this) != NULL) ? 1.0 : 0.0));
+        .set("is_player", (dynamic_cast<PlayerObject*>(this) != NULL) ? 1.0 : 0.0)
+        .set("by", npc ? npc->whoHitIt() : std::string()));
 
     mIncapCount			= 0;
     mCurrentIncapTime	= 0;

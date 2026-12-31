@@ -26,6 +26,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 
+#include <algorithm>
+
+#include "ZoneServer/MountObject.h"
 #include "MessageLib.h"
 #include "ZoneServer/GuildManager.h"
 
@@ -1307,8 +1310,14 @@ bool MessageLib::sendUpdateMovementProperties(PlayerObject* playerObject)
 
     MovingObject* object = dynamic_cast<MovingObject*>(playerObject);
 
+    // "Vehicle start, stop, & turning" with the Force, and a little faster (players' guide, December 2004): a hundredth for each point.
+    float control = 1.0f, faster = 1.0f;
     if (playerObject->checkIfMounted()) {
         object = dynamic_cast<MovingObject*>(playerObject->getMount());
+        if (dynamic_cast<MountObject*>(playerObject->getMount())) {
+            control += std::max(0, playerObject->getSkillModValue(SMod_force_vehicle_control)) / 100.0f;
+            faster += std::max(0, playerObject->getSkillModValue(SMod_force_vehicle_speed)) / 100.0f;
+        }
     }
 
     mMessageFactory->StartMessage();
@@ -1321,7 +1330,7 @@ bool MessageLib::sendUpdateMovementProperties(PlayerObject* playerObject)
     mMessageFactory->addUint16(5);
 
     mMessageFactory->addUint16(5);
-    mMessageFactory->addFloat(object->getCurrentSpeedModifier());
+    mMessageFactory->addFloat(object->getCurrentSpeedModifier() * faster);
 
     mMessageFactory->addUint16(7);
     mMessageFactory->addFloat(object->getCurrentRunSpeedLimit());
@@ -1331,10 +1340,10 @@ bool MessageLib::sendUpdateMovementProperties(PlayerObject* playerObject)
     mMessageFactory->addFloat(playerObject->getCurrentTerrainNegotiation());
 
     mMessageFactory->addUint16(10);
-    mMessageFactory->addFloat(object->getCurrentTurnRate());
+    mMessageFactory->addFloat(object->getCurrentTurnRate() * control);
 
     mMessageFactory->addUint16(11);
-    mMessageFactory->addFloat(object->getCurrentAcceleration());
+    mMessageFactory->addFloat(object->getCurrentAcceleration() * control);
 
     (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
 

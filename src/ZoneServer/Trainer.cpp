@@ -597,9 +597,9 @@ uint32 Trainer::handleConversationEvent(ActiveConversation* av,ConversationPage*
                 pageLink = 0;	// Terminate conversation
             }
 
-            if (!(dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->updateCredits(-skill->mMoneyRequired)))
+            if (!(dynamic_cast<Inventory*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory))->updateCredits(-gSkillManager->trainingPrice(player, skill))))
             {
-                if (!(dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->updateCredits(-skill->mMoneyRequired)))
+                if (!(dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->updateCredits(-gSkillManager->trainingPrice(player, skill))))
                 {
                     // This is a system error.
                     gMessageLib->SendSystemMessage(::common::OutOfBand("skill_teacher", "prose_nsf"), player);
@@ -695,7 +695,7 @@ uint32 Trainer::handleConversationEvent(ActiveConversation* av,ConversationPage*
             }
             else
             {
-                sprintf(str,"%u credits", skill->mMoneyRequired);
+                sprintf(str,"%u credits", gSkillManager->trainingPrice(player, skill));
             }
             populatedListBox.push_back(str);
 

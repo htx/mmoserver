@@ -414,7 +414,8 @@ double SmugglerManager::_evade(PlayerObject* player) const
         const int boxes = static_cast<int>(std::count_if(std::begin(kUnderworld), std::end(kUnderworld), [one] (const char* skill) { return knows(one, skill); }));
         best = std::max(best, common::EvadeChance(mRules, knows(one, "combat_smuggler_novice"), boxes, knows(one, "combat_smuggler_master")));
     }
-    return best;
+    // "Better chance to pass contraband scans" for whoever persuades with the Force: his own
+    return std::max(best, 0.0) + (100.0 - std::max(best, 0.0)) * std::max(0, std::min(player->getSkillModValue(SMod_force_persuade), 100)) / 100.0;
 }
 
 bool SmugglerManager::_go(PlayerObject* player, Search& search, uint64 time)

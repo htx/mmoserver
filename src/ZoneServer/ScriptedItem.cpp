@@ -30,10 +30,12 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ConversationManager.h"
 #include "PlayerObject.h"
 #include "ScriptedNpc.h"
+#include "TicketCollector.h"
 #include "ScriptEngine/ScriptEngine.h"
 
 #include <algorithm>
 #include <map>
+#include <sstream>
 #include <string>
 
 bool ScriptedItem::is(uint32 itemType)
@@ -44,6 +46,11 @@ bool ScriptedItem::is(uint32 itemType)
 
 void ScriptedItem::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
+    if(RadialMenuPtr own = menuFor(this))
+    {
+        mRadialMenu = own;
+        return;
+    }
     mRadialMenu = RadialMenuPtr(new RadialMenu());
     mRadialMenu->addItem(1, 0, radId_itemUse, radAction_ObjCallback, "");
     mRadialMenu->addItem(2, 0, radId_examine, radAction_Default, "");
@@ -66,6 +73,9 @@ void ScriptedItem::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
 //=============================================================================
 
 namespace {
+const int kMostEntries = 10;		// radId_serverMenu1 to 10
+int32 gChosen = 0;
+
 std::map<uint32, std::string>& menuTexts()
 {
     static std::map<uint32, std::string> texts;
@@ -96,18 +106,103 @@ RadialMenuPtr ScriptedItem::menuFor(Item* item)
             last = std::max(last, entry->sItem);
         }
     }
-    menu->addItem(last + 1, 0, radId_serverMenu1, radAction_ObjCallback, text->second.c_str());
+    // A line for each entry; those that begin with '>' are under the one before that doesn't.
+    std::istringstream lines(text->second);
+    uint8 above = 0, number = 0;
+    for(std::string line; number < kMostEntries && std::getline(lines, line); ++number)
+    {
+        const bool under = !line.empty() && line[0] == '>';
+        ++last;
+        menu->addItem(last, under ? above : 0, static_cast<RadialIdentifier>(radId_serverMenu1 + number), radAction_ObjCallback, line.substr(under ? 1 : 0).c_str());
+        above = under ? above : last;
+    }
     return menu;
+}
+
+int32 ScriptedItem::chosenEntry()
+{
+    return gChosen;
 }
 
 bool ScriptedItem::menuChosen(PlayerObject* player, Item* item, uint8 messageType)
 {
     int64_t done = 0;
-    return messageType == radId_serverMenu1 && menuTexts().count(item->getItemType())
+    if(messageType < radId_serverMenu1 || messageType >= radId_serverMenu1 + kMostEntries)
+    {
+        return false;
+    }
+    gChosen = messageType - radId_serverMenu1;
+    return menuTexts().count(item->getItemType())
         && gScriptEngine->dotNet().ask(ScriptQuestion::UseItem, {item->getId(), player->getId(), item->getItemType()}, done);
 }
 
 //=============================================================================
+
+namespace {
+std::map<uint64, std::string> gObjectEntries, gTicketEntries;
+
+void keep(std::map<uint64, std::string>& entries, uint64 id, const std::string& text)
+{
+    if(text.empty())
+    {
+        entries.erase(id);
+    }
+    else
+    {
+        entries[id] = text;
+    }
+}
+}
+
+void setObjectEntry(uint64 objectId, const std::string& text)
+{
+    keep(gObjectEntries, objectId, text);
+}
+
+void setTicketDroidEntry(uint64 playerId, const std::string& text)
+{
+    keep(gTicketEntries, playerId, text);
+}
+
+void addScriptEntry(PlayerObject* player, Object* object)
+{
+    std::string text;
+    const auto own = gObjectEntries.find(object->getId());
+    if(own != gObjectEntries.end())
+    {
+        text = own->second;
+    }
+    else if(dynamic_cast<TicketCollector*>(object))
+    {
+        const auto his = gTicketEntries.find(player->getId());
+        text = his != gTicketEntries.end() ? his->second : "";
+    }
+    if(text.empty())
+    {
+        return;
+    }
+    // Another menu for him: the thing's own may be the same for all.
+    RadialMenuPtr menu(new RadialMenu());
+    uint8 last = 0;
+    if(RadialMenuPtr own = object->getRadialMenu())
+    {
+        for(const RadialMenuItem* entry : *own->getItemList())
+        {
+            menu->addItem(entry->mIndex, entry->mParentItem, entry->mIdentifier, entry->mAction, entry->mExtendedDescription.getAnsi());
+            last = std::max(last, entry->mIndex);
+        }
+    }
+    else if(MenuItemList* before = object->getMenuList())
+    {
+        for(const MenuItem* entry : *before)
+        {
+            menu->addItem(entry->sItem, entry->sSubMenu, static_cast<RadialIdentifier>(entry->sIdentifier), entry->sOption);
+            last = std::max(last, entry->sItem);
+        }
+    }
+    menu->addItem(last + 1, 0, radId_serverMenu10, radAction_ObjCallback, text.c_str());
+    object->setRadialMenu(menu);
+}
 
 namespace {
 class ThingsVoice : public ScriptedNpc

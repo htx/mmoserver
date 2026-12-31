@@ -48,9 +48,18 @@ public:
     // An entry of a script's own in the menu of all items of a type, whatever they are
     // besides (a ring that is worn); used with it, the item is used. "@file:key".
     static void				setMenuText(uint32 itemType, const std::string& text);
+    // Several lines: several entries, those with '>' under the one before that has none.
+    // Which of them it is that is being used, from 0.
+    static int32			chosenEntry();
     static RadialMenuPtr	menuFor(Item* item);
     static bool				menuChosen(PlayerObject* player, Item* item, uint8 messageType);
 };
+
+// An entry that a script puts at the end of a menu ("@file:key", empty: none), as radId_serverMenu10; the event object_used tells who has chosen it.
+// Of one thing or creature for everybody, or for one player with every ticket droid.
+void setObjectEntry(uint64 objectId, const std::string& text);
+void setTicketDroidEntry(uint64 playerId, const std::string& text);
+void addScriptEntry(PlayerObject* player, Object* object);
 
 // Who speaks for something that is no NPC (an intercom, a space station): the talk is a script's.
 std::unique_ptr<NPCObject> makeVoice(const Object* of, uint32 conversation);

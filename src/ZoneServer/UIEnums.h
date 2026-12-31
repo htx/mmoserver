@@ -232,7 +232,9 @@ unsigned int
     SUI_Window_Contraband,
 
     // all of the cities' (PlayerCityManager)
-    SUI_Window_City
+    SUI_Window_City,
+    // any window a script shows (UIScriptWindow)
+    SUI_Window_Script
 
 };
 

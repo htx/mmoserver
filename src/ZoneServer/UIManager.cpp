@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "UICloneSelectListBox.h"
 #include "UIInputBox.h"
 #include "UIListBox.h"
+#include "UIScriptWindow.h"
 #include "UIMessageBox.h"
 #include "UIOfferTeachBox.h"
 #include "UIOpcodes.h"
@@ -198,6 +199,13 @@ void UIManager::createNewMessageBox(UICallback* callback,const int8* eventStr,co
     UIMessageBox* messageBox =  new UIMessageBox(callback,mbId,windowType,eventStr,caption,text,playerObject,mbType,container);
 
     _openWindow(messageBox,playerObject);
+}
+
+uint32 UIManager::createScriptWindow(UICallback* callback, const std::string& page, const std::string& commands, PlayerObject* player)
+{
+    const uint32 id = _getFreeId();
+    _openWindow(new UIScriptWindow(callback, id, SUI_Window_Script, page, commands, player), player);
+    return id;
 }
 
 //======================================================================================================================

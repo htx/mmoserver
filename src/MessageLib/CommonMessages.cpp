@@ -1393,6 +1393,21 @@ bool MessageLib::sendOpenHolocron(PlayerObject* playerObject)
 }
 
 //======================================================================================================================
+
+bool MessageLib::sendExecuteConsoleCommand(PlayerObject* playerObject, const std::string& command)
+{
+    if(!playerObject || !playerObject->isConnected())
+    {
+        return(false);
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opExecuteConsoleCommand);
+    mMessageFactory->addString(command);
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Client, 5);
+    return(true);
+}
+
+//======================================================================================================================
 //
 // enable hud element
 //

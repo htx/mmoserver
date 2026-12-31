@@ -188,7 +188,7 @@ std::vector<uint64> LearnedSchematics::usable(PlayerObject* player) const
     std::vector<uint64> all;
     for (uint32 schematic : player->mLearnedSchematics.usable([this, player] (uint32 each) {
         const Learnable* learnable = find(each);
-        return learnable && player->checkSkill(learnable->skill);
+        return learnable && (!learnable->skill || player->checkSkill(learnable->skill));	// 0: anybody
     }))
     {
         if (DraftSchematic* draft = gSchematicManager->getSchematicBySlotId(schematic))
@@ -252,7 +252,7 @@ bool LearnedSchematics::menuChosen(PlayerObject* player, Item* thing, uint32 ent
         say(player, "loot_schematic", "nothing_to_learn");
         return true;
     }
-    if (!player->checkSkill(learnable->skill))
+    if (learnable->skill && !player->checkSkill(learnable->skill))
     {
         Skill* skill = gSkillManager->getSkillById(learnable->skill);
         gMessageLib->SendSystemMessage(OutOfBand("loot_schematic", "not_enough_skill", "", "", "", "", "skl_n", skill ? skill->mName.getAnsi() : ""), player);

@@ -44,6 +44,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Common/OutOfBand.h"
 #include "MessageLib/MessageLib.h"
 #include "Utils/logger.h"
+#include "Utils/rand.h"
 
 LootManager* LootManager::mSingleton = NULL;
 
@@ -176,7 +177,19 @@ void LootManager::dropLoot(AttackableCreature* creature)
         return;
     }
     const common::LootCreature it = describe(creature);
-    const common::Loot loot = mTables.roll(it, mDice);
+    common::Loot loot = mTables.roll(it, mDice);
+    // "Increases your luck while looting, including credits" (players' guide, December 2004). How much is our own choice: for each
+    // point of force_luck of whoever fought best 5 % more credits, and one in a hundred corpses has as much again.
+    PlayerObject* lucky = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById(creature->bestFighter()));
+    if (const int32 luck = lucky ? std::max(0, lucky->getSkillModValue(SMod_force_luck)) : 0)
+    {
+        loot.credits += loot.credits * luck * 5 / 100;
+        if (gRandom->getRand() % 100 < luck)
+        {
+            const common::Loot more = mTables.roll(it, mDice);
+            loot.items.insert(loot.items.end(), more.items.begin(), more.items.end());
+        }
+    }
     inventory->setCredits(loot.credits);
     std::string things;
     for (const common::LootDrop& drop : loot.items)

@@ -233,17 +233,25 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>Whether the client lets the player into a room. All are open to begin with.</summary>
     public void OpenRoom(ulong cell, bool open) => Zone.Call("player_room_open", Id, cell, open);
 
+    /// <summary>An entry in the menu of every ticket droid, for this player (<see cref="Npc.OwnMenu"/>); "" takes it away.</summary>
+    public void AskTicketDroids(string text) => Zone.Call("ticket_entry", Id, text);
+
     public WorldObject Inventory => new(Id + 1);
 
     /// <summary>
     /// A new item into the inventory; null if the database refused. It is there with the
     /// next ticks.
     /// </summary>
-    public async Task<Item?> Receive(int family, int type)
+    public async Task<Item?> Receive(int family, int type, params (string Attribute, string Value)[] with)
     {
         if (await Db.Query($"SELECT {Db.Table("sf_DefaultItemCreate")}({family}, {type}, {Inventory.Id}, 0, 99, 0, 0, 0, '')") is not [Row row, ..] || row.Id(0) == 0)
         {
             return null;
+        }
+        // what it has of its own instead of its kind's
+        foreach ((string attribute, string value) in with)
+        {
+            await Db.Query($"UPDATE {Db.Table("item_attributes")} v INNER JOIN {Db.Table("attributes")} a ON (a.id = v.attribute_id) SET v.value = {value} WHERE v.item_id = {row.Id(0)} AND a.name = {attribute}");
         }
         Zone.Call("player_item_ready", Id, row.Id(0));
         return new Item(row.Id(0));
@@ -258,6 +266,55 @@ public sealed class Player(ulong id) : Creature(id)
     public void Give(int family, int type) => Zone.Call("player_give", Id, family, type);
 
     public void Move(ulong cell, Vector3 to) => Zone.Call("player_move", Id, cell, to.X, to.Y, to.Z);
+
+    /// <summary>On a mount or a vehicle.</summary>
+    public bool IsMounted => Zone.Call("player_mounted", Id).Yes;
+    public bool IsIncapacitated => Zone.Call("player_incapacitated", Id).Yes;
+
+    /// <summary>In a town of the planet's own, not the players', or as near to one as this.</summary>
+    public bool IsInTown(float near = 0) => Zone.Call("player_in_town", Id, near).Yes;
+
+    /// <summary>The number of the group, the same for its members on other planets; 0: none.</summary>
+    public ulong GroupId => Zone.Call("player_group_id", Id).Integer;
+
+    /// <summary>
+    /// For a while more of a stat ("attr_health") or a skill mod ("ranged_defense"), with one of the client's icons. False if he has a buff of
+    /// this family, which stays where <paramref name="refused"/>, or is as strong or stronger. A doctor's are "medic.attr_health" and so on.
+    /// </summary>
+    public bool Buff(string family, string what, int amount, TimeSpan time, string icon = "", bool refused = true) =>
+        Zone.Call("player_buff", Id, family, what, amount, time.TotalSeconds, icon, refused).Yes;
+    public bool HasBuff(string family) => Zone.Call("player_has_buff", Id, family).Yes;
+
+    /// <summary>Fills his stomach by so much, of 100; false if that doesn't fit any more.</summary>
+    public bool Eat(double food) => Zone.Call("player_eat", Id, food).Yes;
+    public void Heal(int health, int action, int mind) => Zone.Call("player_heal", Id, health, action, mind);
+
+    /// <summary>
+    /// Takes so much of a kind of resource ("organic", "water": a category or one under it, resource_categories.typename) out of his inventory; false if no container there has it.
+    /// </summary>
+    public async Task<bool> TakeResource(string category, int amount)
+    {
+        foreach (Row row in await Db.Query($"""
+            WITH RECURSIVE under (id) AS (SELECT id FROM {Db.Table("resource_categories")} WHERE typename = {category}
+              UNION SELECT c.id FROM {Db.Table("resource_categories")} c INNER JOIN under u ON (c.parent_id = u.id))
+            SELECT k.id FROM {Db.Table("resource_containers")} k INNER JOIN {Db.Table("resources")} r ON (r.id = k.resource_id) INNER JOIN {Db.Table("resource_template")} t ON (t.id = r.type_id)
+             WHERE k.parent_id = {Inventory.Id} AND k.amount >= {amount} AND t.category_id IN (SELECT id FROM under) ORDER BY k.amount LIMIT 5
+            """))
+        {
+            if (Zone.Call("resource_take", Id, row.Id(0), amount).Yes)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>What he would type into the client's console: "/ui action questJournal".</summary>
+    public void Console(string command) => Zone.Call("player_console", Id, command);
+
+    /// <summary>Experience that the database has taken from him already (sf_ForceConvert): the zone and his client follow.</summary>
+    public void ExperienceTaken(int type, int amount) => Zone.Call("player_experience_take", Id, type, amount);
+    public void ExperienceGiven(string type, int amount) => Zone.Call("player_experience", Id, type, amount, true);
 
     /// <summary>Shows or hides a part of the client's screen ("radar", "all").</summary>
     public void Hud(string element, bool shown = true) => Zone.Call("player_hud", Id, element, shown);
@@ -296,6 +353,18 @@ public sealed class Npc(ulong id) : Creature(id)
     public void WalkTo(Place place, double speed = 1.5) =>
         Zone.Call("npc_walk", Id, place.Cell, place.Position.X, place.Position.Y, place.Position.Z, speed);
 
+    /// <summary>What <see cref="SetMenu"/> adds has this number in the event object_used (menu_id).</summary>
+    public const int OwnMenu = 77;
+
+    /// <summary>An entry at the end of its menu, "@file:key"; "" takes it away.</summary>
+    public void SetMenu(string text) => Zone.Call("object_entry", Id, text);
+
+    /// <summary>Gives it so much of each of its three pools back.</summary>
+    public void Mend(int points) => Zone.Call("npc_mend", Id, points);
+
+    /// <summary>What doesn't move (a crystal, a generator) can be shot at from now on; by itself it can't.</summary>
+    public void CanBeHit(bool can = true) => Zone.Call("npc_can_be_hit", Id, can);
+
     /// <summary>Turns to somebody.</summary>
     public void Face(WorldObject other) => Zone.Call("npc_face", Id, other.Id);
 
@@ -321,6 +390,9 @@ public sealed class Npc(ulong id) : Creature(id)
 public sealed class Item(ulong id) : WorldObject(id)
 {
     public int Type => Zone.Call("item_type", Id).Int;
+
+    /// <summary>Its menu has several entries of the script's (Script.OnUse): which one is being used, from 0.</summary>
+    public static int Entry => Zone.Call("item_menu_entry").Int;
 
     /// <summary>Takes it out of the inventory it is in, for good.</summary>
     public void Use() => Zone.Call("item_remove", Id);

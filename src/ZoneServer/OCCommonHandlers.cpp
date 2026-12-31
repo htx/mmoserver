@@ -1703,6 +1703,7 @@ void ObjectController::handleObjectMenuRequest(Message* message)
         requestedObject->prepareCustomRadialMenu(playerObject,static_cast<uint8>(itemCount));
     const RadialMenuPtr plainMenu = requestedObject->getRadialMenu();
     gPlayerCities->addToMenu(playerObject, requestedObject);
+    addScriptEntry(playerObject, requestedObject);
 
     if (requestedObject->getRadialMenu())
     {
@@ -1712,7 +1713,7 @@ void ObjectController::handleObjectMenuRequest(Message* message)
         }
         //they only reset if the objects virtual function does it
         //by default it stays
-        if(!plainMenu)
+        if(requestedObject->getRadialMenu() != plainMenu)
             requestedObject->setRadialMenu(plainMenu);	// what only this player gets
         requestedObject->ResetRadialMenu();
         //the radial menu is supposed to be an intelligent pointer deleting itself when no reference is left

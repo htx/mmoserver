@@ -42,3 +42,14 @@ Conversation::~Conversation()
 
 //=============================================================================
 
+ConversationPage* Conversation::getPage(uint32 pageNr)
+{
+    for(ConversationPage* page : mPages)
+    {
+        if(page->mId == pageNr)
+        {
+            return page;
+        }
+    }
+    return NULL;
+}

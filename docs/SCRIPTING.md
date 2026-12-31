@@ -111,6 +111,14 @@ false (`IsDead` true), telling it does nothing.
 | using an item | `OnUse(item type, ...)`; with an entry of its own in the menu also for clothes and jewelry, and for a dead player |
 | containers | `OnOpen(thing, ...)`, `OnPut`, `OnTake`: what goes into a script's container and out of it; `OnTake` also for something that lies on a corpse (`Npc.Carry`) |
 | windows | `Choose(player, title, text, lines, ...)`: a list; gives the line he has chosen |
+| any window of the client's | `Show(player, new Window("Script.messageBox").Set(part, property, value)....On(part, what, properties...))`: what its parts look like, what is heard of it, and what comes with it. The answer has the number of the `On` and the values. `null`: he left, or didn't answer in ten minutes |
+| several entries in an item's menu | `OnUse(item type, ["@file:key", ">@file:key", ...], ...)`: those with ">" are under the one before; `Item.Entry` says which one it was. 10 at most |
+| an entry in the menu of a creature or a thing | `Npc.SetMenu("@file:key")`; `Player.AskTicketDroids(...)`: in that of every ticket droid, for one player. The event is `object_used` with `menu_id` `Npc.OwnMenu` |
+| the client's own things | `Put(..., known: number)`: what stands in the client's world file has a number there; with it the thing can be used |
+| what helps for a while | `Player.Buff(family, "attr_health" or a skill mod, amount, time, icon)`, `HasBuff`; `Eat`, `Heal`; `Npc.Mend` |
+| resources | `Player.TakeResource("organic", 10)` |
+| the client's console | `Player.Console("/ui action questJournal")` |
+| what can be shot at but doesn't move | a template of family 7 and `Npc.CanBeHit()` |
 | using one thing in the world | `OnUse(thing, ...)`: instead of what it does otherwise (the tutorial's travel terminals) |
 | the database | `Db.Query($"... {value}")`, `Db.Execute`: values are quoted, everything happens in order |
 | a player's own script | a `PlayerScript`, begun with `Start(new ...)`; stops when the player leaves the zone, or with `End` |
@@ -202,7 +210,10 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 |---|---|---|---|
 | `player_entered_zone` | player | 0 | `player_name`, `planet`, `players` (count in the zone) |
 | `player_left_zone` | player | 0 | `player_name`, `planet`, `players` |
-| `creature_died` | the creature or player that died | the killer, for a death blow; otherwise 0 | `is_player` (1 or 0) |
+| `creature_died` | the creature or player that died | the killer, for a death blow; otherwise 0 | `is_player` (1 or 0); `by`: the ids of all players who hurt an NPC, with spaces |
+| `player_incapacitated` | player | who hit him last, or 0 | |
+| `creature_healed` | whom a medic has healed | the medic | |
+| `resource_surveyed` | player | 0 | `kind` ("Rhodium Steel"), `resource` (its name), `here` (0 to 1): how much there is where he stands |
 | `conversation_started` | NPC | player | `conversation` (its id) |
 | `conversation_option_selected` | NPC | player | `option` (index chosen), `page` (page it was chosen on) |
 | `conversation_ended` | NPC | player | |
@@ -236,6 +247,8 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `ship_command` | player | the ship he targets, or 0 | `command`: `inspect`, `dock` or `undock` |
 | `follower_arrived`, `follower_lost`, `follower_found`, `follower_gone` | NPC | whom it follows | near the goal of `Follow`; he was too fast; he is back; he was away for 10 minutes |
 | `npc_arrived` | NPC | 0 | it is where `WalkTo` sent it |
+| `window_answered` | player | 0 | `window`, `event` (which of its `On`), `values` (split by 0x1f), `closed`: a window of `Show` |
+| `village_phase` | 0 | 0 | `number`: another phase of the Village has begun (`docs/VILLAGE.md`), from `jedi/path.cs` in every zone |
 | `list_answered` | player | 0 | `window`, `line` (-1: none): a window of `Choose` |
 | `client_report` | player | 0 | `action`: what the client reports, e.g. `zoomCamera`, `chatActive`, `openInventory`, `closeInventory`, `foodSelected`, `foodUsed`, `cloneDataSaved`, `insureItemsDone`, `closeHolocron`, `changeLookAtTarget`; `clientReady` at login |
 

@@ -3955,10 +3955,10 @@ Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in th
 
 - **Schematics** can be learned and drop (#214, `docs/SCHEMATICS.md`). Open: the recyclers, and what comes from places that aren't on the server.
 - **Components of creatures and enhancements** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood, energy capacitors, vibro motors): the slots are there, and what goes into a weapon's counts now (#215); nobody drops them.
-- **Crystals, pearls, holocrons, lightsabers:** with the Jedi. **Treasure maps.**
+- **Crystals, pearls, lightsabers:** with the Jedi (holocrons: #303). **Treasure maps.**
 - **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
 - **Black Sun, Death Watch, Geonosians, the Corvette:** none of them are on the server, so nor is what they dropped.
-- **Lairs** have nothing, and the Force sensitives' luck does nothing: no source says how much.
+- **Lairs** have nothing, and how much the Force sensitives' luck brings is our own figure (#303).
 - **Clothes of the Nightsisters and the Singing Mountain clan, stormtrooper, marauder and Mandalorian armor:** no source of the time says that they dropped (docs/LOOT.md, "Whose own things").
 
 ### 170. Auctions cost nothing and nobody won them — bids are paid for and the highest one gets the thing, to test in play
@@ -4459,6 +4459,41 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 `ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`.
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
+
+### 305. Open: what the Village doesn't have yet
+
+`docs/VILLAGE.md`, "Not here", has the list: gates, walls and turrets that fight, the Village's own fighters, the "content" badges of Nym, the Warren and the Corvette (`badges_content` is 2 instead of the guides' 5 because of it), powerups,
+repairing items, what factions' people do for whoever has persuasion. The padawan trials, Jedi skills, Force powers and lightsabers are the next step; `Force.MayBeginTrials` is where they go on.
+
+### 304. A script's creature that was sent into a fight at once was never in the world — fixed
+
+It fought, and was hurt, but nobody saw it: it enters the world on its first turn, and a fight before that skipped it. Now it is there as soon as the script has it. Found on the way:
+
+- A conversation's pages were counted, not looked up by their number: one with a gap ended at once. No conversation before the Village's had any.
+- The drafts of the array's components, the healing pack and the parts of the Village's projects had slots in the base data that want nothing of no resource; with them nobody could fill one. Migration 368 takes them out.
+- `res_*` attributes of looted ores counted for nothing in what was crafted of them.
+
+### 303. There was no way to the Force — the Village of Aurilia, to test in play
+
+`docs/VILLAGE.md` has the rules, where the numbers are from and which are ours. Migrations 367 and 368: new tables `jedi_settings`, `village_phase`, `character_force_path`, `character_force_professions`, `force_experience`, `village_contributions`,
+`village_prizes`, `quest_journal_rows`; the command `/checkForceStatus`. **Zones, scripts and migrations belong together;** ConnectionServer, ChatServer and LoginServer are the old ones. Without the migrations the zones run as before, without a Village.
+
+- **Two ways to be asked,** by a setting: badges, as from Publish 10 on, or the hologrind with a secret list of professions and holocrons that name all but the last.
+- **The old man, the crystal, the Shadows, the way to Dathomir;** the mist around the Village for everybody else.
+- **Four phases of three weeks** with their people and quests for all 16 branches, one quest a phase; the clock goes on without a zone.
+- **Experience of professions turned into that of the Force;** the four professions, and all of their 26 modifiers do something.
+- **The end:** six complete branches, the old man again, Mellichae's camp.
+- **Holocrons** and the looted ores of the Shadows; the satellite tracking device's kit.
+- **Scripts** can show any window of the client's, give things menus with several entries and quests a row of the journal for each step (`docs/SCRIPTING.md`).
+
+Tested with scripted players, with short waits and the phases changed by hand: both ways to be asked, holocrons, a refusal, being killed by the Shadows, a hospital, logging out; the whole way to the Village; the mist; Paemos (also the same answer twice, and more than
+there is); Noldan; a whole patrol of eight points and the tenth of ten; a prisoner brought home over 900 m, one lost by logging out, the end of a phase in the middle of it; a patient cured and the ends of all three rounds; the array with all four games solved; four of eight camps with the sensor; surveying for the first
+and the last resource; ten parts given and the prizes of the phase; the raids, alone and with a healer; the whole core with its kit, ticket droid, satellite and wires, and losing the device or the core; Mellichae, lost and won; every modifier with its value, a trainer who takes 80 credits instead of 100.
+Five crates from Endor's wrecks (the first and the last), a base's commander brought 3 km through Dathomir by the leader's partner. Healing packs, refined ores and a turret were crafted out of what quests and corpses bring. With the Publish 14 client, unchanged: the Village and its people, the journal, the crystal's menu, Paemos' window, all four games of the calibrator.
+`village_unittest.cc`, `mmoserverdb/tests/village_test.py`; the migrations as an update, twice, and in a fresh database on MariaDB 10.11 and 11.8.
+
+Not tested: three real weeks; the new zones without the migrations; more than two players, and raids with many; all patrols, camps, resources and rescues one after another (the first ones and the ends were); the plant over days, the banner and the bacta tank; the scouts' modifiers for
+somebody without a scout's skills; what the vehicle's modifiers do in the original client; what luck and the smuggler's scan make of them; crystals and holocrons as loot of the creatures that have them.
 
 ### 302. Merchants had terminals and droids only, and no experience — people, advertising, offers, access fees and the rest, to test in play
 

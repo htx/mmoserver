@@ -201,6 +201,12 @@ public:
 
 private:
     void	updateGroupDamage(DamageDealer* damageDealer);
+public:
+    // The ids of all players who have hurt it, with spaces.
+    std::string	whoHitIt() const;
+    // Whoever may loot it, or of a group the one who has done most.
+    uint64		bestFighter() const { return mLootBestFighter ? mLootBestFighter : mLootAllowedById; }
+protected:
     void	_grantExperience(void);
 
 

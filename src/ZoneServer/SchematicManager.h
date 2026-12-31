@@ -121,7 +121,8 @@ public:
     //DraftSchematic*				getSchematicByID(uint64 schematicId, uint32 groupid);
     DraftSchematic*				getSchematicByWeightID(uint32 weightsbatch_Id);
     BString						getExpGroup(uint32 groupId) {
-        return mvExpGroups[groupId - 1];
+        const auto group = mExpGroups.find(groupId);		// by its number: some may be missing in between
+        return group != mExpGroups.end() ? group->second : BString("");
     }
 
     // The skill mod that helps assembling it, where the skills that bring it have none
@@ -143,7 +144,7 @@ private:
 
 
     boost::pool<boost::default_user_allocator_malloc_free>				mDBAsyncPool;
-    BStringVector				mvExpGroups;
+    std::map<uint32, BString>	mExpGroups;
     Database*					mDatabase;
 
     SchematicGroupList			mSchematicGroupList;

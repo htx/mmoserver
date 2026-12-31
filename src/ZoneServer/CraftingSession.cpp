@@ -51,6 +51,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 
 #include "Common/ItemColors.h"
 #include "Common/PlayerNames.h"
@@ -1466,6 +1467,24 @@ void CraftingSession::experiment(uint8 counter,std::vector<std::pair<uint32,uint
 // calculate the maximum reachable percentage through assembly with the filled resources
 //
 
+namespace {
+// The line of a thing for a property of resources (draft_craft_attribute_weights.type).
+const char* resourceLine(uint32 type)
+{
+    switch(type)
+    {
+    case 2: return "res_conductivity";
+    case 3: return "res_decay_resist";
+    case 6: return "res_malleability";
+    case 7: return "res_potential_energy";
+    case 8: return "res_quality";
+    case 9: return "res_shock_resistance";
+    case 10: return "res_toughness";
+    default: return NULL;
+    }
+}
+}
+
 float CraftingSession::_calcWeightedResourceValue(CraftWeights* weights)
 {
     FilledResources::iterator	filledResIt;
@@ -1491,9 +1510,26 @@ float CraftingSession::_calcWeightedResourceValue(CraftWeights* weights)
         weightIt	= weights->begin();
         slotCounted	= false;
 
-        // skip if its a sub component slot
+        // A sub component counts only where it is as good as a resource: what the Sith Shadows have for the crafters of
+        // the Village (res_quality and its like).
         if(manSlot->mDraftSlot->getType() != DST_Resource)
         {
+            Object* component = manSlot->mUsedComponentStacks.empty() ? NULL : gWorldManager->getObjectById(manSlot->mUsedComponentStacks.front().first);
+            float stat = 0.0f, all = 0.0f;
+            for(CraftWeight* weight : *weights)
+            {
+                const char* name = resourceLine(weight->getDataType());
+                if(component && name && component->hasAttribute(name))
+                {
+                    stat += component->getAttribute<float>(name) * weight->getDistribution();
+                    all += weight->getDistribution();
+                }
+            }
+            if(all > 0.0f)
+            {
+                wrvResult += stat / all;
+                slotCount += 1.0f;
+            }
             ++manIt;
             continue;
         }

@@ -168,7 +168,9 @@ public:
     void					addExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject,bool earned = true,bool saved = false);
     // How much of it there is room for below the cap.
     int32					experienceRoom(uint32 xpType,int32 amount,PlayerObject* playerObject);
-    // void					removeExperience(uint32 xpType,int32 valueDiff,PlayerObject* playerObject);
+    // What a trainer asks: less of whoever persuades with the Force.
+    int32					trainingPrice(PlayerObject* player, const Skill* skill) const;
+    bool					removeExperience(uint32 xpType,int32 amount,PlayerObject* playerObject);
 
     bool					checkRaceLearnSkill(uint32 skillId,CreatureObject* creatureObject);
     bool					checkTeachSkill(uint32 skillId,PlayerObject* pupilObject);

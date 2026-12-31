@@ -138,17 +138,21 @@ void SchematicManager::handleDatabaseJobComplete(void* ref,DatabaseResult* resul
         // index table for experimentation properties
     case ScMQuery_ExperimentationGroups:
     {
-        BString expGroup;
-        DataBinding* binding = mDatabase->createDataBinding(1);
-        binding->addField(DFT_bstring,0,64,1);
+        struct ExpGroup
+        {
+            uint32	mId;
+            BString	mName;
+        } expGroup;
+        DataBinding* binding = mDatabase->createDataBinding(2);
+        binding->addField(DFT_uint32,offsetof(ExpGroup,mId),4,0);
+        binding->addField(DFT_bstring,offsetof(ExpGroup,mName),64,1);
 
         uint64 count = result->getRowCount();
-        mvExpGroups.reserve((uint32)count);
 
         for(uint64 i = 0; i < count; i++)
         {
             result->getNextRow(binding,&expGroup);
-            mvExpGroups.push_back(expGroup.getAnsi());
+            mExpGroups[expGroup.mId] = expGroup.mName.getAnsi();
         }
 
         mDatabase->destroyDataBinding(binding);

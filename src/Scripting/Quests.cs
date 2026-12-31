@@ -151,6 +151,8 @@ public static class QuestBook
         public readonly string Row = row.Text(4);               // in the client's journal, "" for none
         public readonly string List = row.Text(5);
         public readonly Dictionary<int, List<Reward>> Rewards = [];
+        // Rows of the client's journal that are there at a step, by step; at 0: all the time. (quest_journal_rows)
+        public readonly Dictionary<int, List<string>> Rows = [];
     }
 
     private const int Tries = 3;                                // two that wait for each other: a deadlock
@@ -228,6 +230,21 @@ public static class QuestBook
                 quest.Rewards[row.Int(1)] = rewards = [];
             }
             rewards.Add(new Reward(kind, row.Text(3), row.Int(4), row.Int(5), row.Int(6)) { Id = row.Id(7), OneOf = row.Int(8), Chosen = row.Int(9) != 0, Bundle = row.Int(10) });
+        }
+        // Without migration 367 there are none.
+        if (await Db.Query($"SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'quest_journal_rows'") is [_, ..])
+        {
+            foreach (Row row in await Db.Query($"SELECT d.name, r.step, r.journal_row FROM {Db.Table("quest_journal_rows")} r INNER JOIN {Db.Table("quest_definitions")} d ON (d.quest_id = r.quest_id) ORDER BY r.quest_id, r.step, r.journal_row"))
+            {
+                if (quests.TryGetValue(row.Text(0), out Definition? quest))
+                {
+                    if (!quest.Rows.TryGetValue(row.Int(1), out List<string>? rows))
+                    {
+                        quest.Rows[row.Int(1)] = rows = [];
+                    }
+                    rows.Add(row.Text(2));
+                }
+            }
         }
         mQuests = quests;
     }
@@ -593,6 +610,17 @@ public static class QuestBook
             {
                 (on ? active : completed).Add(definition.Row);
             }
+            foreach ((int step, List<string> rows) in definition.Rows)
+            {
+                if (!on || step < quest.Step && step != 0)
+                {
+                    completed.AddRange(rows);
+                }
+                else if (step == 0 || step == quest.Step)
+                {
+                    active.AddRange(rows);
+                }
+            }
             if (definition.List != "")
             {
                 // its tasks are the steps; the ones before the current are done
@@ -600,7 +628,8 @@ public static class QuestBook
                 lists.Add($"{definition.List} {(on ? 1 << task : 0)} {(on ? before : before | 1 << task)} {(on ? 0 : 1)} {lists.Count + 1}");
             }
         }
-        Zone.Call("player_journal", player.Id, string.Join(' ', active), string.Join(' ', completed), string.Join(' ', lists));
+        // what is done again and again (a row for each time) is on, not completed
+        Zone.Call("player_journal", player.Id, string.Join(' ', active.Distinct()), string.Join(' ', completed.Except(active)), string.Join(' ', lists));
     }
 
     private static void Error(string text) => ScriptHost.Log(LogLevel.Error, text);

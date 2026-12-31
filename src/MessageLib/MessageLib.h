@@ -298,6 +298,8 @@ public:
     // Tutorials
     bool				sendUpdateTutorialRequest(PlayerObject* playerObject, BString request);
     bool				sendOpenHolocron(PlayerObject* playerObject);
+    // What he would type into the console: "/ui action questJournal".
+    bool				sendExecuteConsoleCommand(PlayerObject* playerObject, const std::string& command);
     bool				sendEnableHudElement(PlayerObject* playerObject, BString hudElement);
     bool				sendDisableHudElement(PlayerObject* playerObject, BString hudElement);
 
