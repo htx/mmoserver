@@ -23,7 +23,7 @@ internal sealed class Enclaves(Councils councils, Masters masters) : Script
     // The seats of the light rooms say for which tier each is (40, 27, 16, 11 and a throne); of the dark ones only the chamber with its eleven does.
     private static readonly Enclave[] mHouses =
     [
-        new(RankRules.Light, 8525417, Councils.Enclaves[0].Door, 27, (22, new(-6, -18.97f, 33), MathF.PI), (22, new(6, -18.97f, 33), MathF.PI), (1, new(0, -23.6f, 12)), [(3, 1), (6, 2), (15, 3), (12, 4), (9, 5)]),
+        new(RankRules.Light, 8525417, Councils.Enclaves[0].Door, 27, (22, new(-6, -18.97f, 33), 0), (22, new(6, -18.97f, 33), 0), (1, new(0, -23.6f, 12)), [(3, 1), (6, 2), (15, 3), (12, 4), (9, 5)]),
         new(RankRules.Dark, 3435626, Councils.Enclaves[1].Door, 1, (7, new(-9, -43.42f, -23), 0), (7, new(9, -43.42f, -23), 0), (8, new(0, -43.61f, -35)), [(16, 4)])
     ];
 
