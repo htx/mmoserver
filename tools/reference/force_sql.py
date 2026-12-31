@@ -5,6 +5,7 @@
 
 What a power costs, its icon, animation and effect are the client's or the base data's; what it does is the players' guide's of January
 2005 (FAQ) and the swganh wiki's (wiki). "ours": no source has a number.
+The icons' names were wrong in 370 and are put right by 373; here they are as they should be.
 """
 from village_sql import insert, q
 
@@ -79,26 +80,26 @@ power("drainForce", "drain", "enemy", "wiki, FAQ", low=100, high=100, animation=
 # ---- on himself
 SELF = dict(delay=1500)
 for n, (part, minutes) in enumerate(((25, 15), (45, 30)), 1):
-    power(f"forceArmor{n}", "buff", "self", "FAQ", seconds=minutes * MINUTE, gives=f"force_armor={part} force_armor_cost={(50, 30)[n - 1]}", family="force.armor", strength=n, icon=f"jedi_force_armor_{n}",
+    power(f"forceArmor{n}", "buff", "self", "FAQ", seconds=minutes * MINUTE, gives=f"force_armor={part} force_armor_cost={(50, 30)[n - 1]}", family="force.armor", strength=n, icon=f"jedi.force_armor.{n}",
           effect="clienteffect/pl_force_armor_self.cef", **SELF)
-    power(f"forceShield{n}", "buff", "self", "FAQ", seconds=minutes * MINUTE, gives=f"force_shield={part} force_shield_cost={(50, 30)[n - 1]}", family="force.shield", strength=n, icon=f"jedi_force_shield_{n}",
+    power(f"forceShield{n}", "buff", "self", "FAQ", seconds=minutes * MINUTE, gives=f"force_shield={part} force_shield_cost={(50, 30)[n - 1]}", family="force.shield", strength=n, icon=f"jedi.force_shield.{n}",
           effect="clienteffect/pl_force_shield_self.cef", **SELF)
 for n, (back, off, seconds) in enumerate(((65, 15, 30), (95, 25, 60)), 1):
-    power(f"forceFeedback{n}", "buff", "self", "FAQ", seconds=seconds, gives=f"force_feedback={back}", family="force.feedback", strength=n, icon=f"jedi_force_feedback_{n}",
+    power(f"forceFeedback{n}", "buff", "self", "FAQ", seconds=seconds, gives=f"force_feedback={back}", family="force.feedback", strength=n, icon=f"jedi.force_feedback.{n}",
           effect="clienteffect/pl_force_feedback_self.cef", **SELF)
-    power(f"forceAbsorb{n}", "buff", "self", "wiki", seconds=seconds, gives=f"force_absorb={off}", family="force.absorb", strength=n, icon=f"jedi_force_absorb_{n}",
+    power(f"forceAbsorb{n}", "buff", "self", "wiki", seconds=seconds, gives=f"force_absorb={off}", family="force.absorb", strength=n, icon=f"jedi.force_absorb.{n}",
           effect="clienteffect/pl_force_absorb_self.cef", **SELF)
 for n, (haste, minutes) in enumerate(((15, 3), (25, 6)), 1):
-    power(f"forceSpeed{n}", "buff", "self", "FAQ", seconds=minutes * MINUTE, gives=f"combat_haste={haste}", family="force.speed", strength=n, icon=f"jedi_force_speed_{n}",
+    power(f"forceSpeed{n}", "buff", "self", "FAQ", seconds=minutes * MINUTE, gives=f"combat_haste={haste}", family="force.speed", strength=n, icon=f"jedi.force_speed.{n}",
           effect="clienteffect/pl_force_speed_self.cef", **SELF)
 for n in (1, 2, 3):
     power(f"forceRun{n}", "buff", "self", "FAQ, wiki; how fast: ours", seconds=2 * MINUTE, gives=f"force_run={n * 50} slope_move={n * 33}" + (" force_run_loss=95" if n > 1 else ""), family="force.run", strength=n,
-          icon=f"jedi_force_run_{n}", effect="clienteffect/pl_force_run_self.cef", **SELF)
+          icon=f"jedi.force_run.{n}", effect="clienteffect/pl_force_run_self.cef", **SELF)
 for kind in ("bleeding", "disease", "poison"):
-    power(f"forceResist{kind.capitalize()}", "buff", "self", "FAQ", seconds=15 * MINUTE, gives=f"resistance_{kind}=25 absorption_{kind}=25", family=f"force.resist_{kind}", icon=f"jedi_resist_{kind}",
+    power(f"forceResist{kind.capitalize()}", "buff", "self", "FAQ", seconds=15 * MINUTE, gives=f"resistance_{kind}=25 absorption_{kind}=25", family=f"force.resist_{kind}", icon=f"jedi.resist_{kind}",
           effect=f"clienteffect/pl_force_resist_{kind}_self.cef", **SELF)
-power("forceResistStates", "buff", "self", "FAQ", seconds=15 * MINUTE, gives="resistance_states=25", family="force.resist_states", icon="jedi_resist_states", effect="clienteffect/pl_force_resist_states_self.cef", **SELF)
-power("avoidIncapacitation", "buff", "self", "FAQ, wiki", seconds=30, gives="avoid_incapacitation=1", family="force.avoid_incapacitation", icon="jedi_avoid_incapacitation", effect="clienteffect/pl_force_avoid_incap_self.cef", **SELF)
+power("forceResistStates", "buff", "self", "FAQ", seconds=15 * MINUTE, gives="resistance_states=25", family="force.resist_states", icon="jedi.resist_states", effect="clienteffect/pl_force_resist_states_self.cef", **SELF)
+power("avoidIncapacitation", "buff", "self", "FAQ, wiki", seconds=30, gives="avoid_incapacitation=1", family="force.avoid_incapacitation", icon="jedi.avoid_incapacitation", effect="clienteffect/pl_force_avoid_incap_self.cef", **SELF)
 power("regainConsciousness", "regain", "self", "FAQ", seconds=MINUTE, effect="clienteffect/pl_force_regain_consciousness_self.cef", **SELF)
 power("forceMeditate", "meditate", "self", "FAQ", effect="clienteffect/pl_force_meditate_self.cef", **SELF)
 power("channelForce", "channel", "self", "wiki", low=200, high=300, effect="clienteffect/pl_force_channel_self.cef", **SELF)

@@ -46,6 +46,7 @@ def force(db):
     expect("and every command of the disciplines does something", db.one("""
         SELECT IFNULL(GROUP_CONCAT(DISTINCT CONVERT(c.commandname USING utf8)), '') FROM command_table c
          WHERE c.forcecost > 0 AND NOT EXISTS (SELECT 1 FROM force_powers p WHERE p.command = CONVERT(c.commandname USING utf8))"""), "")
+    expect("icons by the names of the client's modifiers", db.one("SELECT COUNT(*) FROM force_powers WHERE icon <> '' AND icon NOT REGEXP '^jedi[.](force_[a-z]+[.][1-3]|resist_[a-z]+|avoid_incapacitation)$'"), 0)
     expect("no power needs a weapon", db.one("SELECT COUNT(*) FROM command_table c JOIN force_powers p ON p.command = CONVERT(c.commandname USING utf8) WHERE c.requiredWeaponGroup <> 0 OR c.commandgroup <> 0"), 0)
     expect("attacks cost something", db.one("SELECT COUNT(*) FROM command_table c JOIN force_powers p ON p.command = CONVERT(c.commandname USING utf8) WHERE p.kind IN ('attack', 'choke', 'weaken') AND c.forcecost < 1"), 0)
     expect("their accuracy is a skill's", db.one("SELECT COUNT(*) FROM force_powers p WHERE p.accuracy <> '' AND NOT EXISTS (SELECT 1 FROM skillmods m WHERE m.skillmod_name = p.accuracy)"), 0)

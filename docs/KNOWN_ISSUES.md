@@ -4481,7 +4481,8 @@ Tested: unit tests, scripted players (craft, tune, put in, wear, fight, dismantl
 
 ### 307. The Force and the disciplines — new, to test in play
 
-`docs/JEDI.md`, "The disciplines" and "The Force". Migration 370, table `force_powers`.
+`docs/JEDI.md`, "The disciplines" and "The Force". Migration 370, table `force_powers`; 373 gives what the Force lends for a while the names of the
+client's modifiers (`datatables/modifiers/modifiers.iff`): without it the modifier window shows empty squares.
 
 - **The pool** and what fills it, 76 powers, trainers of one's own (`/findMyTrainer`), experience from kills with a lightsaber, what can't be surrendered.
 - **Found on the way:** the client knows none of the Jedi's commands until its own player says that he is one (`jedistate`); it was never sent. Two commands with the same script started it twice.
