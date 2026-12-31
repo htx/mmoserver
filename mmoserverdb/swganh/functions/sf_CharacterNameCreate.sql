@@ -59,6 +59,10 @@ BEGIN
   SELECT sf_GenerateFirstName(shortSpecies, gender) INTO gen_firstname;
   SELECT sf_GenerateLastName(shortSpecies, gender) INTO gen_lastname;
 
+  -- "Capital letters are only allowed at the beginning of words" (client, ui:name_declined_syntax): "A'Vardo" would be refused
+  SET gen_firstname = CONCAT(LEFT(gen_firstname, 1), LOWER(SUBSTRING(gen_firstname, 2)));
+  SET gen_lastname = CONCAT(LEFT(gen_lastname, 1), LOWER(SUBSTRING(gen_lastname, 2)));
+
   IF shortSpecies = 'wookiee' THEN SET gen_lastname = NULL;
   END IF;
 

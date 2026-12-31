@@ -105,11 +105,8 @@ void CharacterAdminHandler::_processRandomNameRequest(Message* message, Dispatch
     // set our object type string.
     std::string object_type = message->getStringAnsi();
 
-    std::stringstream ss;
-
-    ss << "SELECT "<<database_->galaxy() << ".sf_CharacterNameCreate('" << object_type << "')";
-    
-    database_->executeAsyncSql(ss.str(), [this, client, object_type] (DatabaseResult* result) {
+    // What the client says is a bound value.
+    database_->executePreparedAsync(std::string("SELECT ") + database_->galaxy() + ".sf_CharacterNameCreate(?)", { object_type }, [this, client, object_type] (DatabaseResult* result) {
         // Vaalidate the input.
         if (! client || ! result) {
             return;
@@ -119,10 +116,6 @@ void CharacterAdminHandler::_processRandomNameRequest(Message* message, Dispatch
         
         if (!result_set->next()) {
             LOG(WARNING) << "Unable to generate random name for client [" << client->getAccountId() << "]";
-
-			Message* newMessage = gMessageFactory->EndMessage();
-			newMessage->setPendingDelete(true);
-
             return;
         }
 
@@ -156,9 +149,10 @@ void CharacterAdminHandler::_processCreateCharacter(Message* message, DispatchCl
 
     // A regular expression that searches for a first name and optional sirname.
     // Only letters, and the ' and - characters are allowed. Only 3 instances
-    // of the ' and - characters may be in the entire name, which must be between
-    // 3 and 16 characters long.
-    const wregex p(L"(?!['-])(?!.*['-].*['-].*['-].*['-])([a-zA-Z][a-z'-]{3,16}?)(?: ([a-zA-Z][a-z'-]{3,16}?))?");
+    // of the ' and - characters may be in the entire name. A name has 3 to 15
+    // characters and a surname up to 20, with capitals only where a word begins
+    // (the client's texts, ui:name_declined_syntax and _racially_inappropriate).
+    const wregex p(L"(?!['-])(?!.*['-].*['-].*['-].*['-])([a-zA-Z][a-z'-]{2,14})(?: ([a-zA-Z][a-z'-]{2,19}))?");
     wsmatch m;
 
     if (! regex_match(tmp, m, p)) {
