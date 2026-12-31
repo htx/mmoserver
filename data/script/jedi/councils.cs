@@ -238,8 +238,7 @@ internal sealed class Councils : Script
         int rank = Council.RankOf(player, side);
         player.ChangeExperience(Council.Experience, experience, rank > 0 ? int.MinValue / 2 : 0);
         player.Tell(new Message(Council.Texts, "experience_lost") { Number = -experience });
-        int left = player.Experience(Council.Experience);
-        if (left >= 0 || rank <= 0)
+        if (player.Experience(Council.Experience) >= 0 || rank <= 0)
         {
             return;
         }
@@ -248,7 +247,8 @@ internal sealed class Councils : Script
             Follow(player, side, rank - 1);
             Council.Owe(player.Id, 0, "force_rank:demote_xp_debt_sub", "force_rank:demote_xp_debt_body");
         }
-        player.ChangeExperience(Council.Experience, -left);
+        // Meanwhile something else may have been taken or given.
+        player.ChangeExperience(Council.Experience, Math.Max(-player.Experience(Council.Experience), 0));
     }
 
     //=========================
