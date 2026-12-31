@@ -502,10 +502,12 @@ public sealed class Rules : CombatRules
     // seconds" (TheNymon, "Padawan survival guide", 2004), and half of that since the notes
     // of 10 February 2005 ("Decreased Incapacitation Time by 50%"). That the halving came
     // after the limit, and the least there is: reconstructed ("you get up with a couple of
-    // seconds", wiki, Incapacitation 4 (Source)).
+    // seconds", wiki, Incapacitation 4 (Source)). Pools regenerate faster here than the wiki
+    // says (Stats: six tenths of it, standing); the time on the ground goes by the wiki's.
     private const double LongestRecovery = 99;
     private const double IncapShare = 0.5;
-    private const int ShortestIncap = 3;
+    private const int ShortestIncap = 5;
+    private const double WikisRegeneration = 0.6;
 
     // Cloning ----------------------------------------------------------------------
 
@@ -1119,7 +1121,7 @@ public sealed class Rules : CombatRules
 
     public override (bool Dies, int Seconds) Incap(int count, double recovery) => count >= IncapDeath
         ? (true, 0)
-        : (false, Math.Max(ShortestIncap, (int)Math.Ceiling(Math.Min(recovery, LongestRecovery) * IncapShare)));
+        : (false, Math.Max(ShortestIncap, (int)Math.Ceiling(Math.Min(recovery / WikisRegeneration, LongestRecovery) * IncapShare)));
 
     // A duel costs no wear at all: ours, the original had none only for insured things.
     public override CloneCost Clone(DeathCause cause, bool stored, bool free)

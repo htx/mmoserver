@@ -338,15 +338,15 @@ quest weapons).
 
 A player whose health, action or mind reaches 0 lies there for half the time the pool needs to regenerate from what
 the hit took too much, back to 1 (`rules.Incap`, `Ham::secondsToRecover`): with 400 constitution a hit for 100 too much
-is 13 s. At least 3 s, at most 50. If several pools are empty the longest counts. He gets up with 1 point. He reads
+is 21 s. At least 5 s, at most 50. If several pools are empty the longest counts. He gets up with 1 point. He reads
 "You have become incapacitated." and sees the client's own timer.
 
 - That it goes by this: wiki, Incapacitation, "appears to be", and four players (Incapacitation 2 and 4 (Source)).
 - Half of it since the notes of 10 February 2005 ("Decreased Incapacitation Time by 50%").
 - At most 99 s before that: "no incap goes over 99 or so seconds" (TheNymon, November 2004). That the limit was halved as
   well, and the least: reconstructed.
-- The regeneration is the server's own for who stands (`constitution / 100` a second, `Player_Health_RegenDivider`).
-  The wiki has six tenths of it (Stats), so in the original it took longer.
+- The regeneration counted here is the wiki's for who stands (Stats): six tenths of the server's own (`constitution / 100` a second,
+  `Player_Health_RegenDivider`), which stays as it is for everything else.
 - Medicine and Heal Mind get him up at once, when all three pools are above 0 (docs/MEDICINE.md).
 - The third time within ten minutes still kills (p. 85), and a deathblow at any time: a player's from at most
   16 m, as in the client's command table.

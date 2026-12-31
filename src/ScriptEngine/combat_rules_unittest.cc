@@ -1568,19 +1568,19 @@ TEST_F(CombatRulesTest, HarvestGivesTheTableQuantityPlusSkill) {
 }
 
 // The time to regenerate from what the hit took too much, at most 99 seconds, halved since
-// the notes of 10 February 2005 (wiki, Incapacitation). Three within any 10 minutes kill
-// (p. 85).
+// the notes of 10 February 2005 (wiki, Incapacitation), at the wiki's rate, six tenths of
+// the server's. At least 5 seconds. Three within any 10 minutes kill (p. 85).
 TEST_F(CombatRulesTest, IncapsLastAsLongAsTheHitWasHardAndTheThirdKills) {
     bool dies = true;
     int seconds = 0;
     ASSERT_TRUE(rules_.incap(1, 40, dies, seconds));
     EXPECT_FALSE(dies);
-    EXPECT_EQ(20, seconds);
+    EXPECT_EQ(34, seconds);
     ASSERT_TRUE(rules_.incap(2, 41, dies, seconds));
     EXPECT_FALSE(dies);
-    EXPECT_EQ(21, seconds);
+    EXPECT_EQ(35, seconds);
     ASSERT_TRUE(rules_.incap(1, 0.2, dies, seconds));
-    EXPECT_EQ(3, seconds);
+    EXPECT_EQ(5, seconds);
     ASSERT_TRUE(rules_.incap(2, 1000, dies, seconds));
     EXPECT_EQ(50, seconds);
     ASSERT_TRUE(rules_.incap(3, 1, dies, seconds));
