@@ -1,0 +1,69 @@
+place,room,cell,who,spots
+pirates,r1,5126309,pirate pirate,-1.3 -21.3 -15.6;1.0 -20.4 -14.9
+pirates,r2,5126310,pirate armsman pirate,-41.7 -34.4 -11.6;-39.4 -33.5 -10.9;-41.2 -34.7 -9.3
+pirates,r3,5126311,pirate cutthroat,-49.1 -30.1 -42.9;-46.8 -29.9 -42.2
+pirates,r5,5126313,pirate armsman,-80.7 -47.2 -67.4;-78.4 -47.2 -66.7
+pirates,r5,5126313,veermok,-72.7 -30.3 -43.4
+pirates,r9,5126317,pirate armsman,-96.5 -70.6 -107.3;-94.2 -70.9 -106.6
+pirates,r9,5126317,veermok,-77.5 -71.5 -107.3
+pirates,r25,5126333,pirate pirate armsman,-46.3 -69.2 -116.0;-44.0 -69.0 -115.3;-45.7 -68.6 -113.7
+pirates,r25,5126333,lieutenant cutthroat,-78.3 -67.4 -134.0;-76.0 -67.0 -133.3
+pirates,r28,5126336,pirate armsman pirate,-84.7 -65.5 -196.1;-82.5 -65.9 -195.4;-84.2 -65.9 -193.7
+pirates,r28,5126336,lieutenant pirate,-84.7 -66.4 -174.1;-82.5 -66.3 -173.4
+pirates,r29,5126337,lieutenant pirate cutthroat,-64.5 -66.2 -235.4;-62.2 -66.2 -234.7;-64.0 -65.6 -233.0
+pirates,r4,5126312,pirate cutthroat,-70.9 -46.7 -31.7;-68.6 -46.6 -31.0
+pirates,r6,5126314,armsman pirate,-143.1 -49.7 -63.4;-140.8 -49.6 -62.7
+pirates,r8,5126316,pirate pirate,-168.3 -50.1 -44.4;-166.0 -49.9 -43.7
+pirates,r10,5126318,pirate armsman cutthroat,-174.7 -49.7 -89.2;-172.4 -49.7 -88.5;-174.1 -49.8 -86.9
+pirates,r11,5126319,pirate pirate,-142.9 -53.8 -89.4;-140.6 -54.0 -88.7
+pirates,r12,5126320,lieutenant pirate pirate,-145.3 -53.9 -119.1;-143.0 -53.7 -118.4;-144.8 -53.6 -116.7
+pirates,r14,5126322,pirate cutthroat,-81.5 -57.8 -41.7;-79.2 -58.1 -41.0
+pirates,r16,5126324,armsman pirate,-120.6 -57.9 -30.0;-118.3 -58.1 -29.3
+pirates,r18,5126326,pirate pirate,-134.9 -57.6 -24.4;-132.6 -57.5 -23.7
+pirates,r19,5126327,pirate,16.4 -21.6 -21.4
+pirates,r20,5126328,pirate armsman pirate,-15.6 -35.0 -73.0;-13.3 -35.0 -72.3;-15.1 -35.1 -70.6
+pirates,r21,5126329,pirate,-30.9 -38.6 -80.4
+pirates,r22,5126330,pirate armsman,-58.6 -51.8 -112.0;-56.3 -50.9 -111.3
+pirates,r22,5126330,pirate pirate,-43.6 -46.3 -98.0;-41.3 -45.5 -97.3
+pirates,r24,5126332,pirate cutthroat,-105.9 -67.0 -135.3;-103.6 -66.9 -134.5
+pirates,r26,5126334,pirate pirate armsman,-15.5 -67.8 -112.1;-13.2 -68.1 -111.4;-15.0 -67.8 -109.8
+pirates,r26,5126334,veermok,0.5 -67.9 -88.1
+pirates,r27,5126335,pirate pirate lieutenant,24.5 -67.0 -75.7;26.8 -66.9 -74.9;25.0 -66.7 -73.3
+pirates,r27,5126335,armsman cutthroat,25.5 -68.1 -96.7;27.8 -68.2 -95.9
+mine,r1,5645585,miner miner,0.2 -13.3 -6.5;2.5 -13.3 -5.8
+mine,r2,5645586,miner miner,-9.6 -31.1 -30.8;-7.3 -30.6 -30.1
+mine,r3,5645587,miner miner miner,-12.7 -40.7 -79.5;-10.4 -40.5 -78.8;-12.1 -40.8 -77.2
+mine,r3,5645587,probe,-9.7 -40.3 -58.5
+mine,r4,5645588,miner miner miner,20.0 -46.1 -103.6;22.2 -45.8 -102.9;20.5 -45.6 -101.3
+mine,r4,5645588,miner miner,35.0 -45.7 -60.6;37.2 -45.8 -59.9
+mine,r5,5645589,miner miner miner,-9.4 -45.5 -146.3;-7.1 -45.5 -145.5;-8.9 -45.0 -143.9
+mine,r5,5645589,miner miner miner,-1.4 -44.6 -127.3;0.9 -44.6 -126.5;-0.9 -44.8 -124.9
+mine,r6,5645590,miner miner,-28.0 -65.0 -180.8;-25.7 -64.7 -180.1
+mine,r7,5645591,miner miner miner,-22.0 -63.6 -257.0;-19.7 -63.9 -256.3;-21.5 -64.1 -254.7
+mine,r7,5645591,miner miner,-20.0 -64.5 -221.0;-17.7 -64.8 -220.3
+mine,r8,5645592,miner miner miner,-123.5 -69.9 -187.3;-121.2 -69.8 -186.5;-123.0 -69.9 -184.9
+mine,r8,5645592,probe miner,-123.5 -70.0 -149.3;-121.2 -70.5 -148.5
+mine,r9,5645593,miner miner,-76.0 -68.8 -101.8;-73.7 -69.0 -101.1
+mine,r10,5645594,miner miner miner,-56.3 -91.2 -149.2;-54.0 -90.2 -148.5;-55.8 -91.1 -146.9
+mine,r11,5645595,miner miner miner,-101.4 -100.3 -120.5;-99.1 -101.0 -119.8;-100.9 -100.2 -118.1
+mine,r11,5645595,probe,-85.4 -101.0 -107.5
+laboratory,r2,5126272,destroyer,-3.8 0.2 0.0
+laboratory,r5,5126275,scientist scientist,-16.0 -12.0 43.5;-13.7 -12.0 44.2
+laboratory,r5,5126275,mercenary mercenary,0.0 -12.0 28.5;2.3 -12.0 29.2
+laboratory,r5,5126275,guard mercenary,0.0 -12.0 56.5;2.3 -12.0 57.2
+laboratory,r7,5126277,mercenary guard,-73.7 -20.0 27.5;-71.4 -20.0 28.2
+laboratory,r7,5126277,scientist scientist scientist,-73.7 -20.0 57.5;-71.4 -20.0 58.2;-73.2 -20.0 59.8
+laboratory,r7,5126277,probe,-54.7 -20.0 65.5
+laboratory,r8,5126278,mercenary mercenary,-74.7 -20.0 11.8;-72.4 -20.0 12.5
+laboratory,r9,5126279,commander scientist,-74.7 -20.0 79.5;-72.4 -20.0 80.2
+laboratory,r10,5126280,mercenary guard,34.2 -12.0 46.5;36.5 -12.0 47.2
+laboratory,r11,5126281,gurk,47.0 -12.0 81.5
+laboratory,r12,5126282,kusak kusak,47.0 -12.0 57.5;49.3 -12.0 58.2
+laboratory,r13,5126283,mercenary guard mercenary,15.3 -20.0 121.5;17.6 -20.0 122.2;15.8 -20.0 123.8
+laboratory,r13,5126283,scientist scientist,17.3 -20.0 142.5;19.6 -20.0 143.2
+laboratory,r13,5126283,probe,33.3 -20.0 131.5
+laboratory,r14,5126284,mercenary guard mercenary,20.0 -12.0 -0.2;22.3 -12.0 0.5;20.5 -12.0 2.1
+laboratory,r16,5126286,mercenary mercenary,-20.0 -20.0 -0.2;-17.7 -20.0 0.5
+laboratory,r18,5126288,guard,-30.8 -20.0 17.5
+laboratory,r19,5126289,mercenary guard,-34.7 -20.0 99.5;-32.4 -20.0 100.2
+laboratory,r19,5126289,warlord,-34.7 -20.0 118.5

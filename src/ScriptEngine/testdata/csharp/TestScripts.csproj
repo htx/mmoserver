@@ -10,8 +10,11 @@
     <Compile Include="../../../../data/script/medicine/rules.cs" />
     <Compile Include="../../../../data/script/tutorial/*.cs" />
     <Compile Include="../../../../data/script/quests/jobs.cs" />
+    <Compile Include="../../../../data/script/quests/carried.cs" />
+    <Compile Include="../../../../data/script/quests/closed_rooms.cs" />
     <Compile Include="../../../../data/script/quests/hero_of_tatooine.cs" />
     <Compile Include="../../../../data/script/quests/hero/*.cs" />
+    <Compile Include="../../../../data/script/quests/nym/*.cs" />
     <Compile Include="../../../../data/script/jedi/*.cs" />
     <ProjectReference Include="../../../Scripting/Mmo.Scripting.csproj" Private="false" ExcludeAssets="runtime" />
   </ItemGroup>

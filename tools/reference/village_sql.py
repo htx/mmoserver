@@ -466,7 +466,8 @@ def things():
 # talks
 # =========================
 
-def talks(TALKS=village_talks.TALKS, TALK=TALK, first=(FIRST_BATCH, FIRST_OPTION), what="the Village"):
+def talks(TALKS=village_talks.TALKS, TALK=TALK, first=(FIRST_BATCH, FIRST_OPTION), what="the Village", share=True):
+    """`share`: the same answer of a talk is one row; without it each page has its answers in the order in which they are given."""
     if TALKS is village_talks.TALKS:
         insert("conversation_event_types", "id, description", [(FIRST_EVENT + n, q(f"the Village: {n}, what it is says the talk''s script".replace("''", "'"))) for n in range(1, 41)],
                "what people say: 300 + n is event n of village_talks.py")
@@ -482,7 +483,7 @@ def talks(TALKS=village_talks.TALKS, TALK=TALK, first=(FIRST_BATCH, FIRST_OPTION
                 batch += 1
             for key, event, to in answers:
                 answer = (file, key, event, to)
-                if answer not in known:
+                if answer not in known or not share:
                     known[answer] = option
                     options.append((option, "''", q(file), q(key), FIRST_EVENT + event if event else 0, to))
                     option += 1
@@ -563,9 +564,9 @@ def camel(talks):
 
 
 def names(by="village_sql.py", classes=(("People", "Who takes part (non_persistent_npcs).", NPC), ("Things", "Their things (item_types).", ITEM),
-                                        ("Talks", "Their talks (conversations).", camel(TALK)))):
+                                        ("Talks", "Their talks (conversations).", camel(TALK))), space="Scripts.Jedi"):
     """What the scripts call them."""
-    print(f"namespace Scripts.Jedi;\n\n// Written by tools/reference/{by} --names: edit that, not this.\n")
+    print(f"namespace {space};\n\n// Written by tools/reference/{by} --names: edit that, not this.\n")
     for title, what, ids in classes:
         print(f"/// <summary>{what}</summary>\ninternal static class {title}\n{{")
         print("    public const int " + ", ".join(f"{k} = {v}" for k, v in ids.items()).replace(", ", ",\n        ") + ";\n}\n")
