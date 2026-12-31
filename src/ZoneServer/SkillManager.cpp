@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "SkillManager.h"
 #include "ForceManager.h"
+#include "VisibilityManager.h"
 #include "GroupManager.h"
 #include "Trade.h"
 #include "WorldManager.h"
@@ -38,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "UIManager.h"
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
@@ -1397,6 +1399,12 @@ const char* SkillManager::mayNotSurrender(PlayerObject* player, const Skill* ski
     {
         return "revoke_force_title";
     }
+    // Out of a council, whichever of its ranks he gives up: he is asked first (data/script/jedi/ranks.cs).
+    if (name.rfind("force_rank_", 0) == 0)
+    {
+        gScriptEngine->raiseEvent(ScriptEvent("rank_given_up", player->getId()));
+        return "";
+    }
     // Not the box that another one stands on: the client doesn't offer it either.
     const bool ofTheForce = name.rfind("force_sensitive_", 0) == 0;
     for (Skill* each : *player->getSkills())
@@ -1405,6 +1413,24 @@ const char* SkillManager::mayNotSurrender(PlayerObject* player, const Skill* ski
         {
             return "revoke_force_progression";
         }
+    }
+    // In a council he needs what he needed for the trials of a knight: "You cannot revoke the skill until you have removed yourself from the Force Ranks."
+    const auto ofJedi = [] (const std::string& other) { return other.rfind("force_sensitive_", 0) == 0 || other.rfind("force_discipline_", 0) == 0; };
+    int points = 0, complete = 0;
+    bool ranked = false;
+    for (Skill* each : *player->getSkills())
+    {
+        const std::string other = each->mName.getAnsi();
+        ranked |= other.rfind("force_rank_", 0) == 0;
+        if (each != skill && ofJedi(other))
+        {
+            points += each->mSkillPointsRequired;
+            complete += other.rfind("force_discipline_", 0) == 0 && other.size() > 3 && other.compare(other.size() - 3, 3, "_04") == 0;
+        }
+    }
+    if (ranked && ofJedi(name) && (points < gVisibilityManager->setting("knight_points", 230) || complete < gVisibilityManager->setting("knight_branches", 2)))
+    {
+        return "cant_revoke_prompt";
     }
     const Skill* padawan = getSkillByName("force_title_jedi_rank_02");
     if (!ofTheForce || !padawan || !player->checkSkill(padawan->mId))
@@ -1425,7 +1451,7 @@ const char* SkillManager::mayNotSurrender(PlayerObject* player, const Skill* ski
 
 void SkillManager::loseExperience(PlayerObject* player, uint32 xpType, int32 amount, int32 deepest)
 {
-    if (amount <= 0)
+    if (!amount)
     {
         return;
     }
@@ -1435,8 +1461,10 @@ void SkillManager::loseExperience(PlayerObject* player, uint32 xpType, int32 amo
         player->addXpCapType(xpType, getXpCap(player, static_cast<uint8>(xpType)));
         gMessageLib->sendUpdateXpTypes(SkillXpTypesList(1, xpType), 0, player);
     }
-    const int32 lost = std::min(amount, player->getXpAmount(xpType) - deepest);
-    if (lost <= 0)
+    // Less than nothing: he gets it, without a word and up to what he can have.
+    const int32 has = player->getXpAmount(xpType);
+    const int32 lost = amount > 0 ? std::max(std::min(amount, has - deepest), 0) : -std::max(std::min(-amount, player->getXpCapAmount(xpType) - has), 0);
+    if (!lost)
     {
         return;
     }

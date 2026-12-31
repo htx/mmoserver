@@ -194,7 +194,9 @@ void ForceManager::refresh(PlayerObject* player)
     for (Skill* skill : *player->getSkills())
     {
         const std::string name = skill->mName.getAnsi();
-        state = std::max<uint32>(state, name == "force_title_jedi_rank_02" ? 2 : name.rfind("force_", 0) == 0 ? 1 : 0);
+        // 4 for the light council, 8 for the dark one: what their skills ask for (client, skills)
+        state = std::max<uint32>(state, name.rfind("force_rank_light", 0) == 0 ? 4 : name.rfind("force_rank_dark", 0) == 0 ? 8 : name == "force_title_jedi_rank_02" ? 2
+            : name.rfind("force_", 0) == 0 ? 1 : 0);
     }
     if (player->getJediState() != state)
     {
@@ -335,6 +337,30 @@ void ForceManager::_endBuffsOf(PlayerObject* player, const std::string& family)
 // the powers
 //=============================================================================
 
+// What a rank in one of the councils gives: "increases the strength of any offensive Force attack", "of any healing or enhancement effects", "the efficiency of any Force
+// ability" (client; docs/JEDI.md, "What the ranks do"). Gives what it costs him.
+int32 ForceManager::_ranked(PlayerObject* jedi, ForcePower& power, int32 cost) const
+{
+    ::common::RankMods mods;
+    mods.power = std::max(jedi->getSkillModValue(SMod_force_power_light), jedi->getSkillModValue(SMod_force_power_dark));
+    mods.control = std::max(jedi->getSkillModValue(SMod_force_control_light), jedi->getSkillModValue(SMod_force_control_dark));
+    mods.manipulation = std::max(jedi->getSkillModValue(SMod_force_manipulation_light), jedi->getSkillModValue(SMod_force_manipulation_dark));
+    if (power.kind == "attack" || power.kind == "choke" || power.kind == "weaken")
+    {
+        power.low = ::common::RankMore(power.low, mods.power);
+        power.high = ::common::RankMore(power.high, mods.power);
+    }
+    else if (power.kind == "heal" || power.kind == "wounds" || power.kind == "fatigue" || power.kind == "cure")
+    {
+        power.low = ::common::RankMore(power.low, mods.control);
+    }
+    else if (power.kind == "buff")
+    {
+        power.seconds = static_cast<uint32>(::common::RankMore(static_cast<int32>(power.seconds), mods.control));
+    }
+    return ::common::RankCost(cost, mods.manipulation);
+}
+
 void ForceManager::use(PlayerObject* jedi, uint64 targetId, const ObjectControllerCmdProperties* command, uint64* delay)
 {
     const auto found = mPowers.find(command->mCommandStr.getAnsi());
@@ -343,8 +369,8 @@ void ForceManager::use(PlayerObject* jedi, uint64 targetId, const ObjectControll
         LOG(WARNING) << "The power " << command->mCommandStr.getAnsi() << " isn't in force_powers";
         return;
     }
-    const ForcePower& power = found->second;
-    const int32 cost = command->mForceCost;
+    ForcePower power = found->second;
+    const int32 cost = _ranked(jedi, power, command->mForceCost);
     *delay = 1;									// nothing has happened, nothing to wait for
     Ham* ham = jedi->getHam();
     if (power.kind == "regain")

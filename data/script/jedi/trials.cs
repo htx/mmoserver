@@ -31,7 +31,7 @@ internal sealed record Trial(string Key, uint Planet, string Town, string Name, 
 /// The trials of a padawan (docs/JEDI.md), on every planet: the shrines, those who give the trials and those they send him to. How far he is keeps the quest
 /// "padawan_trials" (<see cref="Standing"/>). jedi/path.cs starts it.
 /// </summary>
-internal sealed class Trials : Script
+internal sealed class Trials(Knights knights) : Script
 {
     public static readonly Quest Way = new("padawan_trials");
     public const string Texts = "jedi_trials", Sensitive = "force_title_jedi_novice", Initiate = "force_title_jedi_rank_01", Padawan = "force_title_jedi_rank_02", ShrineWaypoint = "Force shrine";
@@ -100,7 +100,8 @@ internal sealed class Trials : Script
         foreach ((uint planet, ulong id, Vector3 at) in Shrines.All.Where(s => s.Planet == World.PlanetId))
         {
             WorldObject shrine = Put("object/tangible/jedi/shared_force_shrine_stone.iff", (Texts, "force_shrine_n"), new Place(0, at), $"@{Texts}:meditate", known: id);
-            OnUse(shrine, player => _ = Once(player, () => Meditate(player, at)));
+            int number = Array.FindIndex(Shrines.All, s => s.Id == id);
+            OnUse(shrine, player => _ = Once(player, () => Meditate(player, at, number)));
         }
         for (int i = 0; i < All.Length; i++)
         {
@@ -317,7 +318,7 @@ internal sealed class Trials : Script
     // the shrines
     //=========================
 
-    private async Task Meditate(Player player, Vector3 shrine)
+    private async Task Meditate(Player player, Vector3 shrine, int number)
     {
         if (!QuestBook.IsReady(player) || Vector3.Distance(player.WorldPosition, shrine) > 10)
         {
@@ -328,9 +329,12 @@ internal sealed class Trials : Script
             player.Tell(Force.Say(Texts, "show_respect"));
             return;
         }
+        if (player.HasSkill(Padawan) && await knights.Meditate(player, number))
+        {
+            return;
+        }
         if (IsPadawan(player) || !Force.MayBeginTrials(player))
         {
-            // The trials of a knight go on here.
             player.Tell(Force.Say(Texts, $"force_shrine_wisdom_{Random.Shared.Next(15) + 1}"));
             return;
         }
@@ -438,6 +442,11 @@ internal sealed class Trials : Script
 
     private async Task LookAfter(Player player)
     {
+        if (player.HasSkill(Padawan))
+        {
+            await knights.LookAfter(player);
+            return;
+        }
         if (!Force.MayBeginTrials(player))
         {
             return;

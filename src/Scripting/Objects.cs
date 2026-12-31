@@ -172,6 +172,12 @@ public sealed class Player(ulong id) : Creature(id)
     public int DropSkills(string beginning) => Zone.Call("player_drop_skills", Id, beginning).Int;
     public int SkillPointsLeft => Zone.Call("player_skill_points", Id).Int;
 
+    /// <summary>The skill points he has in skills whose names begin with one of these.</summary>
+    public int SkillPointsIn(params string[] beginnings) => Zone.Call("player_points_in", Id, string.Join(' ', beginnings), "").Int;
+
+    /// <summary>How many of the skills whose names begin so he has that end so.</summary>
+    public int SkillsIn(string beginning, string end) => Zone.Call("player_points_in", Id, beginning, end).Int;
+
     public Performance? Performing => Zone.Call("player_performing", Id).Text is { Length: > 0 } what
         ? new Performance(what.StartsWith("music:"), what[(what.IndexOf(':') + 1)..])
         : null;
@@ -200,6 +206,8 @@ public sealed class Player(ulong id) : Creature(id)
 
     /// <summary>Experience of a type ("combat_general"), as far as the player's limit for it allows.</summary>
     public int Experience(string type) => Zone.Call("player_experience_points", Id, type).Int;
+    /// <summary>So much more or less of it, silently: up to what he can have, and not to under that.</summary>
+    public void ChangeExperience(string type, int by, int least = 0) => Zone.Call("player_experience_change", Id, type, by, least);
     public void AddExperience(string type, int amount) => Zone.Call("player_experience", Id, type, amount);
 
     /// <summary>The standing with a faction ("jabba"), 0 if there is none.</summary>
@@ -210,7 +218,16 @@ public sealed class Player(ulong id) : Creature(id)
     public string Side => Zone.Call("player_side", Id).Text;
 
     /// <summary>A member of a side who takes no part: neither side minds.</summary>
+    /// <summary>He and that one can attack each other for so long, and nobody else has part in it; TimeSpan.Zero: no more.</summary>
+    public void Feud(Player other, TimeSpan time) => Zone.Call("players_feud", Id, other.Id, (int)time.TotalSeconds);
+
+    /// <summary>What he has called goes back where it came from. False: there was nothing.</summary>
+    public bool SendCompanionsAway() => Zone.Call("player_companions_away", Id).Yes;
+
     public bool OnLeave => Zone.Call("player_on_leave", Id).Yes;
+
+    /// <summary>For good on this side ("rebel", "imperial") and of its Special Forces, whatever he was before; as a member of a council he can't leave it.</summary>
+    public void Bind(string side) => Zone.Call("player_bind", Id, side);
 
     /// <summary>A badge by its name in the client's texts; false if the player has it, or there is none.</summary>
     public bool GiveBadge(string badge) => Zone.Call("player_badge", Id, badge).Yes;
@@ -280,7 +297,7 @@ public sealed class Player(ulong id) : Creature(id)
     public bool IsKneeling => Zone.Call("player_kneeling", Id).Yes;
 
     /// <summary>A mail from the game itself: both are texts of the client's.</summary>
-    public void Mail(Message subject, Message text) => Zone.Call("player_mail", Id, $"@{subject.File}:{subject.Key}", text.File, text.Key);
+    public void Mail(Message subject, Message text) => Zone.Call("player_mail", [Id, $"@{subject.File}:{subject.Key}", .. text.Values]);
 
     /// <summary>In a town of the planet's own, not the players', or as near to one as this.</summary>
     public bool IsInTown(float near = 0) => Zone.Call("player_in_town", Id, near).Yes;

@@ -424,9 +424,12 @@ bool EquipManager::CheckEquipable(Object* object)
     }
 
     // "You must have the skill ... to wear this robe."
-    if(item->hasInternalAttribute("skill_required"))
+    const bool said = item->hasAttribute("skill_required");
+    if(said || item->hasInternalAttribute("skill_required"))
     {
-        const std::string name = item->getInternalAttribute<std::string>("skill_required");
+        // the client's name of the skill: "@skl_n:force_title_jedi_rank_02"
+        std::string name = said ? item->getAttribute<std::string>("skill_required") : item->getInternalAttribute<std::string>("skill_required");
+        name = name.substr(name.rfind(':') + 1);
         const Skill* skill = gSkillManager->getSkillByName(name.c_str());
         if(skill && !owner->checkSkill(skill->mId))
         {

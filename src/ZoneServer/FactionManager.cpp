@@ -220,6 +220,43 @@ void FactionManager::join(PlayerObject* player, const std::string& faction)
     _setStatus(player, common::kFactionCovert, "covert_complete");
 }
 
+bool FactionManager::isBound(PlayerObject* player)
+{
+    for (const char* name : { "force_rank_light_novice", "force_rank_dark_novice" })
+    {
+        const Skill* skill = gSkillManager->getSkillByName(name);
+        if (skill && player->checkSkill(skill->mId))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+void FactionManager::bind(PlayerObject* player, const std::string& faction)
+{
+    if (faction != player->getFaction().getAnsi())
+    {
+        join(player, faction);
+    }
+    player->setFactionPending(Pending_None, 0);
+    if (player->getFactionStatus() != common::kFactionOvert)
+    {
+        goOvert(player);
+    }
+}
+
+// "Jedi with this skill are always considered special forces" (client, skl_d): what a member of a council asks for in vain.
+bool FactionManager::_refuses(PlayerObject* player, const char* why)
+{
+    if (!isBound(player))
+    {
+        return false;
+    }
+    gMessageLib->SendSystemMessage(::common::OutOfBand("faction_recruiter", why), player);
+    return true;
+}
+
 void FactionManager::goOvert(PlayerObject* player)
 {
     player->setFactionPending(Pending_None, 0);
@@ -228,6 +265,10 @@ void FactionManager::goOvert(PlayerObject* player)
 
 void FactionManager::requestCovert(PlayerObject* player)
 {
+    if (_refuses(player, "jedi_cant_go_covert"))
+    {
+        return;
+    }
     if (mSettings.covertHours <= 0.0f)
     {
         player->setFactionPending(Pending_None, 0);
@@ -240,7 +281,7 @@ void FactionManager::requestCovert(PlayerObject* player)
 void FactionManager::cloned(PlayerObject* player)
 {
     if (!mSettings.cloneOnLeave || !common::IsFactionMember(player->getFaction().getAnsi())
-            || player->getFactionStatus() == common::kFactionOnLeave)
+            || player->getFactionStatus() == common::kFactionOnLeave || isBound(player))
     {
         return;
     }
@@ -407,6 +448,10 @@ void FactionManager::askOvert(PlayerObject* player)
 
 void FactionManager::askCovert(PlayerObject* player)
 {
+    if (_refuses(player, "jedi_cant_go_covert"))
+    {
+        return;
+    }
     gUIManager->createNewInputBox(this, "gcwStatusCovert", "@gcw:gcw_status_change", "@gcw:gcw_status_change_covert",
                                   BStringVector(), player, SUI_IB_NODROPDOWN_OKCANCEL, SUI_Window_Faction_Covert_InputBox, 8);
 }
@@ -467,6 +512,10 @@ void FactionManager::handleUIEvent(uint32 action, int32 element, BString inputSt
 
 void FactionManager::requestResign(PlayerObject* player)
 {
+    if (_refuses(player, "jedi_cant_resign"))
+    {
+        return;
+    }
     if (mSettings.resignHours <= 0.0f)
     {
         _resign(player);
@@ -835,6 +884,10 @@ void FactionManager::applyDue(PlayerObject* player)
         return;
     }
     player->setFactionPending(Pending_None, 0);
+    if (change != Pending_Overt && isBound(player))
+    {
+        return;		// asked for before he was a knight
+    }
     if (change == Pending_Resign)
     {
         _resign(player);

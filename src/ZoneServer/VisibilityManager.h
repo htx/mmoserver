@@ -68,6 +68,8 @@ public:
     // The marks have been read since this zone runs.
     bool			knowsMarks() const { return mKnows; }
     const common::VisibilityRules&		rules() const { return mRules; }
+    // Any of jedi_settings, as they were a minute ago.
+    double			setting(const std::string& name, double otherwise) const;
 
 private:
     explicit VisibilityManager(Database* database);
@@ -89,6 +91,7 @@ private:
     std::map<uint64, Self>		mSelves;
     std::map<uint64, JediMark>	mMarks;
     common::VisibilityRules		mRules;
+    std::map<std::string, double>	mSettings;
     Database*					mDatabase;
     int							mSeconds = 0;
     bool						mKnows = false;

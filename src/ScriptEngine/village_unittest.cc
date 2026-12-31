@@ -122,6 +122,50 @@ TEST_F(VillageTest, WhatACrystalTurnsOutToBe) {
     EXPECT_EQ(-1, crystals.numbers.at("other"));
 }
 
+TEST_F(VillageTest, TheTrialsOfAKnightHaveAnOrder) {
+    const ScriptEvent knights = run("knights", "knights");
+    EXPECT_EQ(4, knights.numbers.at("steps"));
+    EXPECT_EQ(0, knights.numbers.at("invited"));
+    EXPECT_EQ(13, knights.numbers.at("count"));
+    EXPECT_EQ(1, knights.numbers.at("undecided"));
+    EXPECT_EQ("enemy_soldier_light", knights.strings.at("light"));
+    EXPECT_EQ("enemy_soldier_dark", knights.strings.at("dark"));
+    EXPECT_EQ(1, knights.numbers.at("last"));
+    // "journey to another part of the galaxy", and the same way until he begins anew
+    EXPECT_EQ(0, knights.numbers.at("same_planet"));
+    EXPECT_EQ(780, knights.numbers.at("again"));
+    EXPECT_GT(knights.numbers.at("other_time"), 500);
+}
+
+TEST_F(VillageTest, TheRanksOfTheCouncils) {
+    const ScriptEvent ranks = run("ranks", "ranks");
+    // as many as the light enclave's rooms have seats
+    EXPECT_EQ("40 27 16 11 1", ranks.strings.at("seats"));
+    EXPECT_EQ(1490000, ranks.numbers.at("costs"));
+    EXPECT_EQ("force_rank_light_novice force_rank_dark_rank_03 force_rank_light_rank_10 force_rank_dark_master", ranks.strings.at("skills"));
+    EXPECT_EQ(4, ranks.numbers.at("voters_3"));
+    EXPECT_EQ(2, ranks.numbers.at("voters_8"));
+    EXPECT_EQ(2, ranks.numbers.at("voters_11"));
+    EXPECT_EQ(0, ranks.numbers.at("lowest_votes"));
+    EXPECT_EQ(2, ranks.numbers.at("double"));
+    EXPECT_EQ(1, ranks.numbers.at("single"));
+    EXPECT_EQ(2, ranks.numbers.at("tie"));
+    EXPECT_EQ(0, ranks.numbers.at("third"));
+    EXPECT_EQ("2 3", ranks.strings.at("two"));
+    EXPECT_EQ(1, ranks.numbers.at("waits"));
+    EXPECT_EQ(1, ranks.numbers.at("passes"));
+    EXPECT_EQ(0, ranks.numbers.at("fails"));
+    EXPECT_EQ(750, ranks.numbers.at("kill_lowest"));
+    EXPECT_EQ(5000, ranks.numbers.at("kill_leader"));
+    EXPECT_EQ(75, ranks.numbers.at("kill_lower"));
+    EXPECT_EQ(1250, ranks.numbers.at("kill_other"));
+    EXPECT_EQ(0, ranks.numbers.at("met"));
+    EXPECT_EQ(0, ranks.numbers.at("none"));
+    EXPECT_EQ(-6, ranks.numbers.at("missed"));
+    EXPECT_EQ("120003004050", ranks.strings.at("robes"));
+    EXPECT_EQ("25:01:01", ranks.strings.at("clock"));
+}
+
 TEST_F(VillageTest, TheBasesAreElsewhereEveryTime) {
     const ScriptEvent bases = run("force_bases", "bases");
     EXPECT_EQ(100, bases.numbers.at("whole"));

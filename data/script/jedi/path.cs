@@ -52,9 +52,18 @@ public sealed class Path : Script
         OnUse(Things.SithHolocron, (player, holocron) => _ = Ask(player, holocron, true));
         Start(new Keepsakes());
         Start(new Errands());
-        Start(new Trials());
+        Councils councils = new();
+        Knights knights = new(councils);
+        Start(councils);
+        Start(knights);
+        Start(new Trials(knights));
         Start(new Sabers());
-        Start(new Masters());
+        Masters masters = new();
+        Start(masters);
+        if (World.Planet == "yavin4")
+        {
+            Start(new Enclaves(councils, masters));
+        }
 
         On("quests_loaded", e => Know(new Player(e.Subject)));
         On("player_left_zone", e => mFollowers.Remove(e.Subject));

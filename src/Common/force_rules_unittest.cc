@@ -94,3 +94,13 @@ TEST(ForceRulesTest, LevelAndWhatDyingCosts)
     EXPECT_EQ(200000, CloneLoss(4));
     EXPECT_EQ(200000, CloneLoss(9));
 }
+
+TEST(ForceRulesTest, WhatARankGives)
+{
+    EXPECT_EQ(2200, RankMore(1000, 120));       // the leader of the dark council
+    EXPECT_EQ(1000, RankMore(1000, 0));
+    EXPECT_EQ(100, RankCost(105, 5));
+    EXPECT_EQ(55, RankCost(100, 80));
+    EXPECT_EQ(1, RankCost(1, 80));
+    EXPECT_EQ(0, RankCost(0, 80));
+}

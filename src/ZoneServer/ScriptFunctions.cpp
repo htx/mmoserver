@@ -42,6 +42,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "EntertainerManager.h"
 #include "FactionManager.h"
 #include "Followers.h"
+#include "Feuds.h"
+#include "PetManager.h"
+#include "DroidManager.h"
 #include "ForceManager.h"
 #include "GroupManager.h"
 #include "Heightmap.h"
@@ -681,6 +684,14 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = std::string(player ? player->getFaction().getAnsi() : "");
     }},
+    // For good on this side, and of its Special Forces: a knight.
+    {"player_bind", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(player && ::common::IsFactionMember(in.text(1)))
+        {
+            gFactionManager->bind(player, in.text(1));
+        }
+    }},
     {"player_on_leave", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player && player->getFactionStatus() == ::common::kFactionOnLeave;
@@ -941,6 +952,27 @@ const Named kFunctions[] = {
         Skill* skill = gSkillManager->getSkillByName(in.text(1).c_str());
         out = player && skill && !player->checkSkill(skill->mId) && gSkillManager->learnSkill(skill->mId, player, in.yes(2));
     }},
+    // The skill points that he has in skills whose names begin with one of these, and how many of those end so: "force_sensitive_ force_discipline_", "_04".
+    {"player_points_in", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        std::vector<std::string> with;
+        std::istringstream words(in.text(1));
+        for(std::string word; words >> word; ) with.push_back(word);
+        const std::string end = in.text(2);
+        int32 points = 0;
+        if(player)
+        {
+            for(Skill* skill : *player->getSkills())
+            {
+                const std::string name = skill->mName.getAnsi();
+                if(std::any_of(with.begin(), with.end(), [&name] (const std::string& word) { return name.compare(0, word.size(), word) == 0; }))
+                {
+                    points += end.empty() ? static_cast<int32>(skill->mSkillPointsRequired) : name.size() > end.size() && name.compare(name.size() - end.size(), end.size(), end) == 0;
+                }
+            }
+        }
+        out = points;
+    }},
     // All skills whose names begin so, the last ones first. How many they were.
     {"player_drop_skills", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
@@ -1015,6 +1047,38 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player && gSkillManager->removeExperience(static_cast<uint32>(in.integer(1)), in.integer(2), player);
     }},
+    // So much more or less of it, but not to under that ("force_rank_xp", -500, 0); nothing is said.
+    {"player_experience_change", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const uint32 type = gSkillManager->getXPTypeIdByName(in.text(1));
+        if(player && type)
+        {
+            gSkillManager->loseExperience(player, type, -in.integer(2), in.integer(3));
+        }
+    }},
+    // The two may attack each other for so many seconds; 0: no more.
+    {"players_feud", [] (const Values& in, Answer&) {
+        const uint32 seconds = static_cast<uint32>(std::max<int64>(in.integer(2), 0));
+        if(!seconds)
+        {
+            gFeuds->end(in.id(0), in.id(1));
+        }
+        else if(in.as<PlayerObject>(0) && in.as<PlayerObject>(1))
+        {
+            gFeuds->allow(in.id(0), in.id(1), seconds);
+            gFeuds->allow(in.id(1), in.id(0), seconds);
+        }
+    }},
+    // His pets and droids go back into their devices. Whether there were any.
+    {"player_companions_away", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && (!gPetManager->calledBy(player->getId()).empty() || gDroidManager->calledBy(player->getId()));
+        if(out.value.integer)
+        {
+            gPetManager->leaves(player);
+            gDroidManager->leaves(player);
+        }
+    }},
     // Food for so many points of the stomach; false if there is no room for it.
     {"player_eat", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
@@ -1081,7 +1145,7 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         if(player && player->isConnected())
         {
-            gMessageLib->sendNewbieMail(player, BString(in.text(1).c_str()), BString(in.text(2).c_str()), BString(in.text(3).c_str()));
+            gMessageLib->sendGameMail(player, in.text(1), in.message(2));
         }
     }},
     // Within a town of the planet's own (not of the players'), or so near to it.

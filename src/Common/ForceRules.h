@@ -54,6 +54,25 @@ inline int32_t ForceRegained(double& carry, double inTenSeconds, double seconds)
     return ticks * kForceTick;
 }
 
+// The modifiers of a rank in one of the councils, in percent (docs/JEDI.md, "What the ranks do").
+struct RankMods
+{
+    int32_t power = 0;
+    int32_t control = 0;
+    int32_t manipulation = 0;
+};
+
+inline int32_t RankMore(int32_t value, int32_t percent)
+{
+    return static_cast<int32_t>(static_cast<int64_t>(value) * (100 + std::max(percent, 0)) / 100);
+}
+
+// 80 more efficient: five ninths of the price, not a fifth.
+inline int32_t RankCost(int32_t cost, int32_t percent)
+{
+    return cost <= 0 ? cost : std::max<int32_t>(1, static_cast<int32_t>(static_cast<int64_t>(cost) * 100 / (100 + std::max(percent, 0))));
+}
+
 // What takes part in how fast it comes back.
 struct ForceFlow
 {

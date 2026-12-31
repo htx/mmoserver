@@ -61,20 +61,24 @@ void VisibilityManager::Init(Database* database)
 
 void VisibilityManager::_readRules()
 {
-    eachRow(mDatabase, std::string("SELECT name, value FROM ") + mDatabase->galaxy() + ".jedi_settings WHERE name LIKE 'visibility\\_%'", [this] (const sql::ResultSet& row)
+    eachRow(mDatabase, std::string("SELECT name, value FROM ") + mDatabase->galaxy() + ".jedi_settings", [this] (const sql::ResultSet& row)
     {
-        const std::string name = row.getString(1).c_str();
-        const double value = row.getDouble(2);
-        double* const settings[] = { &mRules.most, &mRules.listed, &mRules.fades, &mRules.range, &mRules.saber, &mRules.fight, &mRules.power };
-        const char* const names[] = { "visibility_most", "visibility_listed", "visibility_fades_seconds", "visibility_range", "visibility_saber", "visibility_fight", "visibility_power" };
-        for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i)
-        {
-            if (name == names[i])
-            {
-                *settings[i] = value;
-            }
-        }
+        mSettings[row.getString(1).c_str()] = row.getDouble(2);
     });
+    const common::VisibilityRules usual;
+    mRules.most = setting("visibility_most", usual.most);
+    mRules.listed = setting("visibility_listed", usual.listed);
+    mRules.fades = setting("visibility_fades_seconds", usual.fades);
+    mRules.range = setting("visibility_range", usual.range);
+    mRules.saber = setting("visibility_saber", usual.saber);
+    mRules.fight = setting("visibility_fight", usual.fight);
+    mRules.power = setting("visibility_power", usual.power);
+}
+
+double VisibilityManager::setting(const std::string& name, double otherwise) const
+{
+    const auto known = mSettings.find(name);
+    return known != mSettings.end() ? known->second : otherwise;
 }
 
 //=============================================================================

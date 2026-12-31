@@ -94,19 +94,25 @@ void MessageLib::sendBanktipMail(PlayerObject* playerObject, PlayerObject* targe
 
 void MessageLib::sendNewbieMail(PlayerObject* playerObject, BString subject, BString bodyDir, BString bodyStr)
 {
+    sendGameMail(playerObject, subject.getAnsi(), common::OutOfBand(bodyDir.getAnsi(), bodyStr.getAnsi()));
+}
+
+//======================================================================================================================
+
+void MessageLib::sendGameMail(PlayerObject* playerObject, const std::string& subject, common::OutOfBand text)
+{
     // The body is a reference to the client's string file, as an
     // out-of-band prose package after an empty text (like system messages).
     // atMacroString wrote a package count of 0 here, so the client showed
     // an empty body (KNOWN_ISSUES #22).
-    common::OutOfBand body(bodyDir.getAnsi(), bodyStr.getAnsi());
-    const common::ByteBuffer* attachment = body.Pack();
+    const common::ByteBuffer* attachment = text.Pack();
 
     mMessageFactory->StartMessage();
     mMessageFactory->addUint32(opIsmSendSystemMailMessage);
     mMessageFactory->addUint64(playerObject->getId());
     mMessageFactory->addUint64(playerObject->getId());
     mMessageFactory->addString("Star Wars Galaxies");
-    mMessageFactory->addString(subject);
+    mMessageFactory->addString(BString(subject.c_str()));
     mMessageFactory->addUint32(0);
     mMessageFactory->addData(attachment->data(), attachment->size());
 

@@ -744,6 +744,8 @@ public:
 	bool				sendGiveMoneyMessage(PlayerObject* playerObject,uint32 Money);
 	bool				sendCreateAuctionItemResponseMessage(PlayerObject* targetPlayer,uint64 AuctionId,uint32 error);
 	bool				sendRetrieveAuctionItemResponseMessage(PlayerObject* targetPlayer,uint64 AuctionId,uint32 error);
+    // From the game itself; the subject "@file:key", the text with its names and numbers.
+    void				sendGameMail(PlayerObject* playerObject, const std::string& subject, common::OutOfBand text);
     void				sendNewbieMail(PlayerObject* playerObject, BString subject,BString bodyDir, BString bodyStr);
 	void				sendBanktipMail(PlayerObject* playerObject, PlayerObject* targetObject, uint32 amount);
 	bool				sendBankTipDustOff(PlayerObject* playerObject, uint64 tipRecipient, uint32 amount, BString recipientName);

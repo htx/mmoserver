@@ -177,3 +177,56 @@ public sealed class CrystalsTest : Script
         return Task.CompletedTask;
     }
 }
+
+/// <summary>The trials of a knight: their steps, their order on both sides, and where he hears of them.</summary>
+[Script("test/knights")]
+public sealed class KnightsTest : Script
+{
+    protected override Task Run()
+    {
+        KnightStep[] steps = [new(0, 1, false), new(0, 7, true), new(1, 8, false), new(2, 13, true)];
+        uint[] planets = [0, 0, 1, 1, 2, 3, 4, 4, 5];
+        int same = 0, other = 0, again = 0;
+        for (ulong player = 1; player <= 60; player++)
+        {
+            for (int n = 1; n <= KnightRules.Count; n++)
+            {
+                int here = KnightRules.Shrine(player, 1, n, planets);
+                same += planets[here] == planets[KnightRules.Shrine(player, 1, n - 1, planets)] ? 1 : 0;
+                again += here == KnightRules.Shrine(player, 1, n, planets) ? 1 : 0;
+                other += here != KnightRules.Shrine(player, 2, n, planets) ? 1 : 0;
+            }
+        }
+        Raise(new ScriptEvent("knights", 1).With("steps", steps.Count(s => KnightStep.Of(s.Step) == s)).With("invited", KnightStep.Of(KnightStep.Invited).IsOn ? 1 : 0)
+            .With("count", KnightRules.Count).With("undecided", KnightRules.At(0, KnightRules.Choice) == null && KnightRules.At(0, 7) != null ? 1 : 0)
+            .With("light", KnightRules.At(1, 8)!.Key).With("dark", KnightRules.At(2, 8)!.Key).With("last", KnightRules.At(1, 13) is { Key: "giant_canyon_krayt" } && KnightRules.At(2, 13) is { Key: "giant_canyon_krayt" } && KnightRules.At(1, 14) == null ? 1 : 0)
+            .With("same_planet", same).With("again", again).With("other_time", other));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>The ranks of the councils: who votes, who wins, what a kill is worth.</summary>
+[Script("test/ranks")]
+public sealed class RanksTest : Script
+{
+    protected override Task Run()
+    {
+        Random random = new(5);
+        int Seats(int tier) => Enumerable.Range(1, RankRules.Leader).Where(r => RankRules.Tier(r) == tier).Sum(RankRules.Seats);
+        int Voters(int wanted) => Enumerable.Range(0, RankRules.Leader + 1).Count(r => RankRules.MayVote(r, wanted));
+        var tie = Enumerable.Range(0, 200).Select(_ => RankRules.Winners([(1UL, 3), (2UL, 3), (3UL, 1)], 1, random.NextDouble)[0]).ToList();
+        IReadOnlyList<ulong> two = RankRules.Winners([(1UL, 0), (2UL, 5), (3UL, 2)], 2, random.NextDouble);
+        Raise(new ScriptEvent("ranks", 1)
+            .With("seats", string.Join(' ', Enumerable.Range(1, 5).Select(Seats))).With("costs", Enumerable.Range(0, RankRules.Leader + 1).Sum(RankRules.Cost))
+            .With("skills", string.Join(' ', RankRules.Skill(1, 0), RankRules.Skill(2, 3), RankRules.Skill(1, 10), RankRules.Skill(2, 11)))
+            .With("voters_3", Voters(3)).With("voters_8", Voters(8)).With("voters_11", Voters(11)).With("lowest_votes", RankRules.MayVote(0, 1) ? 1 : 0)
+            .With("double", RankRules.Weight(3, 3)).With("single", RankRules.Weight(2, 3))
+            .With("tie", tie.Distinct().Count()).With("third", tie.Contains(3) ? 1 : 0).With("two", $"{two[0]} {two[1]}").With("waits", RankRules.Winners([(9UL, 0)], 0, random.NextDouble).Count)
+            .With("passes", RankRules.Passes(2, 1) ? 1 : 0).With("fails", RankRules.Passes(3, 2) || RankRules.Passes(0, 0) ? 1 : 0)
+            .With("kill_lowest", RankRules.KillWorth(0, 0, 750, 250, 5000)).With("kill_leader", RankRules.KillWorth(0, 11, 750, 250, 5000)).With("kill_lower", RankRules.KillWorth(11, 0, 750, 250, 5000))
+            .With("kill_other", RankRules.KillWorth(-1, 2, 750, 250, 5000))
+            .With("met", RankRules.Score(-5, 4, 2)).With("none", RankRules.Score(-5, 0, 0)).With("missed", RankRules.Score(-5, 3, 1))
+            .With("robes", string.Join("", Enumerable.Range(0, 12).Select(RankRules.Robe))).With("clock", RankRules.Clock(TimeSpan.FromSeconds(90061))));
+        return Task.CompletedTask;
+    }
+}

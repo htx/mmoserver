@@ -1141,6 +1141,7 @@ void CreatureObject::die(uint64 killerId)
         .set("is_player", victim ? 1.0 : 0.0)
         .set("shares", victim ? victim->whoHurtHim() : std::string())
         .set("duel", last && areDueling(victim, last) ? 1.0 : 0.0)
+        .set("last", static_cast<double>(last ? last->getId() : 0))
         .set("by", npc ? npc->whoHitIt() : std::string())
         .set("template", npc ? static_cast<double>(npc->getTemplateId()) : 0.0));
 

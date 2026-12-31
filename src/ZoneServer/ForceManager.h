@@ -93,6 +93,7 @@ private:
     int32			_damage(PlayerObject* jedi, CreatureObject* target, const std::string& pools, int32 damage, int32 cost);
     void			_weaken(PlayerObject* jedi, CreatureObject* target, const ForcePower& power);
     bool			_buff(PlayerObject* jedi, const ForcePower& power);
+    int32			_ranked(PlayerObject* jedi, ForcePower& power, int32 cost) const;
     // Gives how much Force it has cost, less than 0 if nothing could be done.
     int32			_heal(PlayerObject* jedi, PlayerObject* patient, const ForcePower& power, int32 cost);
     bool			_animal(PlayerObject* jedi, CreatureObject* target, const ForcePower& power);

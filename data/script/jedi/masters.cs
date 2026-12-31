@@ -68,7 +68,8 @@ internal sealed class Masters : Script
 
     private bool MayLearn(Player player, Discipline box) => !player.HasSkill(box.Skill) && box.Needs.All(player.HasSkill);
 
-    private async Task Teach(Player player, Npc trainer)
+    /// <summary>What he can learn now of the disciplines, in this trainer's words (the client's jedi_trainer and those of the two enclaves).</summary>
+    public async Task Teach(Player player, Npc trainer, string texts = Texts)
     {
         if (!mBusy.Add(player.Id))
         {
@@ -77,14 +78,14 @@ internal sealed class Masters : Script
         try
         {
             trainer.Face(player);
-            trainer.Say(new Message(Texts, "greeting"), player);
+            trainer.Say(new Message(texts, "greeting"), player);
             Discipline[] next = [.. mBoxes.Where(b => MayLearn(player, b))], now = [.. next.Where(b => player.Experience("jedi_general") >= b.Cost)];
             if (next.Length == 0)
             {
-                trainer.Say(new Message(Texts, "topped_out"), player);
+                trainer.Say(new Message(texts, "topped_out"), player);
                 return;
             }
-            int? chosen = await Choose(player, $"@{Spam}:trainer_waypoint_name", $"@{Texts}:{(now.Length > 0 ? "msg2_1" : "msg2_2")}", (now.Length > 0 ? now : next).Select(b => $"@skl_n:{b.Skill}"));
+            int? chosen = await Choose(player, $"@{Spam}:trainer_waypoint_name", $"@{texts}:{(now.Length > 0 ? "msg2_1" : "msg2_2")}", (now.Length > 0 ? now : next).Select(b => $"@skl_n:{b.Skill}"));
             if (chosen is not { } number || now.Length == 0)
             {
                 return;
@@ -96,12 +97,12 @@ internal sealed class Masters : Script
             }
             if (player.SkillPointsLeft < box.Points)
             {
-                player.Tell(new Message(Texts, "nsf_skill_pts") { Number = box.Points - Math.Max(player.SkillPointsLeft, 0), OtherKey = ("skl_n", box.Skill) });
+                player.Tell(new Message(texts, "nsf_skill_pts") { Number = box.Points - Math.Max(player.SkillPointsLeft, 0), OtherKey = ("skl_n", box.Skill) });
                 return;
             }
             if (!player.Teach(box.Skill, true))
             {
-                player.Tell(new Message(Texts, "prose_train_failed") { OtherKey = ("skl_n", box.Skill) });
+                player.Tell(new Message(texts, "prose_train_failed") { OtherKey = ("skl_n", box.Skill) });
             }
         }
         finally

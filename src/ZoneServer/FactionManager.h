@@ -99,6 +99,9 @@ public:
     void join(PlayerObject* player, const std::string& faction);
     // Overt at once.
     void goOvert(PlayerObject* player);
+    // A Jedi's council binds him to its side: Special Forces, and no way out of it as long as he belongs to it (docs/JEDI.md).
+    static bool isBound(PlayerObject* player);
+    void bind(PlayerObject* player, const std::string& faction);
     // Covert after covertHours (at once when 0).
     void requestCovert(PlayerObject* player);
     // The other side's troops have found out who is on leave: he is a combatant again.
@@ -182,6 +185,7 @@ private:
 
     static uint32 hoursShown(float hours) { return hours > 0.0f ? static_cast<uint32>(hours + 0.999f) : 0; }
 
+    static bool _refuses(PlayerObject* player, const char* why);
     void _setStatus(PlayerObject* player, uint8 status, const char* message);
     void _resign(PlayerObject* player);
     // The most standing a player can have with a faction: their rank's cap

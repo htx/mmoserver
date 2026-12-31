@@ -1619,7 +1619,10 @@ void ObjectController::_handleSurrenderSkill(uint64 targetId,Message* message,Ob
     // The six complete branches of the Force that a Jedi stands on, and his titles.
     if(const char* why = gSkillManager->mayNotSurrender(player, skill))
     {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("jedi_spam", why), player);
+        if(*why)
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("jedi_spam", why), player);
+        }
         return;
     }
     gSkillManager->dropSkill(skill->mId,player);
