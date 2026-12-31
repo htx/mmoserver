@@ -81,8 +81,8 @@ Smugglers craft fifteen of them, with a generic or a food tool, in the food tab:
 | Spices III: Stims | Crash n' Burn, Gunjack, Thruster Head |
 | Spices IV: Chems | Booster Blue, Muon Gold, Neutron Pixie |
 
-Gunjack needs a carbosyrup, which an artisan makes (`crafting_artisan_domestic_01`). The two extracts were loot of the Geonosian
-lab's kliknik and kwi, which don't exist yet; nothing drops them.
+Gunjack needs a carbosyrup, which an artisan makes (`crafting_artisan_domestic_01`). The two extracts are loot of the Geonosian
+laboratory's klikniks and kwis (`docs/GEONOSIAN_LAB.md`).
 
 ## Sources
 

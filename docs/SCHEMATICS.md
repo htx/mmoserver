@@ -91,7 +91,9 @@ One in 100 of these has one of its group's schematics. Who: swganh wiki, "Looted
 Heavy duty leather (Nightsisters, Janta, Tuskens, Jawa warlords) and clasps (Nightsisters, Singing Mountain clan, maulers): 2 of 100, with a 70% chance of one more each time, up to 11 ("up to sets of 11 identical").
 The clothing treatment (Tuskens, Jawa thieves): 1 of 100.
 
-Nobody has the park bench, desk, diagnostic screen, shisa and droid head: no source says who had them. Nor what came from the Corvette, the Geonosians, Death Watch, Axkva Min and other quests, which aren't on the server.
+Nobody has the park bench, desk, diagnostic screen, shisa and droid head: no source says who had them. Nor what came from the Corvette, Death Watch, Axkva Min and other quests, which aren't on the server.
+
+The Geonosian sonic blaster and the two cores drop in the Geonosian laboratory, whose scientist also gives the schematic of the DXR-6 once (`docs/GEONOSIAN_LAB.md`).
 
 ## What a weapon's parts add
 

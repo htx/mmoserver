@@ -49,7 +49,8 @@ internal sealed class Machines(TheWarren warren) : Script
         Put("object/static/item/shared_item_comp_turret_base.iff", ("", ""), new Place(Room(TurretsRoom), new Vector3(24, -20, -71)));
         On("cell_entered", e => _ = Shoot(new Player(e.Source), (ulong)e.Number("previous_cell")), Room(TurretsRoom));
         On("player_chat", e => Said(new Player(e.Subject), e.Text("text")));
-        Start(new Hallway(() => mWayClear.Begin(World.Time), () => mWayClear.IsOn(World.Time)));
+        // The debris in the round room, in front of the way down to Mirla.
+        Start(new Barrier(People.Debris, new Place(Room(52), new Vector3(-54.5f, -68, 2)), mWayClear, () => TheWarren.Inside.Any(p => p.Parent == Room(Debris))));
         while (true)
         {
             await Delay(TimeSpan.FromSeconds(1));
@@ -240,35 +241,5 @@ internal sealed class Machines(TheWarren warren) : Script
         }
         player.Effect(Boom, player);
         player.Kill();
-    }
-}
-
-/// <summary>The debris in the round room, in front of the way down to Mirla. It lies there again when the time is over and nobody is behind it.</summary>
-internal sealed class Hallway(Action cleared, Func<bool> isClear) : Script
-{
-    private static readonly Vector3 mPlace = new(-54.5f, -68, 2);
-
-    protected override async Task Run()
-    {
-        while (true)
-        {
-            if (!isClear() && !TheWarren.Inside.Any(p => p.Parent == TheWarren.Room(53)))
-            {
-                if (await Spawn(People.Debris, new Place(TheWarren.Room(52), mPlace)) is { } debris)
-                {
-                    debris.CanBeHit();
-                    while (!debris.IsDead && debris.Exists)
-                    {
-                        await WaitEvent("creature_died", debris.Id, TimeSpan.FromSeconds(1));
-                    }
-                    foreach (Player player in TheWarren.Inside.Where(p => p.Parent == TheWarren.Room(52)))
-                    {
-                        debris.Effect("clienteffect/combat_explosion_lair_large.cef", player);
-                    }
-                    cleared();
-                }
-            }
-            await Delay(TimeSpan.FromSeconds(5));
-        }
     }
 }

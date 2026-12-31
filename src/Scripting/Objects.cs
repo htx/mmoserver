@@ -281,6 +281,9 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>Whether an item of this family and type is in the inventory.</summary>
     public bool Has(int family, int type) => Zone.Call("player_has", Id, family, type).Yes;
 
+    /// <summary>One of this type is on him: worn, or in his hand.</summary>
+    public bool Wears(int type) => Zone.Call("player_wears", Id, type).Yes;
+
     /// <summary>A new item into the inventory, by the item tables' family and type.</summary>
     public void Give(int family, int type) => Zone.Call("player_give", Id, family, type);
 
@@ -382,6 +385,12 @@ public sealed class Npc(ulong id) : Creature(id)
     /// Metres a second: 1.5 is a walk, 5 a run.</summary>
     public void WalkTo(Place place, double speed = 1.5) =>
         Zone.Call("npc_walk", Id, place.Cell, place.Position.X, place.Position.Y, place.Position.Z, speed);
+
+    /// <summary>
+    /// He buys what junk dealers of a kind do (junk_items.buyer): whether the player has any of it; with <paramref name="opens"/> the window in which
+    /// he sells it, one after the other or all of it.
+    /// </summary>
+    public bool Buys(Player player, string kind, bool opens = false) => Zone.Call("npc_buys", Id, player.Id, kind, opens).Yes;
 
     /// <summary>What <see cref="SetMenu"/> adds has this number in the event object_used (menu_id).</summary>
     public const int OwnMenu = 77;

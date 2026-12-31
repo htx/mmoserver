@@ -66,6 +66,9 @@ public:
     // not in a bag, and not worn.
     bool		hasGoods(PlayerObject* player, uint64 dealerId) const;
 
+    // One who isn't in junk_dealers: an NPC of a script.
+    void		addDealer(uint64 dealerId, const std::string& buyer) { mDealers[dealerId].insert(buyer); }
+
     void		openSale(PlayerObject* player, uint64 dealerId);
 
     // One of the dealers' kits (0-4). One at a time: not while the player

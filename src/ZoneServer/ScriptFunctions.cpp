@@ -65,6 +65,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Stomach.h"
 #include "ResourceContainer.h"
 #include "Ham.h"
+#include "JunkManager.h"
 #include "SpatialIndexManager.h"
 #include "TradeManager.h"
 #include "Tutorial.h"
@@ -765,6 +766,35 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         const uint32 family = static_cast<uint32>(in.integer(1)), type = static_cast<uint32>(in.integer(2));
         out = player && player->getInventory() && (player->getInventory()->itemExist(family, type) || isInBags(player->getInventory(), family, type));
+    }},
+    // One of this type that he wears or holds.
+    {"player_wears", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        const uint32 type = static_cast<uint32>(in.integer(1));
+        out = false;
+        if(player)
+        {
+            const std::unique_ptr<ObjectList> worn(player->getEquipManager()->getEquippedObjects());
+            out = std::any_of(worn->begin(), worn->end(), [type] (Object* object) {
+                Item* item = dynamic_cast<Item*>(object);
+                return item && item->getItemType() == type;
+            });
+        }
+    }},
+    // An NPC of a script that buys what a kind of junk dealer does (junk_items.buyer): whether the player has some of it; and the sale, as at a dealer's.
+    {"npc_buys", [] (const Values& in, Answer& out) {
+        NPCObject* npc = in.as<NPCObject>(0);
+        PlayerObject* player = in.as<PlayerObject>(1);
+        out = false;
+        if(npc && player)
+        {
+            gJunkManager->addDealer(npc->getId(), in.text(2));
+            out = gJunkManager->hasGoods(player, npc->getId());
+            if(in.yes(3))
+            {
+                gJunkManager->openSale(player, npc->getId());
+            }
+        }
     }},
     {"player_give", [] (const Values& in, Answer&) {
         PlayerObject* player = in.as<PlayerObject>(0);

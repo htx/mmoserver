@@ -74,4 +74,28 @@ TEST_F(ParkTest, WhatIsOpenShutsAgain) {
     EXPECT_EQ("001101001011", run("park_rules", "open").strings.at("how"));
 }
 
+TEST_F(ParkTest, TheLaboratorysLocks) {
+    const ScriptEvent locks = run("laboratory_rules", "locks");
+    EXPECT_EQ("8", locks.strings.at("right"));
+    EXPECT_EQ(1, locks.numbers.at("spaced"));
+    EXPECT_EQ(0, locks.numbers.at("other"));
+    EXPECT_EQ(0, locks.numbers.at("nothing"));
+    EXPECT_EQ(0, locks.numbers.at("no_code"));
+    EXPECT_EQ("24", locks.strings.at("keys"));
+    EXPECT_EQ("0 50 70 95", locks.strings.at("slicing"));
+}
+
+TEST_F(ParkTest, EachOpensHisOwnDoorsUntilHeLeaves) {
+    EXPECT_EQ("01001010101", run("laboratory_rules", "visits").strings.at("how"));
+}
+
+TEST_F(ParkTest, WhatLiesInTheLaboratory) {
+    const ScriptEvent finds = run("laboratory_rules", "finds");
+    EXPECT_EQ("1011101", finds.strings.at("again"));
+    EXPECT_EQ("450 200 350", finds.strings.at("trash"));
+    EXPECT_EQ("628:300 9731:200 9734:300 9738:200", finds.strings.at("shelf"));
+    EXPECT_EQ(6, finds.numbers.at("relics"));
+    EXPECT_EQ(0, finds.numbers.at("keys"));
+}
+
 }  // namespace

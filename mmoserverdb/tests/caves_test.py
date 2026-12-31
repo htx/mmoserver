@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of Nym's theme park and the Warren (migrations 377 and 378) is in the database: INSERT IGNORE leaves out a row whose number is
+"""Tests that everything of Nym's theme park, the Warren and the Geonosian laboratory (migrations 377, 378, 380) is in the database: INSERT IGNORE leaves out a row whose number is
 taken, or that names something that isn't there, without a word. Reads only.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -14,6 +14,7 @@ import sys
 import pymysql
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "reference"))
+import laboratory_sql as lab  # noqa: E402
 import nym_sql as nym  # noqa: E402
 import warren_sql as warren  # noqa: E402
 
@@ -35,7 +36,7 @@ def questions(name, npcs, kinds, items, talks, places, first_lair, building):
         f"{name}: things": f"SELECT COUNT(*) = {len(items)} FROM item_types t WHERE t.id {things} AND (SELECT COUNT(*) FROM item_family_attribute_defaults d WHERE d.item_type_id = t.id AND d.family_id = 9) >= 2",
         f"{name}: talks": f"SELECT COUNT(*) = {len(talks)} FROM conversations WHERE id {conversations}",
         f"{name}: answers that lead somewhere": "SELECT COUNT(*) = 0 FROM conversation_pages p INNER JOIN conversation_option_batches b ON (b.id = p.option_batch) INNER JOIN conversation_options o ON (o.id = b.option_id)"
-                                                f" WHERE p.conversation_id {conversations} AND p.option_batch > 0 AND NOT EXISTS (SELECT 1 FROM conversation_pages t WHERE t.conversation_id = p.conversation_id AND t.page = o.pageLink)",
+                                                f" WHERE p.conversation_id {conversations} AND p.option_batch > 0 AND o.pageLink > 0 AND NOT EXISTS (SELECT 1 FROM conversation_pages t WHERE t.conversation_id = p.conversation_id AND t.page = o.pageLink)",
         f"{name}: who stands where": f"SELECT COUNT(*) = {len(places)} FROM lairs l INNER JOIN lair_templates t ON (t.id = l.lair_template) WHERE l.id {lairs}",
         f"{name}: their kinds": f"SELECT COUNT(DISTINCT g.id) = {members} FROM lairs l INNER JOIN creature_groups g ON (g.creature_group_id = l.creature_group)"
                                 f" INNER JOIN non_persistent_npcs n ON (n.id = g.creature_id) WHERE l.id {lairs}",
@@ -50,6 +51,19 @@ def questions(name, npcs, kinds, items, talks, places, first_lair, building):
 QUESTIONS = {
     **questions("Nym", NYM_KINDS, nym.KINDS, nym.ITEM, nym.TALK, nym.spots("nym_places.csv"), nym.FIRST_LAIR, "5126308, 5645584, 5126270"),
     **questions("the Warren", warren.NPC, warren.KINDS, warren.ITEM, warren.TALK, warren.places(), warren.FIRST_LAIR, "8575671"),
+**questions("the laboratory", lab.NPC, lab.KINDS, lab.ITEM, lab.TALK, lab.places(), lab.FIRST_LAIR, "1627780"),
+    "the laboratory: parts": f"SELECT COUNT(*) = {len(lab.PARTS)} FROM item_types t WHERE t.id BETWEEN {min(lab.PART_ID.values())} AND {max(lab.PART_ID.values())}"
+                             " AND EXISTS (SELECT 1 FROM item_family_attribute_defaults d WHERE d.item_type_id = t.id AND d.family_id = 13)",
+    "the laboratory: what the parts add": "SELECT COUNT(*) = 1 FROM item_types t INNER JOIN item_family_attribute_defaults d ON (d.item_type_id = t.id AND d.family_id = 13) INNER JOIN attributes a ON (a.id = d.attribute_id)"
+                                          " WHERE t.stf_name = 'geonosian_sword_core' AND a.name = 'attackspeed' AND d.attribute_value = '-4'",
+    "the laboratory: loot": f"SELECT COUNT(*) = {len(lab.RULES)} FROM loot_rules r WHERE r.id BETWEEN {lab.FIRST_RULE} AND {lab.FIRST_RULE + len(lab.RULES) - 1} AND EXISTS (SELECT 1 FROM loot_pool_items p WHERE p.pool = r.pool)"
+                            " AND EXISTS (SELECT 1 FROM non_persistent_npcs n WHERE n.stf_variable_id LIKE r.npc_match)",
+    "the laboratory: every loot has its kind": f"SELECT COUNT(*) = {sum(map(len, lab.POOLS.values()))} FROM loot_pool_items p INNER JOIN item_types t ON (t.id = p.item_type_id) WHERE p.pool LIKE 'lab\\_%'"
+                                               " AND EXISTS (SELECT 1 FROM item_family_attribute_defaults d WHERE d.item_type_id = t.id AND d.family_id = p.item_family)",
+    "the laboratory: the plans": "SELECT COUNT(*) = 1 FROM quest_rewards r INNER JOIN quest_definitions d ON (d.quest_id = r.quest_id AND d.name = 'laboratory_plans' AND d.repeatable = 0)"
+                                 " INNER JOIN item_types t ON (t.id = r.item_type AND t.stf_name = 'geonosian_tenloss_dxr6_schematic') INNER JOIN schematic_items s ON (s.item_type_id = t.id)",
+    "the laboratory: what the miner buys": "SELECT COUNT(*) = 7 FROM junk_items j INNER JOIN item_types t ON (t.id = j.item_type_id AND t.stf_name LIKE 'relic\\_gbb%') WHERE j.buyer = 'geonosian'",
+    "the laboratory: its script": "SELECT GROUP_CONCAT(planet_id ORDER BY planet_id) = '0,5,9' FROM config_zone_scripts WHERE file = 'script/quests/laboratory/laboratory.cs'",
     "Nym's people have their talk": f"SELECT COUNT(*) = 5 FROM persistent_npcs n INNER JOIN persistent_npc_attributes v ON (v.npc_id = n.id) INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name = 'base_conversation')"
                                     f" WHERE n.family = 13 AND n.id IN ({', '.join(map(str, nym.STANDING))}) AND v.value BETWEEN 2901 AND 2907",
     "the carbine": "SELECT COUNT(*) = 1 FROM quest_rewards r INNER JOIN item_types t ON (t.id = r.item_type AND t.stf_name = 'carbine_nym_slugthrower') INNER JOIN quest_definitions d ON (d.quest_id = r.quest_id AND d.name = 'nym_theme_park')"

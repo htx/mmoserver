@@ -115,6 +115,9 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T74 | The Warren: letter and widow [315] | Dantooine: find the escapee within 250 m of the door (-552 -3833); barracks, turret, control room, down, the debris, Mirla (`WARREN.md`) | The door lets one in once for each key; the turret kills until the code is spoken; the lift goes with all four locks; the badge |
 | T75 | The Warren: the proof [315] | The password at the cell; two rods, two switches, the core; Teraud; the four disks to Captain Heff in Theed's palace | The way to Teraud opens when the core is shut down; the badge and 200 standing |
 | T76 | The Warren with two groups [315] | One group opens, another one comes ten minutes later | What is open is open for both, everybody finds a letter, keys and disks of his own; nobody is locked in when it shuts |
+| T77 | The Geonosian laboratory: the way [317] | Yavin IV: ask the miner in the outpost, go to -6449 -400; talk to everybody who isn't attacking, type the codes; the assistant's datapad to the engineer, his key at door 24; gas, cables, debris (`GEONOSIAN_LAB.md`) | Each door opens only for who has used its keypad, and stays open for him until he leaves the building; a rebreather keeps the gas away |
+| T78 | The laboratory: keypads [317] | With a passkey, and as a smuggler, open a door without its code | The passkey is gone; slicing works about every other time, and a spoilt keypad has to be repaired (ten seconds) |
+| T79 | The laboratory: loot [317] | Clear it with a group, down to the acklay | Power cubes from droidekas, guards and sentries, now and then cores and schematics; the acklay always has something; the miner buys relics |
 
 ## Confirmed
 

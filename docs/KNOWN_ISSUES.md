@@ -3533,8 +3533,8 @@ all fifteen crafted. Not tested: the original client, being sick on a mount.
 
 ### 121. Open: what spice can't do yet
 
-- Nothing drops the Kliknik Fortitude Enhancement and the Kwi Adrenal Boost: the Geonosian lab doesn't exist. Nor does any NPC sell or
-  drop spice.
+- Dec 2026: the Kliknik Fortitude Enhancement and the Kwi Adrenal Boost drop in the Geonosian laboratory (#317). No NPC sells or drops
+  other spice.
 - The wiki has complexity 13 for the Crash n' Burn schematic, ours has 12, as the others of its skill.
 
 ### 122. Standing, but on a chair: no mount any more — fixed, to test in play
@@ -3957,7 +3957,7 @@ Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in th
 - **Components of creatures and enhancements** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood, energy capacitors, vibro motors): the slots are there, and what goes into a weapon's counts now (#215); nobody drops them.
 - **Crystals, pearls, lightsabers:** with the Jedi (holocrons: #303). **Treasure maps.**
 - **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
-- **Black Sun, Death Watch, Geonosians, the Corvette:** none of them are on the server, so nor is what they dropped.
+- **Black Sun, Death Watch, the Corvette** (the Geonosians are there since #317): none of them are on the server, so nor is what they dropped.
 - **Lairs** have nothing, and how much the Force sensitives' luck brings is our own figure (#303).
 - **Clothes of the Nightsisters and the Singing Mountain clan, stormtrooper, marauder and Mandalorian armor:** no source of the time says that they dropped (docs/LOOT.md, "Whose own things").
 
@@ -4459,6 +4459,17 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 `ship_rules_unittest.cc`, `mmoserverdb/tests/space_test.py`.
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
+
+### 317. The Geonosian laboratory on Yavin IV — new, to test in play
+
+`docs/GEONOSIAN_LAB.md`. Migration 380. 44 rooms, nine doors with keypads, gas, electricity, shelves, some 95 inhabitants, those who tell of it and a miner who buys what comes from there; with it what crafters wanted: power cubes, cores, the
+sonic blaster, the DXR-6, the parts of its animals.
+
+- **Each opens the doors for himself**, by code, passkey or slicing: so the original had it ("doesn't work for his groupmates").
+- The acklay (#309) has loot now. The Kliknik Fortitude Enhancement and the Kwi Adrenal Boost drop.
+- `Player.Wears`, `Npc.Buys` (a script's NPC with the sale of the junk dealers), `Barrier` and `ForATime` for the scripts of other places.
+
+Tested: unit tests (codes, visits, finds), the database test (`caves_test.py`), scripted players through every door, switch, shelf and talk. Not tested: a group fighting its way through without help; whether the loot comes often enough.
 
 ### 316. The way to the Village asks for four content badges — new
 
