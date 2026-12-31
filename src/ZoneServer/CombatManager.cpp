@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CombatManager.h"
 #include "Inventory.h"
+#include "CompanionObject.h"
 #include "PlayerCityManager.h"
 #include "SmugglerManager.h"
 #include "ContainerManager.h"
@@ -910,6 +911,12 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
     if (side.kind == "creature" && creature->hasAttribute("creature_tohit"))
     {
         side.toHit = static_cast<float>(atof(creature->getAttribute<std::string>("creature_tohit").c_str()));
+        // The guides' figures alone make for creatures that hardly ever hit: Creatures_Hit_More points on
+        // top, our own choice. Not for pets and droids, whose figure is their maker's.
+        if (!dynamic_cast<CompanionObject*>(creature))
+        {
+            side.toHit += gWorldConfig->getConfiguration<int32>("Creatures_Hit_More", (int32)20);
+        }
     }
 
     // Creatures carry their armour as attributes, players wear theirs.
