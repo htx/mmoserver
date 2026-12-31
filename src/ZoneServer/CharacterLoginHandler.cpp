@@ -285,6 +285,8 @@ void	CharacterLoginHandler::_processSelectCharacter(Message* message, DispatchCl
 
         playerObject->setClient(client);
 
+        // as long as he doesn't count as connected: the new client isn't told
+        gSpatialIndexManager->forgetBuildings(playerObject);
         gWorldManager->addReconnectedPlayer(playerObject);
 
         gMessageLib->sendChatServerStatus(0x01,0x36,client);

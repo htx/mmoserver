@@ -313,6 +313,16 @@ void SpatialIndexManager::RemoveObjectFromWorld(Object *removeObject)
     _RemoveObjectFromGrid(removeObject);
 }
 
+// What a building he has been in holds is only sent to who isn't known to it. One who
+// came back while he was still in the world saw empty buildings, without terminals.
+void SpatialIndexManager::forgetBuildings(PlayerObject* player)
+{
+    if(!gWorldManager->isSpace())
+    {
+        _leaveBuildings(player, NULL);
+    }
+}
+
 // Buildings stay known to who has left them, as long as he is around. When he logs
 // out there or is taken far away, they have to forget him: the next thing moved inside
 // was told to a player who didn't exist any more, and the zone crashed.
@@ -1241,7 +1251,17 @@ bool SpatialIndexManager::InitializeObject(PlayerObject *player) {
         sendCreateObject(object, player, false);
     });
 
-    //now building content in case we are in a building
-    initObjectsInRange(player);
+    //now building content in case we are in a building: as for one who walks in, he has been
+    //forgotten (forgetBuildings) and has to hear of what changes in there
+    CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
+    BuildingObject* building = cell ? dynamic_cast<BuildingObject*>(gWorldManager->getObjectById(cell->getParentId())) : NULL;
+    if(building && !gWorldManager->isSpace())
+    {
+        gContainerManager->registerPlayerToBuilding(building, player);
+    }
+    else
+    {
+        initObjectsInRange(player);
+    }
     return true;
 }

@@ -93,6 +93,8 @@ class SpatialIndexManager : public DatabaseCallback, public TimerCallback
 
 		//just initialize our surroundings for us on reload were still created for other players
 		bool					InitializeObject(PlayerObject *player);
+		// before that, for somebody who comes back while he is still in the world: his new client knows nothing yet
+		void					forgetBuildings(PlayerObject* player);
 
 		//removes an object from the grid and sends the destroys
 		void					RemoveObjectFromWorld(Object *removeObject);		
