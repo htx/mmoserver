@@ -256,8 +256,9 @@ void ScriptedThing::prepareCustomRadialMenu(CreatureObject* creatureObject, uint
     {
         mRadialMenu->addItem(1, 0, radId_converseStart, radAction_Default, "");
     }
-    else if(getCapacity())
+    else if(getCapacity() || mMenuText == "@ui_radial:item_open")
     {
+        // The client has an "Open" of its own for whatever has the shape of a container: that one, not a second.
         mRadialMenu->addItem(1, 0, radId_itemOpen, radAction_Default, "");
     }
     else

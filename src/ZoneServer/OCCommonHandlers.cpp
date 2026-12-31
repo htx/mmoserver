@@ -195,9 +195,15 @@ void ObjectController::_handleOpenContainer(uint64 targetId,Message* message,Obj
 		}
 
 		// a script's own container (Script.OnOpen)
-		if (dynamic_cast<ScriptedThing*>(itemObject))
+		if (ScriptedThing* thing = dynamic_cast<ScriptedThing*>(itemObject))
 		{
 			int64_t opens = 0;
+			if (!thing->getCapacity())
+			{
+				// one that is only searched: opening it is using it
+				gScriptEngine->dotNet().ask(ScriptQuestion::UseThing, {targetId, playerObject->getId()}, opens);
+				return;
+			}
 			if (gScriptEngine->dotNet().ask(ScriptQuestion::OpenThing, {targetId, playerObject->getId()}, opens) && opens)
 			{
 				gContainerManager->registerPlayerToContainer(itemObject, playerObject);

@@ -64,7 +64,7 @@ PEOPLE = {
     "Huurton1": one("huurton_hue", W + "huurton_hostile", 12, "Escaped Animals"),
     "Huurton2": one("huurton_hue", W + "huurton_fierce", 14, "Escaped Animals"),
     "Huurton3": one("huurton_hue", W + "huurton_savage", 16, "Escaped Animals"),
-    "Crazed1": one(W + "crazed_imperial", W + "imperial_worker", 10, "Imperial Workers", SWORD),
+    "Crazed1": one(W + "imperial_worker_s03", W + "imperial_worker", 10, "Imperial Workers", SWORD),
     "Crazed2": one(W + "imperial_worker_s02", W + "imperial_worker", 10, "Imperial Workers", SWORD),
     "Crazed3": one(W + "imperial_worker_s05", W + "imperial_worker", 10, "Imperial Workers", PISTOL),
     "Irradiated1": one(W + "irradiated_worker_s01", W + "irradiated_worker", 10, "Imperial Workers", SWORD),

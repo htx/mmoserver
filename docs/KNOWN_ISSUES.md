@@ -4472,6 +4472,8 @@ migration makes the old man come to him. `/checkForceStatus` counts to 15 now in
 - **Everybody finds his own** keys, letter, rods and disks: in the original each was there once, and players waited for it.
 - Its evidence is in the inventory, not in the datapad.
 - **Found on the way:** a script that puts something into a room before the zone has put up the building stopped the zone. It gets nothing now, and a line in the log; `Stands` waits for the building.
+- And: the Publish 14 client has an "Open" of its own for everything with the shape of a container, beside the script's, and it did nothing. Now there is one, and it (and a double click) searches the container.
+- `Player.Has` also looks into the bags.
 
 Tested: unit tests (codes, how long something is open), the database test (`caves_test.py`), scripted players through every door, lift, terminal and talk. Not tested: a group fighting its way through without help, whether Teraud is as hard as
 he should be.

@@ -247,6 +247,21 @@ uint64 createBuilding(const std::string& model, const glm::vec3& position, float
     return id;
 }
 
+// Whether such an item is in one of the bags in there.
+bool isInBags(TangibleObject* inventory, uint32 family, uint32 type)
+{
+    const auto is = [family, type] (uint64 id)
+    {
+        Item* item = dynamic_cast<Item*>(gWorldManager->getObjectById(id));
+        return item && item->getItemFamily() == family && item->getItemType() == type;
+    };
+    return std::any_of(inventory->getObjects()->begin(), inventory->getObjects()->end(), [&is] (uint64 id)
+    {
+        Item* bag = dynamic_cast<Item*>(gWorldManager->getObjectById(id));
+        return bag && std::any_of(bag->getObjects()->begin(), bag->getObjects()->end(), is);
+    });
+}
+
 // Something that can be used (Script.OnUse), until it is destroyed; one that holds so many
 // things opens instead (Script.OnOpen), one with a conversation speaks. `parentId`: a room, or a container of a script's.
 // `known`: what the client's own world has there already has this id for it, too.
@@ -748,7 +763,8 @@ const Named kFunctions[] = {
     }},
     {"player_has", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
-        out = player && player->getInventory() && player->getInventory()->itemExist(static_cast<uint32>(in.integer(1)), static_cast<uint32>(in.integer(2)));
+        const uint32 family = static_cast<uint32>(in.integer(1)), type = static_cast<uint32>(in.integer(2));
+        out = player && player->getInventory() && (player->getInventory()->itemExist(family, type) || isInBags(player->getInventory(), family, type));
     }},
     {"player_give", [] (const Values& in, Answer&) {
         PlayerObject* player = in.as<PlayerObject>(0);

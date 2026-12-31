@@ -318,7 +318,7 @@ void ObjectControllerDispatch::_dispatchObjectMenuSelect(Message* message,Dispat
 
         // a script may do it in the object's place (Script.OnUse)
         int64_t done = 0;
-        if(!(player && (menuId == radId_itemUse || (menuId == radId_serverMenu1 && dynamic_cast<ScriptedThing*>(object))) && gScriptEngine->dotNet().ask(ScriptQuestion::UseThing, {objectId, player->getId()}, done)))
+        if(!(player && (menuId == radId_itemUse || ((menuId == radId_serverMenu1 || menuId == radId_itemOpen) && dynamic_cast<ScriptedThing*>(object))) && gScriptEngine->dotNet().ask(ScriptQuestion::UseThing, {objectId, player->getId()}, done)))
         {
             if(!gPlayerCities->extraChosen(player, object, menuId))
             {

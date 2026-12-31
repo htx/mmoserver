@@ -23,7 +23,7 @@ INSERT IGNORE INTO non_persistent_npcs (id, family, species_id, loot_group_id, t
   (25264, 8, 1, 1, 'object/mobile/shared_huurton_hue.iff', 'warren_huurton_hostile', 'mob/creature_names', 12, 1, 0, 0, 0, 1),
   (25265, 8, 1, 1, 'object/mobile/shared_huurton_hue.iff', 'warren_huurton_fierce', 'mob/creature_names', 14, 1, 0, 0, 0, 1),
   (25266, 8, 1, 1, 'object/mobile/shared_huurton_hue.iff', 'warren_huurton_savage', 'mob/creature_names', 16, 1, 0, 0, 0, 1),
-  (25267, 8, 1, 1, 'object/mobile/shared_warren_crazed_imperial.iff', 'warren_imperial_worker', 'mob/creature_names', 10, 1, 0, 0, 0, 1),
+  (25267, 8, 1, 1, 'object/mobile/shared_warren_imperial_worker_s03.iff', 'warren_imperial_worker', 'mob/creature_names', 10, 1, 0, 0, 0, 1),
   (25268, 8, 1, 1, 'object/mobile/shared_warren_imperial_worker_s02.iff', 'warren_imperial_worker', 'mob/creature_names', 10, 1, 0, 0, 0, 1),
   (25269, 8, 1, 1, 'object/mobile/shared_warren_imperial_worker_s05.iff', 'warren_imperial_worker', 'mob/creature_names', 10, 1, 0, 0, 0, 1),
   (25270, 8, 1, 1, 'object/mobile/shared_warren_irradiated_worker_s01.iff', 'warren_irradiated_worker', 'mob/creature_names', 10, 1, 0, 0, 0, 1),
