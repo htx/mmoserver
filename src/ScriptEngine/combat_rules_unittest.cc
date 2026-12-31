@@ -780,6 +780,54 @@ TEST_F(CombatRulesTest, AMovesOwnCostsFallWithTheStatsToo) {
 typedef std::vector<std::pair<std::string, float> > Effects;
 
 // Past the defence first, then the attack's own chance.
+// "Lightsaber Toughness of 55 and a Force Armor of 45 would equal a combined toughness of 75%" (players' guide, January 2005).
+TEST_F(CombatRulesTest, ForceArmorMultipliesAndHoldsOffLightsabersToo) {
+    CombatAttack a;
+    a.weapon.group = "saber";
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
+    a.defender.kind = "player";
+    a.defender.weapon = "saber";
+    a.defender.skillMods["lightsaber_toughness"] = 55;
+    a.defender.buffs["force_armor"] = 45;
+    EXPECT_EQ(248, attack(a, {0}).damage);
+    a.attacker.buffs["force_run_loss"] = 95;
+    EXPECT_EQ(12, attack(a, {0}).damage);
+    // not with another weapon
+    a.weapon.group = "onehandmelee";
+    EXPECT_EQ(248, attack(a, {0}).damage);
+}
+
+// "if your Lightsaber Block was 60 you would essentially have a 60% chance of blocking a ranged attack", and nothing against others.
+TEST_F(CombatRulesTest, ALightsaberKeepsShotsOff) {
+    CombatAttack a;
+    a.weapon.group = "rifle";
+    a.weapon.minDamage = a.weapon.maxDamage = 1000;
+    a.defender.kind = "player";
+    a.defender.weapon = "saber";
+    a.defender.skillMods["saber_block"] = 60;
+    const CombatOutcome kept = attack(a, {0, 0, 0.59});
+    EXPECT_TRUE(kept.hit);
+    EXPECT_EQ("block", kept.defense);
+    EXPECT_EQ(0, kept.damage);
+    EXPECT_EQ(1000, attack(a, {0, 0, 0.61}).damage);
+    a.defender.states.push_back("intimidated");
+    EXPECT_EQ(1000, attack(a, {0, 0, 0.31}).damage);
+    a.defender.states.clear();
+    a.weapon.group = "onehandmelee";
+    EXPECT_EQ(1000, attack(a, {0, 0, 0}).damage);
+}
+
+// "Combat Haste of 25, a Two-handed Lightsaber Speed of 30 ... a speed of 5.0 your attack speed would be 2.625 seconds".
+TEST_F(CombatRulesTest, HasteMultipliesWithTheSkillsSpeed) {
+    CombatAttack a;
+    a.weapon.group = "saber";
+    a.weapon.skill = "twohandlightsaber";
+    a.weapon.speed = 5;
+    a.attacker.skillMods["twohandlightsaber_speed"] = 30;
+    a.attacker.buffs["combat_haste"] = 25;
+    EXPECT_NEAR(2.625, attack(a, {0}).delay, 0.001);
+}
+
 TEST_F(CombatRulesTest, EffectsGetPastTheDefenceAndThenRollTheirChance) {
     CombatAttack a = cdefAttack();
     a.special = true;

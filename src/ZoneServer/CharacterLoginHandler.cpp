@@ -28,6 +28,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/CharacterLoginHandler.h"
 #include "ConsentManager.h"
 #include "SquadLeader.h"
+#include "ForceManager.h"
 #include "DroidManager.h"
 #include "ZoneServer/PetManager.h"
 
@@ -234,6 +235,7 @@ void CharacterLoginHandler::_processCmdSceneReady(Message* message, DispatchClie
         gPetManager->load(player);
         gConsentManager->load(player);
         gSquadLeader->load(player);
+        gForceManager->refresh(player);
         gSpaceManager->loadShips(player, true);
 
         player->showBuffs();

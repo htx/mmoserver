@@ -25,6 +25,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 ---------------------------------------------------------------------------------------
 */
 #include "Ham.h"
+
+#include "ForceManager.h"
 #include "CreatureObject.h"
 #include "PlayerObject.h"
 #include "WorldConfig.h"
@@ -625,13 +627,17 @@ void Ham::damageMainPools(const MainPools& damage)
 {
     std::vector<uint8> changed;
     bool incap = false;
+    const bool up = ForceManager::staysUp(mParent);
     for (size_t i = 0; i < damage.size(); ++i)
     {
         if (damage[i] <= 0)
         {
             continue;
         }
-        const uint8 result = mHamBars[kMainPoolBars[i]]->updateCurrentHitpoints(-damage[i], true);
+        // Avoid Incapacitation: a point is left, whatever happens.
+        const int32 left = mHamBars[kMainPoolBars[i]]->getCurrentHitPoints();
+        const int32 takes = up ? std::min(damage[i], std::max(left - 1, 0)) : damage[i];
+        const uint8 result = takes > 0 ? mHamBars[kMainPoolBars[i]]->updateCurrentHitpoints(-takes, true) : 0;
         if (result)
         {
             changed.push_back(kMainPoolBars[i]);
@@ -685,9 +691,11 @@ bool Ham::regenerate(uint64 time,void*)
 
     if(mCurrentForce < mMaxForce)
     {
-        forceRegened = _regenForce();
-
-        if(PlayerObject* player = dynamic_cast<PlayerObject*>(mParent))
+        PlayerObject* player = dynamic_cast<PlayerObject*>(mParent);
+        const int32 more = player ? gForceManager->regained(player) : 0;
+        mCurrentForce = std::min(mCurrentForce + more, mMaxForce);
+        forceRegened = mCurrentForce >= mMaxForce;
+        if(more)
         {
             gMessageLib->sendUpdateCurrentForce(player);
         }
@@ -770,26 +778,6 @@ bool Ham::_regenMind()
 
 //===========================================================================
 //
-// regen force
-//
-
-bool Ham::_regenForce()
-{
-    mCurrentForce += mForceRegenRate;
-
-    if(mCurrentForce >= mMaxForce)
-    {
-        mCurrentForce = mMaxForce;
-
-        return(true);
-    }
-
-    return(false);
-}
-
-
-//===========================================================================
-//
 // FIXME
 //
 
@@ -820,7 +808,6 @@ void Ham::updateRegenRates()
     mHealthRegenRate	= (int32)mRegenRates[0];
     mActionRegenRate	= (int32)mRegenRates[1];
     mMindRegenRate		= (int32)mRegenRates[2];
-    mForceRegenRate		= (int32)(25.0f * regenModifier);
 
     // Test for creatures
     if (this->getParent())

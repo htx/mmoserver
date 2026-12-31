@@ -71,7 +71,10 @@ public abstract class Script
     protected void Converse(int conversation, IConversation talk) => ScriptHost.InCharge(this, (Question.Greeting, (ulong)conversation), talk);
 
     /// <summary>Called when a player speaks to this NPC, instead of what NPCs do then.</summary>
-    protected void OnTalk(Npc npc, Action<Player> spokenTo) => ScriptHost.InCharge(this, (Question.TalkTo, npc.Id), spokenTo);
+    protected void OnTalk(Npc npc, Action<Player> spokenTo) => OnTalk(npc, player => { spokenTo(player); return true; });
+
+    /// <summary>The same for an NPC that isn't the script's own, a trainer: false, and it says what it always says.</summary>
+    protected void OnTalk(Npc npc, Func<Player, bool> spokenTo) => ScriptHost.InCharge(this, (Question.TalkTo, npc.Id), spokenTo);
 
     /// <summary>Called when a player uses this thing (a terminal), instead of what it does.</summary>
     protected void OnUse(WorldObject thing, Action<Player> used) => ScriptHost.InCharge(this, (Question.UseThing, thing.Id), used);

@@ -571,6 +571,7 @@ private:
     void	_handleFeignDeath(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     // commando
+    void	_handleForcePower(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
     void	_handleThrown(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     // squadleader
@@ -589,86 +590,12 @@ private:
     void	_handleForceOfWill(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     // force defense
-    void	_handleAvoidIncapacitation(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     // force enhancement
-    void	_handleForceAbsorb1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceAbsorb2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceSpeed1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceSpeed2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceRun1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceRun2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceRun3(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceFeedback1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceFeedback2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceArmor1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceArmor2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceResistBleeding(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceResistDisease(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceResistPoison(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceResistStates(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleTransferForce(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleChannelForce(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleDrainForce(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceShield1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceShield2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceMeditate(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleRegainConsciousness(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     // force healing
-    void	_handleHealAllSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealAllSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealHealthSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealHealthSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealActionSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealActionSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealMindSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealMindSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealHealthWoundSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealHealthWoundSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealActionWoundSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealActionWoundSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealMindWoundSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealMindWoundSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealBattleFatigueSelf1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealBattleFatigueSelf2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealHealthWoundOther1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealHealthWoundOther2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealActionWoundOther1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealActionWoundOther2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealMindWoundOther1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealMindWoundOther2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealAllOther1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealAllOther2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealStatesSelf(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleHealStatesOther(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleStopBleeding(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceCureDisease(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceCurePoison(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleTotalHealSelf(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleTotalHealOther(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     // force powers
-    void	_handleAnimalScare(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceLightningSingle1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceLightningSingle2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceLightningCone1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceLightningCone2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleMindblast1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleMindblast2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleAnimalCalm(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleAnimalAttack(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceWeaken1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceWeaken2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceIntimidate1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceIntimidate2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceThrow1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceThrow2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceKnockdown1(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceKnockdown2(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceKnockdown3(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleForceChoke(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
-    void	_handleJediMindTrick(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);
 
     //structures
     void	_handleModifyPermissionList(uint64 targetId,Message* message,ObjectControllerCmdProperties* cmdProperties);

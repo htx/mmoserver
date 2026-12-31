@@ -559,6 +559,7 @@ public:
     	// deltas
 	bool				sendUpdateCurrentForce(PlayerObject* playerObject);
 	bool				sendUpdateMaxForce(PlayerObject* playerObject);
+	void				sendUpdateJediState(PlayerObject* playerObject);
 	bool				sendMatchPlay3(PlayerObject* playerObject);
 	bool				sendWaypointsUpdate(PlayerObject* playerObject);
 	void				sendTitleUpdate(PlayerObject* playerObject);

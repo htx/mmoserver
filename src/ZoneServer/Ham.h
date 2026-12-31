@@ -230,7 +230,6 @@ private:
     bool			_regenHealth();
     bool			_regenAction();
     bool			_regenMind();
-    bool			_regenForce();
     // of a main pool, 0 to 2: what this second brings
     int32			_regenerated(size_t pool, int32 rate);
 
@@ -258,7 +257,6 @@ private:
     int32			mHealthRegenRate;
     int32			mActionRegenRate;
     int32			mMindRegenRate;
-    int32			mForceRegenRate;
     // the exact rates of health, action and mind, and what has added up of those below 1 a second
     std::array<float, 3>	mRegenRates = {};
     std::array<float, 3>	mRegenRests = {};

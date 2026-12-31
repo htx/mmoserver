@@ -130,6 +130,9 @@ public:
     int32	mHealthCost;
     int32	mActionCost;
     int32	mMindCost;
+    // Of the Force: what a power costs, and how often a lightsaber's own cost a special move with it does (docs/JEDI.md).
+    int32	mForceCost = 0;
+    float	mForceCostMultiplier = 0;
     uint64	mPostureMask;
     uint64	mLocomotionMask;
 

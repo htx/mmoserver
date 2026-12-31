@@ -338,7 +338,7 @@ NPC = {key: FIRST_NPC + n for n, key in enumerate(PEOPLE)}
 TALK = {name: FIRST_CONVERSATION + n for n, name in enumerate(village_talks.TALKS)}
 
 
-def people():
+def people(PEOPLE=PEOPLE, NPC=NPC, TALK=TALK):
     rows, values = [], []
     for key, who in PEOPLE.items():
         model = who["model"] if who["model"].startswith("object/") else "object/mobile/shared_" + ("dressed_" if not who["model"].startswith(("dressed_", "21b", "cll8", "mouse")) else "") + who["model"] + ".iff"
@@ -466,25 +466,27 @@ def things():
 # talks
 # =========================
 
-def talks():
-    insert("conversation_event_types", "id, description", [(FIRST_EVENT + n, q(f"the Village: {n}, what it is says the talk''s script".replace("''", "'"))) for n in range(1, 41)],
-           "what people say: 300 + n is event n of village_talks.py")
+def talks(TALKS=village_talks.TALKS, TALK=TALK, first=(FIRST_BATCH, FIRST_OPTION), what="the Village"):
+    if TALKS is village_talks.TALKS:
+        insert("conversation_event_types", "id, description", [(FIRST_EVENT + n, q(f"the Village: {n}, what it is says the talk''s script".replace("''", "'"))) for n in range(1, 41)],
+               "what people say: 300 + n is event n of village_talks.py")
     conversations, pages, options, batches = [], [], [], []
-    batch, option, known = FIRST_BATCH, FIRST_OPTION, {}
-    for name, (file, texts) in village_talks.TALKS.items():
-        conversations.append((TALK[name], q("the Village: " + name.lower().replace("_", " "))))
+    batch, option = first
+    known = {}
+    for name, (file, texts) in TALKS.items():
+        conversations.append((TALK[name], q(what + ": " + name.lower().replace("_", " "))))
         for number, (text, answers) in texts.items():
             mine = 0
             if answers:
                 mine = batch
                 batch += 1
             for key, event, to in answers:
-                what = (file, key, event, to)
-                if what not in known:
-                    known[what] = option
+                answer = (file, key, event, to)
+                if answer not in known:
+                    known[answer] = option
                     options.append((option, "''", q(file), q(key), FIRST_EVENT + event if event else 0, to))
                     option += 1
-                batches.append((mine, known[what]))
+                batches.append((mine, known[answer]))
             pages.append((TALK[name], number, "''", q(file), q(text), mine, 0))
     insert("conversations", "id, description", conversations)
     insert("conversation_options", "id, customText, stf_file, stf_variable, event, pageLink", options)
@@ -556,11 +558,15 @@ def quests():
             for step, all_ in pays.items() for place, (item, amount) in enumerate(all_) if amount])
 
 
-def names():
+def camel(talks):
+    return {"".join(w.capitalize() for w in re.split("_", k)): v for k, v in talks.items()}
+
+
+def names(by="village_sql.py", classes=(("People", "Who takes part (non_persistent_npcs).", NPC), ("Things", "Their things (item_types).", ITEM),
+                                        ("Talks", "Their talks (conversations).", camel(TALK)))):
     """What the scripts call them."""
-    print("namespace Scripts.Jedi;\n\n// Written by tools/reference/village_sql.py --names: edit that, not this.\n")
-    for title, what, ids in (("People", "Who takes part (non_persistent_npcs).", NPC), ("Things", "Their things (item_types).", ITEM),
-                             ("Talks", "Their talks (conversations).", {"".join(w.capitalize() for w in re.split("_", k)): v for k, v in TALK.items()})):
+    print(f"namespace Scripts.Jedi;\n\n// Written by tools/reference/{by} --names: edit that, not this.\n")
+    for title, what, ids in classes:
         print(f"/// <summary>{what}</summary>\ninternal static class {title}\n{{")
         print("    public const int " + ", ".join(f"{k} = {v}" for k, v in ids.items()).replace(", ", ",\n        ") + ";\n}\n")
 

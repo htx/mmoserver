@@ -715,11 +715,11 @@ void ClientManager::_processAllowedChars(DatabaseCallback* callback,ConnectionCl
     // don't use up a slot.
     client->setState(CCSTATE_QueryAuth);
     mDatabase->executeSqlAsync(this, client,
-        "SELECT a.account_authenticated, a.account_loggedin, a.account_characters_allowed,"
+        "SELECT a.account_authenticated, a.account_loggedin, %s.sf_CharactersAllowed(a.account_id),"
         " (SELECT COUNT(*) FROM %s.characters c INNER JOIN %s.character_appearance ap ON (ap.character_id = c.id)"
         "   WHERE c.account_id = a.account_id AND c.archived = 0)"
         " FROM %s.account a WHERE a.account_id = %u AND a.account_login_key = '%s';",
-        mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy(), client->getAccountId(), key);
+        mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy(), mDatabase->galaxy(), client->getAccountId(), key);
 }
 
 

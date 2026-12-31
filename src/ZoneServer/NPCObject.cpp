@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Heightmap.h"
 #include "CellObject.h"
+#include "Common/ForceRules.h"
 #include "GroupManager.h"
 #include "LootManager.h"
 #include "PlayerObject.h"
@@ -687,21 +688,23 @@ void NPCObject::_grantExperience(void)
                 combat += earned.second;
                 continue;
             }
-            gSkillManager->addExperience(earned.first, earned.second, player);
+            // No skill asks for what the lightsabers' own types get: a Jedi learns as a Jedi.
             if (earned.first >= XpType_combat_meleespecialize_onehandlightsaber && earned.first <= XpType_combat_meleespecialize_polearmlightsaber)
             {
                 saber += earned.second;
+                continue;
             }
+            gSkillManager->addExperience(earned.first, earned.second, player);
         }
         // A tenth of what the weapons' types got is combat experience, besides
-        // all of what weapons without a type did, and a tenth of what a
-        // lightsaber earned Jedi experience.
+        // all of what weapons without a type did, and about a fifth of what a
+        // lightsaber earned Jedi experience (docs/JEDI.md).
         gSkillManager->addExperience(XpType_combat_general, combat + (total - combat) / 10, player);
         if (player->getGroupId())
         {
             squads[player->getGroupId()] += combat + (total - combat) / 10;
         }
-        gSkillManager->addExperience(XpType_jedi_general, saber / 10, player);
+        gSkillManager->addExperience(XpType_jedi_general, static_cast<int32>(saber * common::kSaberExperience), player);
         LOG(INFO) << "Experience for " << playerId << " from " << this->getId() << ": " << total << " of " << mWeaponXp
                   << " at " << percent << "%";
     }

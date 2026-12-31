@@ -314,7 +314,7 @@ void LoginManager::_handleLoginClientId(LoginClient* client, Message* message)
         // servers notice a client that went away without logging out, and the
         // ConnectionServer replaces that stale session.
         mDatabase->executePreparedAsync(this, client,
-            "SELECT account_id, account_username, account_password, account_station_id, account_banned, account_active,account_characters_allowed,"
+            "SELECT account_id, account_username, account_password, account_station_id, account_banned, account_active, " + std::string(mDatabase->galaxy()) + ".sf_CharactersAllowed(account_id),"
             "account_csr, 0 FROM account WHERE account_banned=0 AND account_session_key=?",
             {password.getAnsi()}, false);
     }

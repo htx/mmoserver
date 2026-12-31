@@ -99,6 +99,12 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T58 | The calibrator's four games [304] | First phase, Quharek: take the components out at the array's terminal, analyze, craft, calibrate | Bars, triangles, sliders look as in the original and can be solved |
 | T59 | A phase each [304] | `UPDATE village_phase SET number = number + 1, begun_at = UNIX_TIMESTAMP();` between them; one quest in each | Other people, huts and walls; what was not finished has failed |
 | T60 | Mellichae [305] | With six complete branches wait for the old man again; go there with friends | Four crystals, one of them green; he dies last, "you may begin the trials" in the journal |
+| T61 | The trials of a padawan [306] | After Mellichae walk to the shrine of the waypoint, `/kneel`, its menu **Meditate**; do what it says, come back to any shrine, meditate again | A window tells each of the sixteen trials; the eighth is the lightsaber; three failures or refusals end it; at the end the title, a robe, a mail |
+| T62 | A trainer of one's own [307] | As a padawan `/findMyTrainer`, talk to him, learn a novice box | A waypoint; his list has what the experience and points allow; a second Jedi has another trainer |
+| T63 | The Force [307] | `/forceMeditate`; Force Lightning at a creature and in a duel; Force Armor, Run, a heal; the same with a piece of armor on | The bar empties and fills, faster while meditating; effects as in the original; with armor nothing works |
+| T64 | A lightsaber [308] | Craft one at a Jedi toolkit, tune a coloured and a power crystal, open the saber, put both in, equip it, use a special move | The blade has the crystal's colour; the saber's figures have the crystal's; nobody else can use it |
+| T65 | Dying as a Jedi [309] | Note the Jedi experience, die, be cloned; again, but let a doctor revive you | Less by the table of `JEDI.md`; nothing less |
+| T66 | Another character [309] | An account with one character, which becomes a padawan; log in again | There is room for one more; without a padawan there is none |
 
 ## Confirmed
 

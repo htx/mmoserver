@@ -551,7 +551,8 @@ public sealed class Rules : CombatRules
             return new AttackResult { Chance = chance, Delay = delay };
         }
         double before = Damage(attack, Roll());
-        Defense defense = DefenseOf(attack.Defender);
+        bool deflected = Deflects(attack);
+        Defense defense = deflected ? Defense.Block : DefenseOf(attack.Defender);
         before *= defense == Defense.Block ? 1 - BlockedDamage : 1;
         double mitigated = before * Percent(attack.Defender.Buff("mitigate_damage_eff"));
         before -= mitigated;
@@ -579,7 +580,7 @@ public sealed class Rules : CombatRules
             LastingResisted = lastingResisted
         };
         // Neither damage nor wounds, but the effects, the bleeding and the fire.
-        return defense is Defense.Dodge or Defense.Counterattack
+        return deflected || defense is Defense.Dodge or Defense.Counterattack
             ? result with { Averted = Math.Max(1, Rounded(before)), Damage = 0, Mitigated = 0, BodyHits = [], Wounds = [] }
             : result;
     }
@@ -696,6 +697,14 @@ public sealed class Rules : CombatRules
         return own.Defense != Defense.None ? own.Defense : BareHandsDefenses[(int)(Roll() * BareHandsDefenses.Length)];
     }
 
+    // A lightsaber keeps shots off, whole ones: "if your Lightsaber Block was 60 you would essentially have a 60% chance of
+    // blocking a ranged attack" (players' guide, January 2005). Who is intimidated or stunned has half of it: "rumored" there,
+    // how much is ours.
+    private static bool Deflects(CombatAttack attack) =>
+        attack.Defender.Weapon == Saber && IsRanged(attack.Weapon.Group)
+        && Roll() * 100 < Math.Clamp(attack.Defender.SkillMod("saber_block"), 0, MaxSaberBlock) * (Is(attack.Defender, "intimidated") || Is(attack.Defender, "stunned") ? 0.5 : 1);
+    private const double MaxSaberBlock = 90;
+
     // The part of the damage that gets through armour: the weapon's and the
     // armour's ratings (p. 388), then its effectiveness for the damage type, in
     // percent (pp. 394-395).
@@ -722,6 +731,8 @@ public sealed class Rules : CombatRules
             part *= Through(defender.SkillMod($"{SkillOf(defender.Weapon, defender.WeaponSkill)}_toughness"));
             part *= defender.Weapon == Saber ? Through(defender.SkillMod("lightsaber_toughness")) : 1;
         }
+        // Force Armor holds off all but the Force itself, and multiplies as well (the same guide).
+        part *= Through(defender.Buff("force_armor"));
         return weapon.Group == Saber ? part : part * Through(defender.SkillMod("jedi_toughness"));
     }
 
@@ -757,6 +768,8 @@ public sealed class Rules : CombatRules
             damage *= 1 - Percent(defender.Buff("fire_resist_eff"));
         }
         damage *= weapon.Certified ? 1 : UncertifiedDamage;
+        // Force Run 2 and 3: "currently normal weapons are not reduced though" (players' guide, January 2005).
+        damage *= weapon.Group == Saber ? 1 - Percent(attacker.Buff("force_run_loss")) : 1;
         damage *= Is(attacker, "stunned") ? 1 - StunnedDamageLoss : 1;
         damage *= Is(attacker, "intimidated") ? 1 - IntimidatedDamageLoss : 1;
         return damage * ThroughToughness(defender, weapon);
@@ -843,6 +856,7 @@ public sealed class Rules : CombatRules
         speed *= 1 - skill * SpeedPerPoint;
         speed *= attack.DelayMultiplier;
         speed *= 1 - attack.Attacker.Buff("berserk") * BerserkSpeed;
+        speed *= 1 - Percent(attack.Attacker.Buff("combat_haste"));     // Force Speed
         return Math.Max(speed, MinDelay);
     }
 
@@ -894,6 +908,11 @@ public sealed class Rules : CombatRules
     private static bool Lands(double defense, double chance) =>
         Roll() * 100 >= defense && Roll() * 100 < chance * (1 + Math.Max(-defense, 0) / 100);
 
+    // A Jedi's own: each "equates to a separate roll", against these four only (players' guide, January 2005).
+    private static bool WithstandsState(Combatant defender, CombatEffect effect) =>
+        effect is Stun or Dizzy or Blind or Intimidate
+        && (Roll() * 100 < defender.SkillMod("jedi_state_defense") || Roll() * 100 < defender.Buff("resistance_states"));
+
     public override (bool Falls, double Seconds) DizzyFall() => (Roll() * 100 < DizzyFallChance, PostureEffectDuration);
 
     // The effects a hit applies, and those that were resisted.
@@ -912,7 +931,7 @@ public sealed class Rules : CombatRules
             {
                 continue;
             }
-            if (!Lands(StateDefense(attack.Defender, defense), chance.Chance))
+            if (!Lands(StateDefense(attack.Defender, defense), chance.Chance) || WithstandsState(attack.Defender, effect))
             {
                 resisted.Add(effect);
                 continue;

@@ -52,6 +52,9 @@ public sealed class Path : Script
         OnUse(Things.SithHolocron, (player, holocron) => _ = Ask(player, holocron, true));
         Start(new Keepsakes());
         Start(new Errands());
+        Start(new Trials());
+        Start(new Sabers());
+        Start(new Masters());
 
         On("quests_loaded", e => Know(new Player(e.Subject)));
         On("player_left_zone", e => mFollowers.Remove(e.Subject));
@@ -201,6 +204,11 @@ public sealed class Path : Script
     // A holocron names the next of the secret professions but the last; then it is quiet. Without the hologrind it only hums, as after Publish 9.
     private async Task Ask(Player player, Item holocron, bool dark)
     {
+        if (player.HasSkill(Trials.Padawan))
+        {
+            await Replenish(player, holocron);
+            return;
+        }
         if (Force.Setting("hologrind") == 0 || Force.Way.Of(player) != null)
         {
             player.Tell(Force.Say("jedi_spam", "holocron_no_effect"));
@@ -216,6 +224,30 @@ public sealed class Path : Script
         }
         // "combat_brawler_master": the text files name the profession without the master
         player.Tell(new Message("jedi_spam", dark ? "holocron_dark_information" : "holocron_light_information") { OtherKey = ("skl_n", row.Text(0)[..row.Text(0).LastIndexOf('_')]) });
+        holocron.Use();
+    }
+
+    // "Jedi can now use Holocrons to completely refill their Force power! ... you can't use another one for 23 hours" (players' guide, January 2005).
+    private static async Task Replenish(Player player, Item holocron)
+    {
+        if (holocron.Parent != player.Inventory.Id)
+        {
+            return;
+        }
+        long again = Now + (long)Force.Time("holocron_seconds", 82800).TotalSeconds;
+        await Db.Query($"INSERT IGNORE INTO {Db.Table("character_force_path")} (character_id) VALUES ({player.Id})");
+        if (await Db.Query($"SELECT holocron_at FROM {Db.Table("character_force_path")} WHERE character_id = {player.Id}") is not [Row row, ..] || (long)row.Number(0) > Now)
+        {
+            player.Tell(Force.Say("jedi_spam", "holocron_quiet"));
+            return;
+        }
+        if (!player.FillForce())
+        {
+            player.Tell(Force.Say("jedi_spam", "holocron_force_max"));
+            return;
+        }
+        Db.Execute($"UPDATE {Db.Table("character_force_path")} SET holocron_at = {again} WHERE character_id = {player.Id}");
+        player.Tell(Force.Say("jedi_spam", "holocron_force_replenish"));
         holocron.Use();
     }
 

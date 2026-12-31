@@ -57,6 +57,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/FactoryObject.h"
 #include "ZoneServer/FactoryCrate.h"
 #include "ZoneServer/Inventory.h"
+#include "ZoneServer/Lightsaber.h"
 #include "ZoneServer/ManufacturingSchematic.h"
 
 #include "ZoneServer/NPCObject.h"
@@ -675,6 +676,11 @@ bool MessageLib::sendCreateTano(TangibleObject* tangible, PlayerObject* target) 
     sendBaselinesTANO_6(tangible, target);
 
     sendEndBaselines(tangible->getId(), target);
+
+    // the crystals of a lightsaber are in an inventory in its slot
+    if (lightsaber::isCrafted(tangible)) {
+        lightsaber::sendInventory(tangible, target);
+    }
 
     return true;
 }

@@ -180,6 +180,16 @@ charCreate:BEGIN
 
   START TRANSACTION;
 
+  -- Only as many as the account may have. Its row is locked, so that of two at the same time the second counts the first as well.
+  SELECT a.account_id FROM account a WHERE a.account_id = start_account_id INTO charactersCurrent FOR UPDATE;
+  SELECT sf_CharactersAllowed(start_account_id) INTO charactersAllowed;
+  SELECT COUNT(*) FROM characters c INNER JOIN character_appearance l ON (l.character_id = c.id) WHERE c.account_id = start_account_id AND c.archived = 0 INTO charactersCurrent;
+  IF charactersAllowed > 0 AND charactersCurrent >= charactersAllowed THEN
+    ROLLBACK;
+    SELECT 17;
+    LEAVE charCreate;
+  END IF;
+
   SELECT MAX(id) + 1000 FROM characters INTO character_id FOR UPDATE;
 
   IF character_id IS NULL THEN

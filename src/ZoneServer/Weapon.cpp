@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Weapon.h"
 #include "CombatManager.h"
+#include "Lightsaber.h"
 #include "ObjectController.h"
 #include "PlayerObject.h"
 #include "RadialEnums.h"
@@ -54,6 +55,23 @@ Weapon::~Weapon()
 void Weapon::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
     Item::prepareCustomRadialMenu(creatureObject, itemCount);
+    if(lightsaber::isCrafted(this))
+    {
+        if(!mRadialMenu)
+        {
+            mRadialMenu = RadialMenuPtr(new RadialMenu());
+            mRadialMenu->addItem(1, 0, radId_examine, radAction_Default, "");
+            mRadialMenu->addItem(2, 0, radId_itemDestroy, radAction_Default, "");
+        }
+        uint8 last = 0;
+        for(const RadialMenuItem* item : *mRadialMenu->getItemList())
+        {
+            last = std::max(last, item->mIndex);
+        }
+        mRadialMenu->addItem(last + 1, 0, radId_serverMenu5, radAction_ObjCallback, "@jedi_spam:open_saber");
+        mRadialMenu->addItem(last + 2, 0, radId_serverMenu6, radAction_ObjCallback, "@jedi_spam:dismantle_saber");
+        return;
+    }
     const ThrownKind* kind = gCombatManager->thrownKind(this);
     if(!kind || !kind->command)
     {
@@ -79,6 +97,12 @@ void Weapon::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemC
 // Into the combat queue, for his target.
 void Weapon::handleObjectMenuSelect(uint8 messageType, Object* srcObject)
 {
+    PlayerObject* jedi = dynamic_cast<PlayerObject*>(srcObject);
+    if(jedi && lightsaber::isCrafted(this) && (messageType == radId_serverMenu5 || messageType == radId_serverMenu6))
+    {
+        messageType == radId_serverMenu5 ? lightsaber::open(jedi, this) : lightsaber::dismantle(jedi, this);
+        return;
+    }
     PlayerObject* player = dynamic_cast<PlayerObject*>(srcObject);
     const ThrownKind* kind = gCombatManager->thrownKind(this);
     if(player && kind && kind->command && messageType == radId_itemUse)

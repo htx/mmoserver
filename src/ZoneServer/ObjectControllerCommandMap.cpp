@@ -26,6 +26,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "ObjectControllerCommandMap.h"
+
+#include <set>
+#include <string>
 #include "SpaceManager.h"
 
 
@@ -72,7 +75,7 @@ ObjectControllerCommandMap::ObjectControllerCommandMap(Database* database) :
                                "posture_up_chance,stun_duration,dizzy_duration,blind_duration,"
                                "area_shape,area_length,area_width,attacker_end_posture,"
                                "delay_chance,delay_duration,delay_in_cover,hit_parts,"
-                               "bleed_percent,bleed_duration,bleed_parts,fire_percent,fire_duration,maxrangetotarget"
+                               "bleed_percent,bleed_duration,bleed_parts,fire_percent,fire_duration,maxrangetotarget,forcecost,forcecost_multiplier"
                                " FROM command_table");
    
 }
@@ -115,7 +118,7 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
 {
     ObjectControllerCmdProperties* commandProperties;
 
-    DataBinding* binding = mDatabase->createDataBinding(51);
+    DataBinding* binding = mDatabase->createDataBinding(53);
     binding->addField(DFT_bstring,offsetof(ObjectControllerCmdProperties,mCommandStr),64,0);
     binding->addField(DFT_bstring,offsetof(ObjectControllerCmdProperties,mAbilityStr),64,1);
     binding->addField(DFT_uint64,offsetof(ObjectControllerCmdProperties,mStates),8,2);
@@ -167,8 +170,11 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
     binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mFirePercent),4,48);
     binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mFireDuration),4,49);
     binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mMaxRangeToTarget),4,50);
+    binding->addField(DFT_int32,offsetof(ObjectControllerCmdProperties,mForceCost),4,51);
+    binding->addField(DFT_float,offsetof(ObjectControllerCmdProperties,mForceCostMultiplier),4,52);
 
     uint64 count = result->getRowCount();
+    std::set<std::string> scripts;
 
     for(uint64 i = 0; i < count; i++)
     {
@@ -184,8 +190,8 @@ void ObjectControllerCommandMap::handleDatabaseJobComplete(void* ref,DatabaseRes
             commandProperties->mAbilityCrc = commandProperties->mAbilityStr.getCrc();
         }
 
-        // a script that listens to it (event command_used)
-        if(commandProperties->mScriptHook.getLength() && !gScriptEngine->dotNet().run(commandProperties->mScriptHook.getAnsi()))
+        // a script that listens to it (event command_used); one for several commands runs once
+        if(commandProperties->mScriptHook.getLength() && scripts.insert(commandProperties->mScriptHook.getAnsi()).second && !gScriptEngine->dotNet().run(commandProperties->mScriptHook.getAnsi()))
         {
             LOG(ERR) << "There is no script " << commandProperties->mScriptHook.getAnsi() << " (command_table.scripthook)";
         }
@@ -421,86 +427,88 @@ void ObjectControllerCommandMap::_registerCppHooks()
     mCommandMap.insert(std::make_pair(opOCforceofwill, std::bind(&ObjectController::_handleForceOfWill, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
     // force defense
-    mCommandMap.insert(std::make_pair(opOCavoidincapacitation, std::bind(&ObjectController::_handleAvoidIncapacitation, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCavoidincapacitation, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
     // force enhancement
-    mCommandMap.insert(std::make_pair(opOCforceabsorb1, std::bind(&ObjectController::_handleForceAbsorb1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceabsorb2, std::bind(&ObjectController::_handleForceAbsorb2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcespeed1, std::bind(&ObjectController::_handleForceSpeed1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcespeed2, std::bind(&ObjectController::_handleForceSpeed2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcerun1, std::bind(&ObjectController::_handleForceRun1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcerun2, std::bind(&ObjectController::_handleForceRun2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcerun3, std::bind(&ObjectController::_handleForceRun3, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcefeedback1, std::bind(&ObjectController::_handleForceFeedback1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcefeedback2, std::bind(&ObjectController::_handleForceFeedback2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcearmor1, std::bind(&ObjectController::_handleForceArmor1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcearmor2, std::bind(&ObjectController::_handleForceArmor1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceresistbleeding, std::bind(&ObjectController::_handleForceResistBleeding, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceresistdisease, std::bind(&ObjectController::_handleForceResistDisease, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceresistpoison, std::bind(&ObjectController::_handleForceResistPoison, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceresiststates, std::bind(&ObjectController::_handleForceResistStates, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCtransferforce, std::bind(&ObjectController::_handleTransferForce, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCchannelforce, std::bind(&ObjectController::_handleChannelForce, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCdrainforce, std::bind(&ObjectController::_handleDrainForce, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceshield1, std::bind(&ObjectController::_handleForceShield1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceshield2, std::bind(&ObjectController::_handleForceShield2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcemeditate, std::bind(&ObjectController::_handleForceMeditate, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCregainconsciousness, std::bind(&ObjectController::_handleRegainConsciousness, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceabsorb1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceabsorb2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcespeed1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcespeed2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcerun1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcerun2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcerun3, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcefeedback1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcefeedback2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcearmor1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcearmor2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceresistbleeding, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceresistdisease, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceresistpoison, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceresiststates, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCtransferforce, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCchannelforce, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCdrainforce, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceshield1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceshield2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcemeditate, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCregainconsciousness, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
     // force healing
-    mCommandMap.insert(std::make_pair(opOChealallself1, std::bind(&ObjectController::_handleHealAllSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealallself2, std::bind(&ObjectController::_handleHealAllSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealhealthself1, std::bind(&ObjectController::_handleHealHealthSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealhealthself2, std::bind(&ObjectController::_handleHealHealthSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealactionself1, std::bind(&ObjectController::_handleHealActionSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealactionself2, std::bind(&ObjectController::_handleHealActionSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealmindself1, std::bind(&ObjectController::_handleHealMindSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealmindself2, std::bind(&ObjectController::_handleHealMindSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealactionwoundself1, std::bind(&ObjectController::_handleHealActionWoundSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealactionwoundself2, std::bind(&ObjectController::_handleHealActionWoundSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealhealthwoundself1, std::bind(&ObjectController::_handleHealHealthWoundSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealhealthwoundself2, std::bind(&ObjectController::_handleHealHealthWoundSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealbattlefatigueself1, std::bind(&ObjectController::_handleHealBattleFatigueSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealbattlefatigueself2, std::bind(&ObjectController::_handleHealBattleFatigueSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealmindwoundself1, std::bind(&ObjectController::_handleHealMindWoundSelf1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealmindwoundself2, std::bind(&ObjectController::_handleHealMindWoundSelf2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealactionwoundother1, std::bind(&ObjectController::_handleHealActionWoundOther1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealactionwoundother2, std::bind(&ObjectController::_handleHealActionWoundOther2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealhealthwoundother1, std::bind(&ObjectController::_handleHealHealthWoundOther1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealhealthwoundother2, std::bind(&ObjectController::_handleHealHealthWoundOther2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealmindwoundother1, std::bind(&ObjectController::_handleHealMindWoundOther1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealmindwoundother2, std::bind(&ObjectController::_handleHealMindWoundOther2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealallother1, std::bind(&ObjectController::_handleHealAllOther1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealallother2, std::bind(&ObjectController::_handleHealAllOther2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealstatesother, std::bind(&ObjectController::_handleHealStatesOther, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCstopbleeding, std::bind(&ObjectController::_handleStopBleeding, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcecuredisease, std::bind(&ObjectController::_handleForceCureDisease, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcecurepoison, std::bind(&ObjectController::_handleForceCurePoison, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOChealstatesself, std::bind(&ObjectController::_handleHealStatesSelf, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCtotalhealother, std::bind(&ObjectController::_handleTotalHealOther, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCtotalhealself, std::bind(&ObjectController::_handleTotalHealSelf, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealallself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealallself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealhealthself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealhealthself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealactionself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealactionself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealmindself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealmindself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealactionwoundself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealactionwoundself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealhealthwoundself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealhealthwoundself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealbattlefatigueself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealbattlefatigueself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealbattlefatigueother1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealbattlefatigueother2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealmindwoundself1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealmindwoundself2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealactionwoundother1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealactionwoundother2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealhealthwoundother1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealhealthwoundother2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealmindwoundother1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealmindwoundother2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealallother1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealallother2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealstatesother, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCstopbleeding, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcecuredisease, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcecurepoison, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOChealstatesself, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCtotalhealother, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCtotalhealself, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
     // force powers
-    mCommandMap.insert(std::make_pair(opOCanimalscare, std::bind(&ObjectController::_handleAnimalScare, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcelightningsingle1, std::bind(&ObjectController::_handleForceLightningSingle1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcelightningsingle2, std::bind(&ObjectController::_handleForceLightningSingle2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcelightningcone1, std::bind(&ObjectController::_handleForceLightningCone1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcelightningcone2, std::bind(&ObjectController::_handleForceLightningCone2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCmindblast1, std::bind(&ObjectController::_handleMindblast1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCmindblast2, std::bind(&ObjectController::_handleMindblast2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCanimalcalm, std::bind(&ObjectController::_handleAnimalCalm, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCanimalattack, std::bind(&ObjectController::_handleAnimalAttack, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceweaken1, std::bind(&ObjectController::_handleForceWeaken1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceweaken2, std::bind(&ObjectController::_handleForceWeaken2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceintimidate1, std::bind(&ObjectController::_handleForceIntimidate1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceintimidate2, std::bind(&ObjectController::_handleForceIntimidate2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcethrow1, std::bind(&ObjectController::_handleForceThrow1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcethrow2, std::bind(&ObjectController::_handleForceThrow2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceknockdown1, std::bind(&ObjectController::_handleForceKnockdown1, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceknockdown2, std::bind(&ObjectController::_handleForceKnockdown2, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforceknockdown3, std::bind(&ObjectController::_handleForceKnockdown3, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCforcechoke, std::bind(&ObjectController::_handleForceChoke, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
-    mCommandMap.insert(std::make_pair(opOCjedimindtrick, std::bind(&ObjectController::_handleJediMindTrick, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCanimalscare, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcelightningsingle1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcelightningsingle2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcelightningcone1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcelightningcone2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCmindblast1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCmindblast2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCanimalcalm, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCanimalattack, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceweaken1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceweaken2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceintimidate1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceintimidate2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcethrow1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcethrow2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceknockdown1, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceknockdown2, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforceknockdown3, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCforcechoke, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
+    mCommandMap.insert(std::make_pair(opOCjedimindtrick, std::bind(&ObjectController::_handleForcePower, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4)));
 
 
     // groups

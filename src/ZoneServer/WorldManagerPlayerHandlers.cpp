@@ -267,13 +267,14 @@ void WorldManager::savePlayerSync(uint32 accId,bool remove)
                              ,mZoneId,playerObject->getId()));
 
 
-    mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.character_attributes SET health_current=%u,action_current=%u,mind_current=%u"
+    mDatabase->destroyResult(mDatabase->executeSynchSql("UPDATE %s.character_attributes SET health_current=%u,action_current=%u,mind_current=%u,force_current=%i,force_max=%i"
                              ",health_wounds=%u,strength_wounds=%u,constitution_wounds=%u,action_wounds=%u,quickness_wounds=%u"
                              ",stamina_wounds=%u,mind_wounds=%u,focus_wounds=%u,willpower_wounds=%u,battlefatigue=%u,posture=%u,moodId=%u,title=\'%s\'"
                              ",character_flags=%u,states=%" PRIu64 ",language=%u, group_id=%" PRIu64 " WHERE character_id=%" PRIu64 "",
                              mDatabase->galaxy(),std::max(ham->mHealth.getCurrentHitPoints(), 0),
                              std::max(ham->mAction.getCurrentHitPoints(), 0),
                              std::max(ham->mMind.getCurrentHitPoints(), 0),
+                             ham->getCurrentForce(), ham->getMaxForce(),
                              ham->mHealth.getWounds(),
                              ham->mStrength.getWounds(),
                              ham->mConstitution.getWounds(),

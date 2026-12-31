@@ -86,6 +86,8 @@ public:
     // /applyPoison and /applyDisease, at whoever the medic may fight.
     uint64 apply(PlayerObject* medic, common::LastingKind kind, const ObjectControllerCmdProperties* command, const common::HealingOrder& order, Medicine* clicked = nullptr);
     // /dragIncapacitatedPlayer: whoever lies there comes to where the medic stands.
+    // Whether somebody may help this one who isn't in a fight he mustn't mix in; tells him why not.
+    bool mayHelp(PlayerObject* healer, PlayerObject* patient) { return _mayHelp(healer, patient, true); }
     bool drag(PlayerObject* medic, const ObjectControllerCmdProperties* command, const common::HealingOrder& order);
     bool diagnose(PlayerObject* medic, PlayerObject* patient);
 

@@ -116,7 +116,7 @@ SELECT
 		account_station_id, 
 		account_banned, 
 		account_active, 
-		account_characters_allowed, 
+		sf_CharactersAllowed(account_id) AS account_characters_allowed, 
 		account_csr 
   FROM swganh.account 
   WHERE account_banned=0 AND account_username= usrName AND account_password = shaPwrd;

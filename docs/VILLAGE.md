@@ -1,7 +1,7 @@
 # The way to the Jedi: the Village of Aurilia
 
 How a character begins to feel the Force, finds the Village on Dathomir, learns the Force-sensitive skills there and is sent against Mellichae (Publish 10, "The Jedi Trials", 31 August 2004). Since
-December 2026 (KNOWN_ISSUES #303 to #305). What comes after it, the padawan trials, Jedi skills, Force powers and lightsabers, is **not** here yet; "Where the Jedi begin" says where it goes on.
+December 2026 (KNOWN_ISSUES #303 to #305). What comes after it, the padawan trials, Jedi skills, Force powers and lightsabers, is in `docs/JEDI.md`.
 
 Scripts: `data/script/jedi`. Data: migrations 367 (written by `tools/reference/village_sql.py`, the conversations by `village_talks.py`) and 368 (`village_schematics_sql.py`). Numbers are in `jedi_settings`, each with
 its source; the zones read them once a minute, so they can be changed while everything runs. *Reconstructed* ones are ours.
@@ -106,7 +106,7 @@ the last, six more Shadows come. He has to be alive when Mellichae dies, then th
 
 - `Force.MayBeginTrials(player)` (`data/script/jedi/force.cs`): the exit is done.
 - `Force.BranchesOf`, `Force.IsUnlocked`: what he has learned and may learn. A branch is unlocked by its quest being done, nothing else is kept.
-- The adjustment tool, the coloured crystals (`color`) and the power shrine have no use yet.
+- `docs/JEDI.md` goes on from here: the toolkit makes lightsabers, and the coloured crystals go into them. The power shrine still has no use.
 - Bounties on players: `docs/BOUNTY_HUNTER.md`.
 
 ## For tests

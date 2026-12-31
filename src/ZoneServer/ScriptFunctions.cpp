@@ -42,6 +42,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "EntertainerManager.h"
 #include "FactionManager.h"
 #include "Followers.h"
+#include "ForceManager.h"
 #include "GroupManager.h"
 #include "Heightmap.h"
 #include "Inventory.h"
@@ -1061,6 +1062,28 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player && player->isIncapacitated();
     }},
+    // All of the Force he can have; false: he has it, or none at all.
+    {"player_force_fill", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gForceManager->fill(player);
+    }},
+    // So much of it: false, and he is told, if he hasn't got it.
+    {"player_force_pay", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gForceManager->pay(player, static_cast<int32>(in.integer(1)));
+    }},
+    {"player_kneeling", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->states.getPosture() == CreaturePosture_Crouched;
+    }},
+    // A mail from the game: its subject ("@file:key"), and the text file and key of what it says.
+    {"player_mail", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(player && player->isConnected())
+        {
+            gMessageLib->sendNewbieMail(player, BString(in.text(1).c_str()), BString(in.text(2).c_str()), BString(in.text(3).c_str()));
+        }
+    }},
     // Within a town of the planet's own (not of the players'), or so near to it.
     {"player_in_town", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
@@ -1211,6 +1234,10 @@ const Named kFunctions[] = {
         {
             item->setInternalAttribute(name, in.text(2));
         }
+        else if(item && in.yes(3))
+        {
+            item->addAttribute(name, in.text(2));
+        }
     }},
     {"item_remove", [] (const Values& in, Answer&) {
         Item* item = in.as<Item>(0);
@@ -1327,6 +1354,12 @@ void ScriptFunctions::handleUIEvent(uint32 action, int32 element, BString inputS
 
 uint64 ScriptFunctions::createNpc(uint64 templateId, const Spawn& spawn)
 {
+    // A room that isn't there (yet): nobody.
+    const CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(spawn.cell));
+    if(spawn.cell && (!cell || !gWorldManager->getObjectById(cell->getParentId())))
+    {
+        return 0;
+    }
     const uint64 id = gWorldManager->getRandomNpNpcIdSequence();
     if(id)
     {

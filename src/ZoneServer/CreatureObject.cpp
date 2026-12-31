@@ -1136,7 +1136,8 @@ void CreatureObject::die(uint64 killerId)
     const NPCObject* npc = dynamic_cast<NPCObject*>(this);
     gScriptEngine->raiseEvent(ScriptEvent("creature_died", getId(), killerId)
         .set("is_player", (dynamic_cast<PlayerObject*>(this) != NULL) ? 1.0 : 0.0)
-        .set("by", npc ? npc->whoHitIt() : std::string()));
+        .set("by", npc ? npc->whoHitIt() : std::string())
+        .set("template", npc ? static_cast<double>(npc->getTemplateId()) : 0.0));
 
     mIncapCount			= 0;
     mCurrentIncapTime	= 0;

@@ -1212,6 +1212,33 @@ bool MessageLib::sendUpdateCurrentForce(PlayerObject* playerObject)
 
 //======================================================================================================================
 //
+// Player Deltas Type 9
+// update: jedi state
+//
+
+// 0 nobody, 1 sensitive to the Force, 2 a Jedi.
+void MessageLib::sendUpdateJediState(PlayerObject* playerObject)
+{
+    if(!playerObject->isConnected())
+    {
+        return;
+    }
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opDeltasMessage);
+    mMessageFactory->addUint64(playerObject->getPlayerObjId());
+    mMessageFactory->addUint32(opPLAY);
+    mMessageFactory->addUint8(9);
+
+    mMessageFactory->addUint32(8);
+    mMessageFactory->addUint16(1);
+    mMessageFactory->addUint16(0x11);
+    mMessageFactory->addUint32(playerObject->getJediState());
+
+    (playerObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), playerObject->getAccountId(), CR_Client, 5);
+}
+
+//======================================================================================================================
+//
 // Player Deltas Type 8
 // update: max force
 //

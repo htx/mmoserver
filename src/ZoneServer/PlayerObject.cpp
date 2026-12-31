@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Faction.h"
 #include "FactionManager.h"
 #include "Common/FactionRules.h"
+#include "Common/ForceRules.h"
 #include "Common/FoodRules.h"
 #include "Common/MovementSkills.h"
 
@@ -1130,6 +1131,11 @@ void PlayerObject::updateMovementProperties()
     {
         mCurrentTerrainNegotiation = common::UphillSpeed(skill, mBaseTerrainNegotiation);
     }
+    if (const int32 faster = getBuffAmount("force_run"); faster > 0 && mCurrentRunSpeedLimit > 0.0f)
+    {
+        mCurrentRunSpeedLimit *= 1.0f + faster / 100.0f;
+        mCurrentAcceleration *= 1.0f + faster / 100.0f;
+    }
     // 0 for who is in cover and can't sneak
     if (states.checkPosture(CreaturePosture_Prone) && mCurrentRunSpeedLimit > 0.0f)
     {
@@ -1820,6 +1826,20 @@ void PlayerObject::payForDeath(bool storedClone)
     {
         --mNewPlayerExemptions;
         mNewPlayerMessage = true;		//We will send a message when we re-spawn.
+    }
+
+    // What a Jedi forgets with his old body, but not after a duel or one of the free deaths (docs/JEDI.md).
+    std::vector<std::string> skills;
+    for (Skill* skill : *getSkills())
+    {
+        skills.push_back(skill->mName.getAnsi());
+    }
+    const auto has = [&skills] (const char* name) { return std::find(skills.begin(), skills.end(), name) != skills.end(); };
+    if (!freeDeath && mDeathCause != DeathCause::Duel && has("force_title_jedi_rank_01"))
+    {
+        const int32 loss = common::CloneLoss(has("force_title_jedi_rank_02") ? common::DisciplineLevel(skills) : -2);
+        gSkillManager->loseExperience(this, XpType_jedi_general, loss, common::kDeepestDebt);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_revoke_xp", "", "", "", "", "exp_n", "jedi_general", loss), this);
     }
 
     CloneCost cost;

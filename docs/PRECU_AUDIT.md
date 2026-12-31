@@ -100,7 +100,8 @@ the boxes give is below.
 | Merchant | Tested | `MERCHANT.md`, #102, #105, #106, #302 |
 | Architect, armoursmith, weaponsmith, droid engineer, tailor, chef | Code | Through crafting; the droid engineer's droids: `DROIDS.md` |
 | Force-sensitive skills, the way to the Jedi | Tested | The Village of Aurilia with its four phases, all 16 branches, the exit (`VILLAGE.md`, #303 to #305); with scripted players and shortened times |
-| Jedi: padawan trials, skills, Force powers, lightsabers | Missing | Some Force handlers exist, no Force powers system; `VILLAGE.md` says where it goes on |
+| Jedi: padawan trials, skills, Force powers, lightsabers, second character | Tested | `JEDI.md`, #306 to #309; with scripted players, in parts with the original client |
+| Jedi knights, visibility, bounties on Jedi | Missing | `JEDI.md` says where it goes on |
 
 ### Economy
 

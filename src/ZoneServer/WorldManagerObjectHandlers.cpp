@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AccessFees.h"
 #include "ConsentManager.h"
 #include "SmugglerManager.h"
+#include "ForceManager.h"
 #include "BountyManager.h"
 #include "SquadLeader.h"
 #include "Companions.h"
@@ -333,6 +334,7 @@ void WorldManager::destroyObject(Object* object)
 			gConsentManager->forget(player->getId());
 			gSquadLeader->forget(player->getId());
 			gSmugglerManager->leaves(player->getId());
+			gForceManager->leaves(player->getId());
 			gBountyManager->leaves(player->getId());
 			if(gPlayerCities)
 				gPlayerCities->leaves(player->getId());

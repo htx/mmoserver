@@ -188,7 +188,7 @@ Defenses (51663) and Center of Being (79146).
 - **The intimidated** have none of the three (wiki, Intimidate 1).
 - **A block** takes its half before the armour does.
 - **Creatures and NPCs** have no such skills, so only players defend like this. Lightsabers
-  and heavy weapons give none; the lightsabers' own block of shots (`saber_block`) is not done.
+  and heavy weapons give none; lightsabers hold off shots with `saber_block` instead (`docs/JEDI.md`).
 - **To the clients:** the one CombatAction has the real result (0 miss, 1 hit, 2 block, 3
   dodge, 5 counterattack), from which they pick the defender's move; then the text over the
   head and the `_block`, `_evade` or `_counter` line. Its number, in the lines that have
@@ -722,14 +722,13 @@ Who did how much is kept by player and weapon type
   droid "grouped with you and parked in town", and "FAQ v0.1" for marksmen
   (HydrAG, 15 October 2003) the same. Nothing else changes in a group.
 - **Weapon types:** heavy weapons (told by their model, some are in the
-  rifles' group) earn Heavy Weapons, the lightsabers their own three. So does the
+  rifles' group) earn Heavy Weapons; lightsabers earn none of their own. So does the
   launcher pistol, which is a pistol in everything else ("initially gave pistol experience, instead of hw weapon
   experience ... fixed about a month or so after launch": History of the Commando profession, 2004). Weapons without a type, such as grenades,
   earn all of it as combat experience, and no tenth on top (wiki; "it's 100%
   combat xp", Ivoni's guide).
-- **Combat experience** is a tenth of what the weapon types got (wiki). A lightsaber also gives
-  Jedi experience, a tenth of its own ("Jedi Forum Frequently Asked Questions
-  (FAQ) v3.0", Borion of Sunrunner, 13 January 2004). A character gets these four types with
+- **Combat experience** is a tenth of what the weapon types got (wiki). A lightsaber gives
+  Jedi experience instead of a weapon type's, 21% of what the creature gives (`docs/JEDI.md`). A character gets these four types with
   the first kill.
 - **Species** (`SkillManager::addExperience`, from the client's
   `datatables/xp/species.iff`), on all experience that is earned: Human 5% on
@@ -1197,7 +1196,7 @@ Jedi's limit of 40.
   creatures have their table values so far.
 - **Experience:** a creature gives the same to a novice and a master; the
   wiki suspects a factor from the two levels. No squad leader or creature handler
-  experience. Force powers earn no Jedi experience.
+  experience. Force powers earn no Jedi experience, lightsabers do (`docs/JEDI.md`).
 
 ## Where each part should live
 

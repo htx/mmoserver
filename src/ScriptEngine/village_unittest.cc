@@ -91,6 +91,37 @@ TEST_F(VillageTest, SixteenBranchesOfTheForce) {
               "force_sensitive_heightened_senses_surveying_04", boxes.strings.at("master needs"));
 }
 
+TEST_F(VillageTest, SixteenTrialsInAnOrderOfHisOwn) {
+    const ScriptEvent trials = run("trials", "trials");
+    EXPECT_EQ(15, trials.numbers.at("trials"));
+    EXPECT_EQ(15, trials.numbers.at("all"));
+    EXPECT_EQ(-1, trials.numbers.at("saber"));
+    EXPECT_EQ(-2, trials.numbers.at("none"));
+    EXPECT_EQ(1, trials.numbers.at("same"));
+    EXPECT_EQ(0, trials.numbers.at("another time"));
+    EXPECT_EQ(0, trials.numbers.at("another player"));
+    EXPECT_EQ(1224, trials.numbers.at("step"));
+    EXPECT_EQ(1, trials.numbers.at("back"));
+    EXPECT_EQ(0, trials.numbers.at("invited"));
+    EXPECT_EQ(0, trials.numbers.at("over"));
+    EXPECT_EQ(146, trials.numbers.at("trainers"));
+    EXPECT_EQ(0, trials.numbers.at("least"));
+}
+
+TEST_F(VillageTest, WhatACrystalTurnsOutToBe) {
+    const ScriptEvent crystals = run("crystals", "crystals");
+    EXPECT_EQ(50, crystals.numbers.at("flawless"));
+    EXPECT_EQ(7, crystals.numbers.at("poor"));
+    EXPECT_NEAR(-0.6, crystals.numbers.at("speed"), 0.011);
+    EXPECT_EQ(-9, crystals.numbers.at("force"));
+    EXPECT_GE(crystals.numbers.at("least"), 3);
+    EXPECT_EQ(0, crystals.numbers.at("twice"));
+    EXPECT_EQ(0, crystals.numbers.at("condition"));
+    EXPECT_EQ(0, crystals.numbers.at("red"));
+    EXPECT_EQ(-1, crystals.numbers.at("none"));
+    EXPECT_EQ(-1, crystals.numbers.at("other"));
+}
+
 TEST_F(VillageTest, TheBasesAreElsewhereEveryTime) {
     const ScriptEvent bases = run("force_bases", "bases");
     EXPECT_EQ(100, bases.numbers.at("whole"));

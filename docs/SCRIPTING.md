@@ -99,16 +99,16 @@ false (`IsDead` true), telling it does nothing.
 |---|---|
 | listen, wait | `On`, `WaitEvent`, `Raise` ([Events](#events)); `On(AnyEvent, ...)` |
 | the zone | `World`: players, weather, system messages, the time |
-| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, whether they have a skill, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into |
+| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, whether they have a skill, badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into; whether he kneels (`IsKneeling`), a mail from the game (`Mail`), a Jedi's Force (`FillForce`, `PayForce`) |
 | quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
 | creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |
 | followers | `Npc.Follow(player, until)`, `Stay`, `ComeAlong`, `PartWays` ([Followers](#followers)) |
 | places | `World.ClearGround` finds one where nothing stands (`besideTowns`: also in the open ground that belongs to a town), `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used, opened (a container) or spoken to (an intercom); `FreeWay`: whether one can walk there straight |
-| speaking to an NPC | `OnTalk` for one of its own |
+| speaking to an NPC | `OnTalk` for one of its own; when its handler answers false, the conversation the NPC has anyway begins |
 | space | `CallShip`: a ship of a kit, for a mission of a player or, without one, for everybody; `SpaceShip`: fly a way, attack, call out to somebody (`Taunt`), mend, go. `Player.Ships`: what he has and flies, `Jump` to a system that isn't on the galaxy map, `Land`. `Player.DropSkills` takes skills away |
 | conversations | `Converse(number, IConversation)`, see below |
-| using an item | `OnUse(item type, ...)`; with an entry of its own in the menu also for clothes and jewelry, and for a dead player |
+| using an item | `OnUse(item type, ...)`; with an entry of its own in the menu also for clothes and jewelry, and for a dead player; `Item.Show(attribute, value)` tells the zone what a database function has written into a thing |
 | containers | `OnOpen(thing, ...)`, `OnPut`, `OnTake`: what goes into a script's container and out of it; `OnTake` also for something that lies on a corpse (`Npc.Carry`) |
 | windows | `Choose(player, title, text, lines, ...)`: a list; gives the line he has chosen |
 | any window of the client's | `Show(player, new Window("Script.messageBox").Set(part, property, value)....On(part, what, properties...))`: what its parts look like, what is heard of it, and what comes with it. The answer has the number of the `On` and the values. `null`: he left, or didn't answer in ten minutes |
@@ -210,9 +210,13 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 |---|---|---|---|
 | `player_entered_zone` | player | 0 | `player_name`, `planet`, `players` (count in the zone) |
 | `player_left_zone` | player | 0 | `player_name`, `planet`, `players` |
-| `creature_died` | the creature or player that died | the killer, for a death blow; otherwise 0 | `is_player` (1 or 0); `by`: the ids of all players who hurt an NPC, with spaces |
+| `creature_died` | the creature or player that died | the killer, for a death blow; otherwise 0 | `is_player` (1 or 0); `by`: the ids of all players who hurt an NPC, with spaces; `template`: the kind of NPC (`non_persistent_npcs.id`) |
 | `player_incapacitated` | player | who hit him last, or 0 | |
 | `creature_healed` | whom a medic has healed | the medic | |
+| `item_crafted` | player | the thing, still in the crafting tool | `type`: its item type |
+| `crystal_tuned` | player | the crystal | `color`: 0 to 30, -1 for one without; from `jedi/sabers.cs` (`docs/JEDI.md`) |
+| `force_used` | the Jedi | whom he has used it on, or 0 | `power`: the command, e.g. `forceLightningSingle1` |
+| `became_padawan` | player | 0 | he has passed the trials; from `jedi/trials.cs` |
 | `resource_surveyed` | player | 0 | `kind` ("Rhodium Steel"), `resource` (its name), `here` (0 to 1): how much there is where he stands |
 | `conversation_started` | NPC | player | `conversation` (its id) |
 | `conversation_option_selected` | NPC | player | `option` (index chosen), `page` (page it was chosen on) |

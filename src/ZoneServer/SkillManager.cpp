@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "SkillManager.h"
+#include "ForceManager.h"
 #include "GroupManager.h"
 #include "Trade.h"
 #include "WorldManager.h"
@@ -45,6 +46,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 bool			SkillManager::mInsFlag = false;
 SkillManager*	SkillManager::mSingleton = NULL;
+
+namespace
+{
+// "To be eligible for the Jedi Padawan trials, you must have six complete Force Sensitive branches" (client, jedi_trials), and
+// "the Jedi requirement of six complete skill branches" (jedi_spam).
+const int kBranches = 6;
+}
 
 //======================================================================================================================
 
@@ -530,6 +538,7 @@ bool SkillManager::learnSkill(uint32 skillId,CreatureObject* creatureObject,bool
 
         gMessageLib->sendSkillModUpdateCreo4(player);
         gGroupManager->skillsChanged(player);
+        gForceManager->refresh(player);
         player->updateCombatLevel();
         //gMessageLib->sendBaselinesCREO_4(player);
         gMessageLib->sendSkillCmdDeltasPLAY_9(player);
@@ -992,6 +1001,7 @@ void SkillManager::dropSkill(uint32 skillId,CreatureObject* creatureObject, bool
 
         gMessageLib->sendBaselinesCREO_4(player);
         gGroupManager->skillsChanged(player);
+        gForceManager->refresh(player);
         gMessageLib->sendSkillCmdDeltasPLAY_9(player);
         gMessageLib->sendSchematicDeltasPLAY_9(player);
         player->updateCombatLevel();
@@ -1378,6 +1388,62 @@ int32 SkillManager::trainingPrice(PlayerObject* player, const Skill* skill) cons
 {
     const int32 less = std::max(0, std::min(player->getSkillModValue(SMod_force_persuade), 100));
     return static_cast<int32>(static_cast<int64>(skill->mMoneyRequired) * (100 - less) / 100);
+}
+
+const char* SkillManager::mayNotSurrender(PlayerObject* player, const Skill* skill)
+{
+    const std::string name = skill->mName.getAnsi();
+    if (name.rfind("force_title_", 0) == 0)
+    {
+        return "revoke_force_title";
+    }
+    // Not the box that another one stands on: the client doesn't offer it either.
+    const bool ofTheForce = name.rfind("force_sensitive_", 0) == 0;
+    for (Skill* each : *player->getSkills())
+    {
+        if ((ofTheForce || name.rfind("force_discipline_", 0) == 0) && std::find(each->mSkillsRequired.begin(), each->mSkillsRequired.end(), skill->mId) != each->mSkillsRequired.end())
+        {
+            return "revoke_force_progression";
+        }
+    }
+    const Skill* padawan = getSkillByName("force_title_jedi_rank_02");
+    if (!ofTheForce || !padawan || !player->checkSkill(padawan->mId))
+    {
+        return nullptr;
+    }
+    // Which branches there would be without it: a complete one has its fourth box.
+    int branches = 0;
+    for (Skill* each : *player->getSkills())
+    {
+        const std::string other = each->mName.getAnsi();
+        const bool same = name.size() > 3 && name.compare(name.size() - 3, 2, "_0") == 0 && other.compare(0, name.size() - 3, name, 0, name.size() - 3) == 0;
+        branches += other.rfind("force_sensitive_", 0) == 0 && other.size() > 3 && other.compare(other.size() - 3, 3, "_04") == 0 && !same;
+    }
+    const bool box = name.size() > 3 && name.compare(name.size() - 3, 2, "_0") == 0;
+    return box && branches < kBranches ? "revoke_force_sensitive" : nullptr;
+}
+
+void SkillManager::loseExperience(PlayerObject* player, uint32 xpType, int32 amount, int32 deepest)
+{
+    if (amount <= 0)
+    {
+        return;
+    }
+    if (!player->checkXpType(xpType))
+    {
+        player->addXpType(xpType);
+        player->addXpCapType(xpType, getXpCap(player, static_cast<uint8>(xpType)));
+        gMessageLib->sendUpdateXpTypes(SkillXpTypesList(1, xpType), 0, player);
+    }
+    const int32 lost = std::min(amount, player->getXpAmount(xpType) - deepest);
+    if (lost <= 0)
+    {
+        return;
+    }
+    player->UpdateXp(xpType, -lost);
+    mDatabase->executeSqlAsync(NULL, NULL, "INSERT INTO %s.character_xp (character_id, xp_id, value) VALUES (%" PRIu64 ", %u, GREATEST(-%i, %i)) ON DUPLICATE KEY UPDATE value = GREATEST(value - %i, %i)",
+                               mDatabase->galaxy(), player->getId(), xpType, lost, deepest, lost, deepest);
+    gMessageLib->sendXpUpdate(xpType, player);
 }
 
 // Here and at the client only: whoever takes it has it in the database already (sf_ForceConvert).

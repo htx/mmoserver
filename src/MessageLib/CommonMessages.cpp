@@ -33,6 +33,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/Conversation.h"
 #include "ZoneServer/CraftingTool.h"
 #include "ZoneServer/CurrentResource.h"
+#include "ZoneServer/Lightsaber.h"
 #include "ZoneServer/ManufacturingSchematic.h"
 #include "ZoneServer/NPCObject.h"
 #include "ZoneServer/ObjectControllerOpcodes.h"
@@ -234,7 +235,8 @@ bool MessageLib::sendContainmentMessage(uint64 objectId,uint64 parentId,uint32 l
     mMessageFactory->addUint32(opUpdateContainmentMessage);
 
     mMessageFactory->addUint64(objectId);
-    mMessageFactory->addUint64(parentId);
+    // a crystal isn't in a lightsaber, but in the inventory there; only that is in the saber
+    mMessageFactory->addUint64(lightsaber::real(objectId) == objectId ? lightsaber::shown(parentId) : parentId);
     mMessageFactory->addUint32(linkType);
 
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetObject->getAccountId(), CR_Client, 4);

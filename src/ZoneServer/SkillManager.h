@@ -170,6 +170,10 @@ public:
     int32					experienceRoom(uint32 xpType,int32 amount,PlayerObject* playerObject);
     // What a trainer asks: less of whoever persuades with the Force.
     int32					trainingPrice(PlayerObject* player, const Skill* skill) const;
+    // Why he can't give this skill up, a text of the client's (jedi_spam); null: he can.
+    const char*				mayNotSurrender(PlayerObject* player, const Skill* skill);
+    // Takes it away, also below zero but not below `deepest`: what a Jedi loses with his life.
+    void					loseExperience(PlayerObject* player, uint32 xpType, int32 amount, int32 deepest);
     bool					removeExperience(uint32 xpType,int32 amount,PlayerObject* playerObject);
 
     bool					checkRaceLearnSkill(uint32 skillId,CreatureObject* creatureObject);

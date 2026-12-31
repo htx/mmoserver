@@ -149,8 +149,9 @@ and friends (#21).
    their quality when lightsaber crafting exists. **The Village of
    Aurilia** with the Force-sensitive skills and both ways to it, badges or
    the hologrind as a setting, is there (`docs/VILLAGE.md`, Dec 2026).
-   Next: the padawan trials, the Jedi's skills, Force powers,
-   lightsabers, the slot for another character, bounties on Jedi.
+   **The padawan trials**, the Jedi's skills, Force powers, lightsabers
+   and the place for another character are there too (`docs/JEDI.md`).
+   Next: the knight, visibility and bounties on Jedi.
 
 Refactoring, scripts first (phase 3), comes in where a step needs it:
 content (step 8) waits on the script API.

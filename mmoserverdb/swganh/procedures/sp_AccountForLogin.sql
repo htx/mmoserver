@@ -38,7 +38,7 @@ BEGIN
   END IF;
 
   SELECT account_id, account_username, account_password, account_station_id,
-         account_banned, account_active, account_characters_allowed, account_csr,
+         account_banned, account_active, sf_CharactersAllowed(account_id) AS account_characters_allowed, account_csr,
          account_password = SHA1(pwrd) AS legacy_match
     FROM swganh.account
     WHERE account_banned = 0 AND account_username = usrName;

@@ -734,6 +734,8 @@ enum object_controller_force_healing_functions
     opOChealhealthwoundself2				= 0x9255D18C,
     opOChealbattlefatigueself1				= 0xC3074419,
     opOChealbattlefatigueself2				= 0xCE4462C0,
+    opOChealbattlefatigueother1				= 0xB2C6E8A9,
+    opOChealbattlefatigueother2				= 0xBF85CE70,
     opOChealmindwoundself1					= 0x2D6D1E0D,
     opOChealmindwoundself2					= 0x202E38D4,
     opOChealactionwoundother1				= 0x7F091BDA,

@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <cppconn/resultset.h>
 
 #include "Buff.h"
+#include "ForceManager.h"
 #include "MedicManager.h"
 #include "MissionManager.h"
 #include "PlayerObject.h"
@@ -128,6 +129,7 @@ void BuffManager::ended(CreatureObject* creature, const Buff& buff, BuffEnd why)
     {
         gMissionManager->missionCompleteEntertainer(dynamic_cast<PlayerObject*>(creature), buff.id);
     }
+    gForceManager->buffEnded(creature, buff, why);
 }
 
 //======================================================================================================================

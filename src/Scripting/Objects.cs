@@ -271,6 +271,17 @@ public sealed class Player(ulong id) : Creature(id)
     public bool IsMounted => Zone.Call("player_mounted", Id).Yes;
     public bool IsIncapacitated => Zone.Call("player_incapacitated", Id).Yes;
 
+    /// <summary>All of the Force he can have; false: he has it already, or none at all.</summary>
+    public bool FillForce() => Zone.Call("player_force_fill", Id).Yes;
+
+    /// <summary>Costs him so much of the Force; false, and he is told, if he hasn't got it.</summary>
+    public bool PayForce(int points) => Zone.Call("player_force_pay", Id, points).Yes;
+
+    public bool IsKneeling => Zone.Call("player_kneeling", Id).Yes;
+
+    /// <summary>A mail from the game itself: both are texts of the client's.</summary>
+    public void Mail(Message subject, Message text) => Zone.Call("player_mail", Id, $"@{subject.File}:{subject.Key}", text.File, text.Key);
+
     /// <summary>In a town of the planet's own, not the players', or as near to one as this.</summary>
     public bool IsInTown(float near = 0) => Zone.Call("player_in_town", Id, near).Yes;
 
@@ -410,6 +421,9 @@ public sealed class Item(ulong id) : WorldObject(id)
         Zone.Call("item_set_value", Id, one.Attribute, one.Value);
         Zone.Call("item_set_value", Id, other.Attribute, other.Value);
     }
+
+    /// <summary>One of its attributes as the database has it by now (a function of its own has written it); a new one is for everybody to see.</summary>
+    public void Show(string attribute, string value) => Zone.Call("item_set_value", Id, attribute, value, true);
 
     /// <summary>The same wherever it is: a bank, a house, another planet.</summary>
     public void Vanish() => Zone.Call("item_vanish", Id);

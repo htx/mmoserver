@@ -39,6 +39,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ZoneServer/PlayerObject.h"
 #include "ZoneServer/SpatialIndexManager.h"
 #include "ZoneServer/Inventory.h"
+#include "ZoneServer/Lightsaber.h"
+#include "ZoneServer/SkillManager.h"
 #include "ZoneServer/Object.h"
 #include "ZoneServer/Weapon.h"
 #include "ZoneServer/WeaponLastingManager.h"
@@ -393,13 +395,13 @@ bool EquipManager::CheckEquipable(Object* object)
         return(false);
     }
 
-    // then check, if we need to be jedi
+    // then check, if we need to be jedi: an initiate is one ("the ability to craft your first lightsaber": client, jedi_trials)
     filter1 = item->getEquipRestrictions() & 0xF000;
-    filter2 = owner->getRaceGenderMask() & 0xF000;
+    const Skill* initiate = filter1 ? gSkillManager->getSkillByName("force_title_jedi_rank_01") : NULL;
 
-    if(filter1 && !filter2)
+    if(filter1 && !(initiate && owner->checkSkill(initiate->mId)))
     {
-        gMessageLib->SendSystemMessage(L"You can't equip this item.", owner);
+        gMessageLib->SendSystemMessage(::common::OutOfBand("jedi_spam", "no_equip_lightsaber"), owner);
         return(false);
     }
 
@@ -407,6 +409,25 @@ bool EquipManager::CheckEquipable(Object* object)
     if(!gFactionManager->mayWear(owner, item->getItemType()))
     {
         return(false);
+    }
+
+    // A Jedi's own lightsaber, with a blade.
+    Weapon* saber = dynamic_cast<Weapon*>(item);
+    if(saber && !lightsaber::mayWield(owner, saber))
+    {
+        return(false);
+    }
+
+    // "You must have the skill ... to wear this robe."
+    if(item->hasInternalAttribute("skill_required"))
+    {
+        const std::string name = item->getInternalAttribute<std::string>("skill_required");
+        const Skill* skill = gSkillManager->getSkillByName(name.c_str());
+        if(skill && !owner->checkSkill(skill->mId))
+        {
+            gMessageLib->SendSystemMessage(::common::OutOfBand("jedi_spam", "must_be_higher_rank", "", "", "", "", "skl_n", name), owner);
+            return(false);
+        }
     }
 
     // Grenades and disposable heavy weapons are used from the inventory: in the hand they would shoot for ever.

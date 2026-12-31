@@ -4460,10 +4460,47 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 309. What dying costs a Jedi, and his other character — new, to test in play
+
+`docs/JEDI.md`, "The disciplines" and "The other character". Migration 372; **LoginServer and ConnectionServer have to be replaced too.**
+
+- **A cloned Jedi loses experience** by how far he has come, 4,500 to 200,000, down to 10,000,000 under zero; not when somebody revives him.
+- **One more character** for the account of a padawan. **Changed for everybody:** the server now holds everyone to `account_characters_allowed`, which only the client did before (0 = as many as he likes).
+
+Tested: the database test (two requests at once, a deleted Jedi, no limit), scripted players. Not tested: the client's list with a padawan's account.
+
+### 308. Lightsabers couldn't be used — new, to test in play
+
+`docs/JEDI.md`, "Lightsabers". Migration 371: room for crystals in 12 kinds of sabers and the training ones, 26 crystals and who has them, 38 moves.
+
+- **Crafting** at a Jedi's own toolkit; the Village's prize is a real one now.
+- **Crystals:** tuning, colour, seven qualities, krayt dragon pearls; the saber's own inventory.
+- **`saber_block`** holds off shots; the moves only with their kind of saber.
+
+Tested: unit tests, scripted players (craft, tune, put in, wear, fight, dismantle), the original client (menu, inventory, blue blade, a move). Not tested: a fourth-generation saber made in play, slicing.
+
+### 307. The Force and the disciplines — new, to test in play
+
+`docs/JEDI.md`, "The disciplines" and "The Force". Migration 370, table `force_powers`.
+
+- **The pool** and what fills it, 76 powers, trainers of one's own (`/findMyTrainer`), experience from kills with a lightsaber, what can't be surrendered.
+- **Found on the way:** the client knows none of the Jedi's commands until its own player says that he is one (`jedistate`); it was never sent. Two commands with the same script started it twice.
+
+Tested: unit tests, scripted players (all kinds of powers, a duel, the trainer), Force Lightning in the original client. Not tested: every power's picture in the original client, balance between players.
+
+### 306. The trials of a padawan — new, to test in play
+
+`docs/JEDI.md`, "The trials of a padawan". Migration 369; `Force.MayBeginTrials` leads there. Zones, scripts and migrations belong together.
+
+- **Sixteen trials** at 48 shrines, in an order of one's own; three failures end them.
+- **At the end** the same character is a padawan.
+
+Tested: all of them by scripted players, the windows in the original client. Not tested: choosing Meditate with the mouse at a shrine in the original client.
+
 ### 305. Open: what the Village doesn't have yet
 
 `docs/VILLAGE.md`, "Not here", has the list: gates, walls and turrets that fight, the Village's own fighters, the "content" badges of Nym, the Warren and the Corvette (`badges_content` is 2 instead of the guides' 5 because of it), powerups,
-repairing items, what factions' people do for whoever has persuasion. The padawan trials, Jedi skills, Force powers and lightsabers are the next step; `Force.MayBeginTrials` is where they go on.
+repairing items, what factions' people do for whoever has persuasion. The padawan trials and what follows them: #306 to #309.
 
 ### 304. A script's creature that was sent into a fight at once was never in the world — fixed
 

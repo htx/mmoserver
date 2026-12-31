@@ -230,8 +230,7 @@ internal static class ScriptHost
                     _ => conversation.Answered(player, npc, (int)values[3], (int)values[4])
                 };
             case Question.TalkTo when mInCharge.TryGetValue((question, values[0]), out var spokenTo):
-                ((Action<Player>)spokenTo.Handler)(new Player(values[1]));
-                return 1;
+                return ((Func<Player, bool>)spokenTo.Handler)(new Player(values[1])) ? 1 : 0;
             case Question.UseThing when mInCharge.TryGetValue((question, values[0]), out var usedThing):
                 ((Action<Player>)usedThing.Handler)(new Player(values[1]));
                 return 1;

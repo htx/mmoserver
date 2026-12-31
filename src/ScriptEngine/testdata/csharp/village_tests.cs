@@ -139,3 +139,41 @@ public sealed class ForceThingsTest : Script
         return Task.CompletedTask;
     }
 }
+
+/// <summary>The order of the trials: all of them once, the lightsaber eighth, another one each time, and where somebody is as one number.</summary>
+[Script("test/trials")]
+public sealed class TrialsTest : Script
+{
+    protected override Task Run()
+    {
+        int[] Order(ulong player, int time) => [.. Enumerable.Range(1, TrialRules.All).Select(n => TrialRules.At(player, time, n))];
+        int[] first = Order(8589934593, 1);
+        Standing there = new(12, 2, Standing.Ready);
+        Raise(new ScriptEvent("trials", 1)
+            .With("all", first.Where(t => t >= 0).Distinct().Count()).With("saber", first[TrialRules.Saber - 1]).With("none", TrialRules.At(1, 1, 0) + TrialRules.At(1, 1, 17))
+            .With("same", first.SequenceEqual(Order(8589934593, 1)) ? 1 : 0).With("another time", first.SequenceEqual(Order(8589934593, 2)) ? 1 : 0).With("another player", first.SequenceEqual(Order(8589934594, 1)) ? 1 : 0)
+            .With("step", there.Step).With("back", Standing.Of(there.Step) == there ? 1 : 0).With("invited", Standing.Of(Standing.Invited).IsOn ? 1 : 0).With("over", Standing.Of(Standing.Rewards).IsOn ? 1 : 0)
+            .With("trainers", Enumerable.Range(1, 1000).Select(p => TrialRules.Pick((ulong)p, 146)).Distinct().Count()).With("least", Enumerable.Range(1, 1000).Min(p => TrialRules.Pick((ulong)p, 146)))
+            .With("trials", Trials.All.Length));
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>What crystals turn out to be, of each quality.</summary>
+[Script("test/crystals")]
+public sealed class CrystalsTest : Script
+{
+    protected override Task Run()
+    {
+        Random random = new(7);
+        double Best(int quality, string name) => Enumerable.Range(0, 400).SelectMany(_ => CrystalRules.Roll(quality, random.NextDouble)).Where(v => v.Name == name)
+            .Select(v => double.Parse(v.Value, System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty().MaxBy(Math.Abs);
+        var many = Enumerable.Range(0, 500).Select(_ => CrystalRules.Roll(6, random.NextDouble)).ToList();
+        Raise(new ScriptEvent("crystals", 1)
+            .With("flawless", Best(6, "maxdamage")).With("poor", Best(0, "maxdamage")).With("speed", Best(6, "attackspeed")).With("force", Best(6, "forcecost"))
+            .With("least", many.Min(c => c.Count)).With("twice", many.Count(c => c.Select(v => v.Name).Distinct().Count() != c.Count))
+            .With("condition", many.Count(c => c[^1] is not ("condition", var both) || both.Split('/') is not [var left, var whole] || left != whole || int.Parse(whole) is < 700 or > 1400))
+            .With("red", CrystalRules.NumberOf("@jedi_spam:saber_color_0")).With("none", CrystalRules.NumberOf("")).With("other", CrystalRules.NumberOf("@jedi_spam:crystal_untuned")));
+        return Task.CompletedTask;
+    }
+}

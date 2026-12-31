@@ -51,6 +51,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 
 #include "MessageLib/MessageLib.h"
+#include "Lightsaber.h"
 #include "ScriptEngine/ScriptEngine.h"
 
 #include "Common/ItemColors.h"
@@ -490,6 +491,8 @@ void CraftingSession::handleDatabaseJobComplete(void* ref,DatabaseResult* result
 
             gMessageLib->sendUpdateTimer(tool,mOwner);
             gWorldManager->addBusyCraftTool(tool);
+
+            gScriptEngine->raiseEvent(ScriptEvent("item_crafted", mOwner->getId(), mItem->getId()).set("type", static_cast<double>(mItem->getItemType())));
 
             // make sure we don't delete it on session destroy
             tool->setCurrentItem(mItem);
@@ -1251,6 +1254,7 @@ void CraftingSession::createPrototype(uint32 noPractice,uint32 counter)
 
         // the crafted results become the item's own stats
         applyCraftedStats();
+        lightsaber::made(mOwner, mItem);
 
         // add the crafter name attribute
         // adds automatically when necessary

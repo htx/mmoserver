@@ -211,6 +211,9 @@ public:
     // who did it gets that share of the experience, of this kind (experienceType).
     void					applyDamage(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId = 0, uint32 xpType = 0);
     void					applyDamage(CreatureObject* defender, const std::string& pool, int32 damage, uint64 playerId = 0, uint32 xpType = 0);
+    // A piece of armor, not a robe: then the Force and the moves of a lightsaber don't come (docs/JEDI.md).
+    static bool				wearsArmor(PlayerObject* player);
+
     // What became of an attack, by the numbers of the CombatAction message.
     enum Defense : uint8
     {

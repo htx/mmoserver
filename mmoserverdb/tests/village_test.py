@@ -21,7 +21,7 @@ import trade_test as base
 from trade_test import Db, INVENTORY, character, expect, together
 
 CONNECTIONS = 16
-QUESTS = "quest_id BETWEEN 12801 AND 12899"
+QUESTS = "quest_id BETWEEN 12801 AND 12830"
 MOST = 5100000
 ENDRINE = "SELECT MAX(id) FROM item_types WHERE object_string LIKE '%%refined_endrine.iff'"
 

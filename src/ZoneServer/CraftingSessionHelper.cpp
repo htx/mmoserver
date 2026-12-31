@@ -1220,6 +1220,20 @@ uint8 CraftingSession::_experimentRoll(uint32 expPoints)
 
 uint8 CraftingSession::_assembleRoll()
 {
+    // The adjusted toolkit of the Village's best crafters: amazing, so many times.
+    CraftingTool* adjusted = getTool();
+    if(adjusted && adjusted->hasAttribute("counter_uses_remaining"))
+    {
+        const int32 uses = atoi(adjusted->getAttribute<std::string>("counter_uses_remaining").c_str());
+        if(uses > 0)
+        {
+            adjusted->setAttributeIncDB("counter_uses_remaining", std::to_string(uses - 1));
+            mManufacturingSchematic->setExpFailureChance(0);
+            mCriticalCount = 0;
+            return 0;
+        }
+    }
+
     // assembly roll, needs to be improved, maybe make a pool to draw results from, which is populated based on the skillmod
     //int32 assRoll = (int32)(floor((float)(gRandom->getRand()%9) - ((float)assMod / 20.0f)));
 

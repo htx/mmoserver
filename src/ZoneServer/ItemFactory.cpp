@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "AnalysisTool.h"
+#include "Lightsaber.h"
 #include "PilotDroids.h"
 #include "ItemFactory.h"
 #include "ScriptedItem.h"
@@ -538,6 +539,7 @@ void ItemFactory::_postProcessAttributes(Object* object)
                     weapon->addInternalAttribute("weapon_group","1");
                     weapon->setGroup(WeaponGroup_Unarmed);
                 }
+                lightsaber::setBlade(weapon);
             }
         }
         break;

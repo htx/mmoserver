@@ -46,6 +46,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "IntangibleObject.h"
 #include "FactoryCrate.h"
 #include "Inventory.h"
+#include "Lightsaber.h"
 #include "JunkManager.h"
 #include "Item.h"
 #include "LootManager.h"
@@ -241,7 +242,7 @@ void ObjectController::_handleOpenContainer(uint64 targetId,Message* message,Obj
 		}
 		else
 		{
-            gMessageLib->sendOpenedContainer(targetId, playerObject);
+            gMessageLib->sendOpenedContainer(lightsaber::shown(targetId), playerObject);
         }
     }
     else
@@ -551,6 +552,11 @@ bool ObjectController::checkTargetContainer(uint64 targetContainerId, Object* ob
 		{
 			return false;
 		}
+	}
+	// only a Jedi's own crystals, into his own
+	if(lightsaber::isCrafted(targetContainer))
+	{
+		return checkContainingContainer(targetContainerId, playerObject->getId()) && lightsaber::takes(playerObject, targetContainer, object);
 	}
 
 	//====================================================================00
@@ -914,6 +920,8 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 		LOG(INFO) << "Transfer of " << targetId << " refused: bad parameters";
 		return;
 	}
+	// for the client a lightsaber has an inventory of its own in it
+	targetContainerId = lightsaber::real(targetContainerId);
 
 	// Manufacturing schematics are in the datapad's own list. They go into a droid's memory and come back.
 	if (gDroidManager->moveSchematic(playerObject, targetId, targetContainerId))
@@ -1134,11 +1142,20 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 
 	}
 	
+	if(lightsaber::isCrafted(oldContainer) && !lightsaber::mayChange(playerObject, oldContainer))
+	{
+		return;
+	}
+
 	// Remove the object from whatever contains it.
 	if(!removeFromContainer(targetContainerId, targetId))
 	{
 		LOG(INFO) << "Transfer of " << targetId << " handled by its container (corpse loot) or refused by it";
 		return;
+	}
+	if(lightsaber::isCrafted(oldContainer))
+	{
+		lightsaber::refit(oldContainer);
 	}
 
 	// from here on it may lie where others can reach it
@@ -1252,6 +1269,10 @@ void ObjectController::_handleTransferItemMisc(uint64 targetId,Message* message,
 	{
 		newContainer->addObjectSecure(itemObject);
 		itemObject->setParentIdIncDB(newContainer->getId());
+		if(lightsaber::isCrafted(newContainer))
+		{
+			lightsaber::refit(newContainer);
+		}
 		return;
 	}	
 }
@@ -1595,6 +1616,12 @@ void ObjectController::_handleSurrenderSkill(uint64 targetId,Message* message,Ob
         return;
     }
 
+    // The six complete branches of the Force that a Jedi stands on, and his titles.
+    if(const char* why = gSkillManager->mayNotSurrender(player, skill))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("jedi_spam", why), player);
+        return;
+    }
     gSkillManager->dropSkill(skill->mId,player);
 }
 

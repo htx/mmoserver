@@ -47,6 +47,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Sight.h"
 #include "SkillManager.h"
 #include "SkillEnums.h"
+#include "ForceManager.h"
 #include "GroupManager.h"
 #include "SpatialIndexManager.h"
 #include "StateManager.h"
@@ -81,6 +82,11 @@ bool			CombatManager::mInsFlag		= false;
 CombatManager*	CombatManager::mSingleton	= NULL;
 
 namespace {
+
+// below
+bool isThrownSaber(const ObjectControllerCmdProperties* command, Weapon* weapon);
+bool saberMoveFits(ObjectControllerCmdProperties* command, Weapon* weapon);
+
 // Marks the query for the weapon models' damage types.
 int kDamageTypesQuery;
 // Marks the query for the weapons' certificates.
@@ -315,7 +321,7 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 	}
 
 	//Do not attack if we are incapped or already dead, or sit where nobody can fight.
-	if (attacker->isIncapacitated() || attacker->isDead() || !playerAttacker || !gPetManager->mayFight(playerAttacker, true))
+	if (attacker->isIncapacitated() || attacker->isDead() || !playerAttacker || gForceManager->isGroggy(playerAttacker) || !gPetManager->mayFight(playerAttacker, true))
 	{
 		return false;
 	}
@@ -343,6 +349,7 @@ bool CombatManager::_verifyCombatState(CreatureObject* attacker, uint64 defender
 				return(false);
 			}
 
+			gForceManager->disturb(attacker);
 			// put us in combat state	
 			gStateManager.setCurrentActionState(attacker, CreatureState_Combat);
             gStateManager.setCurrentActionState(attacker, CreatureState_CombatAttitudeNormal);
@@ -519,12 +526,20 @@ bool CombatManager::handleAttack(CreatureObject *attacker, uint64 targetId, Obje
         return fail(kRefused, 0);
     }
 
+    // A lightsaber's moves are for one kind of them each; the slashes and throws are for all.
+    if (player && weapon->getGroup() == WeaponGroup_Saber && !saberMoveFits(cmdProperties, weapon))
+    {
+        gMessageLib->SendSystemMessage(::common::OutOfBand("cbt_spam", "no_attack_wrong_weapon"), player);
+        return fail(kRefused, 0);
+    }
+
     // if we are out of range, skip this attack: the client tells the player
     // (cmd_err target_range_prose) from the queue's status. Some specials of ranged weapons don't reach as far as the weapon
     // (command_table.maxrangetotarget): those of the flamethrower "can only be used 16m or closer" (a commando's guide, 2004).
-    const float reach = isRanged(weapon) ? cmdProperties->mMaxRangeToTarget : 0;
+    // A thrown lightsaber flies further than it can strike.
+    const float reach = isRanged(weapon) || isThrownSaber(cmdProperties, weapon) ? cmdProperties->mMaxRangeToTarget : 0;
     const float away = betweenBodies(attacker, defender);
-    if (!mRules.inRange(buildWeapon(weapon), away) || (reach > 0 && away > reach))
+    if ((!mRules.inRange(buildWeapon(weapon), away) && !isThrownSaber(cmdProperties, weapon)) || (reach > 0 && away > reach))
     {
         return fail(4, 0);
     }
@@ -595,6 +610,10 @@ std::string damageTypeName(const std::string& type)
     if (name == "electricity")
     {
         return "elemental_electrical";
+    }
+    if (name == "lightsaber")
+    {
+        return "restraint";			// what the client calls its protection
     }
     return name;
 }
@@ -678,6 +697,20 @@ std::string weaponSkill(Weapon* weapon)
 
 // The level of melee or ranged damage mitigation the creature has learned
 // ("melee_damage_mitigation_1" to 3), 0 for none.
+bool isThrownSaber(const ObjectControllerCmdProperties* command, Weapon* weapon)
+{
+    return command->mMaxRangeToTarget > 0 && weapon->getGroup() == WeaponGroup_Saber;
+}
+
+// "saber1hHit1" with a one-handed one, "saber2h..." and "saberPolearm..." with theirs.
+bool saberMoveFits(ObjectControllerCmdProperties* command, Weapon* weapon)
+{
+    const std::string move = lowerCase(command->mCommandStr.getAnsi());
+    const std::string skill = weaponSkill(weapon);
+    return (move.rfind("saber1h", 0) != 0 || skill == "onehandlightsaber") && (move.rfind("saber2h", 0) != 0 || skill == "twohandlightsaber")
+        && (move.rfind("saberpolearm", 0) != 0 || skill == "polearmlightsaber");
+}
+
 int mitigationLevel(CreatureObject* creature, const char* kind)
 {
     for (int level = 3; level > 0; --level)
@@ -860,7 +893,8 @@ CombatSide CombatManager::buildSide(CreatureObject* creature)
     {
         side.buffs[gSkillManager->getSkillModById(bonus.first).getAnsi()] = static_cast<float>(bonus.second);
     }
-    for (const char* food : { "dodge_attack_eff", "mitigate_damage_eff", "bleed_resist_eff", "fire_resist_eff" })
+    for (const char* food : { "dodge_attack_eff", "mitigate_damage_eff", "bleed_resist_eff", "fire_resist_eff",
+                              "force_armor", "force_run_loss", "combat_haste", "resistance_states" })
     {
         if (const int32 amount = creature->getBuffAmount(food))
         {
@@ -1158,6 +1192,11 @@ uint32 CombatManager::getDefaultAttackAnimation(Weapon* weapon, CreatureObject* 
     return BString(name).getCrc();
 }
 
+bool CombatManager::wearsArmor(PlayerObject* player)
+{
+    return !wornArmor(player).empty();
+}
+
 CombatManager::Defense CombatManager::defenseOf(const CombatOutcome& outcome)
 {
     if (!outcome.hit)
@@ -1257,6 +1296,10 @@ void CombatManager::tellArmor(CreatureObject* defender, const CombatOutcome& out
 
 void CombatManager::applyDamage(CreatureObject* defender, const CombatOutcome& outcome, uint64 playerId, uint32 xpType)
 {
+    if (PlayerObject* jedi = dynamic_cast<PlayerObject*>(defender))
+    {
+        gForceManager->wasHit(jedi, outcome.damage);
+    }
     // Synthsteak, Exo-Protein Wafers, Flameout: one attack less that they work against.
     if (defender->useBuffs("mitigate_damage_eff"))
     {
@@ -2140,6 +2183,7 @@ bool CombatManager::handleTumble(PlayerObject* player, uint64 targetId, uint32 p
 
 void CombatManager::playerMoved(PlayerObject* player)
 {
+    gForceManager->disturb(player);
     gSmugglerManager->moved(player);
     if (!player->states.checkState(CreatureState_Cover) || player->verifyAbility(BString("sneak").getCrc()))
     {
@@ -2435,7 +2479,8 @@ void CombatManager::_attackArea(CreatureObject* attacker, CreatureObject* defend
     // A cone ends where the weapon's range does (a flamethrower's is short).
     float farthest = reach;
     float weaponRange = 0;
-    if (shape == "cone" && mRules.maxRange(buildWeapon(weapon), weaponRange) && weaponRange < farthest)
+    if (shape == "cone" && !isThrownSaber(cmdProperties, weapon) && weapon->getGroup() != WeaponGroup_Saber
+            && mRules.maxRange(buildWeapon(weapon), weaponRange) && weaponRange < farthest)
     {
         farthest = weaponRange;
     }
@@ -2523,6 +2568,20 @@ uint8 CombatManager::_executeAttack(CreatureObject* attacker,CreatureObject* def
 
 	// The combat rules (data/script/combat/rules.cs) decide the outcome.
 	CombatAttack attack = _buildAttack(attacker, defender, cmdProperties, weapon);
+
+	// A lightsaber's special moves cost the Force, so often what the weapon says ("Force cost x special move"), and don't come in armor.
+	if (!secondary && attack.special && weapon->getGroup() == WeaponGroup_Saber)
+	{
+		PlayerObject* jedi = dynamic_cast<PlayerObject*>(attacker);
+		if (jedi && !gForceManager->payMove(jedi, static_cast<int32>(numberAttribute(weapon, "forcecost", 0) * cmdProperties->mForceCostMultiplier + 0.5f)))
+		{
+			if (delayMs)
+			{
+				*delayMs = 1000;
+			}
+			return kNotPaid;
+		}
+	}
 
 	// A special the attacker cannot pay for does not happen. Its other
 	// targets (an area or cone) were paid for with the first.

@@ -409,7 +409,7 @@ internal sealed class Project : Script
                 return;
             }
             await Db.Query($"UPDATE {Db.Table("village_prizes")} SET given = 1 WHERE character_id = {player.Id} AND phase = {row.Id(0)}");
-            await player.Receive(Force.Family, Things.SaberTool, [("counter_uses_remaining", row.Text(1))]);
+            await player.Receive(3, 16, [("counter_uses_remaining", row.Text(1))]);      // a lightsaber toolkit that makes so many amazingly well
         }
     }
 
