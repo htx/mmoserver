@@ -41,6 +41,7 @@ original game used. `tools/client/` reads them:
 | `tre.py list <client folder> [pattern]`, `tre.py extract <client folder> <pattern> <out folder>` | reads the client's `.tre` archives directly (the archive loaded last wins, by the `.cfg` search order); `--archives <list>` reads only the archives in a list file (in its order) or a client `.cfg` (by its searchTree priorities), e.g. `publish14_archives.txt`, the 50 archives of the Publish 14 client with Jump to Lightspeed; `extract` writes the matching files to a folder outside the repository, for the other tools |
 | `../reference/village_sql.py`, `village_talks.py`, `village_schematics_sql.py` | write migrations 367 and 368, the Village of Aurilia (`docs/VILLAGE.md`): people, things, conversations by the client's keys, quests with their journal rows, drafts. `village_sql.py --names` writes `data/script/jedi/names.cs` |
 | `../reference/trials_sql.py`, `trial_talks.py`, `force_sql.py`, `sabers_sql.py` | write migrations 369 (the padawan trials), 370 (the powers of the Force) and 371 (lightsabers, `docs/JEDI.md`), which names their players' guides; `--names` writes `trial_names.cs` and `crystal_names.cs` |
+| `../reference/nym_sql.py`, `nym_talks.py`, `nym_places.csv`; `warren_sql.py`, `warren_talks.py`, `warren_places.csv`; `rooms_sql.py` | write migrations 377 (Nym's theme park, `docs/NYM.md`) and 378 (the Warren, `docs/WARREN.md`); the last one, which others can use, puts creatures into the rooms of caves and bunkers. Lines, things, rooms and furniture are the client's; who stands where is reconstructed |
 | `../reference/knights_sql.py`, `councils_sql.py` | write migrations 375 (whom the trials of a knight are about, with the wiki's figures) and 376 (the councils; `--functions` their SQL functions, `--names` `council_names.cs`) |
 | `jtl_inventory.py <client folder> [--archives <list>]` | lists the Jump to Lightspeed content in the client as Markdown: space zones, ship and component templates, schematics, datatables with row counts and columns, strings (for `docs/JTL.md`) |
 
@@ -114,6 +115,8 @@ Marksman 140), Planets 321-376 (Tatooine 324), PvP 377-386, Weapons table
   September 2005, after the Combat Upgrade: only looked at. Each number's source stands beside it in `scout_settings`, `trap_types` and `camp_types`.
 - For the theme parks: a quest database of the time with players' dated comments, 2003 to January 2005 (`docs/FACTION_PARKS.md`). For who may wear faction armor
   (`docs/FACTIONS.md`): players' comments of November 2003 to June 2004 and the rules as quoted in March 2005, read only in a web search's excerpts.
+- For Nym's theme park and the Warren, all in the Jedi Archives: "Nym Missions guide" (16 December 2003), "GUIDE: Get Your Own Nyms Slugger" (7 January 2004), "Nym's Themepark Guide
+  Simplified" (2 September 2004), "Warren walk through" (posted 14 August 2004, with the answers below it), a badge guide (28 October 2004).
 - For loot: sightings of credits and things, on the swganh wiki and in players' posts and lists of 2003 to 2005, most of them
   kept in the Jedi Archives (`docs/LOOT.md` names them).
 - For bio-engineers (`docs/BIO_ENGINEER.md`): the official forums' bio-engineer guide of February and March 2005 (what each of the five samples counts for, what a point of experimentation

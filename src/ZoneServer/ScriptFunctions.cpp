@@ -253,6 +253,11 @@ uint64 createBuilding(const std::string& model, const glm::vec3& position, float
 uint64 createThing(const std::string& model, const std::string& nameFile, const std::string& name, uint64 parentId, const glm::vec3& position,
                    float facing, const std::string& menuText, uint16 holds, uint32 conversation, uint64 known)
 {
+    if(parentId && !gWorldManager->getObjectById(parentId))
+    {
+        LOG(ERR) << "Scripts: there is no " << parentId << " to put " << model << " in; wait until the building stands";
+        return 0;
+    }
     ScriptedThing* thing = new ScriptedThing();
     thing->setId(known && !gWorldManager->getObjectById(known) ? known : gWorldManager->getRandomNpId());
     thing->setModelString(model.c_str());
@@ -626,6 +631,10 @@ const Named kFunctions[] = {
     {"player_race", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player ? static_cast<int32>(player->getRaceId()) : -1;
+    }},
+    {"player_female", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && player->getGender();
     }},
     {"player_experience_points", [] (const Values& in, Answer& out) {
         PlayerObject* player = in.as<PlayerObject>(0);

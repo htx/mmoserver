@@ -17,7 +17,7 @@ things and the helpers, 257 to 265 the people, a planet each. `tools/reference/q
 | Corellia | 38 | 103 | Coronet, Tyrena, Kor Vella, Doaba Guerfel, Bela Vistal, Vreni Island, Agrilat Swamp |
 | Talus | 16 | 40 | Dearic, Nashal, the Imperial outpost |
 | Rori | 15 | 39 | Restuss, Narmle, the Rebel outpost |
-| Lok | - | - | the client has only Nym's file, and he has a theme park of his own |
+| Lok | - | - | the client has only Nym's file, and he has a theme park of his own (`docs/NYM.md`) |
 | Dantooine | 8 | 23 | the Imperial outpost, the mining outpost, two in the wilderness |
 | Dathomir | 18 | 50 | the prison, the two outposts, the two clans' strongholds |
 | Endor | 5 | 17 | the marauders' stronghold |

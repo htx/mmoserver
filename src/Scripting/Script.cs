@@ -150,6 +150,18 @@ public abstract class Script
     }
 
     /// <summary>
+    /// Goes on when the zone has put up this building of the world's, with so many rooms: after its start that takes a while, and
+    /// nothing can be put or spawned into a room that isn't there yet.
+    /// </summary>
+    protected async Task Stands(ulong building, int rooms)
+    {
+        while (Enumerable.Range(0, rooms + 1).Any(room => !new WorldObject(building + (ulong)room).Exists))
+        {
+            await Delay(TimeSpan.FromSeconds(2));
+        }
+    }
+
+    /// <summary>
     /// A new NPC, from the templates (non_persistent_npcs). It goes when the
     /// script stops. Null if the zone couldn't make it.
     /// </summary>

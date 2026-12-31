@@ -4,13 +4,17 @@ namespace Scripts.Quests;
 
 /// <summary>
 /// A room of a building that isn't open to everybody. <paramref name="Door"/>: where one stands in front of it, by the building's own measure, or in the world
-/// if one comes in from <paramref name="Outside"/>. <paramref name="Back"/>: where one is put who has got in all the same.
+/// if one comes in from <paramref name="Outside"/>. <paramref name="Back"/>: where one is put who has got in all the same. <paramref name="Beyond"/>: the rooms
+/// to which there is no other way.
 /// </summary>
-internal sealed record ClosedRoom(ulong Cell, ulong Building, Vector3 Door, bool Outside, Place Back, string Warning, Func<Player, bool> IsOpen);
+internal sealed record ClosedRoom(ulong Cell, ulong Building, Vector3 Door, bool Outside, Place Back, string Warning, Func<Player, bool> Opens, params ulong[] Beyond)
+{
+    /// <summary>Who is in there can always leave.</summary>
+    public bool IsOpen(Player player) => Opens(player) || (player.Parent is var room && (room == Cell || Beyond.Contains(room)));
+}
 
 /// <summary>
 /// Doors that let only some in. The client stops a player at them without a word, so somebody has to tell it which are open to him, and him why they aren't.
-/// Who was let in and may no more isn't thrown out: he can always leave.
 /// </summary>
 internal sealed class ClosedRooms(params ClosedRoom[] rooms) : Script
 {
@@ -73,7 +77,7 @@ internal sealed class ClosedRooms(params ClosedRoom[] rooms) : Script
 
     private void Entered(Player player, ulong cell, ulong building, ulong from)
     {
-        if (rooms.FirstOrDefault(r => r.Building == building && r.Cell == cell) is { } room && !room.IsOpen(player) && !rooms.Any(r => r.Cell == from))
+        if (rooms.FirstOrDefault(r => r.Building == building && r.Cell == cell) is { } room && !room.Opens(player) && !room.Beyond.Contains(from))
         {
             player.Move(room.Back.Cell, room.Back.Position);
             player.Tell(room.Warning);

@@ -1400,16 +1400,17 @@ INSERT IGNORE INTO creature_groups (id, creature_group_id, creature_id) VALUES
   (30257, 30222, 25236),
   (30258, 30222, 25215),
   (30259, 30222, 25216),
-  (30260, 30223, 25238),
-  (30261, 30224, 25239),
-  (30262, 30225, 25231),
-  (30263, 30225, 25232),
-  (30264, 30225, 25233),
-  (30265, 30225, 25234),
-  (30266, 30225, 25235),
-  (30267, 30226, 25234),
-  (30268, 30226, 25235),
-  (30269, 30227, 25237);
+  (30260, 30223, 25236),
+  (30261, 30224, 25238),
+  (30262, 30224, 25239),
+  (30263, 30225, 25231),
+  (30264, 30225, 25232),
+  (30265, 30225, 25233),
+  (30266, 30225, 25234),
+  (30267, 30225, 25235),
+  (30268, 30226, 25234),
+  (30269, 30226, 25235),
+  (30270, 30227, 25237);
 
 INSERT IGNORE INTO lair_templates (id, lair_object_string, stf_name, stf_file, stf_detail_name, stf_detail_file) VALUES
   (30201, 'object/tangible/lair/base/shared_objective_banner_generic_1.iff', 'global_outlaw_neutral_none', 'lair_n', '', ''),
@@ -2321,7 +2322,7 @@ INSERT IGNORE INTO lair_attributes (id, lair_id, attribute_id, value, `order`)
     UNION ALL SELECT 205766, 30259, 'creature_strength', '1000'
     UNION ALL SELECT 205767, 30259, 'creature_constitution', '1000'
     UNION ALL SELECT 205768, 30260, 'lair_cell', '5126282'
-    UNION ALL SELECT 205769, 30260, 'lair_slot_positions', '47.0,-12.0,57.5;49.3,-12.0,58.2'
+    UNION ALL SELECT 205769, 30260, 'lair_slot_positions', '47.0,-12.0,57.5;54.0,-12.0,58.2'
     UNION ALL SELECT 205770, 30260, 'lair_creatures_max_spawn_distance', '0'
     UNION ALL SELECT 205771, 30260, 'lair_fix_position', '1'
     UNION ALL SELECT 205772, 30260, 'lair_invisible', '1'

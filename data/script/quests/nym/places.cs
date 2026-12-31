@@ -10,7 +10,7 @@ internal sealed class Containers : Script
 {
     private const string Open = "@ui_radial:item_open", Texts = "@theme_park_nym/messages:";
     private const int Family = 9;
-    private const ulong DroidsRoom = PiratesCave.DroidsRoom, FiltersRoom = 5645595, ComputersRoom = 5126277, CratesRoom = 5126291;
+    private const ulong DroidsRoom = PiratesCave.DroidsRoom, Mine = 5645584, FiltersRoom = Mine + 11, Laboratory = 5126270, ComputersRoom = Laboratory + 7, CratesRoom = Laboratory + 21;
     private const float Reach = 8;
 
     // He whose hands are in it; and the one who watches the crate.
@@ -19,14 +19,13 @@ internal sealed class Containers : Script
 
     protected override async Task Run()
     {
+        await Stands(PiratesCave.Building, 29);
+        await Stands(Mine, 11);
+        await Stands(Laboratory, 22);
         Container("astromech", "loot/shared_astromech_container", new Place(DroidsRoom, new Vector3(-65, -65.9f, -176)) { Facing = .4f }, Things.MemoryChip, "cant_get_module", "acquired_memory");
         Container("gas_filter", "loot/shared_gas_filter_container", new Place(FiltersRoom, new Vector3(-86.5f, -99.4f, -89)), Things.FilteredGas, "cant_get_filter", "acquired_gas", "inventory_full_gas");
         Container("computer", "loot/shared_computer_container", new Place(ComputersRoom, new Vector3(-59.2f, -20, 46.6f)) { Facing = MathF.PI / 2 }, Things.HardDrive, "", "acquired_hard_drive", "inventory_full_hd");
         Container("placable_loot_crate", "loot/shared_placable_loot_crate", new Place(CratesRoom, new Vector3(-6.4f, -20, 77.6f)), Things.GrenadeCasing, "", "acquired_imggcu", "inventory_fiull_imggcu");
-        while (!new WorldObject(CratesRoom).Exists)
-        {
-            await Delay(TimeSpan.FromSeconds(2));
-        }
         while (true)
         {
             mWatchman = await Spawn(People.Watchman, new Place(CratesRoom, new Vector3(1.5f, -20, 74)) { Facing = -MathF.PI / 2 });
@@ -110,14 +109,11 @@ internal sealed class PiratesCave : Script, IConversation
     protected override async Task Run()
     {
         Converse(Talks.Faulk, this);
-        ClosedRoom Closed(ulong room) => new(room, Building, mDoor, false, new Place(FaulksRoom, mBefore), "@theme_park_nym/messages:hack_computer", p => mOpen.Contains(p.Id));
-        Start(mRooms = new ClosedRooms(Closed(DroidsRoom), Closed(LastRoom)));
+        Start(mRooms = new ClosedRooms(new ClosedRoom(DroidsRoom, Building, mDoor, false, new Place(FaulksRoom, mBefore), "@theme_park_nym/messages:hack_computer",
+            p => mOpen.Contains(p.Id), LastRoom)));
         On("building_left", e => Forget(e.Source), Building);
         On("player_left_zone", e => Forget(e.Subject));
-        while (!new WorldObject(FaulksRoom).Exists)
-        {
-            await Delay(TimeSpan.FromSeconds(2));
-        }
+        await Stands(Building, 29);
         WorldObject terminal = Put("object/tangible/terminal/shared_terminal_nym_cave.iff", ("terminal_name", "door_security_terminal"), new Place(FaulksRoom, mTerminal), "@ui_radial:item_use");
         OnUse(terminal, player =>
         {

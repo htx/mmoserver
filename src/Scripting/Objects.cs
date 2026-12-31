@@ -202,6 +202,8 @@ public sealed class Player(ulong id) : Creature(id)
 
     public Ships Ships => new(this);
 
+    public bool IsFemale => Zone.Call("player_female", Id).Yes;
+
     public Species Species => (Species)Zone.Call("player_race", Id).Int;
 
     /// <summary>Experience of a type ("combat_general"), as far as the player's limit for it allows.</summary>

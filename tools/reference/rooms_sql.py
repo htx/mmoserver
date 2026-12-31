@@ -72,16 +72,15 @@ def lairs(rows, npc, kinds, region, first, first_attribute, seconds=300):
     print("SET FOREIGN_KEY_CHECKS = @park_checks;\n")
 
 
-def item_types(items, first, category=8205):
-    """key: (template, name, its text file without _n and _d, whether it can be given away, {attribute: value}); all of family 9."""
+def item_types(items, first, category=8205, described="warren_item_d"):
+    """key: (template, name, its text file, the description's name in that file's _d, and if wanted {attribute: value}); all of family 9. They can be given away."""
     ids = {key: first + n for n, key in enumerate(items)}
+    # a file without descriptions: `described` has them
+    details = {k: file[:-2] + "_d" if file.endswith("_n") else described for k, (_, _, file, *_) in items.items()}
     insert("item_types", "id, object_string, stf_name, stf_file, stf_detail_name, stf_detail_file, bazaar_category, equipSlots, equipRestrictions, complete, b_isSitable, container",
-           [(ids[k], q(f"object/{path}.iff"), q(name), q(file + "_n"), q(name), q(file + "_d"), category, "'0'", 0, "'No'", 0, 0) for k, (path, name, file, *_) in items.items()], "things")
-    values = []
-    for k, (_, name, file, trade, more) in items.items():
-        values += [(ids[k], "volume", 1), (ids[k], "original_name", f"@{file}_n:{name}")] + ([] if trade else [(ids[k], "no_trade", 1)]) + [(ids[k], a, v) for a, v in more.items()]
-    attributes("item_family_attribute_defaults", "item_type_id", values, "family_id, attribute_value, attribute_value_max, attribute_order, attribute_type",
-               "9, v.value, '', IF(a.name = 'volume', 3, 5), 0")
+           [(ids[k], q(f"object/{path}.iff"), q(name), q(file), q(detail), q(details[k]), category, "'0'", 0, "'No'", 0, 0) for k, (path, name, file, detail, *_) in items.items()], "things")
+    attributes("item_family_attribute_defaults", "item_type_id", [(ids[k], a, v) for k, (_, name, file, _, *more) in items.items() for a, v in (("volume", 1), ("original_name", f"@{file}:{name}"), *(more[0].items() if more else ()))],
+               "family_id, attribute_value, attribute_value_max, attribute_order, attribute_type", "9, v.value, '', IF(a.name = 'volume', 3, 5), 0")
     return ids
 
 

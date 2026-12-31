@@ -4460,6 +4460,31 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 316. The way to the Village asks for four content badges — new
+
+Migration 379: with Nym's badge and the Warren's two everybody can earn five (`docs/VILLAGE.md`), so `badges_content` is 4 instead of 2, unless somebody has set another number. Who had all that was asked for before keeps it: the
+migration makes the old man come to him. `/checkForceStatus` counts to 15 now instead of 13, so its text can be one lower than before for somebody who is on the way.
+
+### 315. The Warren on Dantooine — new, to test in play
+
+`docs/WARREN.md`. Migration 378. 87 rooms, six lifts, terminals, codes, the reactor, some 200 inhabitants who fight each other, two badges.
+
+- **Everybody finds his own** keys, letter, rods and disks: in the original each was there once, and players waited for it.
+- Its evidence is in the inventory, not in the datapad.
+- **Found on the way:** a script that puts something into a room before the zone has put up the building stopped the zone. It gets nothing now, and a line in the log; `Stands` waits for the building.
+
+Tested: unit tests (codes, how long something is open), the database test (`caves_test.py`), scripted players through every door, lift, terminal and talk. Not tested: a group fighting its way through without help, whether Teraud is as hard as
+he should be.
+
+### 314. Nym's theme park on Lok — new, to test in play
+
+`docs/NYM.md`. Migration 377. Jinkins, Kole and Nym have work; the pirates' cave, the mine and the research facility have their inhabitants.
+
+- In the original one could give Nym his two things without having spoken to anybody else; here Jinkins and Kole come first, as they say.
+- The names of the waypoints, and where the informant is, aren't known from the client.
+
+Tested: unit test (the cards), the database test, scripted players from the first word to the carbine, through the cave's door with right and wrong answers, all containers. Not tested: the fights in play.
+
 ### 313. The councils of the Jedi and their ranks — new, to test in play
 
 `docs/JEDI.md`, "The ranks". Migration 376: `council_*`, 23 settings. All that has a term is done by the zone of Yavin IV; **without that zone nothing goes on**, but nothing is lost either.

@@ -1,0 +1,107 @@
+place,room,cell,who,spots
+warren,r6,8575677,loyalist loyalist loyalist,-27.9 -20.0 -28.5;-25.6 -20.0 -27.8;-27.4 -20.0 -26.2
+warren,r6,8575677,trooper trooper,3.1 -20.0 -18.5;5.4 -20.0 -17.8
+warren,r6,8575677,huurton huurton huurton,-28.9 -20.0 -8.5;-26.6 -20.0 -7.8;-28.4 -20.0 -6.2
+warren,r6,8575677,worker worker,-13.9 -20.0 -20.5;-11.6 -20.0 -19.8
+warren,r6,8575677,worker worker,11.1 -20.0 -5.5;13.4 -20.0 -4.8
+warren,r7,8575678,loyalist loyalist,-5.0 -20.0 -39.5;-2.7 -20.0 -38.8
+warren,r7,8575678,worker,-28.0 -20.0 -39.5
+warren,r9,8575680,droid droid,-11.9 -20.0 -66.2;-9.6 -20.0 -65.5
+warren,r11,8575682,worker worker,-40.7 -20.0 -63.5;-38.4 -20.0 -62.8
+warren,r12,8575683,loyalist,-41.0 -20.0 -78.5
+warren,r12,8575683,huurton huurton,-28.0 -20.0 -81.5;-29.8 -20.0 -79.9
+warren,r13,8575684,huurton huurton huurton huurton,-59.9 -18.0 -80.2;-57.6 -18.0 -79.5;-59.4 -18.0 -77.9;-61.7 -18.0 -78.6
+warren,r13,8575684,huurton huurton huurton huurton,-81.9 -18.0 -115.2;-79.6 -18.0 -114.5;-81.4 -18.0 -112.9;-83.7 -18.0 -113.6
+warren,r13,8575684,huurton huurton huurton huurton,-78.9 -18.0 -91.2;-76.6 -18.0 -90.5;-78.4 -18.0 -88.9;-80.7 -18.0 -89.6
+warren,r13,8575684,worker worker worker worker,-77.9 -18.0 -103.2;-75.6 -18.0 -102.5;-77.4 -18.0 -100.9;-79.7 -18.0 -101.6
+warren,r13,8575684,worker worker worker worker,-67.9 -18.0 -86.2;-65.6 -18.0 -85.5;-67.4 -18.0 -83.9;-69.7 -18.0 -84.6
+warren,r16,8575687,huurton,-23.8 -28.0 -80.3
+warren,r17,8575688,trooper trooper,-13.0 -28.0 -80.3;-12.5 -28.0 -78.0
+warren,r18,8575689,droid droid,-33.0 -28.0 -52.5;-30.7 -28.0 -51.8
+warren,r18,8575689,droid droid,-32.0 -28.0 -33.5;-29.7 -28.0 -32.8
+warren,r18,8575689,scientist,-14.0 -28.0 -44.5
+warren,r19,8575690,loyalist,-43.8 -28.0 -50.3
+warren,r20,8575691,loyalist loyalist,-44.9 -28.0 -39.5;-42.6 -28.0 -38.8
+warren,r21,8575692,droid,2.1 -28.0 -64.5
+warren,r25,8575696,scientist scientist,16.1 -20.0 -103.2;18.4 -20.0 -102.5
+warren,r25,8575696,loyalist,20.1 -20.0 -84.2
+warren,r26,8575697,trooper trooper,-31.9 -28.0 -98.5;-29.6 -28.0 -97.8
+warren,r27,8575698,hound hound hound,-49.0 -28.0 -114.4;-46.7 -28.0 -113.7;-48.5 -28.0 -112.1
+warren,r27,8575698,cat cat,-48.0 -28.0 -196.4;-45.7 -28.0 -195.7
+warren,r27,8575698,lizard lizard,-48.0 -28.0 -177.4;-45.7 -28.0 -176.7
+warren,r27,8575698,panther panther,-48.0 -28.0 -158.4;-45.7 -28.0 -157.7
+warren,r27,8575698,thune thune thune,-48.0 -28.0 -139.4;-45.7 -28.0 -138.7;-47.5 -28.0 -137.1
+warren,r27,8575698,bol bol,-33.0 -28.0 -125.4;-30.7 -28.0 -124.7
+warren,r27,8575698,hound hound,-30.0 -28.0 -186.4;-27.7 -28.0 -185.7
+warren,r28,8575699,trooper trooper,-65.9 -28.0 -116.5;-63.6 -28.0 -115.8
+warren,r28,8575699,cat,-58.9 -28.0 -109.5
+warren,r29,8575700,worker worker,-67.0 -28.0 -96.5;-64.7 -28.0 -95.8
+warren,r30,8575701,hound,-77.8 -28.0 -92.3
+warren,r31,8575702,cyborg cyborg,-81.7 -20.0 -53.5;-79.4 -20.0 -52.8
+warren,r31,8575702,scientist scientist,-80.7 -20.0 -15.5;-78.4 -20.0 -14.8
+warren,r31,8575702,lizard,-87.7 -20.0 -38.5
+warren,r32,8575703,trooper trooper,-81.9 -20.0 -3.5;-79.6 -20.0 -2.8
+warren,r33,8575704,trooper,-67.0 -24.0 26.5
+warren,r34,8575705,loyalist loyalist,-70.7 -28.0 -4.2;-68.4 -28.0 -3.5
+warren,r37,8575708,trooper trooper trooper,-66.7 -52.0 -114.5;-64.4 -52.0 -113.8;-66.2 -52.0 -112.2
+warren,r37,8575708,cyborg cyborg cyborg,-65.7 -52.0 -93.5;-63.4 -52.0 -92.8;-65.2 -52.0 -91.2
+warren,r38,8575709,scientist scientist,-83.9 -52.0 -68.5;-81.6 -52.0 -67.8
+warren,r38,8575709,cycat,-64.9 -52.0 -60.5
+warren,r39,8575710,loyalist,-82.0 -52.0 -47.5
+warren,r40,8575711,loyalist,-91.9 -52.0 -46.4
+warren,r41,8575712,officer officer,-49.0 -52.0 -98.4;-46.7 -52.0 -97.7
+warren,r41,8575712,officer,-29.0 -52.0 -94.4
+warren,r42,8575713,loyalist loyalist,-12.0 -52.0 -109.5;-9.7 -52.0 -108.8
+warren,r43,8575714,crazed crazed,34.0 -54.0 -105.2;36.3 -54.0 -104.5
+warren,r43,8575714,crazed crazed,35.0 -54.0 -128.2;37.3 -54.0 -127.5
+warren,r44,8575715,crazed crazed,57.0 -54.0 -123.4;59.3 -54.0 -122.7
+warren,r45,8575716,loyalist loyalist,-23.7 -54.0 -152.4;-21.4 -54.0 -151.7
+warren,r45,8575716,officer,-20.7 -54.0 -130.4
+warren,r48,8575719,cyborg cyborg,-70.0 -52.0 -21.5;-67.7 -52.0 -20.8
+warren,r49,8575720,loyalist,-50.0 -52.0 -7.3
+warren,r50,8575721,droid droid,-15.0 -60.0 -7.4;-12.7 -60.0 -6.7
+warren,r50,8575721,droid,-14.0 -60.0 11.6
+warren,r52,8575723,loyalist loyalist,-57.9 -68.0 6.5;-55.6 -68.0 7.2
+warren,r55,8575726,worker worker,-55.0 -52.0 15.5;-52.7 -52.0 16.2
+warren,r56,8575727,cyborg cyborg,-103.9 -52.0 13.6;-101.6 -52.0 14.3
+warren,r56,8575727,scientist scientist,-87.9 -52.0 -1.4;-85.6 -52.0 -0.7
+warren,r56,8575727,droideka,-65.9 -52.0 13.6
+warren,r57,8575728,cyhound,-49.8 -52.0 32.5
+warren,r58,8575729,cybol,-70.0 -52.0 66.5
+warren,r58,8575729,cyhuurton cyhuurton,-56.0 -52.0 45.5;-53.7 -52.0 46.2
+warren,r58,8575729,cyhound cyhound,-52.0 -52.0 64.5;-49.7 -52.0 65.2
+warren,r59,8575730,scientist scientist,-79.9 -52.0 65.8;-77.6 -52.0 66.5
+warren,r60,8575731,loyalist loyalist,-15.0 -60.0 31.8;-12.7 -60.0 32.5
+warren,r60,8575731,cyborg,5.0 -60.0 28.8
+warren,r62,8575733,trooper,24.0 -60.0 20.5
+warren,r63,8575734,droid droid,20.1 -60.0 1.5;22.4 -60.0 2.2
+warren,r65,8575736,trooper trooper,71.0 -68.0 19.8;73.3 -68.0 20.5
+warren,r66,8575737,scientist scientist,73.3 -68.0 37.5;75.6 -68.0 38.2
+warren,r66,8575737,loyalist,93.3 -68.0 34.5
+warren,r67,8575738,cyborg cyborg,75.2 -68.0 53.5;77.5 -68.0 54.2
+warren,r67,8575738,cyborg cyborg,74.2 -68.0 75.5;76.5 -68.0 76.2
+warren,r69,8575740,trooper trooper trooper,-47.9 -52.0 -82.5;-45.6 -52.0 -81.8;-47.4 -52.0 -80.2
+warren,r69,8575740,trooper trooper trooper,-47.9 -52.0 -61.5;-45.6 -52.0 -60.8;-47.4 -52.0 -59.2
+warren,r69,8575740,officer trooper,-47.9 -52.0 -40.5;-45.6 -52.0 -39.8
+warren,r69,8575740,loyalist loyalist loyalist,-31.9 -52.0 -27.5;-29.6 -52.0 -26.8;-31.4 -52.0 -25.2
+warren,r69,8575740,loyalist loyalist loyalist,-29.9 -52.0 -72.5;-27.6 -52.0 -71.8;-29.4 -52.0 -70.2
+warren,r69,8575740,cyborg cyborg,-29.9 -52.0 -51.5;-27.6 -52.0 -50.8
+warren,r69,8575740,commander,-14.9 -52.0 -37.5
+warren,r70,8575741,loyalist loyalist,1.0 -84.0 31.6;3.3 -84.0 32.3
+warren,r71,8575742,scientist,-15.7 -84.0 29.6
+warren,r74,8575745,walker,-13.9 -84.0 -70.5
+warren,r74,8575745,droid droid,-13.9 -84.0 -52.5;-11.6 -84.0 -51.8
+warren,r78,8575749,loyalist loyalist loyalist,75.0 -60.0 -64.5;77.3 -60.0 -63.8;75.5 -60.0 -62.2
+warren,r78,8575749,droid droid,94.0 -60.0 -56.5;96.3 -60.0 -55.8
+warren,r78,8575749,boss,76.0 -60.0 -48.5
+warren,r80,8575751,cyborg cyborg,76.1 -84.0 -91.2;78.4 -84.0 -90.5
+warren,r80,8575751,cylizard cylizard,92.1 -84.0 -107.2;94.4 -84.0 -106.5
+warren,r81,8575752,commander,92.1 -84.0 -56.5
+warren,r82,8575753,cycat cycat,107.0 -60.0 -77.4;109.3 -60.0 -76.7
+warren,r83,8575754,scientist scientist,107.0 -60.0 -33.4;109.3 -60.0 -32.7
+warren,r84,8575755,commander loyalist loyalist,60.1 -52.0 8.5;62.4 -52.0 9.2;60.6 -52.0 10.8
+warren,r84,8575755,spider,75.1 -52.0 -6.5
+warren,r84,8575755,droideka,75.1 -52.0 25.5
+warren,r85,8575756,loyalist,110.0 -52.0 10.5
+warren,r87,8575758,cyborg cyborg,109.1 -52.0 46.5;111.4 -52.0 47.2
+warren,outside,0,cyhuurton cyhuurton cyhound,-660 1 -3750;-658 1 -3750;-656 1 -3750

@@ -40,7 +40,7 @@ Nobody's standing matters: players did it with -5000 with Nym. Killing the merce
 |---|---|---|
 | Pirates' cave | Sulfur Lake Pirates, armsmen, cutthroats, a lieutenant here and there; three veermok ("bridge trolls"); three prisoners at the end of the wrong way | 990-1,300; lieutenants to 2,200; veermok to 5,000 |
 | Mine | enraged miners; four droidekas | 680-830; 3,500-4,300 |
-| Laboratory | mercenaries of all ranks; a droideka right behind the door, three weaker ones; scientists, who do nothing; beasts in two cells; one who watches the crate and shoots at whoever opens it | the server's mercenaries; 9,500-10,500; 110-140 |
+| Laboratory | mercenaries of all ranks; a droideka right behind the door, three weaker ones; scientists, who do nothing; beasts in the room with the tanks; one who watches the crate and shoots at whoever opens it | the server's mercenaries; 9,500-10,500; 110-140 |
 
 They come five to ten minutes after the zone's start, and again five minutes after their death.
 
@@ -51,7 +51,7 @@ They come five to ten minutes after the zone's start, and again five minutes aft
 - Which answer follows on what: the client has the lines without their order.
 - **Ours:** the order is asked for. In the original one could give Nym his two things without having spoken to the others, and get everything; his own lines say that Jinkins and Kole have to vouch first. The reward is once: the
   second carbine of the guides came from a mistake with the containers.
-- Ours: that the door opens for the group; the beasts in the cells ("other, illegal experiments"); Cedric Foxx's place and looks (a player of 2003 names him and doesn't remember where he was; the third waypoint led to the cantina).
+- Ours: that the door opens for the group; the beasts ("other, illegal experiments"); Cedric Foxx's place and looks (a player of 2003 names him and doesn't remember where he was; the third waypoint led to the cantina).
 
 ## Not here
 

@@ -28,10 +28,7 @@ internal sealed class Cantina : Script, IConversation
             mBets.Remove(e.Subject);
             mKnowsChoster.Remove(e.Subject);
         });
-        while (!new WorldObject(Building).Exists)
-        {
-            await Delay(TimeSpan.FromSeconds(2));                       // the zone is still building its towns
-        }
+        await Stands(Building, 15);
         await Spawn(People.Foxx, new Place(FoxxsRoom, mFoxxsPlace) { Calm = true, Name = NymsPark.Informant, Facing = MathF.PI });
     }
 

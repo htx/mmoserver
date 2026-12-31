@@ -46,8 +46,8 @@ heal, trade) are in place. The gaps are in three areas:
 | Weather | Code | `Weather.cpp` |
 | Creature spawns and lairs | Partial | Around Bestine only; levels, HAM and resources from the Prima tables (migration 011) |
 | Creature AI: roam, aggro, assist, leash | Tested | Behaviour in C++; to move to `ai/` scripts (phase 3) |
-| Dungeons (Corellian corvette, Death Watch bunker, Geonosian lab) | Missing | |
-| Theme parks (Jabba's palace, Imperial and Rebel) and quest chains | Missing | 740 quest names in `quests.sql`; `QuestGiver.cpp` is a base only |
+| Dungeons (the Warren; Corellian corvette, Death Watch bunker, Geonosian lab) | Partial | The Warren (`docs/WARREN.md`, Dec 2026); the others are missing |
+| Theme parks (Jabba's palace, Imperial and Rebel, Nym) and quest chains | Tested by scripted players | `docs/JABBA.md`, `docs/FACTION_PARKS.md`, `docs/NYM.md`, `docs/GIVERS.md`, `docs/HERO_OF_TATOOINE.md` (Dec 2026) |
 | Points of interest and NPC camps | Missing | |
 | Static NPC conversations | Partial | Tutorial conversations work; trainers and others not checked |
 

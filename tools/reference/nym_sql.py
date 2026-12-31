@@ -82,8 +82,8 @@ KINDS = {"pirate": "Pirate1 Pirate2", "armsman": "Armsman", "cutthroat": "Cutthr
          "gurk": "Gurk", "kusak": "Kusak"}
 
 QUESTS = "tangible/loot/quest/shared_nym_"
-ITEMS = {"MemoryChip": (QUESTS + "droid_memory_chip", "nym_memory_chip", "item", True, {}), "FilteredGas": (QUESTS + "filtered_gas", "nym_filtered_gas", "item", True, {}),
-         "HardDrive": (QUESTS + "hard_drive", "nym_hard_drive", "item", True, {}), "GrenadeCasing": (QUESTS + "imggc", "nym_imggc", "item", True, {})}
+ITEMS = {"MemoryChip": (QUESTS + "droid_memory_chip", "nym_memory_chip", "item_n", "nym_memory_chip"), "FilteredGas": (QUESTS + "filtered_gas", "nym_filtered_gas", "item_n", "nym_filtered_gas"),
+         "HardDrive": (QUESTS + "hard_drive", "nym_hard_drive", "item_n", "nym_hard_drive"), "GrenadeCasing": (QUESTS + "imggc", "nym_imggc", "item_n", "nym_imggc")}
 ITEM = {key: FIRST_ITEM + n for n, key in enumerate(ITEMS)}
 
 # They are in the world already (persistent_npcs) and have had nothing to say.

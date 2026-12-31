@@ -57,8 +57,8 @@ laboratory,r7,5126277,probe,-54.7 -20.0 65.5
 laboratory,r8,5126278,mercenary mercenary,-74.7 -20.0 11.8;-72.4 -20.0 12.5
 laboratory,r9,5126279,commander scientist,-74.7 -20.0 79.5;-72.4 -20.0 80.2
 laboratory,r10,5126280,mercenary guard,34.2 -12.0 46.5;36.5 -12.0 47.2
-laboratory,r11,5126281,gurk,47.0 -12.0 81.5
-laboratory,r12,5126282,kusak kusak,47.0 -12.0 57.5;49.3 -12.0 58.2
+laboratory,r11,5126281,commander,47.0 -12.0 81.5
+laboratory,r12,5126282,gurk kusak,47.0 -12.0 57.5;54.0 -12.0 58.2
 laboratory,r13,5126283,mercenary guard mercenary,15.3 -20.0 121.5;17.6 -20.0 122.2;15.8 -20.0 123.8
 laboratory,r13,5126283,scientist scientist,17.3 -20.0 142.5;19.6 -20.0 143.2
 laboratory,r13,5126283,probe,33.3 -20.0 131.5

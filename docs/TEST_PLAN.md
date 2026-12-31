@@ -111,6 +111,10 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T70 | The enclave [312] | As a knight go to the waypoint on Yavin IV; try it with a pet, and with somebody who is no knight | In through the door; pets go into the datapad; others are kept out; the rooms of higher tiers are locked |
 | T71 | A vote [313] | With the experience for the next rank **Petition** at the voting terminal; others of the tier **Record Vote** a day later; **Accept Promotion** (times: `JEDI.md`, "For tests") | Mails for each; the rank with its skill, title and robe, its costs gone |
 | T72 | No confidence, the arena [313] | Light: call for a vote against somebody of the next rank. Dark: when all its places are taken challenge the next rank; one of them accepts within the hour | Two thirds demote him; both are in the arena, and the winner has the place |
+| T73 | Nym's theme park [314] | Lok: ask Jinkins, Kole and Nym for work, one after the other; Choster, Sergeant Moore and Cedric Foxx in the cantina know more (`NYM.md`) | The droid's chip after Faulk's three questions, the filter at the bottom of the mine, the hard drive and the casing in the laboratory; the carbine and the badge |
+| T74 | The Warren: letter and widow [315] | Dantooine: find the escapee within 250 m of the door (-552 -3833); barracks, turret, control room, down, the debris, Mirla (`WARREN.md`) | The door lets one in once for each key; the turret kills until the code is spoken; the lift goes with all four locks; the badge |
+| T75 | The Warren: the proof [315] | The password at the cell; two rods, two switches, the core; Teraud; the four disks to Captain Heff in Theed's palace | The way to Teraud opens when the core is shut down; the badge and 200 standing |
+| T76 | The Warren with two groups [315] | One group opens, another one comes ten minutes later | What is open is open for both, everybody finds a letter, keys and disks of his own; nobody is locked in when it shuts |
 
 ## Confirmed
 

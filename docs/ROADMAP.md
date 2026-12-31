@@ -136,8 +136,10 @@ and friends (#21).
    there, its puzzle, its scene in a house and its explosives are there for others.
    **The parks of the two sides**, the Rebels' hideout with 48 jobs on four planets and the Emperor's Retreat with 38, came with
    it in Dec 2026 (`docs/FACTION_PARKS.md`), as rows for the same script. **The named quest givers**,
-   159 of them with 463 jobs on nine planets, followed the same month (`docs/GIVERS.md`). Next: the
-   Krayt dragon's skull and the other longer stories, the heralds.
+   159 of them with 463 jobs on nine planets, followed the same month (`docs/GIVERS.md`). **Nym's theme park** on Lok (`docs/NYM.md`)
+   and **the Warren** on Dantooine (`docs/WARREN.md`), the first dungeon with doors, codes and lifts that all who are in it share, came at the
+   end of the year. Next: the Geonosian laboratory, the Death Watch bunker, the Corellian Corvette; the Krayt dragon's skull and the
+   other longer stories.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi
