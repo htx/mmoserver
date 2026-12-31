@@ -1798,6 +1798,12 @@ void ChatManager::_processInviteAvatarToRoom(Message* message,DispatchClient* cl
         mDatabase->executePreparedAsync(NULL, NULL, std::string("CALL ") + mDatabase->galaxy() + ".sp_ChatRoomUserInvite(" + std::to_string(channel->getId()) + ", ?)", {playerName.getAnsi()}, true);
         
         gChatMessageLib->sendChatOnInviteToRoom(client, mGalaxyName, realSenderName, realPlayerName, channel, requestId);
+        // Whoever is there and doesn't ignore him is told; the others find the room open to them later.
+        Player* invited = getPlayerByName(playerName);
+        if (invited && invited->getClient() && !invited->checkIgnore(sender.getCrc()))
+        {
+            gChatMessageLib->sendChatOnReceiveRoomInvite(invited->getClient(), mGalaxyName, realSenderName, channel);
+        }
         gChatMessageLib->sendChatQueryRoomResults(client, channel, 0);
     }
 #ifdef DISP_REAL_FIRST_NAME
@@ -2054,6 +2060,22 @@ void ChatManager::_processRemoveAvatarFromRoom(Message* message,DispatchClient* 
             gGuildManager->leaveRoom(leaver);
         }
         return;
+    }
+    // Oneself, or somebody else by the room's owner or a moderator; nobody puts the owner out.
+    Player* asking = getPlayerByAccId(client->getAccountId());
+    if (asking == NULL)
+    {
+        return;
+    }
+    if (avatar != NULL && avatar->getPlayer() != asking)
+    {
+        BString by = BString(asking->getName().getAnsi());
+        by.toLower();
+        if (channel->isOwner(playerName) || (!channel->isOwner(by) && !channel->isModerator(by)))
+        {
+            LOG(WARNING) << "Player " << asking->getCharId() << " may not put anybody out of chat room " << channel->getId();
+            return;
+        }
     }
     if (avatar == NULL)
     {

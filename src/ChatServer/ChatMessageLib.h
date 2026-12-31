@@ -151,6 +151,8 @@ public:
     void sendChatOnSendRoomMessage(DispatchClient* client, uint32 errorcode, uint32 requestId) const;
     void sendChatOnRemoveModeratorFromRoom(DispatchClient* client, BString galaxy, BString sender, BString target, Channel* channel, uint32 requestId) const;
     void sendChatOnAddModeratorToRoom(DispatchClient* client, BString galaxy, BString sender, BString target, Channel* channel, uint32 requestId) const;
+    // For whoever is invited: by whom and where.
+    void sendChatOnReceiveRoomInvite(DispatchClient* client, BString galaxy, BString sender, Channel* channel) const;
     void sendChatOnInviteToRoom(DispatchClient* client, BString galaxy, BString sender, BString target, Channel* channel, uint32 requestId) const;
     void sendChatOnBanAvatarFromRoom(DispatchClient* client, BString galaxy, BString sender, BString target, Channel* channel, uint32 requestId) const;
     void sendChatOnUnBanAvatarFromRoom(DispatchClient* client, BString galaxy, BString sender, BString target, Channel* channel, uint32 requestId) const;

@@ -700,6 +700,22 @@ void ChatMessageLib::sendChatOnLeaveRoom(DispatchClient* client, ChatAvatarId* a
 
 //======================================================================================================================
 
+void ChatMessageLib::sendChatOnReceiveRoomInvite(DispatchClient* client, BString galaxy, BString sender, Channel* channel) const
+{
+    gMessageFactory->StartMessage();
+    gMessageFactory->addUint32(opChatOnReceiveRoomInvite);
+
+    gMessageFactory->addString(SWG);
+    gMessageFactory->addString(galaxy);
+    gMessageFactory->addString(sender);
+    gMessageFactory->addString(channel->getFullPath());
+    Message* message = gMessageFactory->EndMessage();
+
+    client->SendChannelA(message, client->getAccountId(), CR_Client, 3);
+}
+
+//======================================================================================================================
+
 void ChatMessageLib::sendChatOnInviteToRoom(DispatchClient* client, BString galaxy, BString sender, BString target, Channel* channel, uint32 requestId) const
 {
     // We should not send this info to everyone in the channel, escpecially since we can invite non-online players
