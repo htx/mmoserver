@@ -385,18 +385,20 @@ public sealed class Rules : CombatRules
     // Berserk: to hit, speed and damage up, defence down (p. 46 of the 2004
     // guide; states, p. 84). Its strength is the level's own plus the brawler's
     // berserk skill mod (Master Brawler +20); duration in seconds. The guide
-    // gives no numbers: all reconstructed.
+    // gives no numbers: all reconstructed but the damage.
     private static readonly Dictionary<string, (double Strength, double Duration)> Berserk = new()
     {
         ["berserk1"] = (10, 20),
         ["berserk2"] = (20, 30)
     };
     // Per point of strength: to-hit gained, to-hit attackers gain against the
-    // berserker, damage added (fraction) and attack time taken off (fraction).
+    // berserker, and attack time taken off (fraction).
     private const double BerserkToHit = 1;
     private const double BerserkDefensePenalty = 1;
-    private const double BerserkDamage = 0.01;
     private const double BerserkSpeed = 0.01;
+    // Added to the least and the most of a melee weapon, or of bare hands, whatever the strength: "Changed berserk to be a 75 point
+    // damage increase instead of double base damage" (patch notes, 13 August 2003; what it counts for: wiki, Berserk 1, Unarmed Damage).
+    private const double BerserkDamage = 75;
 
     // Center of Being: more blocks, dodges and counterattacks while fighting
     // bare-handed or with a melee weapon (wiki, Center of Being). Its strength is the
@@ -747,10 +749,10 @@ public sealed class Rules : CombatRules
         (double min, double max) = weapon.MaxDamage > 0 ? (weapon.MinDamage, weapon.MaxDamage) : DefaultDamage(weapon.Group);
         double range = Math.Max(max - min, 0) * (1 - Math.Clamp(ranged ? defender.RangedMitigation : defender.MeleeMitigation, 0, 3) * MitigationPerLevel);
         min += weapon.Group == Unarmed ? attacker.SkillMod("unarmed_damage") : 0;
+        min += !ranged && attacker.Buff("berserk") > 0 ? BerserkDamage : 0;
 
         double damage = min + range * roll;
         damage *= attack.DamageMultiplier;
-        damage *= 1 + attacker.Buff("berserk") * BerserkDamage;
         if (attacker.Kind == CombatantKind.Player)
         {
             damage *= PlayerDamage;

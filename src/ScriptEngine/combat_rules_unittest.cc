@@ -1463,7 +1463,16 @@ TEST_F(CombatRulesTest, SelfBuffsHelpAndHinder) {
     CombatOutcome outcome = attack(fight, {0, 0.9999, 0, 0.9});
     EXPECT_FLOAT_EQ(86, outcome.chance);
     EXPECT_FLOAT_EQ(4 * 0.8f, outcome.delay);
-    EXPECT_EQ(96, outcome.damage);
+    EXPECT_EQ(80, outcome.damage);              // no shot is stronger for it
+    // 75 more with bare hands or a melee weapon, before the special's multiplier, however strong he is in it
+    CombatAttack blow = fight;
+    blow.weapon.group = "onehandmelee";
+    blow.damageMultiplier = 2;
+    const int berserk = attack(blow, {0, 0.9999, 0, 0.9}).damage;
+    blow.attacker.buffs["berserk"] = 40;
+    EXPECT_EQ(berserk, attack(blow, {0, 0.9999, 0, 0.9}).damage);
+    blow.attacker.buffs.clear();
+    EXPECT_EQ(150, berserk - attack(blow, {0, 0.9999, 0, 0.9}).damage);
     fight.attacker.buffs.clear();
     fight.defender.buffs["berserk"] = 10;
     EXPECT_FLOAT_EQ(76, chance(fight));

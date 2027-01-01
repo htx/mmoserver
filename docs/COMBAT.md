@@ -589,7 +589,7 @@ The best set there could be, 25 in everything, on masters with their own skills 
 | Aim, three times | | up to 75 points for `aim` and the weapon's own together | - | 95% in all |
 | Bare hands, Teras Kasi (260-270) | | 285-295, 9% more | 297-307 | none |
 | Intimidate 2, Warcry 2, Master Brawler | 60% | 85% | - | 95% |
-| Berserk 2, Master Brawler | 40% more damage in 60% of the time | 65% in 35% of the time; he himself is hit 25 points more often | - | 1 second |
+| Berserk 2, Master Brawler | 75 more damage in 60% of the time | the same 75 in 35% of the time; he himself is hit 25 points more often | - | 1 second |
 | Healing, wounds, Master Doctor | x 2.0 | x 2.25 | x 2.37 | none |
 
 **Speed is where it does most.** The seconds are the weapon's x (1 - skill / 100) x the special's own, never under one:
@@ -812,7 +812,10 @@ not used, so in that respect players attack faster than they should).
   `CombatManager::handleSelfBuff`): self buffs that cost their flat HAM
   from the command table, less for the stats, and run their course before they can be used
   again. Berserk (strength 10, 20 for Berserk 2, plus the `berserk` mod;
-  20 s, 30 s for Berserk 2) gives a point of to-hit, 1% more damage and 1%
+  20 s, 30 s for Berserk 2) adds 75 damage to bare hands and melee weapons,
+  before the multipliers ("Changed berserk to be a 75 point damage increase
+  instead of double base damage": patch notes, 13 August 2003; 1% per point
+  of strength until January 2027), and gives a point of to-hit and 1%
   less attack time per point of strength, and attackers a point of to-hit
   against the berserker (p. 46 of the 2004 guide: to hit, speed and damage
   up, defence down; p. 84); it sets the Berserk state. Center of Being
@@ -820,7 +823,7 @@ not used, so in that respect players attack faster than they should).
   `<group>_center_of_being_efficacy` to the chance to block, dodge or counter
   ("Block, dodge and counterattack") for `center_of_being_duration_<group>`
   seconds (wiki, Center of Being: a Novice Brawler 5 s, a Master Fencer about 30), and only
-  with the weapon it was started with. Berserk's numbers are reconstructed.
+  with the weapon it was started with. Berserk's other numbers are reconstructed.
   Each use is logged (`Self buff ...`).
 - Creatures from the guides' creature tables (migration 011,
   `mmoserverdb/reference/prima_2004/` and `prima_ed/`): level, to-hit,
