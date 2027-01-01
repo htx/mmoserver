@@ -42,6 +42,11 @@ public sealed class MuseumRulesTest : Script
         Raise(new ScriptEvent("greetings", 1).With("pages", string.Join(' ', Hello(false, Side.Trenwell, new()), Hello(false, Side.Visalis, new(Side.Trenwell)), Hello(true, Side.Visalis, new()), Hello(true, Side.None, new(Side.Trenwell)),
             Hello(true, Side.None, new(Side.Trenwell, Side.Visalis)), Hello(true, Side.None, new(Side.Visalis)), Hello(true, Side.None, new(Side.Visalis, Vote: Side.Visalis)), Hello(true, Side.None, new(Side.Visalis, Vote: Side.Trenwell)),
             Hello(true, Side.None, new(), true), Hello(true, Side.None, new(Side.Visalis, Vote: Side.Visalis), true))));
+        Search[] all = Enum.GetValues<Search>();
+        Raise(new ScriptEvent("errands", 1).With("found", string.Concat(all.Select(a => ErrandRules.MayFind(a) ? 1 : 0))).With("work", string.Join(' ', Enum.GetValues<Hunt>().Select(ErrandRules.HowItGoes)))
+            .With("historian", string.Concat(all.Select(a => ErrandRules.Historian(true, a, false, false))) + " " + ErrandRules.Historian(true, Search.On, true, false) + ErrandRules.Historian(true, Search.On, false, true) + ErrandRules.Historian(false, Search.On, true, true))
+            .With("contact", string.Concat(all.Select(a => ErrandRules.Contact(true, a, true))) + " " + ErrandRules.Contact(false, Search.Shown, true) + ErrandRules.Contact(true, Search.Shown, false) + ErrandRules.Contact(false, Search.None, false))
+            .With("informant", string.Concat(all.Select(a => ErrandRules.Informant(a, true))) + " " + ErrandRules.Informant(Search.Shown, false)));
         return Task.CompletedTask;
     }
 }

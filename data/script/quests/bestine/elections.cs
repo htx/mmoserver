@@ -36,6 +36,7 @@ public sealed class Elections : Script
     private Dictionary<ulong, Voter> mVoters = [];                          // in the election that is on, or the last one
     private Dictionary<ulong, Voter> mBefore = [];                          // in the last one that is over
     private Election? mNow;
+    private Office? mOffice;
 
     /// <summary>For the curator, who belongs to the museum.</summary>
     internal static Elections? Running { get; private set; }
@@ -60,6 +61,7 @@ public sealed class Elections : Script
         On("player_left_zone", e => mWaiting.RemoveWhere(w => w.Player == e.Subject));
         await Stands(Capitol, Rooms);
         Offices();
+        Start(mOffice = new Office(this));
         while (true)
         {
             await Delay(TimeSpan.FromSeconds(Math.Clamp(Runs.TotalSeconds / 20, 2, 60)));
@@ -67,6 +69,7 @@ public sealed class Elections : Script
         }
     }
 
+    internal TimeSpan Seconds(string setting, double otherwise) => TimeSpan.FromSeconds(mSettings.GetValueOrDefault(setting, otherwise));
     private TimeSpan Runs => TimeSpan.FromSeconds(mSettings.GetValueOrDefault("election_seconds", 7 * 86400));
     private TimeSpan Pause => TimeSpan.FromSeconds(mSettings.GetValueOrDefault("pause_seconds", 17 * 86400));
     private TimeSpan UntilNext => (mNow is { } last ? ContestRules.Next(last.Begins, Runs, Pause, DateTimeOffset.UtcNow) : DateTimeOffset.UtcNow) - DateTimeOffset.UtcNow;
@@ -241,12 +244,14 @@ public sealed class Elections : Script
 
     private sealed class Candidate(Elections elections, Side side, int disk) : IConversation
     {
-        public int Greeting(Player player, Npc npc) => ElectionRules.Greeting(side, elections.IsOpen, elections.InOffice, elections.Of(player), elections.IsWaiting(player, disk));
+        public int Greeting(Player player, Npc npc) => elections.mOffice?.IsShutTo(player, side) == true ? Office.GetOut
+            : ElectionRules.Greeting(side, elections.IsOpen, elections.InOffice, elections.Of(player), elections.IsWaiting(player, disk));
 
         public bool Offers(Player player, Npc npc, int answer) => answer switch
         {
             Ask.InOffice => elections.InOffice == side,
             Ask.Reward => elections.InOffice == side && elections.BeforeOf(player)?.Vote == side,
+            >= Ask.Work => elections.InOffice == side && elections.mOffice?.Offers(player, answer) == true,
             _ => true
         };
 
@@ -266,6 +271,8 @@ public sealed class Elections : Script
                     return Thank(player);
                 case Ask.Seeks:
                     return 0;
+                case >= Ask.Work:
+                    return elections.InOffice == side && elections.mOffice is { } office ? office.Answered(player, answer, page) : 0;
                 default:
                     return page;
             }
@@ -315,7 +322,7 @@ public sealed class Elections : Script
     }
 
     // The last one that is over: the one that is on has the next number.
-    private int LastOver => mNow is { Winner: Side.None } now ? now.Id - 1 : mNow?.Id ?? 0;
+    internal int LastOver => mNow is { Winner: Side.None } now ? now.Id - 1 : mNow?.Id ?? 0;
 
     private sealed class Secretary(Elections elections, Side side) : IConversation
     {

@@ -4544,6 +4544,11 @@ Until now only from the fifth rank on, and never on leave, were they let pass; w
 
 Tested with three scripted players on a server of its own, in elections of a minute: joining, going over to the other one, every piece of evidence, votes for both, both winners and their thanks, no room in the inventory. Not tested: the original client, a real week.
 
+What the winner brings with him: the hunt for the Tuskens' Executioner, the wreck of the Red-Sin Valon with both endings, the merchant for stones, a dozen more troopers. Tested with the same players: the hunt in a group, a head and a
+rifle for each, both endings, both stones, the merchant's coming and going, no room for the rewards. The Executioner was made weak for it: whether a group can beat him as he is, play has to show.
+
+Three things of the base data were wrong: the Lithitanium Rifle bore the name of another one, the breastplate one that the client hasn't got, and the gaderiffi and the rifle had no values.
+
 ### 330. Vehicles can be painted — new, to test in play
 
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.

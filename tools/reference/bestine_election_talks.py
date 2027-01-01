@@ -6,25 +6,29 @@ pages under the same numbers, so that one class does for all of them.
 """
 
 JOINS, SEEKS, SHOWS, GIVES, PAYS, VOTES, CONFIRMS, WINNER, WHEN, REWARD, IN_OFFICE = range(1, 12)
+# what there is to do for the one in office: the hunt for Visalis, the wreck for Trenwell, and who else has to do with it
+ASKS_WORK, HUNTS, HUNTING, KILLED, QUITS, STONES, PLANS, DIGS, SEARCHES, FOUND, HANDS, DISPOSES, DESTROYED, PAID, RETURNS, HANDS_OVER, SELLS, ANY_STONE, SMOOTH = range(12, 31)
 CURATOR_ASKED, CURATOR_GIVES, CURATOR_RETURNS = range(31, 34)                # beside those of bestine_talks.py
+CARVED, GIVES_SMOOTH, GIVES_CARVED = range(34, 37)
 
 # =========================
 # the candidates
 # =========================
 # 1 he isn't in office and there is no election, 2 he is; while there is one: 3 to somebody new, 4 he belongs to the other one, 5 he has been sent for something against the
 # other one, 6 one of his own, 7 who has voted for him, 8 for the other one, 9 whom he owes the disk. 20 the disk, 21 no room for it. 30 something against the other one: there it is,
-# 31 no such thing. 40 a reward, 41 there has been one, 42 no room
+# 31 no such thing. 40 a reward, 41 there has been one, 42 no room. From 60 on what there is to do for him while he is in office; on all of 2 to 8 one can speak of it.
 
 REWARDS = [("s_82af0027", REWARD, 40)]
+VISALIS_WORK = [("s_edafb11b", ASKS_WORK, 60), ("s_cbb4f307", HUNTING, 72), ("s_42c394e0", HUNTING, 64), ("s_6641e79e", KILLED, 65), ("s_f70821a3", QUITS, 66), ("s_380817dd", STONES, 70)]
 VISALIS = ("conversation/victor_visalis", {
     1: ("s_57218e96", []),
-    2: ("s_a19e3981", REWARDS + [("s_30e8118", 0, 51)]),
-    3: ("s_aa1a9de6", [("s_b826b85a", 0, 10), ("s_bae6b22d", 0, 13), ("s_1a50f0d3", 0, 14), ("s_de1eacb3", IN_OFFICE, 15), ("s_435f07d4", REWARD, 40), ("s_dea56128", 0, 50)]),
-    4: ("s_26e91e91", [("s_5492e753", SEEKS, 16), ("s_67dbab18", 0, 52)]),
-    5: ("s_4e29a0ab", [("s_6ac98e49", SHOWS, 30), ("s_700330a5", 0, 53), ("s_9201d81b", 0, 52)]),
-    6: ("s_c2b746c2", [("s_a76ad142", 0, 17), ("s_da9a29e9", 0, 53), ("s_435f07d4", REWARD, 40), ("s_87b97dc", 0, 54)]),
-    7: ("s_82dcbdca", []),
-    8: ("s_66e44ee", []),
+    2: ("s_a19e3981", VISALIS_WORK + REWARDS + [("s_30e8118", 0, 51)]),
+    3: ("s_aa1a9de6", VISALIS_WORK + [("s_b826b85a", 0, 10), ("s_bae6b22d", 0, 13), ("s_1a50f0d3", 0, 14), ("s_de1eacb3", IN_OFFICE, 15), ("s_435f07d4", REWARD, 40), ("s_dea56128", 0, 50)]),
+    4: ("s_26e91e91", VISALIS_WORK + [("s_5492e753", SEEKS, 16), ("s_67dbab18", 0, 52)]),
+    5: ("s_4e29a0ab", VISALIS_WORK + [("s_6ac98e49", SHOWS, 30), ("s_700330a5", 0, 53), ("s_9201d81b", 0, 52)]),
+    6: ("s_c2b746c2", VISALIS_WORK + [("s_a76ad142", 0, 17), ("s_da9a29e9", 0, 53), ("s_435f07d4", REWARD, 40), ("s_87b97dc", 0, 54)]),
+    7: ("s_82dcbdca", VISALIS_WORK),
+    8: ("s_66e44ee", VISALIS_WORK),
     9: ("s_ca4e3819", [("s_c82e9a2f", JOINS, 22), ("s_ee26e33e", 0, 54)]),
     10: ("s_c34a7f30", [("s_540ac7e9", 0, 11)]),
     11: ("s_6c1a2811", [("s_9e0196ed", JOINS, 20), ("s_5c46daeb", 0, 55)]),
@@ -51,17 +55,35 @@ VISALIS = ("conversation/victor_visalis", {
     53: ("s_41012fd2", []),
     54: ("s_28586fd5", []),
     55: ("s_cf6147b3", []),
+    # his soldiers haven't come back from Fort Tusken: 62 the hunt is on, 65 it is done, 67 no room, 68 he waits, 69 once only, 74 when it is over. 70, 71 the stones
+    60: ("s_6775ddea", [("s_390b2857", 0, 61), ("s_e9a49e3", 0, 73)]),
+    61: ("s_113169f8", [("s_177e9cb7", HUNTS, 62), ("s_23e4ded2", 0, 63)]),
+    62: ("s_72a766a9", []),
+    63: ("s_3516c87", []),
+    64: ("s_e955e18", []),
+    65: ("s_df711673", []),
+    66: ("s_7ce36b97", []),
+    67: ("s_a58217e0", []),
+    68: ("s_f594d753", []),
+    69: ("s_81eb46c0", []),
+    70: ("s_8d1a9cd2", []),
+    71: ("s_1c1db559", []),
+    72: ("s_269510f1", []),
+    73: ("s_c135d871", []),
+    74: ("s_ce06af62", []),
 })
 
+TRENWELL_WORK = [("s_6a0bba8c", PLANS, 60), ("s_35bc21ba", SEARCHES, 71), ("s_a068d8f2", SEARCHES, 69), ("s_238ef4f6", SEARCHES, 65), ("s_49368633", DISPOSES, 72), ("s_a3734170", DESTROYED, 73),
+                 ("s_9fa98668", RETURNS, 78)]
 TRENWELL = ("conversation/sean_trenwell", {
     1: ("s_6718926b", []),
-    2: ("s_52a14d49", [("s_7eabd120", REWARD, 40), ("s_6a0bba8c", 0, 12), ("s_f2b0fbc2", 0, 14), ("s_81f9db80", 0, 51)]),
-    3: ("s_52a14d49", [("s_b826b85a", 0, 10), ("s_6ba0df1d", 0, 13), ("s_f2b0fbc2", 0, 14), ("s_3ab76f84", IN_OFFICE, 15), ("s_7eabd120", REWARD, 40), ("s_82e87c1c", 0, 50)]),
-    4: ("s_68788cf5", [("s_ef067f71", 0, 19), ("s_bab1f93a", 0, 52)]),
-    5: ("s_181e49f6", [("s_338ea1e3", SHOWS, 30), ("s_8b63bfe1", 0, 53), ("s_e7ffff2", 0, 54)]),
-    6: ("s_47a2ec4d", [("s_d6a9a15d", 0, 17), ("s_8b63bfe1", 0, 53), ("s_7eabd120", REWARD, 40), ("s_e7ffff2", 0, 54)]),
-    7: ("s_64c62370", []),
-    8: ("s_4c2afce6", []),
+    2: ("s_52a14d49", TRENWELL_WORK + [("s_7eabd120", REWARD, 40), ("s_f2b0fbc2", 0, 14), ("s_81f9db80", 0, 51)]),
+    3: ("s_52a14d49", TRENWELL_WORK + [("s_b826b85a", 0, 10), ("s_6ba0df1d", 0, 13), ("s_f2b0fbc2", 0, 14), ("s_3ab76f84", IN_OFFICE, 15), ("s_7eabd120", REWARD, 40), ("s_82e87c1c", 0, 50)]),
+    4: ("s_68788cf5", TRENWELL_WORK + [("s_ef067f71", 0, 19), ("s_bab1f93a", 0, 52)]),
+    5: ("s_181e49f6", TRENWELL_WORK + [("s_338ea1e3", SHOWS, 30), ("s_8b63bfe1", 0, 53), ("s_e7ffff2", 0, 54)]),
+    6: ("s_47a2ec4d", TRENWELL_WORK + [("s_d6a9a15d", 0, 17), ("s_8b63bfe1", 0, 53), ("s_7eabd120", REWARD, 40), ("s_e7ffff2", 0, 54)]),
+    7: ("s_64c62370", TRENWELL_WORK),
+    8: ("s_4c2afce6", TRENWELL_WORK),
     9: ("s_17a8ddce", [("s_ff7aeed7", JOINS, 22), ("s_9a679e7f", 0, 55)]),
     10: ("s_d15b93e5", [("s_540ac7e9", 0, 11)]),
     11: ("s_30eb7833", [("s_1059c36e", JOINS, 20), ("s_fe8dd35a", 0, 55)]),
@@ -90,6 +112,29 @@ TRENWELL = ("conversation/sean_trenwell", {
     53: ("s_bb6b1f4b", []),
     54: ("s_a17fdb9a", []),
     55: ("s_a4a25b0f", []),
+    # the wreck of the Red-Sin Valon: 63 go there, 65 what was there, 66 he wants to see it, 67 it speaks of his ancestor, 68 who can destroy it, 73 is it done, 74 his thanks, 75 no room
+    # for them, 78 and 79 the same for whoever comes back, 80 to whoever has sold it to the Hutts
+    60: ("s_dab387e8", [("s_540ac7e9", 0, 61)]),
+    61: ("s_d485fca4", [("s_1e35bbba", 0, 62), ("s_2ac8d04c", 0, 64)]),
+    62: ("s_a5cd533e", [("s_b45b3794", DIGS, 63), ("s_fe8dd35a", 0, 77)]),
+    63: ("s_78b31931", []),
+    64: ("s_61503fc8", []),
+    65: ("s_2e38174d", [("s_b30bd73c", FOUND, 66), ("s_c8a36ac7", 0, 70)]),
+    66: ("s_9d0c2f9e", [("s_81a382e3", HANDS, 67), ("s_fe8dd35a", 0, 76)]),
+    67: ("s_8dc34668", [("s_fcf4d778", 0, 68)]),
+    68: ("s_5caf6cfd", []),
+    69: ("s_ca646df4", []),
+    70: ("s_2d1057e6", []),
+    71: ("s_d349c913", []),
+    72: ("s_5ae436c2", []),
+    73: ("s_7fc36aab", [("s_a907268e", PAID, 74)]),
+    74: ("s_bc42a527", []),
+    75: ("s_2e05a27f", []),
+    76: ("s_82b273a8", []),
+    77: ("s_dc13d9c7", []),
+    78: ("s_b893398e", []),
+    79: ("s_64f4dd40", []),
+    80: ("s_2810bcdc", []),
 })
 
 # 1 no election, 2 one that is new to him, 3 one of theirs, 5 one who looks for something against them
@@ -233,8 +278,53 @@ GOSSIP = {
     "CAPITOL04": gossip(4, "s_754d87ee", "s_2fcca84c", "capitol"),
 }
 
+# =========================
+# the wreck, and the stones
+# =========================
+# 1 Trenwell isn't in office, 2 one who doesn't search for him, 3 one who does and is new to her, 8 the next time
+HISTORIAN = ("conversation/seans_historian", {
+    1: ("s_3d3d4bab", []),
+    2: ("s_79636e28", []),
+    3: ("s_65275fb4", [("s_647601e7", 0, 4), ("s_5ec0adb6", 0, 7)]),
+    4: ("s_1f6355d4", [("s_e547fd1e", 0, 5)]),
+    5: ("s_4d42d7da", [("s_67e6df55", 0, 6)]),
+    6: ("s_2fceb7e3", []),
+    7: ("s_fcdb7174", []),
+    8: ("s_8d32acbf", [("s_b30bd73c", FOUND, 9), ("s_9c1a8dd7", 0, 10)]),
+    9: ("s_27540308", []),
+    10: ("s_ed53cd9c", []),
+})
+# 1 Trenwell isn't in office, 2 he is, 3 one who brings the disk
+CONTACT = ("conversation/sean_contact", {
+    1: ("s_f1baf7f", []),
+    2: ("s_c17cd032", []),
+    3: ("s_1e325cde", [("s_829888a9", HANDS_OVER, 4)]),
+    4: ("s_3e134731", []),
+})
+# 1 to everybody, 2 to one who carries the disk
+INFORMANT = ("conversation/hutt_informant", {
+    1: ("s_7b45b993", []),
+    2: ("s_fb7697b2", [("s_f660c800", 0, 3)]),
+    3: ("s_dfffcfb", [("s_139f41b9", 0, 4), ("s_54b54bd0", SELLS, 5), ("s_4ddc07ed", 0, 6)]),
+    4: ("s_70142360", [("s_54b54bd0", SELLS, 5), ("s_4ddc07ed", 0, 6)]),
+    5: ("s_53f349b7", []),
+    6: ("s_eed9dce1", []),
+})
+# 1 to everybody, 7 to one who has given him a stone already
+MERCHANT = ("conversation/bestine_stone_merchant", {
+    1: ("s_8762f9f", [("s_98e55c89", ANY_STONE, 2), ("s_2b5e768f", 0, 4), ("s_eaee4954", 0, 8)]),
+    2: ("s_e21cea57", [("s_af35650e", SMOOTH, 3), ("s_b6f71f8a", CARVED, 3)]),
+    3: ("s_cc49587f", [("s_38d8cf30", GIVES_SMOOTH, 5), ("s_211ab5b4", GIVES_CARVED, 5), ("s_8c741032", 0, 6)]),
+    4: ("s_9e6e06eb", [("s_4242e25b", 0, 8)]),
+    5: ("s_bb2c2468", []),
+    6: ("s_d7a9bace", []),
+    7: ("s_f56c7c9f", [("s_af25c425", SMOOTH, 3), ("s_b6e7bea1", CARVED, 3), ("s_1cb401b5", 0, 8)]),
+    8: ("s_b04b4ef5", []),
+})
+
 TALKS = {"VISALIS": VISALIS, "TRENWELL": TRENWELL, "KEANNA": KEANNA, "INDIGO": INDIGO, "ARYON": ARYON, "SLUMS": SLUMS, "HOSPITAL": HOSPITAL, "CANTINA": CANTINA, "SOLDIER": SOLDIER,
-         "HOUSEMAID": HOUSEMAID, "MARKET": MARKET, "TEACHER": TEACHER, **GOSSIP}
+         "HOUSEMAID": HOUSEMAID, "MARKET": MARKET, "TEACHER": TEACHER, **GOSSIP,
+         "HISTORIAN": HISTORIAN, "CONTACT": CONTACT, "INFORMANT": INFORMANT, "MERCHANT": MERCHANT}
 
 # What the museum's curator has to say for Trenwell, besides bestine_talks.py: pages, and answers on his first two.
 CURATOR_FILE = "conversation/lilas_dinhint"

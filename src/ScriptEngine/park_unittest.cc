@@ -215,6 +215,14 @@ TEST_F(ParkTest, TheGovernorsElections) {
     EXPECT_NEAR(100, rewards.numbers.at("rarest"), 60);
     // not in office; in office; new; of the other one's; sent for something; his own; voted for him; for the other one; owed a disk; that doesn't matter after the vote
     EXPECT_EQ("1 2 3 4 5 6 7 8 9 7", run("museum_rules", "greetings").strings.at("pages"));
+
+    // for the one in office: nothing yet, looks for it, the historian has seen it, Trenwell has, destroyed, rewarded, sold
+    const auto errands = run("museum_rules", "errands");
+    EXPECT_EQ("0111000", errands.strings.at("found"));
+    EXPECT_EQ("60 68 74", errands.strings.at("work"));
+    EXPECT_EQ("2332222 881", errands.strings.at("historian"));
+    EXPECT_EQ("2113111 311", errands.strings.at("contact"));
+    EXPECT_EQ("1112111 1", errands.strings.at("informant"));
 }
 
 }  // namespace

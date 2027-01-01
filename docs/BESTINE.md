@@ -63,6 +63,33 @@ people of Bestine decide, every 24 days. In the game since Publish 6 as well. Mi
 
 Everybody else in town who has something to say about it says it: eleven with rumors, four in the capitol.
 
+### What the winner changes
+
+**With Visalis in office** there are a dozen more stormtroopers in town, beside the garrison's posts. They search people as all do. His own soldiers haven't come back from Fort Tusken:
+
+1. Ask him how his work goes, and offer your help.
+2. Kill the **Tusken Executioner** in the cave below Fort Tusken, at the far end of the pool. Whoever takes his head takes one for everybody of his group who hunts him too and is in the cave.
+3. Bring Visalis the head while he is in office. He thanks you with a **Lithitanium Rifle**, once.
+
+**With Trenwell in office** his historian needs help with a wreck that he believes to be the Red-Sin Valon, which brought the first settlers:
+
+1. Ask him what he plans. He marks the place, south-east of the town.
+2. Search the broken terminal beside the escape pod, show the disk to the historian, then to him.
+3. The disk speaks of an ancestor whom he would rather forget. It has to go, and he knows somebody in the west of the town who can see to that. Trenwell then thanks you with a **painting**, once.
+4. Or sell it to Iro Veectoow in front of the capitol, who works for Jabba: a **C12 grenade**, and Trenwell doesn't speak to you any more until the next election is over. Whoever does that can't vote for him in it.
+
+Whoever loses the disk finds it in the terminal again. What one has begun stays when the other one comes into office, and goes on when he is back.
+
+**The Tuskens' leaders** are at the pool whoever is in office, back every six hours:
+
+| | Level | Health, action, mind | Damage | Carries besides, once in ten |
+|---|---|---|---|---|
+| Executioner | 263 | 261,000-320,000 | 1,645-3,000 | both stones, the black metal gaderiffi |
+| Witch Doctor | 202 | 160,000-195,000 | 1,145-2,000 | the smooth stone, the gaderiffi |
+| Observer (two) | 227 | 208,000-254,000 | 1,270-2,250 | the carved stone, the gaderiffi |
+
+**The merchant for stones** comes to the market place behind the museum with Trenwell, and is there half of the time. For the smooth stone he gives a **Lithitanium Carbine**, for the carved one a **Marauder breastplate** that everybody can wear.
+
 ### Where it is from
 
 - **What everybody says** is the client's (`conversation/victor_*`, `sean_*`, `keanna_likyna`, `indigo_siyan`, `tour_aryon`, `bestine_rumor*`, `bestine_capitol*`), the evidence too (`item_n`, `item_d`), and where the terminals and desks are
@@ -70,12 +97,18 @@ Everybody else in town who has something to say about it says it: eleven with ru
 - **Seven days in about 24, which evidence she looks at first, the rewards and that they are common, rare and "unimaginably rare":** the game's wiki, "Bestine Political Election". How often that is, in numbers, is our own choice.
 - **Our own choice** besides: with as many votes for both, or none at all, chance decides, and so it does on the first day of a new server; the governor keeps the evidence, and the new candidate keeps what one brings him against the old one; the sword, whose
   values no source has, is as good as a plain one.
+- **The hunt, the wreck with both endings, who carries what and who takes it:** players' guides of the official forums ("Sean and Victor, Guide to Voting in the Bestine Election", 2004; "Mini-Guide: Bestine Tusken Rewards",
+  2005; "Guide: Lithitanium Carbine, Lith Rifle, Marauder Armor Chest Plate, and Black Metal Gaderiffi Baton" and "Bestine Political Elections", 2006). The wiki gives the smooth stone to the Executioner; here both have it.
+- **How strong the three are:** their pages in the swganh wiki.
+- **Our own choice** here: where at the pool each of them stands, and every six hours (they came back once, and then only after the next restart); a head for each hunter of a group; a dozen troopers and their places; where the merchant
+  stands, for how long, and his name; how long Trenwell is angry. Weapons without values have those of their plain kind; energy as their damage is from a players' list.
 
 ### Settings
 
-`election_settings`, read when the zone starts: `election_seconds`, `pause_seconds`. The elections are in `bestine_elections`, who has done what in `bestine_voters`.
+`election_settings`, read when the zone starts: `election_seconds`, `pause_seconds`; `tusken_seconds`, `trooper_seconds`, `merchant_here_seconds`, `merchant_gone_seconds`. The elections are in `bestine_elections`, who has done
+what in `bestine_voters`, and how far everybody is with the hunt and the wreck in `bestine_errands`.
 
 ## Open
 
-- **What changes in the city with the winner:** more stormtroopers and the hunt for the Tusken Executioner with Visalis, merchants and the wreck of the Red-Sin Valon with Trenwell. Their lines about that are left out until then.
+- **The Tusken raids on the town** stay out: the live team began them by hand.
 - **The four thieves** whom the curator sent people after until Publish 6 stay out: the contest took their place.

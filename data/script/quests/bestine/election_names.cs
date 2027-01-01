@@ -31,7 +31,11 @@ internal static class Voices
         Capitol01 = 3054,
         Capitol02 = 3055,
         Capitol03 = 3056,
-        Capitol04 = 3057;
+        Capitol04 = 3057,
+        Historian = 3058,
+        Contact = 3059,
+        Informant = 3060,
+        Merchant = 3061;
 }
 
 /// <summary>What the answers do.</summary>
@@ -48,6 +52,28 @@ internal static class Ask
         When = 309,
         Reward = 310,
         InOffice = 311,
+        Work = 312,
+        Hunts = 313,
+        Hunting = 314,
+        Killed = 315,
+        Quits = 316,
+        Stones = 317,
+        Plans = 318,
+        Digs = 319,
+        Searches = 320,
+        Found = 321,
+        Hands = 322,
+        Disposes = 323,
+        Destroyed = 324,
+        Paid = 325,
+        Returns = 326,
+        HandsOver = 327,
+        Sells = 328,
+        AnyStone = 329,
+        Smooth = 330,
+        Carved = 334,
+        GivesSmooth = 335,
+        GivesCarved = 336,
         CuratorAsked = 331,
         CuratorGives = 332,
         CuratorReturns = 333;
@@ -81,5 +107,37 @@ internal static class Reward
         Rug = 450,
         Statue = 211,
         Sword = 2650;
+}
+
+/// <summary>Who comes with the one in office, and the Tuskens' leaders (non_persistent_npcs).</summary>
+internal static class Folk
+{
+    public const int Executioner = 25651,
+        WitchDoctor = 25652,
+        Observer = 25653,
+        Historian = 25654,
+        Merchant = 25655,
+        Trooper = 12238,
+        Rifleman = 12235,
+        Leader = 12234;
+}
+
+/// <summary>What is found at Fort Tusken and in the wreck (item_types).</summary>
+internal static class Find
+{
+    public const int TuskenHead = 10006,
+        SmoothStone = 10007,
+        CarvedStone = 10008,
+        HistoryDisk = 10009;
+}
+
+/// <summary>What one gets for it (item_types).</summary>
+internal static class Gift
+{
+    public const int Rifle = 2767,
+        Carbine = 2748,
+        ChestPlate = 654,
+        Grenade = 2317,
+        StarPainting = 10010;
 }
 

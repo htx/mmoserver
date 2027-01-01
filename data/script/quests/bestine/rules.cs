@@ -108,3 +108,41 @@ internal static class ElectionRules
         _ => voter.Joined == Side.None ? 3 : 4
     };
 }
+
+/// <summary>What somebody does for Visalis: the hunt for the Tuskens' Executioner.</summary>
+internal enum Hunt
+{
+    None,
+    On,
+    Rewarded
+}
+
+/// <summary>What somebody does for Trenwell: the disk in the wreck of the Red-Sin Valon.</summary>
+internal enum Search
+{
+    None,
+    On,
+    Screened,                                                   // his historian has seen it
+    Shown,                                                      // he has seen it: it has to go
+    Destroyed,
+    Rewarded,
+    Sold                                                        // to the Hutts
+}
+
+/// <summary>How far somebody is. SoldIn: after which election Trenwell was in office when he sold the disk.</summary>
+internal sealed record Errand(Hunt Hunt = Hunt.None, Search Search = Search.None, int SoldIn = 0);
+
+/// <summary>The pages with which those begin who have to do with it (docs/BESTINE.md, "What the winner changes").</summary>
+internal static class ErrandRules
+{
+    /// <summary>Whether the disk in the wreck is for him, as long as he hasn't got it: whoever has lost it finds it again.</summary>
+    public static bool MayFind(Search search) => search is Search.On or Search.Screened or Search.Shown;
+
+    public static int HowItGoes(Hunt hunt) => hunt switch { Hunt.None => 60, Hunt.On => 68, _ => 74 };
+
+    public static int Historian(bool inOffice, Search search, bool hasDisk, bool met) => !inOffice ? 1 : search is not (Search.On or Search.Screened) ? 2 : hasDisk || met ? 8 : 3;
+
+    public static int Contact(bool inOffice, Search search, bool hasDisk) => search == Search.Shown && hasDisk ? 3 : inOffice && search == Search.None ? 2 : 1;
+
+    public static int Informant(Search search, bool hasDisk) => search == Search.Shown && hasDisk ? 2 : 1;
+}

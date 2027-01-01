@@ -633,6 +633,8 @@ Cell" x, height, z). A generator writes the migration from a CSV of marks:
 | Fort Tusken rooms r1-r12, catwalks, tower | `tools/reference/fort_tusken_rooms.csv` | `fort_tusken_sql.py --rooms <batch>` | 083, 084, 086, 090 (085 side by side) |
 | Tusken bunker, its King's room, outside | `tools/reference/tusken_bunker_rooms.csv` | `tusken_bunker_sql.py`, `--outside` | 087, 088, 089 |
 
+The Executioner, the Witch Doctor and two Observers at the cave's pool (r5) are the script's: `docs/BESTINE.md`.
+
 Confirmed on the VM (Nov 2026): the fort's rooms, catwalks and tower and
 the bunker's rooms and King's room spawn where marked. Left as they are
 until creatures can move inside: some room spawns overlap a building's
