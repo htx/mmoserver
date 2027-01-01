@@ -65,6 +65,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include <sstream>
 
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "Utils/rand.h"
 
 ScoutManager*	ScoutManager::mSingleton = NULL;
@@ -423,6 +424,7 @@ bool ScoutManager::createCamp(uint32 typeId,uint64 parentId, const glm::vec3& po
 	{
 		gSpatialIndexManager->getGrid()->updateRegions(visitor);
 	}
+	gScriptEngine->raiseEvent(ScriptEvent("camp_placed", player->getId(), camp->getId()).set("kit", static_cast<double>(typeId)));
 	return true;
 }
 
@@ -770,6 +772,10 @@ void ScoutManager::handleHarvestCorpse(PlayerObject* player, CreatureObject* tar
     if (xp > 0)
     {
         gSkillManager->addExperience(XpType_scout, xp, player);
+    }
+    if (!droid)
+    {
+        gScriptEngine->raiseEvent(ScriptEvent("resource_harvested", player->getId(), creature->getId()).set("kind", std::string(part->kind)).set("amount", static_cast<double>(amount)));
     }
     LOG(INFO) << "Harvest by " << player->getId() << " from " << creature->getId() << " (level " << creature->getCL() << "): " << amount
               << " " << typeKey << " (" << resource->getName().getAnsi() << "), table " << quantity << ", skill " << skill << ", quality "

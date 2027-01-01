@@ -342,7 +342,7 @@ def people(PEOPLE=PEOPLE, NPC=NPC, TALK=TALK):
     rows, values = [], []
     for key, who in PEOPLE.items():
         model = who["model"] if who["model"].startswith("object/") else "object/mobile/shared_" + ("dressed_" if not who["model"].startswith(("dressed_", "21b", "cll8", "mouse")) else "") + who["model"] + ".iff"
-        rows.append((NPC[key], who.get("family", 8), 1, 1, q(model), q(who["name"]), q(who.get("file", "mob/creature_names")), who["level"], 1, 0, 0, 0, 1))
+        rows.append((NPC[key], who.get("family", 8), 1, 1, q(model), q(who["name"]), q(who.get("file", "mob/creature_names")), who["level"], who.get("faction", 1), 0, 0, 0, 1))
         low, high = who["ham"]
         mine = {pool: (low + high) // 2 for pool in POOLS}
         mine.update({"creature_ham_min": low, "creature_ham_max": high, "creature_is_roaming": 0, "creature_is_aggressive": 0, **who["more"]})

@@ -100,7 +100,7 @@ bring him further behind the back of the next one.
 - Who gives up and takes it again isn't paid again for the steps he has been paid for
   (`paid_step`), until he has done it to the end.
 - Experience and standing stop at the player's limit.
-- All credits go into the inventory. Who can't carry them stays at his step.
+- `credits` go into the inventory, and who can't carry them stays at his step; `bank` credits that don't fit are lost.
 
 ## One of several
 
@@ -131,7 +131,8 @@ await mQuest.Finish(player, offered[1]);
 
 `credits`; `item` (`item_family` and `item_type`, `amount` of them); `experience` (`what` is
 `xp_types.xp_type`); `faction` (`faction.name`, less than 0 takes away); `badge` (`badges.name`);
-`command` (`startdance+western`, as from a scroll). With a reward that doesn't exist a quest
+`command` (`startdance+western`, as from a scroll); `bank`, credits that go there; `resource`, `amount` units of something that
+is to be found on his planet now, of a category (`what`: `organic`, `resource_categories.typename`) (both migration 396). With a reward that doesn't exist a quest
 can't be taken, and the zone's log has the name.
 
 Changed definitions and rewards are read when a zone starts, or when it takes over new scripts.

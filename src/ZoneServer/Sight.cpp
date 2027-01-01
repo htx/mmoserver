@@ -95,7 +95,7 @@ common::LayoutPoint InBuilding(const Object* building, const glm::vec3& world)
 
 float GroundAt(float x, float z)
 {
-    return gHeightmap->getCachedHeight(x, z);
+    return gHeightmap ? gHeightmap->getCachedHeight(x, z) : -10000.0f;    // no ground, nothing in the way
 }
 
 // The height map knows no holes: at the mouth of a cave or a sunken bunker it

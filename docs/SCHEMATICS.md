@@ -91,7 +91,7 @@ One in 100 of these has one of its group's schematics. Who: swganh wiki, "Looted
 Heavy duty leather (Nightsisters, Janta, Tuskens, Jawa warlords) and clasps (Nightsisters, Singing Mountain clan, maulers): 2 of 100, with a 70% chance of one more each time, up to 11 ("up to sets of 11 identical").
 The clothing treatment (Tuskens, Jawa thieves): 1 of 100.
 
-Nobody has the park bench, desk, diagnostic screen, shisa and droid head: no source says who had them. Nor what came from the Corvette, Axkva Min and other quests, which aren't on the server.
+Nobody has the park bench, desk, diagnostic screen, shisa and droid head: no source says who had them. Nor what came from Axkva Min and other quests, which aren't on the server. The Corvette has the berserker rifle's and the AV-21's (`docs/CORVETTE.md`).
 
 The Geonosian sonic blaster and the two cores drop in the Geonosian laboratory, whose scientist also gives the schematic of the DXR-6 once (`docs/GEONOSIAN_LAB.md`). The DE-10 pistol, its barrel and the executioner's hack drop from Black Sun (`docs/DEATH_WATCH.md`).
 
@@ -113,7 +113,7 @@ The first five are Reelo Baruk's.
 
 ## Open
 
-- **Recyclers** (five schematics): the machine makes resources into recycled ones, which the server doesn't have. **Shellfish harvester, AV-21 landspeeder, Imperial test shield generator, Small Stimpack A+, Mandalorian wine, the Acklay's armor segments, the paintings of Bestine's museum:** their things or quests aren't there.
+- **Recyclers** (five schematics): the machine makes resources into recycled ones, which the server doesn't have. **Shellfish harvester, Imperial test shield generator, Small Stimpack A+, Mandalorian wine, the Acklay's armor segments, the paintings of Bestine's museum:** their things or quests aren't there.
 - **Food cart:** the client has no such thing to make. **Bounty hunter and Mandalorian armor:** the client has the schematics as things without a name. Mandalorian armor and the jetpack are made in the forges of the Death Watch bunker (`docs/DEATH_WATCH.md`).
 - **Fruit, campfire, microphones, bacta tank, café chair, command console, flag, planter:** no source of the time says what they are made of, or who had them.
 - **Black Sun Razor Knuckler:** taken out of the game between 2004 and 2005 (swganh wiki).

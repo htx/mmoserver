@@ -82,7 +82,7 @@ start_one() {
         echo "$name: already running (pid $pid)"
         return
     fi
-    if [[ $exe == ZoneServer && $name != tutorial && $name != space_* && ! -f $bin_dir/heightmaps/$name.swhf ]]; then
+    if [[ $exe == ZoneServer && $name != tutorial && $name != dungeon1 && $name != space_* && ! -f $bin_dir/heightmaps/$name.swhf ]]; then
         echo "$name: skipped, no heightmap (tools/heightmaps/download.sh $name)" >&2
         return
     fi
@@ -180,7 +180,7 @@ debug() {
         exe=$(executable "$name")
         args=
         [[ $exe == ZoneServer ]] && args="--ZoneName $name"
-        if [[ $exe == ZoneServer && $name != tutorial && $name != space_* && ! -f $bin_dir/heightmaps/$name.swhf ]]; then
+        if [[ $exe == ZoneServer && $name != tutorial && $name != dungeon1 && $name != space_* && ! -f $bin_dir/heightmaps/$name.swhf ]]; then
             echo "$name: skipped, no heightmap (tools/heightmaps/download.sh $name)" >&2
             continue
         fi

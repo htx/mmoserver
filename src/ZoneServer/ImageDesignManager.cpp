@@ -40,6 +40,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Common/ImageDesignRules.h"
 #include "Common/ItemColors.h"
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 
 
 
@@ -1054,19 +1055,25 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
     uint32			xP = 0;
     DesignColumns	columns;
 
+    std::string     changed;    // for the scripts
+    const auto better = [&xP, &changed] (const std::string& what, uint32 experience) {
+        changed += experience ? (changed.empty() ? "" : " ") + what : "";
+        xP = std::max(xP, experience);
+    };
+
     //the hair first, the colors may be for it
     if(design.hairSet && applyHair(customer,design.hair,columns))
-        xP = kHairExperience;
+        better("hair", kHairExperience);
 
     for(const auto& attribute : design.attributes)
     {
         if(attribute.first.getCrc() == BString("height").getCrc())
-            xP = std::max(xP, commitIdheight(customer, attribute.second, columns));
+            better("height", commitIdheight(customer, attribute.second, columns));
         else
-            xP = std::max(xP, commitIdAttribute(customer, attribute.first, attribute.second, columns));
+            better(attribute.first.getAnsi(), commitIdAttribute(customer, attribute.first, attribute.second, columns));
     }
     for(const auto& color : design.colors)
-        xP = std::max(xP, commitIdColor(customer, color.first, color.second, columns));
+        better(color.first.getAnsi(), commitIdColor(customer, color.first, color.second, columns));
 
     if(!columns.empty())
     {
@@ -1097,6 +1104,9 @@ void EntertainerManager::commitIdChanges(PlayerObject* customer,PlayerObject* de
 
     if(designer && xP)
         gSkillManager->addExperience(XpType_imagedesigner,xP,designer);
+
+    if(designer && !changed.empty())
+        gScriptEngine->raiseEvent(ScriptEvent("image_designed", designer->getId(), customer->getId()).set("changed", changed));
 }
 
 //=============================================================================

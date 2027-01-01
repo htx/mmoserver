@@ -104,6 +104,7 @@ void UIListBox::handleEvent(Message* message)
         if(strcmp(other.getAnsi(), "true") != 0)
         {
             action = 1;
+            mNothingChosen = true;
         }
     }
 

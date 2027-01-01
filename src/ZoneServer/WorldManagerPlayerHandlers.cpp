@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "WorldManager.h"
 #include "Companions.h"
+#include "HelperDroid.h"
 #include "DroidManager.h"
 #include "PetManager.h"
 #include "PilotDroids.h"
@@ -452,6 +453,7 @@ void WorldManager::warpPlanet(PlayerObject* playerObject, const glm::vec3& desti
         carrier->putAway();
     }
     gCompanions.forget(playerObject->getId());
+    gHelpers.store(playerObject, "journey");
     gDroidManager->leaves(playerObject);
     gPetManager->leaves(playerObject);
     gPilotDroids->leave(playerObject->getId());

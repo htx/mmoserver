@@ -190,7 +190,8 @@ public:
         return mServerTime;
     }
     // Neither the tutorial nor space has a heightmap, resources, missions or players' structures.
-    bool					hasGround() const { return mZoneId != 41 && !mSpace; }
+    // The tutorial and the world of the dungeons (31) are rooms and nothing else.
+    bool					hasGround() const { return mZoneId != 41 && mZoneId != 31 && !mSpace; }
     bool					isSpace() const { return mSpace; }
 
     Database*				getDatabase() {

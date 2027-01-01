@@ -64,6 +64,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Common/MovementSkills.h"
 #include "Common/ScoutRules.h"
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/EachRow.h"
@@ -1473,6 +1474,14 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
         return false;
     }
 
+    // The client has an effect for each move at who does it (once, however many are around), and for
+    // Intimidate and Taunt at who it gets to.
+    const std::string effect = kind == "delay" ? "warcry" : kind;
+    const auto show = [&effect] (const char* side, CreatureObject* at) {
+        gMessageLib->sendPlayClientEffectObjectMessage("clienteffect/combat_special_" + std::string(side) + "_" + effect + ".cef", "", at);
+    };
+    show("attacker", attacker);
+
     for (size_t i = 0; i < targets.size(); ++i)
     {
         CreatureObject* defender = targets[i];
@@ -1512,6 +1521,7 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
                 CombatOutcome outcome;
                 outcome.effects.push_back(std::make_pair(std::string("intimidate"), duration));
                 applyEffects(attacker, defender, outcome);
+                show("defender", defender);
             }
             else
             {
@@ -1543,6 +1553,7 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
             if (landed && creature)
             {
                 creature->taunt(attacker->getId());
+                show("defender", creature);
             }
             logForAll(attacker, landed ? "taunt_success" : "taunt_fail");
         }
@@ -2004,6 +2015,7 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
         flyText(player, "center_start_fly", true);
         tell(player, "combat_effects", "center_start");
     }
+    gScriptEngine->raiseEvent(ScriptEvent("special_used", player->getId()).set("special", std::string(cmdProperties->mCommandStr.getAnsi())));
     LOG(INFO) << "Self buff " << name << " on " << player->getId() << ": " << buff << " " << strength
               << " for " << duration << " s";
     return true;

@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "WorldManager.h"
 
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 
 #include "Utils/rand.h"
 
@@ -128,6 +129,10 @@ glm::vec3 NPCObject::getRandomPosition(const glm::vec3& currentPos, int32 offset
 
 float NPCObject::getHeightAt2DPosition(float xPos, float zPos, bool bestOffer) const
 {
+    if (!gHeightmap)
+    {
+        return mPosition.y;    // nothing but rooms here: whoever is outside of them stays as high as he is
+    }
     float yPos = FLT_MIN;
 
     if (Heightmap::isHeightmapCacheAvaliable() && (gHeightmap->isHighResCache() || !bestOffer))
@@ -680,9 +685,11 @@ void NPCObject::_grantExperience(void)
         int32 total = 0;
         int32 combat = 0;
         int32 saber = 0;
+        std::pair<uint32, int32> most(0, 0);
         for (const auto& earned : mDamageShares.experience(playerId, mWeaponXp, percent))
         {
             total += earned.second;
+            most = earned.second > most.second ? std::pair<uint32, int32>(earned.first, earned.second) : most;
             if (earned.first == XpType_combat_general)
             {
                 combat += earned.second;
@@ -707,6 +714,12 @@ void NPCObject::_grantExperience(void)
         gSkillManager->addExperience(XpType_jedi_general, static_cast<int32>(saber * common::kSaberExperience), player);
         LOG(INFO) << "Experience for " << playerId << " from " << this->getId() << ": " << total << " of " << mWeaponXp
                   << " at " << percent << "%";
+        // for each who has earned something; `experience`: the kind most of it was
+        if (total > 0)
+        {
+            gScriptEngine->raiseEvent(ScriptEvent("creature_killed", playerId, this->getId())
+                .set("experience", std::string(most.first ? gSkillManager->getXPTypeById(most.first).getAnsi() : "")));
+        }
     }
     for (const auto& squad : squads)
     {

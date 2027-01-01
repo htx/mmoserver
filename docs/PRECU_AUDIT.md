@@ -31,6 +31,7 @@ heal, trade) are in place. The gaps are in three areas:
 |---|---|---|
 | Login, galaxy list, character creation and deletion | Tested | Argon2id passwords, account limits (#3, #3a, #3e, #6) |
 | Tutorial and skipping it | Tested | Parts 3-9 raced through (#21) |
+| The newcomer's helper droid, its profession quests and gifts | Tested by scripted players | `docs/HELPER_DROID.md`, Jan 2027 (#335) |
 | Character switching, reconnects, link-dead | Tested | #2, #2c |
 | Character limits per account | Partial | Changed by hand in SQL (ROADMAP phase 2) |
 | Admin and CSR commands | Code | `OCAdminHandlers.cpp`; not inventoried yet |
@@ -46,7 +47,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Weather | Code | `Weather.cpp` |
 | Creature spawns and lairs | Partial | Around Bestine only; levels, HAM and resources from the Prima tables (migration 011) |
 | Creature AI: roam, aggro, assist, leash | Tested | Behaviour in C++; to move to `ai/` scripts (phase 3) |
-| Dungeons (the Warren; Corellian corvette, Death Watch bunker, Geonosian lab) | Partial | The Warren (`docs/WARREN.md`), the Geonosian laboratory (`docs/GEONOSIAN_LAB.md`) and the Death Watch bunker (`docs/DEATH_WATCH.md`), Dec 2026; the corvette is missing |
+| Dungeons (the Warren; Corellian corvette, Death Watch bunker, Geonosian lab) | Yes | The Warren (`docs/WARREN.md`), the Geonosian laboratory (`docs/GEONOSIAN_LAB.md`) and the Death Watch bunker (`docs/DEATH_WATCH.md`), Dec 2026; the Corellian Corvette, one for each group (`docs/CORVETTE.md`), Jan 2027 |
 | Theme parks (Jabba's palace, Imperial and Rebel, Nym) and quest chains | Tested by scripted players | `docs/JABBA.md`, `docs/FACTION_PARKS.md`, `docs/NYM.md`, `docs/GIVERS.md`, `docs/HERO_OF_TATOOINE.md` (Dec 2026) |
 | Points of interest and NPC camps | Missing | |
 | Static NPC conversations | Partial | Tutorial conversations work; trainers and others not checked |

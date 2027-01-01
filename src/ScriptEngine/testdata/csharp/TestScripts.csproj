@@ -14,7 +14,9 @@
     <Compile Include="../../../../data/script/quests/bunker/*.cs" />
     <Compile Include="../../../../data/script/quests/carried.cs" />
     <Compile Include="../../../../data/script/quests/closed_rooms.cs" />
+    <Compile Include="../../../../data/script/quests/corvette/*.cs" />
     <Compile Include="../../../../data/script/quests/for_a_time.cs" />
+    <Compile Include="../../../../data/script/quests/helper/*.cs" />
     <Compile Include="../../../../data/script/quests/hero_of_tatooine.cs" />
     <Compile Include="../../../../data/script/quests/hero/*.cs" />
     <Compile Include="../../../../data/script/quests/laboratory/*.cs" />

@@ -33,6 +33,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SquadLeader.h"
 #include "ForceManager.h"
 #include "VisibilityManager.h"
+#include "HelperDroid.h"
+#include "NewcomerPapers.h"
 #include "DroidManager.h"
 #include "PilotDroids.h"
 
@@ -51,6 +53,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "ArtisanManager.h"
 #include "BuffManager.h"
 #include "CombatManager.h"
+#include "DungeonManager.h"
 #include "EntertainerManager.h"
 #include "ForageManager.h"
 #include "GroupManager.h"
@@ -293,6 +296,7 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     //structure manager callback functions
     StructureManagerCommandMapClass::Init();
 
+    DungeonManager::Init(mDatabase, zoneId);    // before anything gets its place in the grid
     WorldManager::Init(zoneId,this,mDatabase, configuration_variables_map_["heightMapResolution"].as<uint16>(), configuration_variables_map_["writeResourceMaps"].as<bool>(), mZoneName);
 
     // Init the non persistent factories. For now we take them one-by-one here, until we have a collection of them.
@@ -324,6 +328,8 @@ ZoneServer::ZoneServer(int argc, char* argv[])
     VendorManager::Init(mDatabase);
     AccessFees::Init(mDatabase);
     gCompanions.init(mDatabase);
+    gHelpers.init();
+    gPapers.init();
     DroidManager::Init(mDatabase);
     PetManager::Init(mDatabase);
     ConsentManager::Init(mDatabase);

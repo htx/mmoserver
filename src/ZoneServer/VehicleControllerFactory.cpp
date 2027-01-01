@@ -37,6 +37,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "TangibleObject.h"
 #include "VehicleController.h"
 #include "WorldManager.h"
+#include "NewcomerPapers.h"
 #include "DatabaseManager/DatabaseCallback.h"
 #include "DatabaseManager/Database.h"
 #include "DatabaseManager/DatabaseResult.h"
@@ -213,6 +214,12 @@ void VehicleControllerFactory::handleDatabaseJobComplete(void* ref,DatabaseResul
     case VehicleControllerFactoryQuery_Attributes:
     {
         _buildAttributeMap(asyncContainer->mObject,result);
+
+        // its owner has left in the middle of the last ride
+        if(const VehicleController* vehicle = dynamic_cast<VehicleController*>(asyncContainer->mObject))
+        {
+            gPapers.stored(vehicle);
+        }
 
         if(asyncContainer->mOfCallback)
         {

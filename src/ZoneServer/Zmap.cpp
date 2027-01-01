@@ -3,6 +3,7 @@
 #include <cassert>
 #include <algorithm>
 
+#include "DungeonManager.h"
 #include "Object.h"
 #include "RegionObject.h"
 
@@ -241,6 +242,10 @@ uint32 zmap::_getCellId(float x, float z)
     // half the map size wrapped it back); MSVC does not, and the index left
     // the table (an access violation as soon as an NPC moved at negative
     // coordinates). Positions off the map use the edge cells.
+    if(gDungeonManager)
+    {
+        gDungeonManager->toGrid(x, z);
+    }
     int32 row, column;
     _getRowColumn(x, z, row, column);
     return zmap_lookup[row][column];

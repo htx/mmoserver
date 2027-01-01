@@ -230,11 +230,12 @@ next one he has to go to a shrine on another planet. At any shrine he hears what
 | | **the choice:** light or dark | at the shrine; not by a member of the other side of the civil war. Who belongs to none joins at the end (ours; the guide has him join here) |
 | 8 | 47 Stormtrooper Commandos, or Rebel Commandos | the hilltop bunker of Bestine and the hills of the Emperor's Retreat; the mining outpost of Yavin IV and the abandoned base of Dantooine |
 | 9 | 22 generals, high generals and surface marshals of the other side | the base near Bela Vistal and the Lake Retreat; the Rebel hideout in the west of Corellia (ours) |
-| | officers of a corvette | not asked here: there is no corvette to board. Nor for a Death Watch overlord and super battle droids, whom the client has texts for and the guide doesn't name |
-| 10 | an acklay | Yavin IV, the Geonosian laboratory |
-| 11 | a Nightsister elder | Dathomir, their stronghold |
-| 12 | Kiin'Dray | Dathomir, the Nightspider cave |
-| 13 | a giant canyon krayt dragon | Tatooine, always the last |
+| 10 | 4 elite novatrooper commanders, or Rebel rear admirals | the Corellian Corvette that the Empire has taken, or the Rebels' own (`docs/CORVETTE.md`): two on each ship, in the second cabin of the upper deck and in the port side quarters. Only members of the other side get there |
+| | a Death Watch overlord, super battle droids | the client has texts for them, the guide doesn't name them |
+| 11 | an acklay | Yavin IV, the Geonosian laboratory |
+| 12 | a Nightsister elder | Dathomir, their stronghold |
+| 13 | Kiin'Dray | Dathomir, the Nightspider cave |
+| 14 | a giant canyon krayt dragon | Tatooine, always the last |
 
 Those who stand somewhere are in the table `knight_foes`, with their number and how soon there are others (commandos 5 minutes, officers 15, the elder an hour: ours; the two in the caves two
 hours). Whoever has hurt one when it dies has part in the kill (reconstructed). Who no longer meets the conditions is warned, and out when he completes a trial like that.
@@ -315,7 +316,7 @@ gains or loses lies in `force_rank_dues` until he is there ("this loss may not t
 
 ## Not here
 
-- The corvette's trials, the shrines that the enclaves may have had, and what else the client has texts for but no source tells of: vendettas, banishing, the purge of the council.
+- The shrines that the enclaves may have had, and what else the client has texts for but no source tells of: vendettas, banishing, the purge of the council.
 - `/showPvPRating`: the rating of players who fight each other has nothing to do with Jedi alone, and isn't there.
 - Rank experience for what a Force power has done while the target was somebody else's: it is shared by damage, whoever did it with what.
 - Crystals don't wear out in use, and a smuggler's slicing hasn't been tried on a lightsaber.

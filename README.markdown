@@ -154,7 +154,7 @@ Create an account to log in with:
 
 `start` launches the Connection, Chat, Login and Ping servers, then the
 zones, each detached from the terminal and logging to
-`build/linux-debug/bin/logs/<name>.out`. Zones other than tutorial need their
+`build/linux-debug/bin/logs/<name>.out`. Zones other than tutorial and dungeon1 (the dungeons that each group has for itself, `docs/DUNGEONS.md`) need their
 heightmap (`tools/heightmaps/download.sh tatooine`) and take a minute or
 two to load. Add `-r` to run the release build.
 

@@ -34,6 +34,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "BountyManager.h"
 #include "SquadLeader.h"
 #include "Companions.h"
+#include "HelperDroid.h"
+#include "NewcomerPapers.h"
 #include "DroidManager.h"
 #include "PetManager.h"
 #include "WorldManager.h"
@@ -343,6 +345,8 @@ void WorldManager::destroyObject(Object* object)
 			if(gAccessFees)
 				gAccessFees->leaves(player->getId());
 			gCompanions.forget(player->getId());
+			gHelpers.store(player, "journey");
+			gPapers.leaves(player->getId());
 			if(gDroidManager)
 			{
 				gDroidManager->leaves(player);

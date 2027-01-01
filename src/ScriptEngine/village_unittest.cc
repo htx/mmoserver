@@ -126,14 +126,14 @@ TEST_F(VillageTest, TheTrialsOfAKnightHaveAnOrder) {
     const ScriptEvent knights = run("knights", "knights");
     EXPECT_EQ(4, knights.numbers.at("steps"));
     EXPECT_EQ(0, knights.numbers.at("invited"));
-    EXPECT_EQ(13, knights.numbers.at("count"));
+    EXPECT_EQ(14, knights.numbers.at("count"));
     EXPECT_EQ(1, knights.numbers.at("undecided"));
     EXPECT_EQ("enemy_soldier_light", knights.strings.at("light"));
     EXPECT_EQ("enemy_soldier_dark", knights.strings.at("dark"));
     EXPECT_EQ(1, knights.numbers.at("last"));
     // "journey to another part of the galaxy", and the same way until he begins anew
     EXPECT_EQ(0, knights.numbers.at("same_planet"));
-    EXPECT_EQ(780, knights.numbers.at("again"));
+    EXPECT_EQ(840, knights.numbers.at("again"));
     EXPECT_GT(knights.numbers.at("other_time"), 500);
 }
 

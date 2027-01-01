@@ -114,15 +114,23 @@ public abstract class Script
 
     /// <summary>
     /// A window with a list, from which the player chooses a line: its number from 0, or null if he doesn't. The texts can be "@file:key".
+    /// <paramref name="chooseOne"/>: what he is told ("@file:key") if he says yes without having chosen a line; then the list comes again.
     /// </summary>
-    protected async Task<int?> Choose(Player player, string title, string prompt, IEnumerable<string> lines, string ok = "@ok", string cancel = "@cancel")
+    protected async Task<int?> Choose(Player player, string title, string prompt, IEnumerable<string> lines, string ok = "@ok", string cancel = "@cancel", string chooseOne = "")
     {
+        lines = [.. lines];
         ulong window = Zone.Call("player_list", player.Id, title, prompt, string.Join('\n', lines), ok, cancel).Integer;
         TimeSpan until = World.Time + TimeSpan.FromMinutes(10);
         while (window != 0 && player.Exists && World.Time < until)
         {
             if (await WaitEvent("list_answered", player.Id, TimeSpan.FromSeconds(30)) is { } answer && (ulong)answer.Number("window") == window)
             {
+                if (chooseOne != "" && answer.Number("line") < 0 && answer.Number("ok") != 0)
+                {
+                    string[] text = chooseOne.TrimStart('@').Split(':');
+                    player.Tell(new Message(text[0], text[1]));
+                    return await Choose(player, title, prompt, lines, ok, cancel, chooseOne);
+                }
                 return answer.Number("line") is >= 0 and double line ? (int)line : null;
             }
         }

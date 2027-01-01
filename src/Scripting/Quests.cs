@@ -20,7 +20,13 @@ public enum RewardKind
     Experience,
     Faction,
     Badge,
-    Command
+    Command,
+
+    /// <summary>Credits straight to the bank.</summary>
+    Bank,
+
+    /// <summary>So much of something that is to be found on this planet now, of a category ("organic", resource_categories.typename).</summary>
+    Resource
 }
 
 /// <summary>What a step brings (quest_rewards): <paramref name="What"/> is the experience's, faction's or badge's name, or a command.</summary>
@@ -36,6 +42,9 @@ public sealed record Reward(RewardKind Kind, string What, int Family, int Type, 
 
     /// <summary>Of those of which one is given, the ones with the same number come together, as one; 0: alone.</summary>
     public int Bundle { get; init; }
+
+    /// <summary>So many places in the inventory it takes.</summary>
+    internal int Things => Kind == RewardKind.Item ? Amount : Kind == RewardKind.Resource ? 1 : 0;
 
     /// <summary>What of rewards with the same <see cref="OneOf"/> can be given: one of them, or one bundle.</summary>
     internal static IReadOnlyList<Reward[]> Parts(IEnumerable<Reward> group) =>
@@ -89,8 +98,8 @@ public sealed class Quest(string name)
         QuestBook.Find(Name)?.Rewards.GetValueOrDefault(step) ?? (IReadOnlyList<Reward>)[];
 
     /// <summary>The most things that leaving this step can bring: so much room it takes.</summary>
-    public int MostThings(int step) => Rewards(step).Where(r => r.Kind == RewardKind.Item).GroupBy(r => r.OneOf)
-        .Sum(g => g.Key == 0 ? g.Sum(r => r.Amount) : Reward.Parts(g).Max(p => p.Sum(r => r.Amount)));
+    public int MostThings(int step) => Rewards(step).Where(r => r.Things > 0).GroupBy(r => r.OneOf)
+        .Sum(g => g.Key == 0 ? g.Sum(r => r.Things) : Reward.Parts(g).Max(p => p.Sum(r => r.Things)));
 
     /// <summary>Null if the player never took it, or isn't loaded yet (<see cref="QuestBook.IsReady"/>).</summary>
     public QuestProgress? Of(Player player) => QuestBook.Of(player, Name);
@@ -202,7 +211,7 @@ public static class QuestBook
         // Without the migrations 240 and 250 the last three are those of `without`: 0.
         foreach (Row row in await Db.Query($"""
             SELECT d.name, r.step, r.kind, r.what, r.item_family, r.item_type, r.amount,
-                   CASE r.kind WHEN 'credits' THEN 0 WHEN 'item' THEN i.item_type_id WHEN 'experience' THEN x.id WHEN 'faction' THEN f.id WHEN 'badge' THEN b.Id ELSE c.id END,
+                   CASE r.kind WHEN 'credits' THEN 0 WHEN 'bank' THEN 0 WHEN 'resource' THEN g.id WHEN 'item' THEN i.item_type_id WHEN 'experience' THEN x.id WHEN 'faction' THEN f.id WHEN 'badge' THEN b.Id ELSE c.id END,
                    (SELECT one_of FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place),
                    (SELECT chosen FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place),
                    (SELECT bundle FROM {Db.Table("quest_rewards")} g WHERE g.quest_id = r.quest_id AND g.step = r.step AND g.place = r.place)
@@ -211,6 +220,7 @@ public static class QuestBook
               LEFT JOIN {Db.Table("xp_types")} x ON (r.kind = 'experience' AND x.xp_type = r.what)
               LEFT JOIN {Db.Table("faction")} f ON (r.kind = 'faction' AND f.name = r.what)
               LEFT JOIN {Db.Table("badges")} b ON (r.kind = 'badge' AND b.name = r.what)
+              LEFT JOIN {Db.Table("resource_categories")} g ON (r.kind = 'resource' AND g.typename = r.what)
               LEFT JOIN {Db.Table("skillcommands")} c ON (r.kind = 'command' AND c.name = r.what)
              GROUP BY r.quest_id, r.step, r.place ORDER BY r.quest_id, r.step, r.place
             """))
@@ -355,7 +365,7 @@ public static class QuestBook
                 rewards.AddRange(given.Select(r => Fitting(player, r)).Where(r => r.Amount != 0));
             }
         }
-        if (rewards.Where(r => r.Kind == RewardKind.Item).Sum(r => r.Amount) is > 0 and int things && !player.HasRoomFor(things))
+        if (rewards.Sum(r => r.Things) is > 0 and int things && !player.HasRoomFor(things))
         {
             player.Tell(new Message("error_message", "inv_full"));
             return false;
@@ -559,8 +569,8 @@ public static class QuestBook
     };
 
     // As sf_QuestStep reads them.
-    private static string Written(List<Reward> rewards) => JsonSerializer.Serialize(rewards.OrderBy(r => r.Kind == RewardKind.Item).Select(r =>
-        new Dictionary<string, object> { ["kind"] = r.Kind.ToString().ToLowerInvariant(), ["id"] = r.Id, ["name"] = r.What, ["family"] = r.Family, ["amount"] = r.Amount }));
+    private static string Written(List<Reward> rewards) => JsonSerializer.Serialize(rewards.OrderBy(r => r.Things > 0).Select(r =>
+        new Dictionary<string, object> { ["kind"] = r.Kind.ToString().ToLowerInvariant(), ["id"] = r.Id, ["name"] = r.What, ["family"] = r.Kind == RewardKind.Resource ? (int)World.PlanetId : r.Family, ["amount"] = r.Amount }));
 
     // The database has it all; now the zone and the client. Whoever has left meanwhile
     // finds it at the next login.
@@ -572,6 +582,9 @@ public static class QuestBook
             {
                 case RewardKind.Credits:
                     Zone.Call("player_pay", player.Id, reward.Amount, true);
+                    break;
+                case RewardKind.Bank:
+                    Zone.Call("player_bank_changed", player.Id);
                     break;
                 case RewardKind.Experience:
                     Zone.Call("player_experience", player.Id, reward.What, reward.Amount, true);
@@ -589,7 +602,9 @@ public static class QuestBook
         }
         foreach (string thing in made)
         {
-            Zone.Call("player_item_ready", player.Id, ulong.Parse(thing, CultureInfo.InvariantCulture));
+            // r1234: a container of a resource
+            ulong id = ulong.Parse(thing.AsSpan(thing[0] == 'r' ? 1 : 0), CultureInfo.InvariantCulture);
+            Zone.Call("player_item_ready", thing[0] == 'r' ? [player.Id, id, true] : [player.Id, id]);
         }
     }
 

@@ -35,6 +35,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "PlayerObject.h"
 #include "WorldManager.h"
 #include "MessageLib/MessageLib.h"
+#include "ScriptEngine/ScriptEngine.h"
 #include "UIManager.h"
 #include "UIResourceSelectListBox.h"
 #include "ResourceManager.h"
@@ -49,6 +50,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Resource.h"
 #include "Inventory.h"
 #include "ObjectFactory.h"
+#include "NewcomerPapers.h"
 #include "PilotDroids.h"
 #include "Heightmap.h"
 #include "Item_Enums.h"
@@ -175,6 +177,9 @@ void CharacterBuilderTerminal::InitMenus()
         {"Tatooine guild hall deed", 1600},
         {"Basic camp kit", 1970},
         {"Improved camp kit", 1972},
+        {"Cloning release", NewcomerPapers::Paper_Cloning},
+        {"Travel voucher", NewcomerPapers::Paper_Travel},
+        {"Vehicle rental", NewcomerPapers::Paper_Vehicle},
     };
     // The civil war (docs/FACTIONS.md): standing to test joining, promotions
     // and the caps, through FactionManager's rules and the client's messages.
@@ -187,6 +192,7 @@ void CharacterBuilderTerminal::InitMenus()
         mTestKitMenu.push_back(entry.first);
         mTestKitItems.push_back(entry.second);
     }
+    mTestKitMenu.push_back("Newcomer's helper droid");
 
     InitExperience();
     InitProfessions();
@@ -2949,7 +2955,13 @@ void CharacterBuilderTerminal::_handleTestKitMenu(PlayerObject* player, uint32 a
         return;
     }
     element -= factionActions;
-    if (element < 0 || element >= static_cast<int32>(mTestKitItems.size()))
+    if (element == static_cast<int32>(mTestKitItems.size()))
+    {
+        // the scripts know who has one, and what it is called
+        gScriptEngine->raiseEvent(ScriptEvent("helper_wanted", player->getId()));
+        return;
+    }
+    if (element < 0 || element > static_cast<int32>(mTestKitItems.size()))
         return;
     GiveItem(player, mTestKitItems[element]);
 }

@@ -184,7 +184,7 @@ public sealed class KnightsTest : Script
 {
     protected override Task Run()
     {
-        KnightStep[] steps = [new(0, 1, false), new(0, 7, true), new(1, 8, false), new(2, 13, true)];
+        KnightStep[] steps = [new(0, 1, false), new(0, 7, true), new(1, 8, false), new(2, 14, true)];
         uint[] planets = [0, 0, 1, 1, 2, 3, 4, 4, 5];
         int same = 0, other = 0, again = 0;
         for (ulong player = 1; player <= 60; player++)
@@ -199,7 +199,7 @@ public sealed class KnightsTest : Script
         }
         Raise(new ScriptEvent("knights", 1).With("steps", steps.Count(s => KnightStep.Of(s.Step) == s)).With("invited", KnightStep.Of(KnightStep.Invited).IsOn ? 1 : 0)
             .With("count", KnightRules.Count).With("undecided", KnightRules.At(0, KnightRules.Choice) == null && KnightRules.At(0, 7) != null ? 1 : 0)
-            .With("light", KnightRules.At(1, 8)!.Key).With("dark", KnightRules.At(2, 8)!.Key).With("last", KnightRules.At(1, 13) is { Key: "giant_canyon_krayt" } && KnightRules.At(2, 13) is { Key: "giant_canyon_krayt" } && KnightRules.At(1, 14) == null ? 1 : 0)
+            .With("light", KnightRules.At(1, 8)!.Key).With("dark", KnightRules.At(2, 8)!.Key).With("last", KnightRules.At(1, 14) is { Key: "giant_canyon_krayt" } && KnightRules.At(2, 14) is { Key: "giant_canyon_krayt" } && KnightRules.At(1, 15) == null ? 1 : 0)
             .With("same_planet", same).With("again", again).With("other_time", other));
         return Task.CompletedTask;
     }

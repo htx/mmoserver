@@ -805,7 +805,9 @@ not used, so in that respect players attack faster than they should).
   of the three moves: Warcry's and Taunt's chances and reaches are
   reconstructed (the wiki has a cone of 30 m for both warcries). Each roll is
   logged (`Brawler move ...`), and the client's `intim_*`, `warcry_*` and
-  `taunt_*` texts tell everyone around.
+  `taunt_*` texts tell everyone around. The brawler shows the
+  client's effect for the move (`combat_special_attacker_*`), and so does
+  whoever Intimidate or Taunt got to (`combat_special_defender_*`).
 - Berserk and Center of Being (`rules.selfBuff`;
   `CombatManager::handleSelfBuff`): self buffs that cost their flat HAM
   from the command table, less for the stats, and run their course before they can be used

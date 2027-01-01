@@ -125,4 +125,68 @@ TEST_F(ParkTest, WhatTheForgesTake) {
     EXPECT_EQ("25.0 50.0 60.0 25.0 1.0", craft.strings.at("protection"));
 }
 
+TEST_F(ParkTest, ThePapersForTheCorvette) {
+    const ScriptEvent papers = run("corvette_rules", "papers");
+    EXPECT_EQ(6, papers.numbers.at("all"));
+    EXPECT_EQ(6, papers.numbers.at("orders"));
+    EXPECT_EQ(2, papers.numbers.at("right_first"));
+    EXPECT_EQ(9, papers.numbers.at("missions"));
+    EXPECT_EQ(27, papers.numbers.at("places"));
+    EXPECT_EQ(9, papers.numbers.at("badges"));
+    EXPECT_EQ(9, papers.numbers.at("found"));
+}
+
+TEST_F(ParkTest, TheCorvettesMachines) {
+    EXPECT_EQ("001+25 0-50 0001+25 000-75 000-25", run("corvette_rules", "engines").strings.at("how"));
+}
+
+TEST_F(ParkTest, TheCorvettesDoorsAndPrisoners) {
+    const ScriptEvent doors = run("corvette_rules", "doors");
+    EXPECT_EQ("00010+", doors.strings.at("freed"));
+    EXPECT_EQ("False True False", doors.strings.at("officer"));
+    EXPECT_EQ("True True False False False 5", doors.strings.at("codes"));
+    EXPECT_EQ("False True False True", doors.strings.at("open"));
+    EXPECT_EQ("True False True", doors.strings.at("taken"));
+}
+
+TEST_F(ParkTest, AnHourAboard) {
+    const ScriptEvent clock = run("corvette_rules", "clock");
+    EXPECT_EQ("55 50 45 40 35 30 25 20 15 10 9 8 7 6 5 4 3 2 90s 1 30s 10s", clock.strings.at("said"));
+    EXPECT_EQ("timer_10s", clock.strings.at("late"));
+}
+
+TEST_F(ParkTest, TheCorvettesCupboards) {
+    const ScriptEvent loot = run("corvette_rules", "loot");
+    EXPECT_EQ(1000, loot.numbers.at("sum"));
+    EXPECT_EQ(3, loot.numbers.at("plants"));
+    EXPECT_EQ(1, loot.numbers.at("first"));
+    EXPECT_EQ(7, loot.numbers.at("last"));
+}
+
+TEST_F(ParkTest, TheHelperDroidsTasks) {
+    const ScriptEvent professions = run("helper_rules", "professions");
+    EXPECT_EQ("6 5 6 5 6 6", professions.strings.at("tasks"));
+    EXPECT_EQ("5 4 5 5 6 5", professions.strings.at("paid"));
+    EXPECT_EQ("0 0 1 2 3 4", professions.strings.at("by_step"));
+    EXPECT_EQ("Medic -", professions.strings.at("novice"));
+    EXPECT_EQ("MonCalamari Wookiee Ithorian Sullustan", professions.strings.at("bald"));
+}
+
+TEST_F(ParkTest, WhatTheHelperDroidCounts) {
+    const ScriptEvent counted = run("helper_rules", "counted");
+    EXPECT_EQ(2, counted.numbers.at("bones"));
+    EXPECT_EQ(89, counted.numbers.at("hides"));
+    EXPECT_EQ(5, counted.numbers.at("two_ores"));
+    EXPECT_EQ(0, counted.numbers.at("nothing"));
+    EXPECT_EQ(2, counted.numbers.at("arts"));
+    EXPECT_EQ("music", counted.strings.at("art"));
+    EXPECT_EQ(2, counted.numbers.at("patients"));
+    EXPECT_EQ(7, counted.numbers.at("kills"));
+    EXPECT_EQ("combat_rangedspecialize_rifle combat_general -", counted.strings.at("shown"));
+}
+
+TEST_F(ParkTest, WhichSpecialsTheHelperDroidTakes) {
+    EXPECT_EQ("True True False True False False False", run("helper_rules", "specials").strings.at("how"));
+}
+
 }  // namespace

@@ -1023,6 +1023,10 @@ uint64 MedicManager::healWound(PlayerObject* medic, Treatment treatment, const O
     }
     LOG(INFO) << "Healing: " << medic->getId() << " heals " << patient->getId() << " for " << healed << " wounds of " << wound->name
               << ", place " << place << (pack ? ", pack " : "") << (pack ? std::to_string(pack->getId()) : "");
+    if (player)
+    {
+        gScriptEngine->raiseEvent(ScriptEvent("wound_healed", medic->getId(), patient->getId()).set("amount", static_cast<double>(healed)).set("tended", pack ? 0.0 : 1.0));
+    }
 
     tell(medic, "healing_response", isSelf ? wound->self : wound->other, patient->getId(), healed);
     if (!isSelf && player)
@@ -1324,6 +1328,7 @@ bool MedicManager::diagnose(PlayerObject* medic, PlayerObject* patient)
         return false;
     }
     gUIManager->createNewDiagnoseListBox(medic, medic, patient);
+    gScriptEngine->raiseEvent(ScriptEvent("player_diagnosed", medic->getId(), patient->getId()));
     return true;
 }
 

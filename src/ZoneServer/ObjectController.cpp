@@ -542,6 +542,10 @@ bool ObjectController::_processCommandQueue()
                         uint32 failStatus = 0;
                         uint32 failDetail = 0;
                         cmdExecutedOk = gCombatManager->handleAttack(player, targetId, cmdProperties, &attackDelay, &failStatus, &failDetail);
+                        if (cmdExecutedOk && message && command != opOCattack)
+                        {
+                            gScriptEngine->raiseEvent(ScriptEvent("special_used", player->getId(), targetId).set("special", std::string(cmdProperties->mCommandStr.getAnsi())));
+                        }
                         if (cmdExecutedOk)
                         {
                             // An attack that happened starts (or keeps) the fight: the

@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Companions.h"
 #include "CreatureObject.h"
 #include "IntangibleObject.h"
+#include "NewcomerPapers.h"
 #include "PetManager.h"
 #include "PlayerObject.h"
 #include "MountObject.h"
@@ -186,6 +187,7 @@ void VehicleController::Arrive() {
     owner_->setMountCalled(true);
     setOut(true);
     Fade();
+    gPapers.called(owner_, this);
 
     // "Once you call it, you will automatically mount it. If you dismount, it will also store instantly" (players' guide, December 2004).
     if (isWorn())
@@ -295,6 +297,7 @@ void VehicleController::putAway()
     body_ = NULL;
     gWorldManager->destroyObject(body);
     setOut(false);
+    gPapers.stored(this);
 }
 
 

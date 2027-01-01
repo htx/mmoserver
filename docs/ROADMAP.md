@@ -139,7 +139,9 @@ and friends (#21).
    159 of them with 463 jobs on nine planets, followed the same month (`docs/GIVERS.md`). **Nym's theme park** on Lok (`docs/NYM.md`)
    and **the Warren** on Dantooine (`docs/WARREN.md`), the first dungeon with doors, codes and lifts that all who are in it share, came at the
    end of the year, and with it **the Geonosian laboratory** on Yavin IV (`docs/GEONOSIAN_LAB.md`). The **Death Watch bunker** on Endor with
-   Mandalorian armor and the jetpack followed (`docs/DEATH_WATCH.md`). Next: the Corellian Corvette; the Krayt dragon's skull and the
+   Mandalorian armor and the jetpack followed (`docs/DEATH_WATCH.md`). **The Corellian Corvette** (`docs/CORVETTE.md`),
+   the first dungeon that every group has for itself (`docs/DUNGEONS.md`), came in Jan 2027, and **the newcomer's helper droid**
+   with its quests for the six starting professions (`docs/HELPER_DROID.md`). Next: the Krayt dragon's skull and the
    other longer stories.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with

@@ -39,6 +39,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "GroupManager.h"
 #include "IncapRecoveryEvent.h"
 #include "CombatManager.h"
+#include "DungeonManager.h"
 #include "HouseObject.h"
 #include "PlayerCityManager.h"
 #include "PlayerObject.h"
@@ -1207,7 +1208,14 @@ void CreatureObject::die(uint64 killerId)
 
         // All of the planet's, as a player can die further than any search
         // range from one.
-        gWorldManager->getCloningFacilities(&facilities, player->getPreDesignatedCloningFacilityId());
+        if (BuildingObject* copy = gDungeonManager->copyAround(player))
+        {
+            facilities.insert(copy);    // the others are other people's
+        }
+        else
+        {
+            gWorldManager->getCloningFacilities(&facilities, player->getPreDesignatedCloningFacilityId());
+        }
 
         const glm::vec3 position = player->getWorldPosition();
         std::vector<std::pair<float, BuildingObject*> > byDistance;

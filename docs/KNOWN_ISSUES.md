@@ -3706,7 +3706,7 @@ Not tested: the original client.
 
 ### 128. Open: what slicing can't do yet
 
-- Terminals in faction bases, keypads, the Corvette's computer: there are no such places.
+- Terminals in faction bases, keypads: there are no such places. The Corvette's computer: #332.
 - Shield generators: they are only components here. Powerups, which a slice destroyed: they do nothing.
 - Searches by the Empire for sliced goods and spices, and the smuggler's skills against them.
 - A harder repair of what was sliced: the developers wrote of it, no source has a number.
@@ -3957,7 +3957,6 @@ Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in th
 - **Components of creatures and enhancements** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood, energy capacitors, vibro motors): the slots are there, and what goes into a weapon's counts now (#215); nobody drops them.
 - **Crystals, pearls, lightsabers:** with the Jedi (holocrons: #303). **Treasure maps.**
 - **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
-- **The Corvette** (the Geonosians are there since #317, Death Watch and Black Sun since #318): it isn't on the server, so nor is what they dropped.
 - **Lairs** have nothing, and how much the Force sensitives' luck brings is our own figure (#303).
 - **Clothes of the Nightsisters and the Singing Mountain clan, stormtrooper, marauder and Mandalorian armor:** no source of the time says that they dropped (docs/LOOT.md, "Whose own things").
 
@@ -4460,6 +4459,61 @@ destroyed, being destroyed, mended. With the Publish 14 client, unchanged: the w
 
 Not tested: parts in factory crates, launchers (they go in, but don't fire).
 
+### 331. Every group can have a dungeon of its own — new, to test in play
+
+`docs/DUNGEONS.md`. Migration 392, **and a new zone to start, `dungeon1`** (`./server.sh start dungeon1`): the client's world with 48 corvettes. Without it nobody gets there; everything else goes on. **ZoneServer, ConnectionServer and migration belong
+together:** the connection server asks a new function of the database where somebody begins who logs in.
+
+- A copy is taken for a time, guests come from any planet and go back to where they were; who dies wakes up in there; who logs out may come back as long as the time isn't over; when the zone is restarted all are at home.
+- **New for scripts:** `Dungeon`, `Player.Send`, the events `dungeon_begins`, `dungeon_ends` and `player_stays`.
+- A zone without ground has no heightmap now, as the tutorial. Nothing else changes for the other zones.
+
+Tested: unit tests, the database test (`dungeon_test.py`: twenty who ask at once for sixteen copies), scripted players: two groups in neighbouring copies who don't hear of each other, all copies taken, death, logout and return, leaving the
+group, the time running out, a restart. Not tested: more than three people at once.
+
+### 332. The Corellian Corvette — new, to test in play
+
+`docs/CORVETTE.md`. Migration 393. Nine jobs, three for each side, with the papers to look for in 27 places of ten planets, the pilots, a ship of 66 rooms with the Empire's, the Rebels' or CorSec's people on it, codes, disks, machines, prisoners, four
+cupboards, the escape pods, nine badges, and as the reward the landspeeder AV-21, which an artisan can make now.
+
+Tested: unit tests, the database test, scripted players: all 27 places, a giver's talk from no to the reward, six of the nine jobs from the pilot to the reward, two people in one ship, each door, code and machine, a smuggler at the computer, the
+cupboards. With the Publish 14 client, unchanged: the talk with a pilot, the flight, the rooms with their people, keypad, a machine's list, the two droids, the prisoners, a pod, home again. A master artisan has learned the AV-21's schematic, made
+one at a weapon station and turned the deed into a speeder. Not tested: a group that fights its way through; the R4 and the module with that client (giving works there, see #318); riding the AV-21.
+
+Open: what the cupboards' "bantha doll" and the Rebel shirt were; how often anything but the power plant was found; who stood where.
+
+### 333. The way to the Village asks for five content badges — new
+
+Migration 394: with the Corvette's nine there is enough for the number of the guides (`docs/VILLAGE.md`). Who had all that was asked for before keeps it: the migration makes the old man come to him, as 379 did (#316). `/checkForceStatus` counts to 16.
+
+### 334. The knights' tenth trial: four officers of a corvette — new, to test in play
+
+Migration 395, `docs/JEDI.md`. It was left out as long as nobody could board one. Who is at the tenth or a later trial keeps that one with what he has done of it; it is the next one now. He hears of it at another shrine than before.
+
+### 335. Newcomers have a helper droid and its profession quests — new, to test in play
+
+`docs/HELPER_DROID.md`, migration 396. A green R2 for every new character and for who learns another starting profession; 34 small tasks in six professions, 100 credits and some experience each, fireworks, a free cloning, a free
+ticket and a rented speederbike. Who was there before gets one only with the next starting profession.
+
+Tested: unit tests; the database test with sixteen connections at once; scripted players: all six professions from the first window to the last, with real fights, a harvest, a camp, samples, crafting, music, a diagnosis and a new haircut; a newcomer from the
+station; a full inventory, two professions finished with one blow, a surrendered and relearned one, a droid destroyed early and late, cloning, another planet, a cut connection, a task counted but not yet paid. With the Publish 14 client, unchanged: the
+greeting, the lists and windows, the droid's menu, its device in the datapad, a task's messages, the voucher's window, the rented bike. Not tested: a real shuttle with the droid out (a zone change and a cloning were), many players at once.
+
+Open: the client's "Starship Pilot Help"; which page of the Holocron its help opens; the last tasks of entertainers and medics ask for 3 listeners and 2 patients instead of the text's 7 and 5 (ours, for small servers: `helper_settings`).
+
+### 336. The release for a cloning and the voucher for a ticket were never asked for — fixed
+
+With one in the inventory the cloning terminal and the ticket terminal ask whether to use it. The order for a ticket also read a fifth word that the client needn't send.
+
+### 337. Scripts hear more of what players do — new
+
+`skill_learned`, `skill_dropped`, `creature_killed` (for everybody who has earned experience), `special_used`, `resource_sampled`, `resource_harvested`, `camp_placed`, `item_practiced`, `player_diagnosed`, `wound_healed`,
+`image_designed`; quests can pay into the bank and give resources (`docs/SCRIPTING.md`, `docs/QUESTS.md`).
+
+### 338. The generic crafting tool made no medicine — fixed
+
+Migration 397. A novice medic couldn't make a stimpack with the only tool he has; the swganh wiki's schematic of the small stimpack A names that tool.
+
 ### 330. Vehicles can be painted — new, to test in play
 
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.
@@ -4594,7 +4648,7 @@ Tested: all of them by scripted players, the windows in the original client. Not
 
 ### 305. Open: what the Village doesn't have yet
 
-`docs/VILLAGE.md`, "Not here", has the list: gates, walls and turrets that fight, the Village's own fighters, the "content" badges of Nym, the Warren and the Corvette (`badges_content` is 2 instead of the guides' 5 because of it), powerups,
+`docs/VILLAGE.md`, "Not here", has the list: gates, walls and turrets that fight, the Village's own fighters, powerups,
 repairing items, what factions' people do for whoever has persuasion. The padawan trials and what follows them: #306 to #309.
 
 ### 304. A script's creature that was sent into a fight at once was never in the world — fixed

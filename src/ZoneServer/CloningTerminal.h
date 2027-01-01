@@ -46,9 +46,8 @@ public:
 
 private:
 
-
-
-
+    void		_ask(PlayerObject* player, bool withPaper);
+    void		_bind(PlayerObject* player);
 };
 
 //=============================================================================

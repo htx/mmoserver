@@ -124,6 +124,14 @@ public enum Species
     Sullustan = 49
 }
 
+/// <summary>How somebody with a voucher pays for a ticket.</summary>
+public enum TicketFor
+{
+    Nothing,
+    Voucher,
+    Credits
+}
+
 /// <summary>What a player performs: a dance or a song, by its name.</summary>
 public readonly record struct Performance(bool Music, string Name);
 
@@ -282,6 +290,34 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>Whether an item of this family and type is in the inventory.</summary>
     public bool Has(int family, int type) => Zone.Call("player_has", Id, family, type).Yes;
 
+    /// <summary>The kind of building he is in: "cantina", "theater", "hospital", whoever owns it; "" for all others and the open.</summary>
+    public string Place => Zone.Call("player_place", Id).Text;
+
+    /// <summary>The player whom he listens to, or whom he watches; 0: nobody.</summary>
+    public ulong Attends(bool music) => Zone.Call("player_attends", Id, music).Integer;
+
+    /// <summary>Who performs together with him, without himself.</summary>
+    public IReadOnlyList<Player> Band => [.. Zone.Call("player_band", Id).Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => new Player(ulong.Parse(id, System.Globalization.CultureInfo.InvariantCulture)))];
+
+    /// <summary>One of the server's windows is open.</summary>
+    public bool HasWindow => Zone.Call("player_has_window", Id).Yes;
+
+    /// <summary>The newcomer's droid of a name, in his datapad; false: there is no room.</summary>
+    public bool GiveHelper(string name) => Zone.Call("helper_give", Id, name).Yes;
+    public void TakeHelper() => Zone.Call("helper_take", Id);
+
+    /// <summary>It comes to him by itself; false if it can't just now.</summary>
+    public bool CallHelper() => Zone.Call("helper_come", Id).Yes;
+
+    /// <summary>It, if it is out.</summary>
+    public Npc? Helper => Zone.Call("helper_body", Id).Integer is var droid and not 0 ? new Npc(droid) : null;
+
+    /// <summary>A rented vehicle for this paper, called at once; he keeps the paper, and is told why, where none can be called.</summary>
+    public void Rent(Item paper) => Zone.Call("vehicle_rent", Id, paper.Id);
+
+    /// <summary>His answer to the event ticket_voucher.</summary>
+    public void BuyTicket(TicketFor what) => Zone.Call("ticket_answer", Id, (int)what);
+
     /// <summary>One of this type is on him: worn, or in his hand.</summary>
     public bool Wears(int type) => Zone.Call("player_wears", Id, type).Yes;
 
@@ -289,6 +325,9 @@ public sealed class Player(ulong id) : Creature(id)
     public void Give(int family, int type) => Zone.Call("player_give", Id, family, type);
 
     public void Move(ulong cell, Vector3 to) => Zone.Call("player_move", Id, cell, to.X, to.Y, to.Z);
+
+    /// <summary>To a place on another planet, with what he has on him. If nobody runs that zone he stays, and the event "player_stays" tells it.</summary>
+    public void Send(uint planet, Place to) => Zone.Call("player_send", Id, planet, to.Cell, to.Position.X, to.Position.Y, to.Position.Z, to.Facing);
 
     /// <summary>On a mount or a vehicle.</summary>
     public bool IsMounted => Zone.Call("player_mounted", Id).Yes;

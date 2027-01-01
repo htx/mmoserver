@@ -51,7 +51,12 @@ public:
     virtual void	handleEvent(Message* message);
     void			sendCreate();
 
+    // OK, but without a row: for the callback it is a cancel.
+    bool			nothingChosen() const { return mNothingChosen; }
+
 protected:
+
+    bool			mNothingChosen = false;
 
     void		_initChildren();
 

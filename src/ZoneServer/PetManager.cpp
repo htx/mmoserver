@@ -901,7 +901,7 @@ bool PetManager::_swims(PetObject* pet) const
 {
     const float kEdge = 4.0f;
     const glm::vec3& at = pet->mPosition;
-    return !pet->getParentId() && gHeightmap->isWater(at.x, at.z) && gHeightmap->isWater(at.x + kEdge, at.z) && gHeightmap->isWater(at.x - kEdge, at.z)
+    return !pet->getParentId() && gHeightmap && gHeightmap->isWater(at.x, at.z) && gHeightmap->isWater(at.x + kEdge, at.z) && gHeightmap->isWater(at.x - kEdge, at.z)
         && gHeightmap->isWater(at.x, at.z + kEdge) && gHeightmap->isWater(at.x, at.z - kEdge);
 }
 

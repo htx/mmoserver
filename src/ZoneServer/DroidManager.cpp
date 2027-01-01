@@ -11,6 +11,7 @@ in the COPYING file or at http://www.gnu.org/licenses/gpl-3.0.html
 ---------------------------------------------------------------------------------------
 */
 
+#include "HelperDroid.h"
 #include "DroidManager.h"
 #include "PilotDroids.h"
 
@@ -442,7 +443,9 @@ void DroidManager::useDeed(PlayerObject* player, Item* deed)
         say(player, "sys_cant_generate");
         return;
     }
-    if (_devicesOf(player).size() >= kMostDroids || !datapad->getCapacity())
+    // "This includes your starter droid" (players' guide to droids, November 2004)
+    const int most = kMostDroids - (gHelpers.deviceOf(player) ? 1 : 0);
+    if (static_cast<int>(_devicesOf(player).size()) >= most || !datapad->getCapacity())
     {
         say(player, "sys_too_many_stored");
         return;
@@ -451,7 +454,7 @@ void DroidManager::useDeed(PlayerObject* player, Item* deed)
     // out of his hands meanwhile
     gContainerManager->removeObject(deed, inventory);
     mDatabase->executePreparedAsync(std::string("SELECT ") + mDatabase->galaxy() + ".sf_DroidCreate(?, ?, ?)",
-        {std::to_string(deedId), std::to_string(playerId), std::to_string(kMostDroids)}, [this, playerId, deedId] (DatabaseResult* result)
+        {std::to_string(deedId), std::to_string(playerId), std::to_string(most)}, [this, playerId, deedId] (DatabaseResult* result)
     {
         const int64 made = result && result->getResultSet() && result->getResultSet()->next() ? result->getResultSet()->getInt64(1) : 0;
         LOG(INFO) << "Droid " << made << " of deed " << deedId << " for " << playerId;
@@ -929,7 +932,7 @@ bool DroidManager::mayGive(PlayerObject* player, DroidDevice* device) const
 
 bool DroidManager::hasRoom(PlayerObject* player, int droids) const
 {
-    return static_cast<int>(_devicesOf(player).size()) + droids <= kMostDroids && player->getDataPad() && player->getDataPad()->getCapacity() >= droids;
+    return static_cast<int>(_devicesOf(player).size()) + (gHelpers.deviceOf(player) ? 1 : 0) + droids <= kMostDroids && player->getDataPad() && player->getDataPad()->getCapacity() >= droids;
 }
 
 bool DroidManager::offer(PlayerObject* player, PlayerObject* other, DroidDevice* device)

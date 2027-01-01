@@ -20,7 +20,7 @@ internal static class KnightRules
     public const int Light = 1, Dark = 2;
 
     /// <summary>
-    /// The list of the players' guide of January 2005, in its order. The one with a corvette's officers isn't among them, since nobody can board one here.
+    /// The list of the players' guide of January 2005, in its order.
     /// </summary>
     private static readonly KnightTrial[] mTrials =
     [
@@ -30,6 +30,7 @@ internal static class KnightRules
         new("enemy_soldier_light", 47, ["storm_commando"], Light), new("enemy_soldier_dark", 47, ["rebel_commando"], Dark),
         new("high_general_light", 22, ["imperial_general", "imperial_high_general", "imperial_surface_marshal"], Light),
         new("high_general_dark", 22, ["rebel_general", "rebel_high_general", "rebel_surface_marshal"], Dark),
+        new("corvette_officer_light", 4, ["stormtrooper_novatrooper_elite_commander"], Light), new("corvette_officer_dark", 4, ["corvette_rebel_rear_admiral"], Dark),
         new("geonosian_bunker_acklay", 1, ["geonosian_acklay_bunker_boss"]), new("nightsister_elder", 1, ["nightsister_elder"]), new("kiin_dray", 1, ["gaping_spider_recluse_giant_kiin_dray"]),
         new("giant_canyon_krayt", 1, ["giant_canyon_krayt_dragon"])
     ];

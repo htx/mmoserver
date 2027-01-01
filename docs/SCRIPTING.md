@@ -29,7 +29,7 @@ it would put the project and everyone who hosts it at legal risk.
 
 | Folder | What goes there | Started by |
 |---|---|---|
-| `world/common/` | every planet: weather, login messages | `config_zone_scripts` |
+| `world/common/` | every planet: weather, login messages; `dungeons.cs`: the copies of dungeons (`docs/DUNGEONS.md`, `Dungeon` in `src/Scripting/Dungeons.cs`) | `config_zone_scripts` |
 | `tutorial/` | the new-player tutorial: one `TutorialRun` for each player | `config_zone_scripts` |
 | `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
@@ -99,7 +99,7 @@ false (`IsDead` true), telling it does nothing.
 |---|---|
 | listen, wait | `On`, `WaitEvent`, `Raise` ([Events](#events)); `On(AnyEvent, ...)` |
 | the zone | `World`: players, weather, system messages, the time |
-| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, whether they have a skill, what they wear (`Wears`), badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into; whether he kneels (`IsKneeling`), a man or a woman (`IsFemale`), a mail from the game (`Mail`), a Jedi's Force (`FillForce`, `PayForce`); experience without a word (`ChangeExperience`), the points and number of his skills by their names (`SkillPointsIn`, `SkillsIn`), binding him to a side (`Bind`), a quarrel between two alone (`Feud`), his pets and droids away (`SendCompanionsAway`) |
+| players | `Player`: tell, sounds, fly text, credits, items, experience, standing, the side they have joined, whether they have a skill, what they wear (`Wears`), badges, waypoints, teach a command or a schematic (`docs/SCHEMATICS.md`), move, the client's screen; who is in the group; which rooms the client lets him into; whether he kneels (`IsKneeling`), a man or a woman (`IsFemale`), a mail from the game (`Mail`), a Jedi's Force (`FillForce`, `PayForce`); experience without a word (`ChangeExperience`), the points and number of his skills by their names (`SkillPointsIn`, `SkillsIn`), binding him to a side (`Bind`), a quarrel between two alone (`Feud`), his pets and droids away (`SendCompanionsAway`), the kind of building he is in (`Place`), whom he watches (`Attends`) and who performs with him (`Band`), the newcomer's droid (`GiveHelper`, `CallHelper`, `Helper`) |
 | quests | `Quest`: take, bring on, count, wait, finish; rewards are paid once whatever happens (`docs/QUESTS.md`) |
 | creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |
@@ -216,6 +216,17 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `player_incapacitated` | player | who hit him last, or 0 | |
 | `creature_healed` | whom a medic has healed | the medic | |
 | `item_crafted` | player | the thing, still in the crafting tool | `type`: its item type |
+| `item_practiced` | player | 0 | `type`: what it would have been, in practice mode |
+| `skill_learned`, `skill_dropped` | player | 0 | `skill` (its name), from whomever he has it |
+| `creature_killed` | player | the NPC | once for everybody who has earned experience with it; `experience`: the kind he got most of. The special that killed is told after it (`special_used`) |
+| `special_used` | player | whom it was aimed at, 0 for himself | `special` (`unarmedLunge1`): one that was carried out, hit or miss; not plain attacks |
+| `resource_harvested` | player | the corpse | `kind` (`meat`, `hide`, `bone`), `amount` |
+| `camp_placed` | player | the camp | `kit`: its item type |
+| `player_diagnosed` | the medic | whom he has diagnosed | |
+| `wound_healed` | the medic | the patient, a player | `amount`, `tended` (1: without a pack) |
+| `image_designed` | the designer | his customer | `changed`: `hair` and what else has changed, with spaces |
+| `ticket_voucher` | player | 0 | he buys a ticket and has a voucher: `price`, `money` (1: he could pay it); `Player.BuyTicket` answers |
+| `helper_called`, `helper_stored`, `helper_destroyed`, `helper_asked`, `helper_wanted` | player | his helper droid | `why` (`hand`, `journey`, `alone`), `what` (the entry of its menu); `docs/HELPER_DROID.md` |
 | `crystal_tuned` | player | the crystal | `color`: 0 to 30, -1 for one without; from `jedi/sabers.cs` (`docs/JEDI.md`) |
 | `force_used` | the Jedi | whom he has used it on, or 0 | `power`: the command, e.g. `forceLightningSingle1` |
 | `became_padawan` | player | 0 | he has passed the trials; from `jedi/trials.cs` |
@@ -225,6 +236,7 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `jedi_hunted` | the Jedi | his hunter | the hunter has killed him |
 | `hunter_beaten` | the hunter | the Jedi | and the other way; `master`: 1, the hunter is a master |
 | `resource_surveyed` | player | 0 | `kind` ("Rhodium Steel"), `resource` (its name), `here` (0 to 1): how much there is where he stands |
+| `resource_sampled` | player | 0 | `kind`, `resource` as above, `amount` |
 | `conversation_started` | NPC | player | `conversation` (its id) |
 | `conversation_option_selected` | NPC | player | `option` (index chosen), `page` (page it was chosen on) |
 | `conversation_ended` | NPC | player | |
@@ -260,7 +272,7 @@ texts: `e.Number("players")`, `e.Text("planet")`.
 | `npc_arrived` | NPC | 0 | it is where `WalkTo` sent it |
 | `window_answered` | player | 0 | `window`, `event` (which of its `On`), `values` (split by 0x1f), `closed`: a window of `Show` |
 | `village_phase` | 0 | 0 | `number`: another phase of the Village has begun (`docs/VILLAGE.md`), from `jedi/path.cs` in every zone |
-| `list_answered` | player | 0 | `window`, `line` (-1: none): a window of `Choose` |
+| `list_answered` | player | 0 | `window`, `line` (-1: none), `ok` (1: that button): a window of `Choose` |
 | `client_report` | player | 0 | `action`: what the client reports, e.g. `zoomCamera`, `chatActive`, `openInventory`, `closeInventory`, `foodSelected`, `foodUsed`, `cloneDataSaved`, `insureItemsDone`, `closeHolocron`, `changeLookAtTarget`; `clientReady` at login |
 
 Region and cell events are raised for players only. A player placed in a

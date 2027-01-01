@@ -453,9 +453,9 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
         return;
     }
 
-    // Who was in space is there again, if somebody runs that zone and his ship is there; otherwise he is at the starport he came from. The client
+    // Who was in space or in a dungeon is there again, if somebody runs that zone and his ship is there, or his time isn't over; otherwise he is where he came from. The client
     // is only told of a zone that is there: it would wait for ever.
-    result = mDatabase->executeSynchSql("SELECT %s.sf_ShipLogin(%" PRIu64 ", %u);", mDatabase->galaxy(), characterId, mMessageRouter->serverIsThere(serverId + 8) ? 1 : 0);
+    result = mDatabase->executeSynchSql("SELECT %s.sf_LoginZone(%" PRIu64 ", %u);", mDatabase->galaxy(), characterId, mMessageRouter->serverIsThere(serverId + 8) ? 1 : 0);
     if (result && result->getRowCount())
     {
         uint32 begins = serverId;
@@ -465,7 +465,7 @@ void ClientManager::_processSelectCharacter(ConnectionClient* client, Message* m
         mDatabase->destroyDataBinding(binding);
         if (begins != serverId)
         {
-            LOG(WARNING) << "Character " << characterId << " comes home from space zone " << serverId << " to planet " << begins;
+            LOG(WARNING) << "Character " << characterId << " comes home from zone " << serverId << " to planet " << begins;
             serverId = begins;
         }
     }

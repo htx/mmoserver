@@ -232,6 +232,14 @@ jobs:
         if: matrix.mariadb == '10.11'
         run: /usr/bin/python3 mmoserverdb/tests/caves_test.py --host "$DB_HOST" --port 3306
 
+      - name: Check who gets which dungeon, and that all of the corvette is there
+        if: matrix.mariadb == '10.11'
+        run: /usr/bin/python3 mmoserverdb/tests/dungeon_test.py --host "$DB_HOST" --port 3306
+
+      - name: Check what the newcomer's helper droid gives
+        if: matrix.mariadb == '10.11'
+        run: /usr/bin/python3 mmoserverdb/tests/helper_test.py --host "$DB_HOST" --port 3306
+
       - name: Check that all of the quest givers is there
         if: matrix.mariadb == '10.11'
         run: /usr/bin/python3 mmoserverdb/tests/quest_givers_test.py --host "$DB_HOST" --port 3306

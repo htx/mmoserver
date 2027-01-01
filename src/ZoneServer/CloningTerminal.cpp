@@ -27,6 +27,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "CloningTerminal.h"
 #include "Bank.h"
+#include "Item.h"
+#include "NewcomerPapers.h"
 #include "PlayerCityManager.h"
 #include "PlayerObject.h"
 #include "TreasuryManager.h"
@@ -41,6 +43,11 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 const int32 kCloningCost = 1000;
+
+namespace {
+// The window that asks for the newcomer's release, not for credits.
+const char* const kPaperQuestion = "cloneWithRelease";
+}
 
 //=============================================================================
 
@@ -79,30 +86,14 @@ void CloningTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObject
                     {
                         // We are located inside a building.
 
-                        // Update player with pre-des cloning facility. It's a terminal in a cell in a building...
-                        playerObject->setPreDesignatedCloningFacilityId(gWorldManager->getObjectById(this->getParentId())->getParentId());
-
-                        // store the location where we are bind
-                        playerObject->setBindPlanet((uint8)gWorldManager->getZoneId());
-
-                        const glm::vec3& bindPosition = gWorldManager->getObjectById(playerObject->getPreDesignatedCloningFacilityId())->mPosition;
-                        playerObject->setBindCoords(bindPosition);
-
-                        // TODO: We need to save the current data before creating the clone data.
-
-                        int8 sql[128];
-                        sprintf(sql,"call %s.sp_CharacterCreateClone(%" PRIu64 ",%" PRIu64 ")",gWorldManager->getDatabase()->galaxy(), playerObject->getId(),playerObject->getPreDesignatedCloningFacilityId());
-                        (gWorldManager->getDatabase())->executeProcedureAsync(NULL,NULL,sql);
-
-                        // Clone location successfully updated
-                        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "clone_success"), playerObject);
+                        _bind(playerObject);
 
                         gScriptEngine->raiseEvent(ScriptEvent("clone_saved", getId(), playerObject->getId()));
                     }
                 }
                 else
                 {
-                    gUIManager->createNewMessageBox(this,"","@base_player:clone_confirm_title","@base_player:clone_confirm_prompt",playerObject, SUI_Window_MessageBox, SUI_MB_OKCANCEL);
+                    _ask(playerObject, gPapers.find(playerObject, NewcomerPapers::Paper_Cloning) != NULL);
                 }
             }
         }
@@ -114,6 +105,28 @@ void CloningTerminal::handleObjectMenuSelect(uint8 messageType,Object* srcObject
     }
 }
 
+
+//=============================================================================
+
+void CloningTerminal::_ask(PlayerObject* player, bool withPaper)
+{
+    gUIManager->createNewMessageBox(this, withPaper ? kPaperQuestion : "", withPaper ? "@base_player:clone_confirm_coupon_title" : "@base_player:clone_confirm_title",
+        withPaper ? "@base_player:clone_confirm_coupon_prompt" : "@base_player:clone_confirm_prompt", player, SUI_Window_MessageBox, SUI_MB_OKCANCEL);
+}
+
+// Here he is cloned from now on.
+void CloningTerminal::_bind(PlayerObject* player)
+{
+    // It's a terminal in a cell in a building...
+    player->setPreDesignatedCloningFacilityId(gWorldManager->getObjectById(this->getParentId())->getParentId());
+    player->setBindPlanet((uint8)gWorldManager->getZoneId());
+    player->setBindCoords(gWorldManager->getObjectById(player->getPreDesignatedCloningFacilityId())->mPosition);
+
+    Database* db = gWorldManager->getDatabase();
+    db->executeProcedureAsync(NULL, NULL, "CALL %s.sp_CharacterCreateClone(%" PRIu64 ",%" PRIu64 ")", db->galaxy(), player->getId(), player->getPreDesignatedCloningFacilityId());
+
+    gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "clone_success"), player);
+}
 
 //=============================================================================
 
@@ -142,11 +155,28 @@ void CloningTerminal::handleUIEvent(uint32 action,int32 element,BString inputStr
     {
         // We are located inside a building.
 
-        if (action != 1)
+        const bool withPaper = window->getEventStr() == kPaperQuestion;
+        if (action == 1 && withPaper)
+        {
+            _ask(playerObject, false);
+        }
+        else if (action != 1)
         {
             // This is the OK.  (action == 0)
-            // TODO: If the player have the "coupon", they should get a special message.
-            // For now, we skip the "coupon", because of the risk of player deleting them, how do they advance in the Tutorial then?
+            if (withPaper)
+            {
+                Item* paper = gPapers.find(playerObject, NewcomerPapers::Paper_Cloning);
+                if (paper)
+                {
+                    gPapers.useUp(paper);
+                    _bind(playerObject);
+                }
+                else
+                {
+                    _ask(playerObject, false);		// he has parted with it meanwhile
+                }
+                return;
+            }
 
             int32 creditsAtBank = (dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank))->credits());
 
@@ -176,24 +206,7 @@ void CloningTerminal::handleUIEvent(uint32 action,int32 element,BString inputStr
 
                 gMessageLib->SendSystemMessage(::common::OutOfBand(prose), playerObject);
 
-                // Update player with pre-des cloning facility. It's a terminal in a cell in a building...
-                playerObject->setPreDesignatedCloningFacilityId(gWorldManager->getObjectById(this->getParentId())->getParentId());
-
-                // store the location where we are bind
-                playerObject->setBindPlanet((uint8)gWorldManager->getZoneId());
-
-                const glm::vec3& bindPosition = gWorldManager->getObjectById(playerObject->getPreDesignatedCloningFacilityId())->mPosition;
-                playerObject->setBindCoords(bindPosition);
-
-                // The schema name, not the Database pointer: the pointer made
-                // the CALL invalid SQL, which stopped the server.
-                Database* db = gWorldManager->getDatabase();
-                db->executeProcedureAsync(NULL, NULL, "CALL %s.sp_CharacterCreateClone(%" PRIu64 ",%" PRIu64 ")",
-                                          db->galaxy(), playerObject->getId(), playerObject->getPreDesignatedCloningFacilityId());
-
-
-                // Clone location successfully updated
-                gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "clone_success"), playerObject);
+                _bind(playerObject);
             }
             else
             {

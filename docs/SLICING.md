@@ -80,7 +80,7 @@ Nodes and clamps are assembled with the skill mod `spice_assembly`, as the knife
 
 ## Not there
 
-- Faction bases' terminals, keypads and the Corvette's computer: the places don't exist.
+- Faction bases' terminals and keypads: the places don't exist. The Corvette's computer is there (`docs/CORVETTE.md`): with Slicing I it starts without its disk.
 - Shield generators: here they are only components. Powerups: they do nothing yet.
 - A harder repair of sliced goods (the developers mention it, without a number). Searches for them: docs/SMUGGLER.md.
 - Disks and plans in containers, attachments and things with skill mods.

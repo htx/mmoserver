@@ -650,6 +650,10 @@ void	ArtisanManager::finishSampling(PlayerObject* player, CurrentResource* resou
 {
     bool foundSameType = false;
 
+    gScriptEngine->raiseEvent(ScriptEvent("resource_sampled", player->getId())
+        .set("kind", std::string(resource->getType()->getName().getAnsi())).set("resource", std::string(resource->getName().getAnsi()))
+        .set("amount", static_cast<double>(sampleAmount)));
+
     //grants 20xp -> 40xp inclusive -- Feature suggestion:  Grant less XP for smaller samples, more xp for greater samples.  IE:  20 + X*sampleSize
     gSkillManager->addExperience(XpType_resource_harvesting_inorganic,(int32)((gRandom->getRand()%20) + 20),player);
 

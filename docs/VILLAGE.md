@@ -12,7 +12,7 @@ Two ways, one setting:
 
 | `hologrind` | What it takes |
 |---|---|
-| 0 | badges: one mastered profession, three of the Jedi places, two of the dangerous ones, five of the easy ones, and "content" (theme parks, the Warren, the Corvette). Guides of 2004 say five of those, out of fourteen; here a character can earn five (Jabba's, Nym's, his side's, two in the Warren), so `badges_content` is 4 until the Corvette is there. It was 2 before migration 379; who had enough then has kept it |
+| 0 | badges: one mastered profession, three of the Jedi places, two of the dangerous ones, five of the easy ones, and "content" (theme parks, the Warren, the Corvette). Guides of 2004 say five of those (`badges_content`); a character can earn eleven: Jabba's, Nym's, his side's, two in the Warren and six of the Corvette's nine. It was 2 before migration 379 and 4 until 394, as long as there was less to earn; who had enough then has kept it |
 | 1 | no badges: each character has a secret list of five professions (`character_force_professions`), drawn once and never changed. Mastering all of them does it. A holocron names the first of the first four that isn't mastered yet and is used up; then holocrons are quiet, and the fifth stays unknown |
 
 Without the hologrind, and for whoever has the crystal already, a holocron has no effect. Holocrons are on Force sensitives, crystal hunters, drifters and dark Jedi; how often is ours.
@@ -123,7 +123,6 @@ the last, six more Shadows come. He has to be alive when Mellichae dies, then th
 - A mail with the project's results: the client has no text for it.
 - What the lathe powerup does: the server has no powerups at all.
 - Repairing items, for `force_repair_bonus`.
-- The "content" badges of the Corvette.
 
 ## Sources
 

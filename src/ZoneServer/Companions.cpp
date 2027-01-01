@@ -120,6 +120,19 @@ bool Companions::_atOnce(PlayerObject* player) const
         || gSpatialIndexManager->findRegionAt(player->getWorldPosition(), Region_Camp) != nullptr;
 }
 
+// In somebody else's house, without the keys to it.
+bool Companions::_mayNotIn(PlayerObject* player) const
+{
+    CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
+    HouseObject* house = cell ? dynamic_cast<HouseObject*>(gWorldManager->getObjectById(cell->getParentId())) : NULL;
+    return house && !house->hasAdminRights(player->getId());
+}
+
+bool Companions::mayAppear(PlayerObject* player) const
+{
+    return player->isConnected() && !isDown(player) && !player->checkIfMounted() && !player->states.checkState(CreatureState_Combat) && !_mayNotIn(player);
+}
+
 std::string Companions::_whyNot(PlayerObject* player, Kind kind, const Check& check, int& seconds) const
 {
     const bool vehicle = kind == Kind_Vehicle;
@@ -141,13 +154,22 @@ std::string Companions::_whyNot(PlayerObject* player, Kind kind, const Check& ch
     {
         return "cant_call_vehicle";
     }
-    CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(player->getParentId()));
-    HouseObject* house = cell ? dynamic_cast<HouseObject*>(gWorldManager->getObjectById(cell->getParentId())) : NULL;
-    if (house && !house->hasAdminRights(player->getId()))
+    if (_mayNotIn(player))
     {
         return "private_house";
     }
     return check(player);
+}
+
+bool Companions::mayCall(PlayerObject* player, Kind kind, const Check& check) const
+{
+    int seconds = 0;
+    const std::string refusal = _whyNot(player, kind, check, seconds);
+    if (!refusal.empty() && refusal != "-")
+    {
+        say(player, refusal.c_str(), seconds);
+    }
+    return refusal.empty();
 }
 
 void Companions::call(PlayerObject* player, uint64 device, Kind kind, const Check& check, const Arrival& arrival)
@@ -163,17 +185,11 @@ void Companions::call(PlayerObject* player, uint64 device, Kind kind, const Chec
         say(player, calling->second.kind == Kind_Vehicle ? "call_delay_finish_vehicle" : "call_delay_finish_pet", static_cast<int>(left / 1000) + 1);
         return;
     }
-    int seconds = 0;
-    const std::string refusal = _whyNot(player, kind, check, seconds);
-    if (!refusal.empty())
+    if (!mayCall(player, kind, check))
     {
-        if (refusal != "-")
-        {
-            say(player, refusal.c_str(), seconds);
-        }
         return;
     }
-    if (_atOnce(player))
+    if (kind == Kind_Helper || _atOnce(player))
     {
         arrival(player);
         return;
@@ -259,31 +275,39 @@ bool Companions::mayStore(PlayerObject* player, bool fighting, uint64 foughtAt) 
     return true;
 }
 
+// Ahead of him at his right, where he sees it, or at his left, or right ahead; where there is no room for it, at his own place.
 void Companions::placeBeside(CreatureObject* body, PlayerObject* player) const
 {
-    body->mDirection = player->mDirection;
-    body->mPosition = player->mPosition;
     const uint64 room = player->getParentId();
     body->setParentId(room);
-    body->moveForward(2.0f);
-    if (room)
+    CellObject* cell = room ? dynamic_cast<CellObject*>(gWorldManager->getObjectById(room)) : NULL;
+    Object* building = cell ? gWorldManager->getObjectById(cell->getParentId()) : NULL;
+    bool free = false;
+    for (float side : { 50.0f, -50.0f, 0.0f })
     {
-        CellObject* cell = dynamic_cast<CellObject*>(gWorldManager->getObjectById(room));
-        Object* building = cell ? gWorldManager->getObjectById(cell->getParentId()) : NULL;
+        body->mDirection = player->mDirection;
+        body->mPosition = player->mPosition;
+        body->rotateRight(side);
+        body->moveForward(2.0f);
         glm::vec3 there;
-        if (!building || !gBuildingCollision->nextStepInCell(building, BuildingCollision::cellIndex(building, room), player->mPosition, body->mPosition, &there)
-            || glm::distance(there, body->mPosition) > 0.5f)
+        free = room ? building && gBuildingCollision->nextStepInCell(building, BuildingCollision::cellIndex(building, room), player->mPosition, body->mPosition, &there)
+                && glm::distance(there, body->mPosition) <= 0.5f
+            : gBuildingCollision->straightWay(player->mPosition, body->mPosition);
+        if (free)
         {
-            body->mPosition = player->mPosition;
+            break;
         }
-        return;
     }
-    if (!gBuildingCollision->straightWay(player->mPosition, body->mPosition))
+    body->mDirection = player->mDirection;
+    if (!free)
     {
         body->mPosition = player->mPosition;
     }
-    const float ground = gHeightmap->getCachedHeight(body->mPosition.x, body->mPosition.z);
-    body->mPosition.y = std::fabs(ground - player->mPosition.y) < 3.0f ? ground : player->mPosition.y;
+    if (!room)
+    {
+        const float ground = !gHeightmap ? player->mPosition.y : gHeightmap->getCachedHeight(body->mPosition.x, body->mPosition.z);
+        body->mPosition.y = std::fabs(ground - player->mPosition.y) < 3.0f ? ground : player->mPosition.y;
+    }
 }
 
 //=============================================================================

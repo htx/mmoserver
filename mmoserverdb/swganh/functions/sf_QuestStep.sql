@@ -55,12 +55,14 @@ BEGIN
 -- quest's own time counts.
 -- reward: [{"kind": "credits", "amount": 500}, ...]. The kinds are those of quest_rewards,
 -- `id` is the experience's, faction's or badge's, `name` a command's, `family` and `id` an
--- item's. Things last: they read tables without a lock.
+-- item's; a resource's `id` is its category, `family` the planet where there is some of it now.
+-- Things last: they read tables without a lock.
 -- Whether there is room for things is for the zone to know, before it asks.
 --
--- Returns 1 and the ids of the new things, 2 if he had been paid for that step before, or,
+-- Returns 1 and the ids of the new things (r1234: of some resource), 2 if he had been paid for that step before, or,
 -- with nothing changed,
 --  -2 he isn't at that step (any more)     -4 so many credits can't be carried
+-- It fails, and nothing has changed, if there is no such resource anywhere.
 --
 
   DECLARE now_state CHAR(16) CHARSET utf8 DEFAULT NULL;
@@ -78,6 +80,7 @@ BEGIN
   DECLARE what INT UNSIGNED;
   DECLARE amount INT;
   DECLARE answer TEXT CHARSET utf8 DEFAULT '1';
+  DECLARE found BIGINT UNSIGNED;
 
   -- a missing row leaves the variable as it was
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
@@ -113,10 +116,23 @@ BEGIN
       INSERT IGNORE INTO character_badges (character_id, badge_id) VALUES (who, what);
     ELSEIF kind = 'command' THEN
       INSERT IGNORE INTO character_learned_commands (character_id, command) VALUES (who, JSON_VALUE(one, '$.name'));
+    ELSEIF kind = 'bank' THEN
+      UPDATE banks b SET b.credits = LEAST(b.credits + amount, 2147483647) WHERE b.id = who + 4;
     ELSEIF kind = 'item' THEN
       WHILE amount > 0 DO
         SET answer = CONCAT(answer, ' ', sf_DefaultItemCreate(JSON_VALUE(one, '$.family'), what, who + 1, 0, 99, 0, 0, 0, '')), amount = amount - 1;
       END WHILE;
+    ELSEIF kind = 'resource' THEN
+      -- what is to be found on his planet first
+      SET found = NULL;
+      WITH RECURSIVE under (id) AS (SELECT what UNION SELECT c.id FROM resource_categories c INNER JOIN under u ON (c.parent_id = u.id))
+        SELECT r.id INTO found FROM resources r INNER JOIN resource_template t ON (t.id = r.type_id)
+          LEFT JOIN resources_spawn_config s ON (s.resource_id = r.id AND s.planet_id = JSON_VALUE(one, '$.family'))
+         WHERE r.active = 1 AND t.category_id IN (SELECT id FROM under) ORDER BY s.resource_id IS NULL, RAND() LIMIT 1;
+      IF found IS NULL THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'no such resource';		-- and nothing of all this has happened
+      END IF;
+      SET answer = CONCAT(answer, ' r', sf_ResourceContainerCreate(found, who + 1, 0, 0, 0, 99, amount));
     END IF;
   END WHILE;
 

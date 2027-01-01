@@ -54,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "MissionObject.h"
 #include "NPCObject.h"
 #include "CombatManager.h"
+#include "NewcomerPapers.h"
 #include "ObjectController.h"
 #include "ObjectControllerCommandMap.h"
 #include "ObjectControllerOpcodes.h"
@@ -1399,71 +1400,20 @@ void ObjectController::_handlePurchaseTicket(uint64 targetId,Message* message,Ob
         return;
     }
 
-    uint8 roundTrip = 0;
+    NewcomerPapers::Order order;
+    order.roundTrip = elements > 4 && atoi(dataElements[4].getAnsi()) == 1;
+    order.from = from;
+    // the city's share, as the client has shown it with each price
+    order.fee = gPlayerCities->travelFee(from);
+    ticketProperties.price += order.fee;
+    order.ticket = ticketProperties;
 
-    if(elements > 4)
-        roundTrip = atoi(dataElements[4].getAnsi());
-
-    if(dataElements[4].getCrc() == BString("single").getCrc())
-        roundTrip = 0;
-
-
-    //how many tickets will it be?
-    uint32 amount = 1;
-    if(roundTrip)
-        amount = 2;
-
-    Inventory*	inventory	= dynamic_cast<Inventory*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Inventory));
-    Bank*		bank		= dynamic_cast<Bank*>(playerObject->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank));
-
-    if(!inventory->checkSlots(static_cast<uint8>(amount)))
+    if(!playerObject->getInventory()->checkSlots(order.roundTrip ? 2 : 1))
     {
         gMessageLib->SendSystemMessage(::common::OutOfBand("error_message", "inv_full"), playerObject);
         return;
     }
-
-    // the city's share, as the client has shown it with each price
-    const int32 fee = gPlayerCities->travelFee(from);
-    ticketProperties.price += fee;
-    if(roundTrip == 1)
-    {
-        ticketProperties.price *= 2;
-    }
-
-    // update bank or inventory credits
-    if(!(inventory->updateCredits(-ticketProperties.price)))
-    {
-        if(!(bank->updateCredits(-ticketProperties.price)))
-        {
-            //gMessageLib->sendSystemMessage(entertainer,L"","travel","route_not_available");
-            gUIManager->createNewMessageBox(NULL,"ticketPurchaseFailed","The Galactic Travel Commission","You do not have enough money to complete the ticket purchase.",playerObject);
-            return;
-        }
-    }
-
-    gPlayerCities->feePaid(from, fee * static_cast<int32>(amount), playerObject);
-
-    if(playerObject->isConnected())
-    {
-        gMessageLib->SendSystemMessage(::common::OutOfBand("base_player", "prose_pay_acct_success", "", "", "", "", "money/acct_n", "travelsystem", ticketProperties.price), playerObject);
-
-        gObjectFactory->requestNewTravelTicket(inventory,ticketProperties,inventory->getId(),99);
-
-        if(roundTrip == 1)
-        {
-            uint32 tmpId = ticketProperties.srcPlanetId;
-            TravelPoint* tmpPoint = ticketProperties.srcPoint;
-
-            ticketProperties.srcPlanetId = ticketProperties.dstPlanetId;
-            ticketProperties.srcPoint = ticketProperties.dstPoint;
-            ticketProperties.dstPlanetId = static_cast<uint16>(tmpId);
-            ticketProperties.dstPoint = tmpPoint;
-
-            gObjectFactory->requestNewTravelTicket(inventory,ticketProperties,inventory->getId(),99);
-        }
-
-        gUIManager->createNewMessageBox(NULL,"handleSUI","The Galactic Travel Commission","@travel:ticket_purchase_complete",playerObject);
-    }
+    gPapers.order(playerObject, order);
 }
 
 //======================================================================================================================

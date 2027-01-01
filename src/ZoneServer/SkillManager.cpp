@@ -574,6 +574,7 @@ bool SkillManager::learnSkill(uint32 skillId,CreatureObject* creatureObject,bool
             
             gMessageLib->sendXpUpdate(skill->mXpType,player);
         }
+        gScriptEngine->raiseEvent(ScriptEvent("skill_learned", player->getId()).set("skill", std::string(skill->mName.getAnsi())));
     }
     else
     {
@@ -1014,7 +1015,7 @@ void SkillManager::dropSkill(uint32 skillId,CreatureObject* creatureObject, bool
         // Update the cap for this type of xp, but do NOT adjust the xp down below cap.
         int32 newXpCap = getXpCap(player, skill->mXpType);
         (void)player->UpdateXpCap(skill->mXpType, newXpCap);
-
+        gScriptEngine->raiseEvent(ScriptEvent("skill_dropped", player->getId()).set("skill", std::string(skill->mName.getAnsi())));
 
         //gMessageLib->sendSkillDeltasCreo4(player);
     }

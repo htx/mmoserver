@@ -1295,6 +1295,9 @@ void CraftingSession::createPrototype(uint32 noPractice,uint32 counter)
         // update xp
         if(xp > 0.0f)
             gSkillManager->addExperience((uint32)xpType,(int32)xp,mOwner);
+
+        // as item_crafted, but there is no thing
+        gScriptEngine->raiseEvent(ScriptEvent("item_practiced", mOwner->getId()).set("type", static_cast<double>(mItem->getItemType())));
     }
 
     destroyComponents();

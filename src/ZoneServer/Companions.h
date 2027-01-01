@@ -43,14 +43,19 @@ public:
     enum Kind
     {
         Kind_Pet,			// the client's texts for pets and droids
-        Kind_Vehicle
+        Kind_Vehicle,
+        Kind_Helper			// the newcomer's droid: there at once
     };
     // Why he can't have it now: a text of pet/pet_menu, empty if he can. Told already: "-".
     typedef std::function<std::string(PlayerObject*)>	Check;
     typedef std::function<void(PlayerObject*)>			Arrival;
 
     // It is there after a while, or he is told why not. `check` is asked now and again at the end.
+    // Whether it can be called now; if not, he is told why.
+    bool				mayCall(PlayerObject* player, Kind kind, const Check& check) const;
     void				call(PlayerObject* player, uint64 device, Kind kind, const Check& check, const Arrival& arrival);
+    // One that comes by itself: he is up and about, in no fight, and has no back under him nor somebody else's roof over him.
+    bool				mayAppear(PlayerObject* player) const;
     bool				isCalling(uint64 playerId, uint64 device) const;
     void				forget(uint64 playerId);
     // 30 seconds after the last fight, his or its. He is told if not. `foughtAt`: when it fought, 0: hasn't.
@@ -103,6 +108,7 @@ private:
 
     std::string			_whyNot(PlayerObject* player, Kind kind, const Check& check, int& seconds) const;
     bool				_atOnce(PlayerObject* player) const;
+    bool				_mayNotIn(PlayerObject* player) const;
     bool				_process(uint64 callTime, void* ref);
 
     std::map<uint64, Calling>	mCalling;		// by player

@@ -31,6 +31,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AttackableCreature.h"
 #include "AttackableStaticNpc.h"
 #include "Badge.h"
+#include "Bank.h"
 #include "BuildingCollision.h"
 #include "BuildingObject.h"
 #include "CellObject.h"
@@ -38,12 +39,14 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Container.h"
 #include "ContainerManager.h"
 #include "ConversationManager.h"
+#include "DungeonManager.h"
 #include "Datapad.h"
 #include "EntertainerManager.h"
 #include "FactionManager.h"
 #include "Followers.h"
 #include "Feuds.h"
 #include "PetManager.h"
+#include "HelperDroid.h"
 #include "DroidManager.h"
 #include "ForceManager.h"
 #include "GroupManager.h"
@@ -51,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "Item.h"
 #include "LearnedSchematics.h"
+#include "NewcomerPapers.h"
 #include "NonPersistentItemFactory.h"
 #include "NonPersistentNpcFactory.h"
 #include "NpcManager.h"
@@ -69,6 +73,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "SpatialIndexManager.h"
 #include "TradeManager.h"
 #include "Tutorial.h"
+#include "UIListBox.h"
 #include "UIManager.h"
 #include "WaypointObject.h"
 #include "WorldManager.h"
@@ -676,6 +681,14 @@ const Named kFunctions[] = {
         PlayerObject* player = in.as<PlayerObject>(0);
         out = player && player->getInventory() && player->getInventory()->updateCredits(in.integer(1), in.yes(2));
     }},
+    // What is in his bank has been changed in the database.
+    {"player_bank_changed", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(Bank* bank = player ? dynamic_cast<Bank*>(player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Bank)) : NULL)
+        {
+            bank->refresh();
+        }
+    }},
     {"player_experience", [] (const Values& in, Answer&) {
         PlayerObject* player = in.as<PlayerObject>(0);
         const uint32 type = gSkillManager->getXPTypeIdByName(in.text(1));
@@ -760,7 +773,7 @@ const Named kFunctions[] = {
     {"player_item_ready", [] (const Values& in, Answer&) {
         if(in.as<PlayerObject>(0))
         {
-            gObjectFactory->createIteminInventory(gTradeManager, in.id(1), TanGroup_Item);
+            gObjectFactory->createIteminInventory(gTradeManager, in.id(1), in.count() > 2 && in.yes(2) ? TanGroup_ResourceContainer : TanGroup_Item);
         }
     }},
     {"player_room", [] (const Values& in, Answer& out) {
@@ -837,6 +850,10 @@ const Named kFunctions[] = {
             gMessageLib->sendDataTransform053(player->getMount());
             gMessageLib->sendUpdateTransformMessage(player->getMount());
         }
+    }},
+    // To another planet: room (0 for none), place, and which way he looks. "player_stays" comes if nobody runs it.
+    {"player_send", [] (const Values& in, Answer&) {
+        gDungeonManager->send(in.as<PlayerObject>(0), static_cast<uint32>(in.integer(1)), in.id(2), glm::vec3(in.number(3), in.number(4), in.number(5)), in.number(6));
     }},
     // One of the client's effects somewhere, for him.
     {"player_effect_at", [] (const Values& in, Answer&) {
@@ -1138,6 +1155,79 @@ const Named kFunctions[] = {
             gPetManager->leaves(player);
             gDroidManager->leaves(player);
         }
+    }},
+    // The newcomer's droid (docs/HELPER_DROID.md): a device with this name in his datapad; false: no room.
+    {"helper_give", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gHelpers.give(player, in.text(1));
+    }},
+    {"helper_take", [] (const Values& in, Answer&) {
+        if(PlayerObject* player = in.as<PlayerObject>(0))
+        {
+            gHelpers.take(player);
+        }
+    }},
+    // Beside him, at once; false if it can't just now.
+    {"helper_come", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && gHelpers.come(player);
+    }},
+    // The droid that stands beside him, or 0.
+    {"helper_body", [] (const Values& in, Answer& out) {
+        HelperObject* helper = gHelpers.calledBy(in.id(0));
+        out = helper ? uint64(helper->getId()) : uint64(0);
+    }},
+    // His answer to the event ticket_voucher: 0 no ticket, 1 for the voucher, 2 for credits.
+    {"ticket_answer", [] (const Values& in, Answer&) {
+        if(PlayerObject* player = in.as<PlayerObject>(0))
+        {
+            gPapers.answer(player, static_cast<NewcomerPapers::Answer>(std::min(std::max(in.integer(1), 0), 2)));
+        }
+    }},
+    {"vehicle_rent", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        Item* paper = in.as<Item>(1);
+        if(player && paper)
+        {
+            gPapers.rent(player, paper);
+        }
+    }},
+    // What kind of place he is in, whoever owns it: "cantina", "theater", "hospital", or nothing of these.
+    {"player_place", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        Object* cell = player ? gWorldManager->getObjectById(player->getParentId()) : NULL;
+        Object* building = cell ? gWorldManager->getObjectById(cell->getParentId()) : NULL;
+        const std::string model = building ? building->getModelString().getAnsi() : "";
+        out = std::string();
+        for(const char* kind : {"cantina", "theater", "hospital"})
+        {
+            if(model.find(kind) != std::string::npos)
+            {
+                out = std::string(kind);
+            }
+        }
+    }},
+    // Whom he listens to, or watches.
+    {"player_attends", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = !player ? uint64(0) : in.yes(1) ? player->getEntertainerListenToId() : player->getEntertainerWatchToId();
+    }},
+    // Those who perform together with him, without himself.
+    {"player_band", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        std::string members;
+        if(player && player->getGroupId())
+        {
+            for(const PlayerObject* member : gEntertainerManager->bandMembers(player))
+            {
+                members += member != player ? std::to_string(member->getId()) + " " : "";
+            }
+        }
+        out = members;
+    }},
+    {"player_has_window", [] (const Values& in, Answer& out) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        out = player && std::any_of(player->getUIWindowList()->begin(), player->getUIWindowList()->end(), [] (uint32 id) { return gUIManager->getUIWindow(id) != NULL; });
     }},
     // Food for so many points of the stomach; false if there is no room for it.
     {"player_eat", [] (const Values& in, Answer& out) {
@@ -1469,8 +1559,9 @@ void ScriptFunctions::handleUIEvent(uint32 action, int32 element, BString inputS
 {
     if(window && window->getOwner())
     {
+        const UIListBox* list = dynamic_cast<UIListBox*>(window);
         gScriptEngine->raiseEvent(ScriptEvent("list_answered", window->getOwner()->getId())
-            .set("window", static_cast<double>(window->getId())).set("line", action == 0 ? static_cast<double>(element) : -1.0));
+            .set("window", static_cast<double>(window->getId())).set("line", action == 0 ? static_cast<double>(element) : -1.0).set("ok", action == 0 || (list && list->nothingChosen()) ? 1.0 : 0.0));
     }
 }
 

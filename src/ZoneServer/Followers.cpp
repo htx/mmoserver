@@ -101,6 +101,8 @@ Object* buildingOf(uint64 room)
 
 glm::vec3 vec(const common::LayoutPoint& p) { return glm::vec3(p.x, p.y, p.z); }
 common::LayoutPoint point(const glm::vec3& v) { return common::LayoutPoint{v.x, v.y, v.z}; }
+// Where there is no ground, only rooms: as high as now.
+float groundAt(float x, float z, float now) { return gHeightmap ? gHeightmap->getCachedHeight(x, z) : now; }
 
 // The next point on a way from one place to another, round walls and through doors,
 // where there is no trail; false if none is known.
@@ -110,7 +112,7 @@ bool nextOnWay(const TrailPoint& from, const TrailPoint& to, TrailPoint* next)
     {
         glm::vec3 corner;
         const bool round = gBuildingCollision->nextStep(placeOf(from), placeOf(to), &corner);
-        *next = round ? pointAt(glm::vec3(corner.x, gHeightmap->getCachedHeight(corner.x, corner.z), corner.z), 0) : to;
+        *next = round ? pointAt(glm::vec3(corner.x, groundAt(corner.x, corner.z, from.y), corner.z), 0) : to;
         return true;
     }
     // Through one building at a time: out of its own first.
@@ -150,7 +152,7 @@ bool nextOnWay(const TrailPoint& from, const TrailPoint& to, TrailPoint* next)
         const glm::vec3 outside = BuildingCollision::fromBuilding(building, door);
         glm::vec3 corner;
         const bool round = gBuildingCollision->nextStep(placeOf(from), outside, &corner);
-        *next = pointAt(round ? glm::vec3(corner.x, gHeightmap->getCachedHeight(corner.x, corner.z), corner.z) : outside, 0);
+        *next = pointAt(round ? glm::vec3(corner.x, groundAt(corner.x, corner.z, from.y), corner.z) : outside, 0);
         return true;
     }
     glm::vec3 onFloor = door;
@@ -175,7 +177,7 @@ bool straightIsFree(const TrailPoint& from, const TrailPoint& to)
         // No cliff in the way.
         for (float part : {0.25f, 0.5f, 0.75f})
         {
-            const float ground = gHeightmap->getCachedHeight(from.x + (to.x - from.x) * part, from.z + (to.z - from.z) * part);
+            const float ground = groundAt(from.x + (to.x - from.x) * part, from.z + (to.z - from.z) * part, from.y + (to.y - from.y) * part);
             if (std::fabs(from.y + (to.y - from.y) * part - ground) > 1.5f)
             {
                 return false;
@@ -553,7 +555,7 @@ void Followers::_moveTo(CreatureObject* npc, const TrailPoint& to)
     }
     else
     {
-        place.y = std::max(place.y, npc->getParentId() ? place.y : gHeightmap->getCachedHeight(place.x, place.z));
+        place.y = std::max(place.y, npc->getParentId() ? place.y : groundAt(place.x, place.z, place.y));
     }
     if (npc->getParentId() != to.room)
     {

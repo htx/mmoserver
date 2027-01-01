@@ -1,0 +1,381 @@
+"""What the people say who send one aboard the Corellian Corvette, who fly one there, and who are prisoners on it: pages of the client's own files
+(string/en/conversation/corvette_*), for corvette_sql.py.
+
+The form is that of village_talks.py. The events are data/script/quests/corvette/people.cs's. The files have no order: which answer follows on what is
+reconstructed from what they say. The nine who have a job all begin their talks on the same pages (FIRST and so on), so that one class answers for all.
+"""
+
+F = "conversation/corvette_"
+TAKE, QUIT, RIGHT, WRONG1, WRONG2, REWARD, FLY = range(1, 8)
+# Where a talk begins: the job; on the search; what the papers he brings are worth; with the ticket; done; done and no room; has another job for the corvette; not one of his.
+FIRST, SEARCHING, USELESS, FOUND, READY, LEFT_OVER, DONE, NO_ROOM, BUSY, STRANGER, NOBODY = 1, 20, 30, 35, 40, 45, 60, 65, 70, 80, 81
+AGAIN = 50
+
+
+def papers(right, wrong1, wrong2, rest=()):
+    """The papers that he may have with him, each an answer; only those that he has are offered. The wrong ones are the client's filler01 and filler02."""
+    return [*([(right, RIGHT, FOUND)] if right else []), (wrong1, WRONG1, USELESS if right else LEFT_OVER), (wrong2, WRONG2, USELESS if right else LEFT_OVER), *rest]
+
+
+TALLON = (F + "tallon_rebel1", {
+    FIRST: ("s_f85a3545", [("s_1944f1e6", 0, 2), ("s_d6695e83", 0, 3)]),
+    2: ("s_94007006", [("s_a5591c27", TAKE, 4), ("s_4440ce87", 0, 5)]),
+    3: ("s_93fcbaae", []),
+    4: ("s_d50be1f6", []),
+    5: ("s_a24d8ba0", []),
+    SEARCHING: ("s_953e3f2c", [("s_4d865d46", 0, 21), ("s_3925fbc0", 0, 22), ("s_e70aed96", QUIT, 26)]),
+    21: ("s_75b09ea1", papers("s_135bf1fb", "s_9b6fd578", "s_b0e6356e", [("s_a128e067", 0, 27)])),
+    22: ("s_57504441", [("s_151358aa", 0, 23), ("s_3410977a", 0, 24), ("s_57214562", 0, 25)]),
+    23: ("s_a073eacd", [("s_3410977a", 0, 24), ("s_57214562", 0, 25), ("s_a128e067", 0, 27)]),
+    24: ("s_439048cf", [("s_151358aa", 0, 23), ("s_57214562", 0, 25), ("s_a128e067", 0, 27)]),
+    25: ("s_e1aa98dd", [("s_151358aa", 0, 23), ("s_3410977a", 0, 24), ("s_a128e067", 0, 27)]),
+    26: ("s_abd76541", []),
+    27: ("s_daf0c91a", []),
+    USELESS: ("s_b2503658", papers("s_135bf1fb", "s_9b6fd578", "s_b0e6356e", [("s_a128e067", 0, 27)])),
+    FOUND: ("s_62379ba", [("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44)]),
+    READY: ("s_7860ffca", [("s_67499366", 0, 42), ("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44), ("s_e70aed96", 0, AGAIN)]),
+    41: ("s_49139b6", []),
+    42: ("s_7cea4aed", []),
+    44: ("s_8b512dfa", papers("", "s_9b6fd578", "s_b0e6356e")),
+    LEFT_OVER: ("s_581c3ef2", papers("", "s_9b6fd578", "s_b0e6356e", [("s_67499366", 0, 42)])),
+    AGAIN: ("s_b0f80f89", [("s_b0da26cf", QUIT, 51), ("s_4440ce87", 0, 52)]),
+    51: ("s_303462a1", []),
+    52: ("s_90b2e0c5", []),
+    DONE: ("s_5f61380e", [("s_d938179c", REWARD, 61), ("s_60bce77f", 0, 62)]),
+    61: ("s_ae9868f4", []),
+    62: ("s_80747fa2", []),
+    NO_ROOM: ("s_5f449362", []),
+    BUSY: ("s_2dd3860f", []),
+    STRANGER: ("s_3e144812", []),
+    NOBODY: ("s_71f656a9", []),
+})
+
+CROWLEY = (F + "crowley_rebel1", {
+    FIRST: ("s_84bd3f49", [("s_59f5cee6", 0, 2), ("s_df8ea53", 0, 3)]),
+    2: ("s_e77661bc", [("s_a5591c27", TAKE, 4), ("s_b6a784f4", 0, 5), ("s_74a0348d", 0, 3)]),
+    3: ("s_762ce016", []),
+    4: ("s_71aabcdc", []),
+    5: ("s_a539245b", []),
+    SEARCHING: ("s_a4965b23", [("s_b30bd73c", 0, 21), ("s_4fa93758", 0, 22), ("s_d5084988", QUIT, 26)]),
+    21: ("s_16205aba", papers("s_7cfd3686", "s_710a8214", "s_d4a6b26", [("s_a128e067", 0, 27)])),
+    22: ("s_dd846d25", [("s_c6392194", 0, 23), ("s_aec5e53e", 0, 24), ("s_eb5ae08", 0, 25)]),
+    23: ("s_fa42cc8d", [("s_aec5e53e", 0, 24), ("s_eb5ae08", 0, 25), ("s_a128e067", 0, 27)]),
+    24: ("s_2621fdc0", [("s_c6392194", 0, 23), ("s_eb5ae08", 0, 25), ("s_a128e067", 0, 27)]),
+    25: ("s_7ed78a88", [("s_c6392194", 0, 23), ("s_aec5e53e", 0, 24), ("s_a128e067", 0, 27)]),
+    26: ("s_cb6caf3", []),
+    27: ("s_da09e61c", []),
+    USELESS: ("s_9dc63a4b", papers("s_7cfd3686", "s_710a8214", "s_d4a6b26", [("s_a128e067", 0, 27)])),
+    FOUND: ("s_397c5f6d", [("s_298e244f", 0, 41), ("s_2f26b4c4", 0, 44)]),
+    READY: ("s_bcc53c45", [("s_b0bbc0c3", 0, 42), ("s_298e244f", 0, 41), ("s_2f26b4c4", 0, 44), ("s_d5084988", 0, AGAIN)]),
+    41: ("s_2373d61a", []),
+    42: ("s_908f0d55", []),
+    44: ("s_3bd032cd", papers("", "s_710a8214", "s_d4a6b26")),
+    LEFT_OVER: ("s_9dc63a4b", papers("", "s_710a8214", "s_d4a6b26", [("s_b0bbc0c3", 0, 42)])),
+    AGAIN: ("s_fb051f63", [("s_b4b735ef", QUIT, 51), ("s_b0bbc0c3", 0, 52)]),
+    51: ("s_c03449c4", []),
+    52: ("s_1b28b4c", []),
+    DONE: ("s_729d86e2", [("s_36e1dfe9", REWARD, 61), ("s_823e1fa", 0, 62)]),
+    61: ("s_44a0326c", []),
+    62: ("s_a539245b", []),
+    NO_ROOM: ("s_d3c9d7bc", []),
+    BUSY: ("s_2c449c28", []),
+    STRANGER: ("s_c55f8e77", []),
+    NOBODY: ("s_b155820c", []),
+})
+
+PASHNA = (F + "pashna_rebel1", {
+    FIRST: ("s_bbd30f60", [("s_d3412303", 0, 2), ("s_e10e18f5", 0, 2), ("s_36cb0506", 0, 3)]),
+    2: ("s_77da0881", [("s_ba7150b1", 0, 4), ("s_436d636d", 0, 5)]),
+    3: ("s_fe450b8a", []),
+    4: ("s_73f241bd", [("s_a5591c27", TAKE, 6), ("s_f7e9bbb3", 0, 7)]),
+    5: ("s_7384b0d4", [("s_b89af325", 0, 8)]),
+    6: ("s_ffb796fa", []),
+    7: ("s_cc2ec42b", []),
+    8: ("s_8f4b486e", []),
+    SEARCHING: ("s_c26ad0e8", [("s_aa504b9e", 0, 21), ("s_278c1c25", 0, 22), ("s_1729866a", QUIT, 26)]),
+    21: ("s_9463a903", papers("s_bb2081d2", "s_8b325a7c", "s_f62f461c", [("s_a128e067", 0, 27)])),
+    22: ("s_89df7355", [("s_26d40ca6", 0, 23), ("s_2534c3e3", 0, 24), ("s_98df29e5", 0, 25)]),
+    23: ("s_e92b0e11", [("s_2534c3e3", 0, 24), ("s_98df29e5", 0, 25), ("s_a128e067", 0, 27)]),
+    24: ("s_a1ce5a7c", [("s_26d40ca6", 0, 23), ("s_98df29e5", 0, 25), ("s_a128e067", 0, 27)]),
+    25: ("s_fe36e67a", [("s_26d40ca6", 0, 23), ("s_2534c3e3", 0, 24), ("s_a128e067", 0, 27)]),
+    26: ("s_29542d1b", []),
+    27: ("s_697542b9", []),
+    USELESS: ("s_b0c99345", papers("s_bb2081d2", "s_8b325a7c", "s_f62f461c", [("s_a128e067", 0, 27)])),
+    FOUND: ("s_1cce61b2", [("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44)]),
+    READY: ("s_2f662226", [("s_6992624d", 0, 43), ("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44), ("s_32abdf15", 0, AGAIN)]),
+    41: ("s_aaee7ac8", []),
+    42: ("s_49437190", []),
+    43: ("s_47eb05e", []),
+    44: ("s_ffa3808c", papers("", "s_8b325a7c", "s_f62f461c")),
+    LEFT_OVER: ("s_b0c99345", papers("", "s_8b325a7c", "s_f62f461c", [("s_6992624d", 0, 42)])),
+    AGAIN: ("s_2d18a202", [("s_ffef947e", QUIT, 51), ("s_7cd62c6d", 0, 52)]),
+    51: ("s_2be3fa16", []),
+    52: ("s_eccf8e31", []),
+    DONE: ("s_fd5fb0cf", [("s_cb13589", REWARD, 61), ("s_615637f6", 0, 62)]),
+    61: ("s_5b812563", []),
+    62: ("s_8a5c56ae", []),
+    NO_ROOM: ("s_2a4d0c46", []),
+    BUSY: ("s_ecc372ff", []),
+    STRANGER: ("s_dbef483d", []),
+    NOBODY: ("s_ed0270a5", []),
+})
+
+SABOL = (F + "sabol_imperial1", {
+    FIRST: ("s_145e07df", [("s_3098b584", 0, 2), ("s_4c16d4f", 0, 3)]),
+    2: ("s_1e7ac1df", [("s_683de974", 0, 4), ("s_d143f357", 0, 5)]),
+    3: ("s_229f193e", []),
+    4: ("s_f7d97fec", [("s_1f9dab05", 0, 6), ("s_a11b6dbf", 0, 7)]),
+    5: ("s_6289b734", []),
+    6: ("s_963fc82f", [("s_b9bb7669", 0, 8), ("s_edb0a2f5", 0, 7)]),
+    7: ("s_f60e408a", []),
+    8: ("s_3e470c42", [("s_a5591c27", TAKE, 9), ("s_df8ea53", 0, 10)]),
+    9: ("s_7fdf3bed", []),
+    10: ("s_fdcee9b7", []),
+    SEARCHING: ("s_214dc2b7", [("s_3955e427", 0, 21), ("s_3882c2ff", 0, 23), ("s_930c6037", 0, 24), ("s_62aa89fb", 0, 25), ("s_5fd624ee", QUIT, 26)]),
+    21: ("s_e139d89b", papers("s_a0cc7541", "s_3565de4e", "s_56ede5d3", [("s_a128e067", 0, 27)])),
+    22: ("s_29dd35da", [("s_3882c2ff", 0, 23), ("s_930c6037", 0, 24), ("s_62aa89fb", 0, 25)]),
+    23: ("s_b687be9", [("s_930c6037", 0, 24), ("s_62aa89fb", 0, 25), ("s_a128e067", 0, 27)]),
+    24: ("s_ba8810ed", [("s_3882c2ff", 0, 23), ("s_62aa89fb", 0, 25), ("s_a128e067", 0, 27)]),
+    25: ("s_c23e3bbe", [("s_3882c2ff", 0, 23), ("s_930c6037", 0, 24), ("s_a128e067", 0, 27)]),
+    26: ("s_1bb4597", []),
+    27: ("s_424889c8", []),
+    USELESS: ("s_63bcc509", papers("s_a0cc7541", "s_3565de4e", "s_56ede5d3", [("s_a128e067", 0, 22)])),
+    FOUND: ("s_60956d9a", [("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44)]),
+    READY: ("s_eeb7ec64", [("s_d112b46e", 0, 42), ("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44), ("s_5fd624ee", 0, AGAIN)]),
+    41: ("s_550eac58", []),
+    42: ("s_9caa2380", []),
+    44: ("s_a33382c5", papers("", "s_3565de4e", "s_56ede5d3")),
+    LEFT_OVER: ("s_63bcc509", papers("", "s_3565de4e", "s_56ede5d3", [("s_d112b46e", 0, 42)])),
+    AGAIN: ("s_4142af45", [("s_c8e527a1", QUIT, 51), ("s_c36f888", 0, 52)]),
+    51: ("s_e24b66e7", []),
+    52: ("s_a7150449", []),
+    DONE: ("s_afa2913f", [("s_6f43c8f7", REWARD, 61), ("s_be293abc", 0, 62)]),
+    61: ("s_ed80aff5", []),
+    62: ("s_1accfb99", []),
+    NO_ROOM: ("s_759b9766", []),
+    BUSY: ("s_74947555", []),
+    STRANGER: ("s_1dcd7b46", []),
+    NOBODY: ("s_69693bca", []),
+})
+
+DARKSTONE = (F + "colonel_imperial1", {
+    FIRST: ("s_979b7ad4", [("s_df607c49", 0, 2), ("s_5200ce80", 0, 3)]),
+    2: ("s_a5e941d1", [("s_1944f1e6", 0, 4), ("s_4fd6735c", 0, 5), ("s_157ef5eb", 0, 3)]),
+    3: ("s_74edd9cc", []),
+    4: ("s_ec42069a", [("s_a5591c27", TAKE, 6), ("s_2a8874c3", 0, 3), ("s_a38773c1", 0, 7)]),
+    5: ("s_a342e94c", [("s_a5591c27", TAKE, 6), ("s_2a8874c3", 0, 3), ("s_a38773c1", 0, 7)]),
+    6: ("s_2a973e2d", []),
+    7: ("s_28586fd5", []),
+    SEARCHING: ("s_18d01770", [("s_1b0601e4", 0, 21), ("s_458f152b", 0, 23), ("s_41506e32", 0, 24), ("s_f2177029", 0, 25), ("s_5dad02b", QUIT, 26)]),
+    21: ("s_3c50285d", papers("s_5bc1d51e", "s_c2f40cdd", "s_e6ef1e0c", [("s_a128e067", 0, 27)])),
+    23: ("s_56fe6ddb", [("s_41506e32", 0, 24), ("s_f2177029", 0, 25), ("s_a128e067", 0, 27)]),
+    24: ("s_3b10534d", [("s_458f152b", 0, 23), ("s_f2177029", 0, 25), ("s_a128e067", 0, 27)]),
+    25: ("s_fc068f1e", [("s_458f152b", 0, 23), ("s_41506e32", 0, 24), ("s_a128e067", 0, 27)]),
+    26: ("s_bcecb501", []),
+    27: ("s_33656cd3", []),
+    USELESS: ("s_adecb4e7", papers("s_5bc1d51e", "s_c2f40cdd", "s_e6ef1e0c", [("s_a128e067", 0, 27)])),
+    FOUND: ("s_e6e45415", [("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44)]),
+    READY: ("s_5c4b594c", [("s_61a71fef", 0, 42), ("s_60c4f974", 0, 41), ("s_2f26b4c4", 0, 44), ("s_d5ab67dd", 0, AGAIN)]),
+    41: ("s_4002f794", []),
+    42: ("s_bd942cc0", []),
+    44: ("s_ffa3808c", papers("", "s_c2f40cdd", "s_e6ef1e0c")),
+    LEFT_OVER: ("s_adecb4e7", papers("", "s_c2f40cdd", "s_e6ef1e0c", [("s_61a71fef", 0, 42)])),
+    AGAIN: ("s_80d92f17", [("s_dd109d64", QUIT, 51), ("s_7a2a05c4", 0, 52)]),
+    51: ("s_180bc00a", []),
+    52: ("s_f769f479", []),
+    DONE: ("s_c48932d", [("s_21550a19", REWARD, 61), ("s_a38773c1", 0, 62)]),
+    61: ("s_81ff39a5", []),
+    62: ("s_dc4a40d6", []),
+    NO_ROOM: ("s_8e06b4e8", []),
+    BUSY: ("s_33f4749f", []),
+    STRANGER: ("s_684f9e1", []),
+    NOBODY: ("s_d630c3b6", []),
+})
+
+VELSO = (F + "velso_imperial_destroy", {
+    FIRST: ("s_477d6952", [("s_757e4a85", 0, 2), ("s_823dca3f", 0, 3)]),
+    2: ("s_36c480be", [("s_1be45010", 0, 4), ("s_31c5707e", 0, 8), ("s_d5fd52c1", 0, 9)]),
+    3: ("s_27825c70", []),
+    4: ("s_32084dfe", [("s_ed8d835e", 0, 5), ("s_31c5707e", 0, 8)]),
+    5: ("s_b68e2c66", [("s_b1606a2a", 0, 6), ("s_31c5707e", 0, 8)]),
+    6: ("s_e5e44e1d", [("s_8b2cc767", TAKE, 7), ("s_31c5707e", 0, 8)]),
+    7: ("s_160e282", []),
+    8: ("s_f0bafd8b", []),
+    9: ("s_d521e0c0", []),
+    SEARCHING: ("s_ce1a4a29", [("s_6e1e63ff", 0, 21), ("s_9495da35", 0, 22), ("s_547609c8", QUIT, 26)]),
+    21: ("s_52d6b1d", papers("s_5dc3f73a", "s_5b38e8f5", "s_88da44a4", [("s_e60ca0aa", 0, 27)])),
+    22: ("s_524ad772", [("s_1be45010", 0, 23), ("s_ed8d835e", 0, 24), ("s_b1606a2a", 0, 25), ("s_e60ca0aa", 0, 27)]),
+    23: ("s_32084dfe", [("s_ed8d835e", 0, 24), ("s_b1606a2a", 0, 25), ("s_e60ca0aa", 0, 27)]),
+    24: ("s_b68e2c66", [("s_b1606a2a", 0, 25), ("s_e60ca0aa", 0, 27)]),
+    25: ("s_e5e44e1d", [("s_ed8d835e", 0, 24), ("s_e60ca0aa", 0, 27)]),
+    26: ("s_640dac0a", []),
+    27: ("s_9ddd4bc7", []),
+    USELESS: ("s_29a2b68d", papers("s_5dc3f73a", "s_5b38e8f5", "s_88da44a4", [("s_e60ca0aa", 0, 27)])),
+    FOUND: ("s_95397df3", [("s_566ff600", 0, 43), ("s_af39813", 0, 41), ("s_cd8ede71", 0, 44)]),
+    READY: ("s_105e0ec6", [("s_8b2cc767", 0, 42), ("s_af39813", 0, 41), ("s_cd8ede71", 0, 44), ("s_a1e2f8b6", 0, AGAIN)]),
+    41: ("s_c159261e", []),
+    42: ("s_8d72ccd0", []),
+    43: ("s_9e916cc9", []),
+    44: ("s_65cd8f5e", papers("", "s_5b38e8f5", "s_88da44a4")),
+    LEFT_OVER: ("s_988cb045", papers("", "s_5b38e8f5", "s_88da44a4", [("s_8b2cc767", 0, 42)])),
+    AGAIN: ("s_5b578f0d", [("s_a4929123", QUIT, 51), ("s_b99cf73b", 0, 52)]),
+    51: ("s_f0bafd8b", []),
+    52: ("s_8d72ccd0", []),
+    DONE: ("s_446ba9d", [("s_b384a269", REWARD, 61), ("s_5aca4872", 0, 62)]),
+    61: ("s_2b546273", []),
+    62: ("s_fc34951f", []),
+    NO_ROOM: ("s_131222b8", []),
+    BUSY: ("s_3d6658e8", []),
+    STRANGER: ("s_cc45dddf", []),
+    NOBODY: ("s_59e77066", []),
+})
+
+BRONELL = (F + "bronell_neutral_assassin", {
+    FIRST: ("s_8c30ea7c", [("s_d62f7d90", 0, 2), ("s_bd40a944", 0, 3)]),
+    2: ("s_bef20f69", [("s_24dbc07d", 0, 4), ("s_85bcb083", 0, 5)]),
+    3: ("s_969790d9", []),
+    4: ("s_560a7d6e", [("s_eece1fb8", 0, 6), ("s_85bcb083", 0, 5)]),
+    5: ("s_ecc1d177", []),
+    6: ("s_832183d2", [("s_76e2b2f6", TAKE, 11), ("s_9b8c1f57", 0, 7), ("s_12eb211c", 0, 5)]),
+    7: ("s_f9bdde1d", [("s_94bc6e8f", 0, 8), ("s_2ad476a3", 0, 9), ("s_ba696f5d", 0, 10), ("s_76e2b2f6", TAKE, 11)]),
+    8: ("s_f7203ef1", [("s_2ad476a3", 0, 9), ("s_ba696f5d", 0, 10), ("s_76e2b2f6", TAKE, 11)]),
+    9: ("s_469c9070", [("s_94bc6e8f", 0, 8), ("s_ba696f5d", 0, 10), ("s_76e2b2f6", TAKE, 11)]),
+    10: ("s_e1341a5c", [("s_94bc6e8f", 0, 8), ("s_2ad476a3", 0, 9), ("s_76e2b2f6", TAKE, 11)]),
+    11: ("s_502c2a8d", []),
+    SEARCHING: ("s_491ecf2b", [("s_f5dcf8ec", 0, 21), ("s_9b8c1f57", 0, 22), ("s_c5ae9239", 0, 27), ("s_79855d10", QUIT, 26)]),
+    21: ("s_dcf8e793", papers("s_465d7ab2", "s_3f04cefb", "s_fecfb00f", [("s_c5ae9239", 0, 27)])),
+    22: ("s_f9bdde1d", [("s_94bc6e8f", 0, 23), ("s_2ad476a3", 0, 24), ("s_ba696f5d", 0, 25), ("s_c5ae9239", 0, 27)]),
+    23: ("s_f7203ef1", [("s_2ad476a3", 0, 24), ("s_ba696f5d", 0, 25), ("s_c5ae9239", 0, 27)]),
+    24: ("s_469c9070", [("s_94bc6e8f", 0, 23), ("s_ba696f5d", 0, 25), ("s_c5ae9239", 0, 27)]),
+    25: ("s_e1341a5c", [("s_94bc6e8f", 0, 23), ("s_2ad476a3", 0, 24), ("s_c5ae9239", 0, 27)]),
+    26: ("s_88ef705e", []),
+    27: ("s_ce8f15d7", []),
+    USELESS: ("s_e9499aa6", papers("s_465d7ab2", "s_3f04cefb", "s_fecfb00f", [("s_c5ae9239", 0, 27)])),
+    FOUND: ("s_c79b5a4b", [("s_3c2e92a", 0, 41), ("s_d27dcffe", 0, 44)]),
+    READY: ("s_6f1692bf", [("s_2972f7c", 0, 43), ("s_d27dcffe", 0, 44), ("s_4a365e4b", 0, AGAIN)]),
+    41: ("s_c1d18ea0", []),
+    43: ("s_3ffc96c6", []),
+    44: ("s_6333f589", papers("", "s_3f04cefb", "s_fecfb00f")),
+    LEFT_OVER: ("s_8c845e29", papers("", "s_3f04cefb", "s_fecfb00f", [("s_2972f7c", 0, 43)])),
+    AGAIN: ("s_f8c79456", [("s_a4929123", QUIT, 51), ("s_bdde1d3a", 0, 52)]),
+    51: ("s_ecc1d177", []),
+    52: ("s_b1e7cb8c", []),
+    DONE: ("s_1779cf3b", [("s_b5022ce5", REWARD, 61), ("s_ffc988c3", 0, 62)]),
+    61: ("s_249447d6", []),
+    62: ("s_44fa5eb9", []),
+    NO_ROOM: ("s_73f00073", []),
+    BUSY: ("s_dc53bb6d", []),
+    STRANGER: ("s_382a91bd", []),
+    NOBODY: ("s_382a91bd", []),
+})
+
+MCBRAIN = (F + "bruce_neutral_destroy", {
+    FIRST: ("s_f7dab98e", [("s_574dc833", 0, 2), ("s_b6988a9c", 0, 3)]),
+    2: ("s_f87d1b5b", [("s_9dae0fe3", 0, 4), ("s_369d526d", 0, 3)]),
+    3: ("s_d725eac", []),
+    4: ("s_65c58ea3", [("s_d6cf9803", 0, 5), ("s_77455336", 0, 3)]),
+    5: ("s_5d72e2a5", [("s_47a242b", 0, 6), ("s_77455336", 0, 3)]),
+    6: ("s_bb218f7b", [("s_7f2cdc", 0, 7), ("s_77455336", 0, 3)]),
+    7: ("s_7f918abd", [("s_65ecd99d", TAKE, 8), ("s_77455336", 0, 3)]),
+    8: ("s_c58b6642", []),
+    SEARCHING: ("s_cfec2ce3", [("s_ca5faf1b", 0, 21), ("s_8bd8c49d", 0, 22), ("s_283ba480", QUIT, 26)]),
+    21: ("s_14963f17", papers("s_3e583623", "s_d3f9d91d", "s_90650308", [("s_7e619810", 0, 27)])),
+    22: ("s_dea1004c", [("s_d6cf9803", 0, 23), ("s_47a242b", 0, 24), ("s_7f2cdc", 0, 25)]),
+    23: ("s_5d72e2a5", [("s_47a242b", 0, 24), ("s_7f2cdc", 0, 25), ("s_7e619810", 0, 27)]),
+    24: ("s_bb218f7b", [("s_7f2cdc", 0, 25), ("s_7e619810", 0, 27)]),
+    25: ("s_7f918abd", [("s_7e619810", 0, 27)]),
+    26: ("s_ed430e90", []),
+    27: ("s_7a77d96c", []),
+    USELESS: ("s_269fe8a6", papers("s_3e583623", "s_d3f9d91d", "s_90650308", [("s_7e619810", 0, 27)])),
+    FOUND: ("s_3da0d379", [("s_77928d48", 0, 42), ("s_3bfca8b3", 0, 44)]),
+    READY: ("s_28c81b92", [("s_77928d48", 0, 42), ("s_2972f7c", 0, 41), ("s_3bfca8b3", 0, 44), ("s_dc1051b", 0, AGAIN)]),
+    41: ("s_224ca617", []),
+    42: ("s_adbdb619", []),
+    44: ("s_68f1fe27", papers("", "s_d3f9d91d", "s_90650308")),
+    LEFT_OVER: ("s_c866c945", papers("", "s_d3f9d91d", "s_90650308", [("s_77928d48", 0, 42)])),
+    AGAIN: ("s_21328697", [("s_a4929123", QUIT, 51), ("s_d036761d", 0, 52)]),
+    51: ("s_a5cbd64e", []),
+    52: ("s_20f0bac1", []),
+    DONE: ("s_2a75ee0f", [("s_e61c9f7a", REWARD, 61), ("s_a2329c74", 0, 62)]),
+    61: ("s_40e26fa7", []),
+    62: ("s_557298a9", []),
+    NO_ROOM: ("s_4af1600f", []),
+    BUSY: ("s_1ffa4e4b", []),
+    STRANGER: ("s_33849d1f", []),
+    NOBODY: ("s_33849d1f", []),
+})
+
+YONDALLA = (F + "yondalla_neutral_rescue", {
+    FIRST: ("s_f5664125", [("s_dfb8d44e", 0, 2), ("s_259d132f", 0, 3)]),
+    2: ("s_2bdf5b50", [("s_f9acd930", 0, 4), ("s_3dfd3c32", 0, 3)]),
+    3: ("s_fa7bc000", []),
+    4: ("s_d0344ca8", [("s_fa7b5bf6", 0, 5), ("s_998ee768", 0, 3)]),
+    5: ("s_7952bf9c", [("s_7837378f", 0, 6), ("s_998ee768", 0, 3)]),
+    6: ("s_fd1dd7d9", [("s_f7147ad", TAKE, 7), ("s_998ee768", 0, 3)]),
+    7: ("s_541c41dc", []),
+    SEARCHING: ("s_e248445b", [("s_aa693144", 0, 21), ("s_51573633", 0, 22), ("s_ec881702", QUIT, 26)]),
+    21: ("s_7bf4c415", papers("s_a9be41f8", "s_58879de3", "s_2a00185a", [("s_6919fb6b", 0, 27)])),
+    22: ("s_dc0cdd5d", [("s_f9acd930", 0, 23), ("s_fa7b5bf6", 0, 24), ("s_7837378f", 0, 25)]),
+    23: ("s_d0344ca8", [("s_fa7b5bf6", 0, 24), ("s_7837378f", 0, 25), ("s_6919fb6b", 0, 27)]),
+    24: ("s_7952bf9c", [("s_7837378f", 0, 25), ("s_6919fb6b", 0, 27)]),
+    25: ("s_fd1dd7d9", [("s_6919fb6b", 0, 27)]),
+    26: ("s_2b741d06", []),
+    27: ("s_fdc18de4", []),
+    USELESS: ("s_c0031bea", papers("s_a9be41f8", "s_58879de3", "s_2a00185a", [("s_6919fb6b", 0, 27)])),
+    FOUND: ("s_562787e1", [("s_92ca8435", 0, 42), ("s_4e2be81c", 0, 44)]),
+    READY: ("s_9fe2c46a", [("s_2972f7c", 0, 41), ("s_4e2be81c", 0, 44), ("s_5dc4acd", 0, AGAIN)]),
+    41: ("s_b5494314", []),
+    42: ("s_86991d8f", []),
+    44: ("s_c2bb14db", papers("", "s_58879de3", "s_2a00185a")),
+    LEFT_OVER: ("s_b82fdb5a", papers("", "s_58879de3", "s_2a00185a", [("s_2972f7c", 0, 41)])),
+    AGAIN: ("s_49b0321c", [("s_a4929123", QUIT, 51), ("s_3e2c6672", 0, 52)]),
+    51: ("s_54c95fe4", []),
+    52: ("s_4d118a1d", []),
+    DONE: ("s_b13f163d", [("s_9fb0ad73", REWARD, 61), ("s_c8d78390", 0, 62)]),
+    61: ("s_7e1ef500", []),
+    62: ("s_fe8eb1aa", []),
+    NO_ROOM: ("s_7604ad47", []),
+    BUSY: ("s_310d2ff3", []),
+    STRANGER: ("s_14b16106", []),
+    NOBODY: ("s_14b16106", []),
+})
+
+# The pilots. Who tells of his mission hears whether there is room for his group (the script chooses); then the travel authorization is looked at.
+TELL_PAGE, WELCOME, TOO_MANY, STRANGERS, BOTH, SHOW, TOO_MANY_NOW, STRANGERS_NOW, BOTH_NOW = 2, 4, 5, 6, 7, 9, 11, 12, 13
+TELL = 8
+
+
+def pilot(name, hello, asks, no, bye, story, nothing, welcome, many, strangers, both, form, changed, stays, many_now, strangers_now="", both_now=""):
+    pages = {
+        1: (hello, [(asks, 0, TELL_PAGE), (no, 0, 3)]), TELL_PAGE: (story, [("s_1ab00f5e", TELL, WELCOME), ("s_1a71d76e", 0, 8)]), 3: (bye, []), 8: (nothing, []),
+        WELCOME: (welcome, [("s_62aa5014", FLY, SHOW), (changed, 0, 10)]), TOO_MANY: (many, []), SHOW: (form, []), 10: (stays, []), TOO_MANY_NOW: (many_now, []),
+    }
+    if strangers:
+        pages.update({STRANGERS: (strangers, []), BOTH: (both, []), STRANGERS_NOW: (strangers_now, []), BOTH_NOW: (both_now, [])})
+    return F + name, pages
+
+
+REBEL_PILOT = pilot("rebel_pilot", "s_669e781c", "s_1a003c0e", "s_6e257495", "s_c1674c48", "s_e2aa2143", "s_29e528c6", "s_4816807a", "s_a538ed35", "s_808bd5e8", "s_221a046", "s_52a4b87d", "s_e851c3db",
+                    "s_35e19d9c", "s_7c51b25", "s_84d3ed4b", "s_e1cf0c03")
+IMPERIAL_PILOT = pilot("imperial_pilot", "s_e1b151c2", "s_a7ad2e69", "s_1a71d76e", "s_3fa1e397", "s_6cca850b", "s_8bb955f8", "s_500c4dc0", "s_37545a64", "s_db4a97a9", "s_d5421c5c", "s_fbc421e2",
+                       "s_d553beb4", "s_b5aa0f29", "s_7c51b25", "s_dd163c95", "s_4044790f")
+NEUTRAL_PILOT = pilot("neutral_pilot", "s_1e10bbe3", "s_4fb4580f", "s_facfb7c0", "s_ba55259a", "s_fc033618", "s_f0008c9b", "s_c4c8b476", "s_f2d8c3c4", "", "", "s_801d58df", "s_d553beb4",
+                      "s_18d816d4", "s_6423c2d5")
+
+# The prisoners: whom the mission is about, and two more. Page 9: he has been spoken to.
+IAN = (F + "ian_rebel_rescue_target", {1: ("s_7ed61042", [("s_2960a6e2", 0, 2), ("s_9b4d81d1", 0, 3)]), 2: ("s_3764c8de", []), 3: ("s_4f0f61e", []), 9: ("s_9447b2d6", [])})
+BLEDSOE = (F + "bledsoe_imperial_rescue_target", {
+    1: ("s_5b99b059", [("s_7dbf5a70", 0, 2), ("s_5128536b", 0, 3)]), 2: ("s_715b64d7", []), 3: ("s_855a26e7", [("s_da7cd509", 0, 4), ("s_8bc64ef3", 0, 5)]), 4: ("s_2a121860", []), 5: ("s_86216dc2", []),
+    9: ("s_339b706e", [])})
+VLEDMO = (F + "vledmo_neutral_rescue_target", {1: ("s_c5413576", [("s_3d453e53", 0, 2), ("s_4751b5d0", 0, 3)]), 2: ("s_3a6b92ce", []), 3: ("s_ecd754dd", []), 9: ("s_46770350", [])})
+
+
+def freed(name, thanks, goes):
+    return F + name, {1: (thanks, []), 9: (goes, [])}
+
+
+TALKS = {"TALLON": TALLON, "CROWLEY": CROWLEY, "PASHNA": PASHNA, "SABOL": SABOL, "DARKSTONE": DARKSTONE, "VELSO": VELSO, "BRONELL": BRONELL, "MC_BRAIN": MCBRAIN, "YONDALLA": YONDALLA,
+         "REBEL_PILOT": REBEL_PILOT, "IMPERIAL_PILOT": IMPERIAL_PILOT, "NEUTRAL_PILOT": NEUTRAL_PILOT, "IAN": IAN, "BLEDSOE": BLEDSOE, "VLEDMO": VLEDMO,
+         "REBEL_PRISONER": freed("rebel_prisoner", "s_64954a77", "s_4bc31f77"), "REBEL_PRISONER2": freed("rebel_prisoner_02", "s_fc440e0b", "s_ecc17e1"),
+         "IMPERIAL_PRISONER": freed("imperial_prisoner", "s_e7ffc2e8", "s_b3de17b8"), "IMPERIAL_PRISONER2": freed("imperial_prisoner_02", "s_9b0874b1", "s_a8dab33a"),
+         "NEUTRAL_PRISONER": freed("neutral_prisoner", "s_940601d4", "s_fa08a772"), "NEUTRAL_PRISONER2": freed("neutral_prisoner_02", "s_941cfab3", "s_169c1160")}

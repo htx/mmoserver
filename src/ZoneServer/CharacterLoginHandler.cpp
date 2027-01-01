@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "ZoneServer/CharacterLoginHandler.h"
 #include "ConsentManager.h"
+#include "DungeonManager.h"
 #include "SquadLeader.h"
 #include "ForceManager.h"
 #include "DroidManager.h"
@@ -631,7 +632,7 @@ void CharacterLoginHandler::_processClusterZoneTransferApprovedByPosition(Messag
         gStateManager.setCurrentPostureState(playerObject, CreaturePosture_Upright);
 
         // up into space with his ship, or down
-        if(gSpaceManager->transferApproved(playerObject, planetId))
+        if(gDungeonManager->transferApproved(playerObject, planetId) || gSpaceManager->transferApproved(playerObject, planetId))
         {
             return;
         }
@@ -662,7 +663,7 @@ void CharacterLoginHandler::_processClusterZoneTransferDenied(Message* message, 
     // put it to the disconnected list
     if((playerObject = gWorldManager->getPlayerByAccId(message->getAccountId())) != NULL)
     {
-        if(gSpaceManager->transferDenied(playerObject))
+        if(gDungeonManager->transferDenied(playerObject) || gSpaceManager->transferDenied(playerObject))
         {
             return;
         }
