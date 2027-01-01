@@ -29,6 +29,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Item_Enums.h"
 #include "WorldManager.h"
 #include "PlayerObject.h"
+#include "SpatialIndexManager.h"
 #include "StaticObject.h"
 #include "StateManager.h"
 #include "UIManager.h"
@@ -44,7 +45,7 @@ public:
     TangibleObject* firework;
     uint64 timeFired; //Time the firework was fired.
     bool playerToldToStand;
-    PlayerObject* player; //Person who fired the Firework
+    uint64 playerId; //Person who fired the Firework; he may be gone before it is
 };
 
 FireworkManager::~FireworkManager(void)
@@ -133,7 +134,7 @@ TangibleObject* FireworkManager::createFirework(uint32 typeId, PlayerObject* pla
 
 	//Setup the Manager Class
 	fevent->firework = firework;
-	fevent->player = player;
+	fevent->playerId = player->getId();
 	fevent->playerToldToStand = false;
 	fevent->timeFired = gWorldManager->GetCurrentGlobalTick();
 
@@ -155,15 +156,19 @@ void FireworkManager::Process()
 	{
 		if(*it && (currentTime - (*it)->timeFired) > 2000 && (*it)->playerToldToStand == false) //2 sec
 		{
-			if((*it)->player->states.getPosture() == CreaturePosture_Crouched)
+			// whether he still kneels or has got up by himself: only once, or it would never come to the end below
+			(*it)->playerToldToStand = true;
+			PlayerObject* player = dynamic_cast<PlayerObject*>(gWorldManager->getObjectById((*it)->playerId));
+			if(player && player->states.getPosture() == CreaturePosture_Crouched)
 			{
-				gStateManager.setCurrentPostureState((*it)->player, CreaturePosture_Upright);
-				(*it)->playerToldToStand = true;
+				gStateManager.setCurrentPostureState(player, CreaturePosture_Upright);
 			}
 			++it;
 		}
 		else if(*it && (currentTime - (*it)->timeFired) > 25000) //25 sec (about the time of a firework)
 		{
+			// out of everybody's sight, too
+			gSpatialIndexManager->RemoveObjectFromWorld((*it)->firework);
 			gWorldManager->destroyObject((*it)->firework);
 
 			delete *it;

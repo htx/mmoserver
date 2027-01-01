@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 */
 
 #include "Firework.h"
+#include "DroidManager.h"
 #include "FireworkEvent.h"
 #include "FireworkManager.h"
 #include "Inventory.h"
@@ -99,29 +100,11 @@ void Firework::handleObjectMenuSelect(uint8 messageType,Object* srcObject)
                 //Create the Firework in the world
                 TangibleObject* fireWorkInworld = gFireworkManager->createFirework(this->getItemType(),playerObject,playerObject->mPosition);
 
-                int charges = (int)this->getAttribute<float>("charges");
-                charges--;
-
+                // one use less; the last one, or one without a number on it (a gift), is gone
                 if(fireWorkInworld)
                 {
-                    if (charges)
-                    {
-                        this->setAttribute("charges",boost::lexical_cast<std::string>(charges));
-                        gWorldManager->getDatabase()->executeSqlAsync(0,0,"UPDATE %s.item_attributes SET value='%f' WHERE item_id=%" PRIu64 " AND attribute_id=%u",gWorldManager->getDatabase()->galaxy(),charges,this->getId(), AttrType_Charges);
-                        
-                        //now update the uses display
-                        gMessageLib->sendUpdateUses(this,playerObject);
-                        return;
-                    }
-                    else
-                    {
-                        playerObject->getController()->destroyObject(this->getId());
-                    }
+                    DroidManager::useUp(playerObject, this, this->hasAttribute("charges") ? "charges" : "counter_uses_remaining");
                 }
-
-                //now add timer somewhere to make them start
-
-                //then delete the
             }
         }
         break;

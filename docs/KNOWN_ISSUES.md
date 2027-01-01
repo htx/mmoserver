@@ -4525,6 +4525,11 @@ Since the disciplines of the Jedi (31 Dec 2026) the trainers of artisan, brawler
 
 Tested with a scripted player on a server of its own: a whole contest in a minute, a picture that changes while somebody looks on, the schematic bought, learned and used up. Not tested: the original client, a real month.
 
+### 341. Fireworks never went — fixed
+
+- One without a number of uses on it (the helper droid's gift) could be lit for ever; now it is gone after one use. Of crafted ones each use counts, also after the next login, and the icon shows how many are left.
+- The one on the ground stayed there for good when whoever had lit it got up within two seconds, and otherwise went without the clients being told. It is gone after 25 seconds.
+
 ### 330. Vehicles can be painted — new, to test in play
 
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.

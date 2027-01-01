@@ -89,6 +89,11 @@ bool MessageLib::sendBaselinesTANO_3(const TangibleObject* const tangibleObject,
     {
         uses = static_cast<uint32>(tangibleObject->getAttribute<float>("quantity"));
     }
+    // fireworks, and the kits of artisans
+    else if(tangibleObject->hasAttribute("charges"))
+    {
+        uses = static_cast<uint32>(tangibleObject->getAttribute<float>("charges"));
+    }
 
     if(tangibleObject->hasAttribute("stacksize"))
     {
@@ -370,6 +375,11 @@ bool MessageLib::sendUpdateUses(TangibleObject* tangibleObject,PlayerObject* pla
     else if(tangibleObject->hasAttribute("quantity"))
     {
         uses = static_cast<uint32>(tangibleObject->getAttribute<float>("quantity"));
+    }
+    // fireworks, and the kits of artisans
+    else if(tangibleObject->hasAttribute("charges"))
+    {
+        uses = static_cast<uint32>(tangibleObject->getAttribute<float>("charges"));
     }
 
 
