@@ -83,6 +83,8 @@ public:
     // Whether an unknown username creates an account at login (the
     // AutoCreateAccounts setting; off by default).
     void                    setAutoCreateAccounts(bool create) { mAutoCreateAccounts = create; }
+    // The version that clients name at login (ClientVersion setting); others are sent away.
+    void                    setClientVersion(const std::string& version) { mClientVersion = version; }
     // Where this server's own content is (ContentAddress setting), told to
     // clients that ask; empty: it has none.
     void                    setContentAddress(const std::string& address);
@@ -98,6 +100,7 @@ public:
 private:
 
     bool                    mAutoCreateAccounts = false;
+    std::string             mClientVersion;
     std::string             mContentAddress;
 
     void                    _processDeleteCharacter(Message* message,LoginClient* client);

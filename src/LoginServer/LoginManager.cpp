@@ -292,9 +292,9 @@ void LoginManager::_handleLoginClientId(LoginClient* client, Message* message)
     message->getStringAnsi(password);
     message->getStringAnsi(clientId);
 
-    if(strcmp("20050408-18:00",clientId.getAnsi()) != 0)
+    if(mClientVersion != clientId.getAnsi())
     {
-        LOG(WARNING) << "illegal client: " << clientId.getAnsi();
+        LOG(WARNING) << "illegal client: " << clientId.getAnsi() << ", not " << mClientVersion;
         client->Disconnect(0);
         return;
     }

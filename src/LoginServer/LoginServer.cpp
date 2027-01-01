@@ -70,6 +70,8 @@ LoginServer::LoginServer(int argc, char* argv[])
 	configuration_options_description_.add_options()
 		("AutoCreateAccounts", boost::program_options::value<bool>()->default_value(false),
 		 "Create an account for an unknown username at login, with the password typed (test servers only).")
+		("ClientVersion", boost::program_options::value<std::string>()->default_value("20050408-18:00"),
+		 "The version of the client that may log in, as it names itself: 20050408-18:00 is Publish 14.1, the last one before the Combat Upgrade.")
 		("ContentAddress", boost::program_options::value<std::string>()->default_value(""),
 		 "Where clients load this server's own content from: the web address of the folder with its content.json.");
 	LoadOptions_(argc, argv, config_files);
@@ -116,6 +118,7 @@ LoginServer::LoginServer(int argc, char* argv[])
     mLoginManager->setAutoCreateAccounts(configuration_variables_map_["AutoCreateAccounts"].as<bool>());
     LOG(WARNING) << "Unknown usernames " << (configuration_variables_map_["AutoCreateAccounts"].as<bool>()
         ? "create accounts (AutoCreateAccounts)" : "are refused; create accounts with setup.sh add-account");
+    mLoginManager->setClientVersion(configuration_variables_map_["ClientVersion"].as<std::string>());
     mLoginManager->setContentAddress(configuration_variables_map_["ContentAddress"].as<std::string>());
 
     // Let our network Service know about our callbacks
