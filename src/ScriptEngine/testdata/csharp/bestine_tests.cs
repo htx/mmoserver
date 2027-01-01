@@ -24,9 +24,24 @@ public sealed class MuseumRulesTest : Script
 
         DateTimeOffset start = DateTimeOffset.UnixEpoch;
         TimeSpan half = TimeSpan.FromDays(15);
-        string Next(double day) => (ContestRules.Next(new Contest(1, start, three), half, half, start.AddDays(day)) - start).TotalDays.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string Next(double day) => (ContestRules.Next(start, half, half, start.AddDays(day)) - start).TotalDays.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Raise(new ScriptEvent("clock", 1).With("next", string.Join(' ', Next(10), Next(20), Next(31), Next(44.5), Next(45), Next(400)))
             .With("pages", string.Join(' ', new[] { 15, 7.5, 6, 3, 1.5, .5, .1, .01, -1 }.Select(d => ContestRules.TimePage(TimeSpan.FromDays(d))))));
+
+        string Elected(params Side[] votes) => string.Join('/', Enumerable.Range(0, 100).Select(_ => ElectionRules.Winner(votes, dice)).Distinct().Order());
+        Raise(new ScriptEvent("elected", 1).With("who", string.Join(' ', Elected(Side.Visalis), Elected(Side.Trenwell, Side.Visalis, Side.Trenwell), Elected(Side.Trenwell, Side.Visalis), Elected()))
+            .With("other", $"{ElectionRules.Other(Side.Visalis)} {ElectionRules.Other(Side.Trenwell)} {ElectionRules.Other(Side.None)}")
+            .With("pages", string.Join(' ', new[] { 16, 10, 5, 3, 1.5, .5, .1, .01, -1 }.Select(d => ElectionRules.TimePage(TimeSpan.FromDays(d))))));
+        int[] things = new int[3];
+        for (int i = 0; i < 10000; i++)
+        {
+            things[ElectionRules.Pick([(0, 75), (1, 24), (2, 1)], dice)]++;
+        }
+        Raise(new ScriptEvent("rewards", 1).With("common", things[0]).With("rare", things[1]).With("rarest", things[2]));
+        int Hello(bool open, Side office, Voter voter, bool owed = false) => ElectionRules.Greeting(Side.Visalis, open, office, voter, owed);
+        Raise(new ScriptEvent("greetings", 1).With("pages", string.Join(' ', Hello(false, Side.Trenwell, new()), Hello(false, Side.Visalis, new(Side.Trenwell)), Hello(true, Side.Visalis, new()), Hello(true, Side.None, new(Side.Trenwell)),
+            Hello(true, Side.None, new(Side.Trenwell, Side.Visalis)), Hello(true, Side.None, new(Side.Visalis)), Hello(true, Side.None, new(Side.Visalis, Vote: Side.Visalis)), Hello(true, Side.None, new(Side.Visalis, Vote: Side.Trenwell)),
+            Hello(true, Side.None, new(), true), Hello(true, Side.None, new(Side.Visalis, Vote: Side.Visalis), true))));
         return Task.CompletedTask;
     }
 }

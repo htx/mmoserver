@@ -62,7 +62,7 @@ public sealed class Museum : Script
     private TimeSpan Runs => TimeSpan.FromSeconds(mSettings.GetValueOrDefault("contest_seconds", 15 * 86400));
     private TimeSpan Pause => TimeSpan.FromSeconds(mSettings.GetValueOrDefault("pause_seconds", 15 * 86400));
     private int Price => (int)mSettings.GetValueOrDefault("schematic_price", 48000);
-    private DateTimeOffset NextBegins => mContest is { } last ? ContestRules.Next(last, Runs, Pause, DateTimeOffset.UtcNow) : DateTimeOffset.UtcNow;
+    private DateTimeOffset NextBegins => mContest is { } last ? ContestRules.Next(last.Begins, Runs, Pause, DateTimeOffset.UtcNow) : DateTimeOffset.UtcNow;
 
     /// <summary>Whether players choose just now.</summary>
     private bool IsOpen => mContest is { Winner: 0 } now && DateTimeOffset.UtcNow < now.Begins + Runs;
@@ -106,7 +106,7 @@ public sealed class Museum : Script
             await Db.Query($"UPDATE {Db.Table("museum_contests")} SET winner = {winner}, painting = {painting} WHERE id = {over.Id}");
             Log($"contest {over.Id} is over: artist {winner} with {painting}, {mVisitors.Values.Count(v => v.Vote != 0)} votes");
         }
-        if (mContest is { Winner: not 0 } last && ContestRules.Next(last, Runs, Pause, now) is var begins && begins <= now)
+        if (mContest is { Winner: not 0 } last && ContestRules.Next(last.Begins, Runs, Pause, now) is var begins && begins <= now)
         {
             await Begin(new Contest(last.Id + 1, begins, ContestRules.Draw(Random.Shared)));
         }
@@ -164,6 +164,8 @@ public sealed class Museum : Script
                 Say.Helps or Say.Joins => visitor.Vote == 0,
                 Say.Voted => visitor.Vote != 0,
                 // he wants to hear of it from somebody who has seen all three
+                Ask.CuratorAsked or Ask.CuratorReturns => Elections.Running is { } election && election.Wants(player, Evidence.CuratorsTestimony)
+                    && election.IsWaiting(player, Evidence.CuratorsTestimony) == (answer == Ask.CuratorReturns),
                 Say.Chooses => visitor.Vote == 0 && museum.IsOpen && museum.mContest!.Artists.All(visitor.HasSeen),
                 > Say.Where and <= Say.Where + ContestRules.Artists => museum.TakesPart(answer - Say.Where),
                 > Say.Chose and <= Say.Chose + ContestRules.Artists => museum.TakesPart(answer - Say.Chose),
@@ -187,6 +189,8 @@ public sealed class Museum : Script
                     }
                     museum.Keep(player, visitor with { Vote = answer - Say.Chose });
                     return page;
+                case Ask.CuratorGives or Ask.CuratorReturns:
+                    return Elections.Running?.Give(player, Evidence.CuratorsTestimony, page) ?? 0;
                 case Say.AsksTime:
                     return ContestRules.TimePage(museum.NextBegins - DateTimeOffset.UtcNow);
                 case Say.Buys:

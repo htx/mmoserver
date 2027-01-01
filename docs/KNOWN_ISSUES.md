@@ -4534,6 +4534,12 @@ Tested with a scripted player on a server of its own: a whole contest in a minut
 
 Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.
 
+### 343. The governor of Bestine lets people vote — new, to test in play
+
+`docs/BESTINE.md`, "The elections". Migration 400. Sean Trenwell and the two secretaries weren't there; the governor, Visalis and twenty-two others stood in town without a word, two terminals and two desks without a use.
+
+Tested with three scripted players on a server of its own, in elections of a minute: joining, going over to the other one, every piece of evidence, votes for both, both winners and their thanks, no room in the inventory. Not tested: the original client, a real week.
+
 ### 330. Vehicles can be painted — new, to test in play
 
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.

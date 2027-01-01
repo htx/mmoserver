@@ -27,8 +27,7 @@ internal static class ContestRules
         dice.Shuffled(his).MinBy(p => shown.ToList().LastIndexOf(p.Name))!.Name;
 
     /// <summary>When the next one begins: in step with the last, but never in the past.</summary>
-    public static DateTimeOffset Next(Contest last, TimeSpan runs, TimeSpan pause, DateTimeOffset now) =>
-        last.Begins + runs + pause is var due && due + runs > now ? due : now;
+    public static DateTimeOffset Next(DateTimeOffset last, TimeSpan runs, TimeSpan pause, DateTimeOffset now) => last + runs + pause is var due && due + runs > now ? due : now;
 
     /// <summary>The curator's answer to how long that is: a page of his talk.</summary>
     public static int TimePage(TimeSpan left) => left switch
@@ -42,10 +41,70 @@ internal static class ContestRules
         _ => 66
     };
 
-    private static IEnumerable<T> Shuffled<T>(this Random dice, IEnumerable<T> what)
+    public static IEnumerable<T> Shuffled<T>(this Random dice, IEnumerable<T> what)
     {
         T[] all = [.. what];
         dice.Shuffle(all);
         return all;
     }
+}
+
+/// <summary>The two who want to work with the governor.</summary>
+internal enum Side
+{
+    None,
+    Visalis,
+    Trenwell
+}
+
+/// <summary>An election: when it began and, once it is over, who has won.</summary>
+internal sealed record Election(int Id, DateTimeOffset Begins, Side Winner = Side.None);
+
+/// <summary>What somebody has done in an election: whose campaign he has joined, whom he looks for something against the other one for, whom he has voted for, and whether he has had his reward.</summary>
+internal sealed record Voter(Side Joined = Side.None, Side Seeks = Side.None, Side Vote = Side.None, bool Rewarded = false);
+
+/// <summary>How the elections go (docs/BESTINE.md).</summary>
+internal static class ElectionRules
+{
+    public static Side Other(Side side) => side == Side.None ? Side.None : Side.Visalis + (int)Side.Trenwell - (int)side;
+
+    /// <summary>Whoever has more votes; with as many, or none at all, chance decides.</summary>
+    public static Side Winner(IEnumerable<Side> votes, Random dice)
+    {
+        int ahead = votes.Sum(v => v switch { Side.Visalis => 1, Side.Trenwell => -1, _ => 0 });
+        return ahead > 0 || ahead == 0 && dice.Next(2) == 0 ? Side.Visalis : Side.Trenwell;
+    }
+
+    /// <summary>One of several things, each with its weight.</summary>
+    public static T Pick<T>(IReadOnlyList<(T What, int Weight)> things, Random dice)
+    {
+        int at = dice.Next(things.Sum(t => t.Weight));
+        return things.First(t => (at -= t.Weight) < 0).What;
+    }
+
+    /// <summary>The governor's answer to how long it is until the next one: a page of her talk.</summary>
+    public static int TimePage(TimeSpan left) => left switch
+    {
+        { TotalDays: > 14 } => 50,
+        { TotalDays: > 7 } => 51,
+        { TotalDays: > 4 } => 52,
+        { TotalDays: > 2 } => 53,
+        { TotalDays: > 1 } => 54,
+        { TotalHours: > 6 } => 55,
+        { TotalHours: > 1 } => 56,
+        _ => 57
+    };
+
+    /// <summary>
+    /// How a candidate greets somebody. While there is an election, by what he has done in it; <paramref name="owed"/>: he had no room for the disk the last time.
+    /// </summary>
+    public static int Greeting(Side side, bool open, Side inOffice, Voter voter, bool owed) => (open, voter) switch
+    {
+        (false, _) => inOffice == side ? 2 : 1,
+        (_, { Vote: not Side.None }) => voter.Vote == side ? 7 : 8,
+        _ when owed => 9,
+        (_, { Joined: var joined }) when joined == side => 6,
+        (_, { Seeks: var seeks }) when seeks == side => 5,
+        _ => voter.Joined == Side.None ? 3 : 4
+    };
 }

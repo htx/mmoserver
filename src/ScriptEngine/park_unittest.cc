@@ -204,4 +204,17 @@ TEST_F(ParkTest, TheMuseumsClock) {
     EXPECT_EQ("60 60 61 62 63 64 65 66 66", clock.strings.at("pages"));
 }
 
+TEST_F(ParkTest, TheGovernorsElections) {
+    const ScriptEvent elected = run("museum_rules", "elected");
+    EXPECT_EQ("Visalis Trenwell Visalis/Trenwell Visalis/Trenwell", elected.strings.at("who"));
+    EXPECT_EQ("Trenwell Visalis None", elected.strings.at("other"));
+    EXPECT_EQ("50 51 52 53 54 55 56 57 57", elected.strings.at("pages"));
+    const ScriptEvent rewards = run("museum_rules", "rewards");
+    EXPECT_NEAR(7500, rewards.numbers.at("common"), 300);
+    EXPECT_NEAR(2400, rewards.numbers.at("rare"), 300);
+    EXPECT_NEAR(100, rewards.numbers.at("rarest"), 60);
+    // not in office; in office; new; of the other one's; sent for something; his own; voted for him; for the other one; owed a disk; that doesn't matter after the vote
+    EXPECT_EQ("1 2 3 4 5 6 7 8 9 7", run("museum_rules", "greetings").strings.at("pages"));
+}
+
 }  // namespace
