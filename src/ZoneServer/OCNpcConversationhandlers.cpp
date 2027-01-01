@@ -167,9 +167,9 @@ void ObjectController::_handleNPCConversationStart(uint64 targetId,Message* mess
     if(npc->hasInternalAttribute("no_chat"))
         return;
 
-    // a script's own NPC (Script.OnTalk)
+    // a script's own NPC (Script.OnTalk); 0 for an answer: he says what he always says
     int64_t handled = 0;
-    if(gScriptEngine->dotNet().ask(ScriptQuestion::TalkTo, {npc->getId(), player->getId()}, handled))
+    if(gScriptEngine->dotNet().ask(ScriptQuestion::TalkTo, {npc->getId(), player->getId()}, handled) && handled)
         return;
 
     // initiate a conversation dialog

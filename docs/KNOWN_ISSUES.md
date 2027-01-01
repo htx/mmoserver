@@ -4514,6 +4514,11 @@ With one in the inventory the cloning terminal and the ticket terminal ask wheth
 
 Migration 397. A novice medic couldn't make a stimpack with the only tool he has; the swganh wiki's schematic of the small stimpack A names that tool.
 
+### 339. The basic professions' trainers in the open were silent — fixed
+
+Since the disciplines of the Jedi (31 Dec 2026) the trainers of artisan, brawler, entertainer, marksman, medic and scout that stand in the open answered nobody but a Jedi.
+`data/script/jedi/masters.cs` is asked first when one of them is spoken to and says no for everybody else; the zone took that answer for "done". Trainers in buildings were never silent.
+
 ### 330. Vehicles can be painted — new, to test in play
 
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.
