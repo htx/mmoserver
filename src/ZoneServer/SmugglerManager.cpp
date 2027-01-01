@@ -381,8 +381,8 @@ void SmugglerManager::_begin(PlayerObject* player, AttackableCreature* trooper, 
     search.side = trooper->getFaction().getAnsi();
     search.place = player->getWorldPosition();
     search.until = time + static_cast<uint64>(mRules["search_seconds"] * 1000);
-    // "There is no need to scan a fellow Imperial": for who is known as one, and high enough.
-    if (player->getFaction().getAnsi() == search.side && player->getFactionStatus() != common::kFactionOnLeave && player->getFactionRank() >= mRules["search_rank"])
+    // "There is no need to scan a fellow Imperial": one of their own, on leave as well, from the rank on that the rules say.
+    if (player->getFaction().getAnsi() == search.side && player->getFactionRank() >= mRules["search_rank"])
     {
         _says(search, player, "business");
         return;

@@ -42,8 +42,8 @@ Selling brings a tenth of what buying costs, so nothing can be made of going rou
 The "crackdown" troops in the towns (docs/FACTIONS.md, "City garrisons") stop players for contraband, those of the Empire and those of the Rebels, with the client's own words
 (`imperial_presence/contraband_search`).
 
-- **Who:** whoever comes within 12 m of one and isn't in a fight, in one case of four; then not again for half an hour in that zone. Not their enemies, whom they attack anyway, and not their own from the fifth rank on ("You are obviously on
-  Imperial business").
+- **Who:** whoever comes within 12 m of one and isn't in a fight, in one case of four; then not again for half an hour in that zone. Not their enemies, whom they attack anyway, and not their own members, on leave or not
+  ("I was going to submit you to a scan, before I recognized you as a Rebel soldier"). `search_rank` is the rank from which they let their own pass: 0, all of them (our own choice; 5 until January 2027).
 - **How:** 10 s within 6 m of where he was stopped. Who goes further is called back once ("Halt!") and has 10 s; who comes back is searched anew, who doesn't loses 50 points with that side.
 - **Contraband** is spice, sliced weapons and armor (not what was spoilt by slicing), and what only the other side's members may wear, in the inventory, in bags or worn. Nothing is taken away.
 - **The fine:** 500 credits and 250 for each thing, 5000 at most, from what he carries and then from the bank. Who can't pay loses 25 points. One of their own is asked in a window; if he refuses, 25 points as well.

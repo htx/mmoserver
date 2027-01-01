@@ -4530,6 +4530,10 @@ Tested with a scripted player on a server of its own: a whole contest in a minut
 - One without a number of uses on it (the helper droid's gift) could be lit for ever; now it is gone after one use. Of crafted ones each use counts, also after the next login, and the icon shows how many are left.
 - The one on the ground stayed there for good when whoever had lit it got up within two seconds, and otherwise went without the clients being told. It is gone after 25 seconds.
 
+### 342. The troops searched members of their own side — changed
+
+Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.
+
 ### 330. Vehicles can be painted — new, to test in play
 
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.
