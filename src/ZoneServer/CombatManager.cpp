@@ -1105,6 +1105,12 @@ void flyText(CreatureObject* creature, const std::string& text, bool comes)
     gMessageLib->sendFlyText(creature, "combat_effects", text, 255, 255, comes ? 0 : 255);
 }
 
+// The client's effect for a move or a state, once, for everybody who sees the creature: "attacker_berserk".
+void showEffect(CreatureObject* creature, const std::string& what)
+{
+    gMessageLib->sendPlayClientEffectObjectMessage("clienteffect/combat_special_" + what + ".cef", "", creature);
+}
+
 // What happens to one creature, in everyone's combat log ("You feel dizzy!",
 // "... looks dizzy!") and, for a player, on the screen.
 void logForAll(CreatureObject* creature, const std::string& text)
@@ -1120,6 +1126,11 @@ void showState(CreatureObject* creature, const TimedState& state, bool comes)
     if (state.logged)
     {
         logForAll(creature, text);
+        // the client has effects for just these three; Intimidate's is its move's
+        if (comes)
+        {
+            showEffect(creature, std::string("defender_") + state.effect);
+        }
     }
 }
 
@@ -1478,7 +1489,7 @@ bool CombatManager::handleBrawlerMove(PlayerObject* attacker, uint64 targetId, O
     // Intimidate and Taunt at who it gets to.
     const std::string effect = kind == "delay" ? "warcry" : kind;
     const auto show = [&effect] (const char* side, CreatureObject* at) {
-        gMessageLib->sendPlayClientEffectObjectMessage("clienteffect/combat_special_" + std::string(side) + "_" + effect + ".cef", "", at);
+        showEffect(at, std::string(side) + "_" + effect);
     };
     show("attacker", attacker);
 
@@ -2009,6 +2020,7 @@ bool CombatManager::handleSelfBuff(PlayerObject* player, ObjectControllerCmdProp
         gStateManager.setCurrentActionState(player, CreatureState_Berserk);
         flyText(player, "go_berserk", true);
         logForAll(player, "berserk_success");
+        showEffect(player, "attacker_berserk");
     }
     else
     {
@@ -2074,7 +2086,7 @@ void CombatManager::rally(CreatureObject* creature, const ::common::PetSettings&
     _setBuff(creature->getId(), kRallyDefense, static_cast<float>(numbers["rally_defense"]), seconds);
     _setBuff(creature->getId(), kRallyStates, static_cast<float>(numbers["rally_states"]), seconds);
     flyText(creature, "go_rally", true);
-    gMessageLib->sendPlayClientEffectObjectMessage("clienteffect/combat_special_defender_rally.cef", "", creature);
+    showEffect(creature, "defender_rally");
     LOG(INFO) << "Rallied: " << creature->getId() << " for " << seconds << " s";
 }
 
@@ -2106,6 +2118,7 @@ bool CombatManager::handleAim(PlayerObject* player, uint64 targetId, ObjectContr
     }
     Object* weapon = player->getEquipManager()->getEquippedObject(CreatureEquipSlot_Hold_Left);
     _setBuff(player->getId(), buff, aims, duration, weapon ? weapon->getId() : 0);
+    showEffect(player, "attacker_aim");
     // It takes the time of an attack.
     *delayMs = static_cast<uint64>(delay * 1000.0f);
 
@@ -2158,6 +2171,7 @@ bool CombatManager::handleTakeCover(PlayerObject* player, ObjectControllerCmdPro
     gMessageLib->sendUpdateMovementProperties(player);
     flyText(player, "go_cover", true);
     logForAll(player, "cover_success");
+    showEffect(player, "attacker_cover");
     return true;
 }
 
