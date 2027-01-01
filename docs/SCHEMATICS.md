@@ -111,9 +111,11 @@ with crafted ones by these values), and the client's schematics give the parts t
 
 The first five are Reelo Baruk's.
 
+**The pictures of Bestine's museum** are fifteen more, with two uses each; the curator sells one at a time (`docs/BESTINE.md`, migration 398).
+
 ## Open
 
-- **Recyclers** (five schematics): the machine makes resources into recycled ones, which the server doesn't have. **Shellfish harvester, Imperial test shield generator, Small Stimpack A+, Mandalorian wine, the Acklay's armor segments, the paintings of Bestine's museum:** their things or quests aren't there.
+- **Recyclers** (five schematics): the machine makes resources into recycled ones, which the server doesn't have. **Shellfish harvester, Imperial test shield generator, Small Stimpack A+, Mandalorian wine, the Acklay's armor segments:** their things or quests aren't there.
 - **Food cart:** the client has no such thing to make. **Bounty hunter and Mandalorian armor:** the client has the schematics as things without a name. Mandalorian armor and the jetpack are made in the forges of the Death Watch bunker (`docs/DEATH_WATCH.md`).
 - **Fruit, campfire, microphones, bacta tank, café chair, command console, flag, planter:** no source of the time says what they are made of, or who had them.
 - **Black Sun Razor Knuckler:** taken out of the game between 2004 and 2005 (swganh wiki).

@@ -11,6 +11,7 @@
     <Compile Include="../../../../data/script/tutorial/*.cs" />
     <Compile Include="../../../../data/script/quests/jobs.cs" />
     <Compile Include="../../../../data/script/quests/barrier.cs" />
+    <Compile Include="../../../../data/script/quests/bestine/*.cs" />
     <Compile Include="../../../../data/script/quests/bunker/*.cs" />
     <Compile Include="../../../../data/script/quests/carried.cs" />
     <Compile Include="../../../../data/script/quests/closed_rooms.cs" />

@@ -189,4 +189,19 @@ TEST_F(ParkTest, WhichSpecialsTheHelperDroidTakes) {
     EXPECT_EQ("True True False True False False False", run("helper_rules", "specials").strings.at("how"));
 }
 
+TEST_F(ParkTest, TheMuseumsContests) {
+    const ScriptEvent draws = run("museum_rules", "draws");
+    EXPECT_EQ(300, draws.numbers.at("good"));
+    EXPECT_EQ(20, draws.numbers.at("kinds"));
+    // one vote; most votes; as many each; none; votes for somebody who doesn't take part
+    EXPECT_EQ("4 2 25 245 5", run("museum_rules", "winners").strings.at("who"));
+    EXPECT_EQ("abc bc c c b", run("museum_rules", "pictures").strings.at("which"));
+}
+
+TEST_F(ParkTest, TheMuseumsClock) {
+    const ScriptEvent clock = run("museum_rules", "clock");
+    EXPECT_EQ("30 30 30 30 45 400", clock.strings.at("next"));
+    EXPECT_EQ("60 60 61 62 63 64 65 66 66", clock.strings.at("pages"));
+}
+
 }  // namespace

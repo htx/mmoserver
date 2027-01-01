@@ -4519,6 +4519,12 @@ Migration 397. A novice medic couldn't make a stimpack with the only tool he has
 Since the disciplines of the Jedi (31 Dec 2026) the trainers of artisan, brawler, entertainer, marksman, medic and scout that stand in the open answered nobody but a Jedi.
 `data/script/jedi/masters.cs` is asked first when one of them is spoken to and says no for everybody else; the zone took that answer for "done". Trainers in buildings were never silent.
 
+### 340. The museum of Bestine has its curator, its contests and its schematics — new, to test in play
+
+`docs/BESTINE.md`. Migration 398. The artists stood in their towns without a word; the curator and Klepa Laeel weren't there.
+
+Tested with a scripted player on a server of its own: a whole contest in a minute, a picture that changes while somebody looks on, the schematic bought, learned and used up. Not tested: the original client, a real month.
+
 ### 330. Vehicles can be painted — new, to test in play
 
 `docs/VEHICLES.md`, "Paint". Migration 390. Before, the vehicle customization kit could be made but did nothing. The droids' kit has the client's colour window now, too, instead of a number to type.
