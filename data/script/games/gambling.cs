@@ -80,7 +80,11 @@ internal sealed class Gambling : Script
     {
         public Player Player => player;
         public Machine Machine => machine;
+        /// <summary>At a wheel: what he has paid for, and what the database hasn't taken yet; only the first can win.</summary>
         public Dictionary<string, int> Bets { get; } = [];
+        public Dictionary<string, int> Asked { get; } = [];
+        /// <summary>How many rounds have been paid out since he came.</summary>
+        public int Round { get; set; }
         public int Bet { get; set; }
         public bool Spins { get; set; }
         public bool Pays { get; set; }
@@ -321,17 +325,28 @@ internal sealed class Gambling : Script
         {
             guest.Player.Tell(Text("bet_failed"));
         }
-        else if (guest.Bets.GetValueOrDefault(what) + amount > MostOnOne)
+        else if (guest.Bets.GetValueOrDefault(what) + guest.Asked.GetValueOrDefault(what) + amount > MostOnOne)
         {
             guest.Player.Tell(new Message(Texts, "bet_above_max") { Number = MostOnOne });
         }
         else
         {
-            // It counts from now on, also if the wheel begins to turn before it is paid.
-            guest.Bets[what] = guest.Bets.GetValueOrDefault(what) + amount;
-            if (!await Charge(guest, amount) && (guest.Bets[what] -= amount) == 0)
+            int round = guest.Round;
+            guest.Asked[what] = guest.Asked.GetValueOrDefault(what) + amount;
+            bool paid = await Charge(guest, amount);
+            if ((guest.Asked[what] -= amount) == 0)
             {
-                guest.Bets.Remove(what);
+                guest.Asked.Remove(what);
+            }
+            if (paid && guest.Round == round)
+            {
+                guest.Bets[what] = guest.Bets.GetValueOrDefault(what) + amount;
+            }
+            else if (paid)
+            {
+                // The number was there before the money: that was no bet.
+                await guest.Player.PayIntoBank(amount);
+                guest.Player.Tell(Text("bet_failed"));
             }
             if (mGuests.ContainsValue(guest))
             {
@@ -454,7 +469,7 @@ internal sealed class Gambling : Script
                 foreach (Guest guest in wheel.Guests.ToArray())
                 {
                     Table(guest);       // it goes
-                    if (guest.CouldBet && guest.Bets.Count == 0)
+                    if (guest is { CouldBet: true, Bets.Count: 0, Asked.Count: 0 })
                     {
                         Leave(guest);
                     }
@@ -471,10 +486,15 @@ internal sealed class Gambling : Script
                 Say(new Message(Texts, "prose_wheel_slow") { Target = near, Other = Jubilee.ColorOf(near) });
                 await Delay(mStops);
                 Say(new Message(Texts, near == number ? "prose_result_same" : "prose_result_change") { Target = number, Other = Jubilee.ColorOf(number) });
-                foreach (Guest guest in wheel.Guests.Where(g => g.Bets.Count > 0).ToArray())
+                // All are settled at once; what comes in while the first are paid isn't of this round.
+                (Guest Guest, int Won)[] players = [.. wheel.Guests.Where(g => g.Bets.Count > 0).Select(g => (g, g.Bets.Sum(b => b.Value * Jubilee.Pays(b.Key, number))))];
+                foreach (Guest guest in wheel.Guests)
                 {
-                    int won = guest.Bets.Sum(b => b.Value * Jubilee.Pays(b.Key, number));
                     guest.Bets.Clear();
+                    ++guest.Round;
+                }
+                foreach ((Guest guest, int won) in players)
+                {
                     await Pay(guest, won);
                 }
                 await Delay(mAgain);
