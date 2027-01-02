@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "AttackableCreature.h"
 #include "BuildingCollision.h"
 #include "CombatManager.h"
+#include "CompanionObject.h"
 #include "CreatureObject.h"
 #include "Heightmap.h"
 #include "PlayerObject.h"
@@ -593,7 +594,9 @@ CreatureObject* Followers::stray(CreatureObject* attacker, CreatureObject* targe
             continue;
         }
         CreatureObject* npc = dynamic_cast<CreatureObject*>(gWorldManager->getObjectById(entry.first));
-        if (npc && !npc->isDead() && glm::distance(npc->getWorldPosition(), target->getWorldPosition()) < 2.0f * kFromFight
+        // Droids and the newcomers' helper are nobody's prey, so no stray shot is for them either.
+        CompanionObject* companion = dynamic_cast<CompanionObject*>(npc);
+        if (npc && !npc->isDead() && (!companion || companion->isPrey()) && glm::distance(npc->getWorldPosition(), target->getWorldPosition()) < 2.0f * kFromFight
                 && Sight::canSee(attacker, npc))
         {
             return npc;
