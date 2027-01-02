@@ -151,7 +151,9 @@ messages, waypoints and mails, as the theater managers' had.
 - `quest.ShowCount(player, task, "@quest/groundquests:destroy_counter", 2, 10)` shows "Killed: 2/10" below a task, `ShowTime` the time that is left; the client forgets both at a login, so a script sends them again once `player.IsReady`.
 
 What stands below a task, to the player's own object (object controller messages): **0x440**, a counter: the quest's name (ASCII), int32 task, what is counted (Unicode, may be "@file:key"), int32 count, int32 of how many;
-**0x441**, a clock: the same up to what, then int32 seconds.
+**0x441**, a clock: the same up to what, then int32 how many seconds he will have *played* when the time is up. The client compares it with the played time of his player object
+(package 3), which it counts on from the moment it gets it, and shows "Time Remaining 9m 50s"; once that is past it shows nothing. Tried in the original client. The server says 6360
+seconds at every login, and `ShowTime` takes the time that is left and adds what he has played.
 
 Player object, package 8, after the maximum of the force, as the original client reads it:
 

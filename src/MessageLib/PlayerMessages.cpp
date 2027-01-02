@@ -34,6 +34,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #undef ERROR
 #endif
 
+#include "Utils/clock.h"
 #include "Utils/logger.h"
 
 #include "Common/atMacroString.h"
@@ -66,6 +67,9 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 // Player Baselines Type 3
 // contain: title, flags(afk,..), matchmaking, borndate, playtime
 //
+
+// How long he has played, in seconds, as he is told when he comes in; his client counts on from there.
+static const uint32 kPlayedAtLogin = 6360;
 
 bool MessageLib::sendBaselinesPLAY_3(PlayerObject* playerObject,PlayerObject* targetObject)
 {
@@ -108,8 +112,11 @@ bool MessageLib::sendBaselinesPLAY_3(PlayerObject* playerObject,PlayerObject* ta
 
     // birthdate + totalplaytime
     mMessageFactory->addUint32(playerObject->getBornyear()); // Born year
-    mMessageFactory->addUint32(0x000018d8); // Total Playtime in seconds
+    mMessageFactory->addUint32(kPlayedAtLogin); // Total Playtime in seconds
     mMessageFactory->addUint32(0);
+
+    if(playerObject == targetObject)
+        playerObject->setPlayedSince(Anh_Utils::Clock::getSingleton()->getLocalTime());
 
     (targetObject->getClient())->SendChannelA(mMessageFactory->EndMessage(), targetObject->getAccountId(), CR_Client, 5);
 
@@ -902,7 +909,9 @@ bool MessageLib::sendQuestTaskTimer(PlayerObject* playerObject,const std::string
     mMessageFactory->addString(BString(quest.c_str()));
     mMessageFactory->addInt32(task);
     mMessageFactory->addString(what);
-    mMessageFactory->addInt32(seconds);
+    // The client wants to know how long he will have played when the time is up.
+    const uint64 since = Anh_Utils::Clock::getSingleton()->getLocalTime() - playerObject->getPlayedSince();
+    mMessageFactory->addInt32(static_cast<int32>(kPlayedAtLogin + since / 1000) + seconds);
 
     playerObject->getClient()->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
     return(true);

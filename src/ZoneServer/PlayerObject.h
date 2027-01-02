@@ -121,6 +121,10 @@ class PlayerObject : public CreatureObject
         uint32				getSaveTimer(){return mPlayerSaveTimer;}
         void				setSaveTimer(uint32 saveTimer){mPlayerSaveTimer = saveTimer;}
 
+        // When his client was told how long he has played; it counts on from then.
+        uint64				getPlayedSince() const { return mPlayedSince; }
+        void				setPlayedSince(uint64 time){ mPlayedSince = time; }
+
         BString				getTitle() const { return mTitle; }
         void				setTitle(const BString title){ mTitle = title; }
 
@@ -647,6 +651,7 @@ class PlayerObject : public CreatureObject
 
         int					mPreviousHarvestingSelection;
         uint32              mPlayerSaveTimer;
+        uint64              mPlayedSince = 0;
 };
 
 
