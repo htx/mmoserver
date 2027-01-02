@@ -49,6 +49,9 @@ original game used. `tools/client/` reads them:
 | `../reference/long_quests_sql.py` | writes migration 404 (Borvo, Huff Darklighter and the Zicx bug bomb, `docs/LONG_QUESTS.md`); `--names` writes `data/script/quests/zicx/names.cs` |
 | `../reference/races_sql.py` | writes migration 405 (the swoop races, `docs/RACES.md`) |
 | `../reference/gambling_sql.py` | writes migration 406 (the gambling machines, `docs/GAMBLING.md`) from `gambling_places.csv`, which has them from the client's worlds |
+| `../reference/street_jobs_sql.py` | writes migration 407 (jobs from people in the towns, `docs/STREET_JOBS.md`) |
+| `../reference/contracts_sql.py` | writes migration 408 (orders for crafters, `docs/CONTRACTS.md`) |
+| `../reference/chance_sql.py` | writes migration 409 (the Twi'lek with the disk, `docs/CHANCE.md`) and the names its script uses |
 | `../reference/knights_sql.py`, `councils_sql.py` | write migrations 375 (whom the trials of a knight are about, with the wiki's figures) and 376 (the councils; `--functions` their SQL functions, `--names` `council_names.cs`) |
 | `jtl_inventory.py <client folder> [--archives <list>]` | lists the Jump to Lightspeed content in the client as Markdown: space zones, ship and component templates, schematics, datatables with row counts and columns, strings (for `docs/JTL.md`) |
 

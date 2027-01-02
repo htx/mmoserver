@@ -215,6 +215,9 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T114 | The bug bomb [348] | Ask Goru in Narmle for a weapon; fetch the bugs in Wayfar and the bile from the Sarlacc, with and without the suit | Without it one is sick for half a minute; the bomb a minute after he has both |
 | T115 | A race [349] | Ride one of the tracks of `docs/RACES.md`, speak to the droid | Waypoint after waypoint; the time; the badge for the record of the day |
 | T116 | Gambling [350] | "Join Station" at a Lugjack and at a Jubilee Wheel in a hotel; bet with the buttons and with `/bet 100 red` | The reels stop one by one; the wheel tells when it begins and where it stops; winnings are in the bank |
+| T117 | Jobs in the towns [351] | Speak to a businessman, a noble, a criminal or a scientist in any town | A job, each time another; waypoint outside the town; back to him for a thing |
+| T118 | Orders for crafters [352] | The contractor in a hall of the Commerce Guild, as a crafter; drop what he wants onto the crate | The crate counts; he pays credits and experience when it is full |
+| T119 | The Twi'lek with the disk [353] | Be in the open on Tatooine for an hour or two | She calls for help; take the disk; stormtroopers |
 | Stability | Overnight run with a player (T11) | Character logged in on Lok overnight with tutorial, Tatooine and Lok zones under gdb: all seven servers running in the morning, the player still in Lok's saves, no crash, zone memory flat at its fresh size (tutorial 106 MB, Tatooine 274 MB, Lok 239 MB) |
 | Windows | Native build | Windows 11, Visual Studio 2022 (MSVC 14.44): `build_server.ps1 -Test` built everything with vcpkg, 134/134 tests pass |
 | Windows | Servers on Windows | All servers started with `server.ps1` against the database on the Linux VM; logged in and played in Bestine on Tatooine (after fixing the grid crash, KNOWN_ISSUES #11) |

@@ -4570,6 +4570,24 @@ Tested with a scripted player who jumps from checkpoint to checkpoint. Not teste
 
 Tested with two scripted players: joining, betting by window and command, paying from cash and bank, a full round with a bet on everything, leaving in the middle; `content_test.py` for what is paid. In the original client: the menu, both windows, `/bet`, the reels.
 
+### 351. Businessmen, nobles, criminals and scientists have jobs — new, to test in play
+
+`docs/STREET_JOBS.md`. Migration 407.
+
+Tested with a scripted player in Bestine: all 36 jobs, four of them with somebody brought back on foot over 600 to 800 m. Not tested: every one of the 319 places; a group.
+
+### 352. Orders for crafters — new, to test in play
+
+`docs/CONTRACTS.md`. Migration 408.
+
+Tested with a scripted player in Bestine's guild hall: what he is offered and what not, filling the crate, wrong things, the payment, giving up; `content_test.py` for what the database does. In the original client: the talk, the crate and what it says, a wrong thing refused. What is paid is our own choice.
+
+### 353. The Twi'lek with the disk — new, to test in play
+
+`docs/CHANCE.md`. Migration 409. The client's other chance meetings never ran in the live game and stay out.
+
+Tested with a scripted player, who took the disk and who didn't.
+
 ### 342. The troops searched members of their own side — changed
 
 Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.
