@@ -49,6 +49,9 @@ public class WorldObject(ulong id)
 
     public virtual void Destroy() => Zone.Call("object_destroy", Id);
 
+    /// <summary>What the menu of a thing that a script has put there calls its use for this player ("@file:key"); "": what it is for all.</summary>
+    public void SetMenu(Player player, string text) => Zone.Call("thing_menu", Id, player.Id, text);
+
     /// <summary>A text of the client's string files that rises from it, for one player.</summary>
     public void FlyText(Player player, string file, string key, byte red = 255, byte green = 255, byte blue = 255, int display = 0) =>
         Zone.Call("object_fly_text", Id, player.Id, file, key, (int)red, (int)green, (int)blue, display);
@@ -191,6 +194,30 @@ public sealed class Player(ulong id) : Creature(id)
     public Performance? Performing => Zone.Call("player_performing", Id).Text is { Length: > 0 } what
         ? new Performance(what.StartsWith("music:"), what[(what.IndexOf(':') + 1)..])
         : null;
+
+    /// <summary>
+    /// He pays so much, out of his cash and the rest out of his bank; false, and nothing happens, if he hasn't so much. It is saved when this comes back.
+    /// </summary>
+    public async Task<bool> Charge(int credits)
+    {
+        if (await Db.Query($"SELECT {Db.Table("sf_PlayerCharge")}({Id}, {credits}, {Cash})") is not [Row row, ..] || row.Int(0) < 0)
+        {
+            return false;
+        }
+        Zone.Call("player_pay", Id, -row.Int(0), true);
+        if (row.Int(0) < credits)
+        {
+            Zone.Call("player_bank_changed", Id);
+        }
+        return true;
+    }
+
+    /// <summary>So much into his bank; what doesn't fit in there is kept for him.</summary>
+    public async Task PayIntoBank(int credits)
+    {
+        await Db.Query($"SELECT {Db.Table("sf_TradePay")}({Id}, {credits})");
+        Zone.Call("player_bank_changed", Id);
+    }
 
     /// <summary>The credits in the inventory.</summary>
     public int Cash => Zone.Call("player_cash", Id).Int;

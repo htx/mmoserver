@@ -50,6 +50,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Dungeons (the Warren; Corellian corvette, Death Watch bunker, Geonosian lab) | Yes | The Warren (`docs/WARREN.md`), the Geonosian laboratory (`docs/GEONOSIAN_LAB.md`) and the Death Watch bunker (`docs/DEATH_WATCH.md`), Dec 2026; the Corellian Corvette, one for each group (`docs/CORVETTE.md`), Jan 2027 |
 | Quests of the client's journal (Secrets of the Syren, Enough!!, the defectors and the rest of spring 2005) | Tested by scripted players | `docs/JOURNAL_QUESTS.md` (Jan 2027) |
 | The Krayt dragon's skull, the Zicx bug bomb; swoop races | Tested by scripted players | `docs/LONG_QUESTS.md`, `docs/RACES.md` (Jan 2027) |
+| Gambling (Lugjack, Jubilee Wheel) | Tested by scripted players | `docs/GAMBLING.md` (Jan 2027) |
 | Theme parks (Jabba's palace, Imperial and Rebel, Nym) and quest chains | Tested by scripted players | `docs/JABBA.md`, `docs/FACTION_PARKS.md`, `docs/NYM.md`, `docs/GIVERS.md`, `docs/HERO_OF_TATOOINE.md` (Dec 2026) |
 | Points of interest and NPC camps | Partial | Camps and battle sites (`docs/SPAWNS.md`, Dec 2026); the caves, bunkers and temples of all planets (Jan 2027). Open: outposts without rooms |
 | Static NPC conversations | Partial | Tutorial conversations work; trainers and others not checked |

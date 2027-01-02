@@ -249,21 +249,28 @@ void ScriptedThing::setConversation(uint32 conversation)
     setTypeOptions(getTypeOptions() | kConversable);
 }
 
+void ScriptedThing::setMenuTextFor(uint64 playerId, const std::string& text)
+{
+    keep(mMenuTexts, playerId, text);
+}
+
 void ScriptedThing::prepareCustomRadialMenu(CreatureObject* creatureObject, uint8 itemCount)
 {
+    const auto his = creatureObject ? mMenuTexts.find(creatureObject->getId()) : mMenuTexts.end();
+    const std::string& text = his != mMenuTexts.end() ? his->second : mMenuText;
     mRadialMenu = RadialMenuPtr(new RadialMenu());
     if(mVoice)
     {
         mRadialMenu->addItem(1, 0, radId_converseStart, radAction_Default, "");
     }
-    else if(getCapacity() || mMenuText == "@ui_radial:item_open")
+    else if(getCapacity() || text == "@ui_radial:item_open")
     {
         // The client has an "Open" of its own for whatever has the shape of a container: that one, not a second.
         mRadialMenu->addItem(1, 0, radId_itemOpen, radAction_Default, "");
     }
     else
     {
-        mRadialMenu->addItem(1, 0, mMenuText.empty() ? radId_itemUse : radId_serverMenu1, radAction_ObjCallback, mMenuText.c_str());
+        mRadialMenu->addItem(1, 0, text.empty() ? radId_itemUse : radId_serverMenu1, radAction_ObjCallback, text.c_str());
     }
     mRadialMenu->addItem(2, 0, radId_examine, radAction_Default, "");
 }

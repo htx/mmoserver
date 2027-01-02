@@ -144,12 +144,13 @@ public abstract class Script
     protected async Task<WindowAnswer?> Show(Player player, Window window)
     {
         ulong id = Zone.Call("player_window", player.Id, window.Page, window.Commands).Integer;
+        window.Shown = id;
         TimeSpan until = World.Time + TimeSpan.FromMinutes(10);
         while (id != 0 && player.Exists && World.Time < until)
         {
             if (await WaitEvent("window_answered", player.Id, TimeSpan.FromSeconds(30)) is { } answer && (ulong)answer.Number("window") == id)
             {
-                return new WindowAnswer((int)answer.Number("event"), answer.Text("values").Split('\x1f'));
+                return answer.Number("event") < 0 ? null : new WindowAnswer((int)answer.Number("event"), answer.Text("values").Split('\x1f'));
             }
         }
         if (id != 0 && player.Exists)
@@ -157,6 +158,17 @@ public abstract class Script
             Zone.Call("player_window_close", player.Id, id);
         }
         return null;
+    }
+
+    /// <summary>Takes a window of <see cref="Show"/> away again, if it is still there: its answer is null.</summary>
+    protected void Close(Player player, Window window)
+    {
+        if (window.Shown is not 0 and ulong id)
+        {
+            window.Shown = 0;
+            Zone.Call("player_window_close", player.Id, id);
+            Raise(new ScriptEvent("window_answered", player.Id).With("window", id).With("event", -1));
+        }
     }
 
     /// <summary>
@@ -258,6 +270,7 @@ public sealed class Window(string page)
     private readonly List<string> mCommands = [];
 
     public string Page { get; } = page;
+    internal ulong Shown { get; set; }
     internal string Commands => string.Join('\x1e', mCommands);
 
     public Window Set(string part, string property, string value)

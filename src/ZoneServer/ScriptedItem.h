@@ -30,6 +30,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "Item.h"
 
+#include <map>
 #include <memory>
 #include <string>
 
@@ -74,6 +75,8 @@ public:
 
     // What the menu calls its use ("@file:key"); empty: the client's own word.
     void			setMenuText(const std::string& text) { mMenuText = text; }
+    // The same for one player; empty: what all see.
+    void			setMenuTextFor(uint64 playerId, const std::string& text);
     // One can speak to it, as to an NPC with this conversation: it has a voice, which is
     // nowhere to be seen, with the thing's id for the client.
     void			setConversation(uint32 conversation);
@@ -84,6 +87,7 @@ public:
 
 private:
     std::string					mMenuText;
+    std::map<uint64, std::string>	mMenuTexts;		// by player
     std::unique_ptr<NPCObject>	mVoice;
 };
 

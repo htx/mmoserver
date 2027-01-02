@@ -4564,6 +4564,12 @@ Tested with a scripted player, from beginning to end. Not tested: bringing Dagor
 
 Tested with a scripted player who jumps from checkpoint to checkpoint. Not tested: riding a track; whether each checkpoint of Mos Espa and Agrilat can be reached well.
 
+### 350. Gambling: Lugjack machines and Jubilee Wheels — new, to test in play
+
+`docs/GAMBLING.md`. Migration 406.
+
+Tested with two scripted players: joining, betting by window and command, paying from cash and bank, a full round with a bet on everything, leaving in the middle; `content_test.py` for what is paid. In the original client: the menu, both windows, `/bet`, the reels.
+
 ### 342. The troops searched members of their own side — changed
 
 Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.

@@ -397,6 +397,14 @@ const Named kFunctions[] = {
                           in.text(8), static_cast<uint16>(in.integer(9)), static_cast<uint32>(in.integer(10)), in.id(11));
     }},
 
+    // What a thing's menu calls its use, for one player.
+    {"thing_menu", [] (const Values& in, Answer&) {
+        if(ScriptedThing* thing = dynamic_cast<ScriptedThing*>(in.object(0)))
+        {
+            thing->setMenuTextFor(in.id(1), in.text(2));
+        }
+    }},
+
     // anything
     {"object_exists", [] (const Values& in, Answer& out) { out = in.object(0) != NULL; }},
     {"object_parent", [] (const Values& in, Answer& out) { out = in.object(0) ? in.object(0)->getParentId() : uint64(0); }},
