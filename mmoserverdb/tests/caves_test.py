@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests that everything of Nym's theme park, the Warren, the Geonosian laboratory and the Death Watch bunker (migrations 377, 378, 380, 381) is in the database: INSERT IGNORE leaves out a row whose number is
+"""Tests that everything of Nym's theme park, the Warren, the Geonosian laboratory and the Death Watch bunker (migrations 377, 378, 380, 381), and the people of the planets' caves (401, 402), is in the database: INSERT IGNORE leaves out a row whose number is
 taken, or that names something that isn't there, without a word. Reads only.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -15,7 +15,9 @@ import pymysql
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "reference"))
 import bunker_sql as bunker  # noqa: E402
+import caves_sql as caves  # noqa: E402
 import laboratory_sql as lab  # noqa: E402
+import nightsister_cave_sql as sisters  # noqa: E402
 import nym_sql as nym  # noqa: E402
 import warren_sql as warren  # noqa: E402
 
@@ -49,7 +51,27 @@ def questions(name, npcs, kinds, items, talks, places, first_lair, building):
     }
 
 
+def people(name, module, first_lair, places, kinds):
+    """Of a generator with nothing but lairs."""
+    lairs, new = f"BETWEEN {first_lair} AND {first_lair + len(places) - 1}", f"BETWEEN {module.FIRST_LIKE} AND {module.FIRST_LIKE + len(module.LIKE) - 1}"
+    members = sum(len({module.NPC[m] for w in key[1:] for m in kinds[w].split()}) for key in {(row["planet"], *sorted(row["who"].split())) for row in places})
+    everything = questions(name, {k: v for k, v in module.NPC.items() if k in module.LIKE}, kinds, {"": 0}, {"": 0}, places, first_lair, "SELECT id FROM buildings")
+    # how near one has to come is said of the lair (lair_sight)
+    return {**{what: sql.replace(", 'creature_attack_range')) < 5", ")) < 4") for what, sql in everything.items() if what.split(": ")[1] in ("who takes part", "their health", "who fights knows how", "who stands where", "in rooms that exist", "a spot for each")},
+            f"{name}: their kinds": f"SELECT COUNT(DISTINCT g.id) = {members} FROM lairs l INNER JOIN creature_groups g ON (g.creature_group_id = l.creature_group) INNER JOIN non_persistent_npcs n ON (n.id = g.creature_id) WHERE l.id {lairs}",
+            f"{name}: none twice": f"SELECT COUNT(*) = COUNT(DISTINCT id) FROM lairs WHERE id {lairs}",
+            f"{name}: each of the rooms is on its planet": "SELECT COUNT(*) = 0 FROM lairs l INNER JOIN spawns s ON (s.id = l.creature_spawn_region) INNER JOIN lair_attributes v ON (v.lair_id = l.id) INNER JOIN attributes a"
+                                                             " ON (a.id = v.attribute_id AND a.name = 'lair_cell') INNER JOIN cells c ON (c.id = v.value) INNER JOIN buildings b ON (b.id = c.parent_id)"
+                                                             f" WHERE l.id {lairs} AND b.planet_id != s.spawn_planet",
+            f"{name}: names the client knows": f"SELECT COUNT(*) = {len(module.LIKE)} FROM non_persistent_npcs WHERE id {new} AND stf_file_id IN ('mob/creature_names', 'monster_name')"}
+
+
 QUESTIONS = {
+    **people("the caves", caves, caves.FIRST_LAIR, caves.spots("cave_places.csv"), caves.KINDS),
+    **people("Axkva Min's cave", sisters, sisters.FIRST_LAIR, sisters.spots("nightsister_cave_places.csv"), sisters.KINDS),
+    "Axkva Min: what she carries": "SELECT COUNT(*) = 2 FROM loot_rules r INNER JOIN loot_pool_items p ON (p.pool = r.pool) INNER JOIN item_types t ON (t.id = p.item_type_id) WHERE r.npc_match = 'axkva_min'"
+                                   " AND EXISTS (SELECT 1 FROM item_family_attribute_defaults d WHERE d.item_type_id = t.id AND d.family_id = p.item_family)",
+    "Axkva Min: her script": "SELECT COUNT(*) = 1 FROM config_zone_scripts WHERE planet_id = 2 AND file = 'script/quests/nightsisters/cave.cs'",
     **questions("Nym", NYM_KINDS, nym.KINDS, nym.ITEM, nym.TALK, nym.spots("nym_places.csv"), nym.FIRST_LAIR, "5126308, 5645584, 5126270"),
     **questions("the Warren", warren.NPC, warren.KINDS, warren.ITEM, warren.TALK, warren.places(), warren.FIRST_LAIR, "8575671"),
 **questions("the laboratory", lab.NPC, lab.KINDS, lab.ITEM, lab.TALK, lab.places(), lab.FIRST_LAIR, "1627780"),

@@ -141,8 +141,8 @@ and friends (#21).
    end of the year, and with it **the Geonosian laboratory** on Yavin IV (`docs/GEONOSIAN_LAB.md`). The **Death Watch bunker** on Endor with
    Mandalorian armor and the jetpack followed (`docs/DEATH_WATCH.md`). **The Corellian Corvette** (`docs/CORVETTE.md`),
    the first dungeon that every group has for itself (`docs/DUNGEONS.md`), came in Jan 2027, and **the newcomer's helper droid**
-   with its quests for the six starting professions (`docs/HELPER_DROID.md`). Next: the Krayt dragon's skull and the
-   other longer stories.
+   with its quests for the six starting professions (`docs/HELPER_DROID.md`). Thirty-seven caves and bunkers got their people (`docs/SPAWNS.md`), and the Nightsisters' rancor cave
+   Axkva Min (`docs/NIGHTSISTER_CAVE.md`). Next: the Krayt dragon's skull and the other longer stories.
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi

@@ -40,7 +40,7 @@ DROP TEMPORARY TABLE new_kinds;
 
 def lairs(rows, npc, kinds, region, first, first_attribute, seconds=300, each=0):
     """`kinds`: what the CSV calls them, each the keys of `npc` that it can be. In the world (cell 0) the height is the ground's. `each`: seconds until one of them
-    is back, and the first is there, if that isn't the time of the whole group."""
+    is back, and the first is there, if that isn't the time of the whole group. Gives the next free `first_attribute`."""
     print("-- who stands where: reconstructed")
     groups, templates, there, members, values = {}, [], [], [], []
     for n, row in enumerate(rows):
@@ -58,9 +58,10 @@ def lairs(rows, npc, kinds, region, first, first_attribute, seconds=300, each=0)
         inside = [("lair_cell", row["cell"]), ("lair_slot_positions", ";".join("%.1f,%.1f,%.1f" % p for p in places)), ("lair_creatures_max_spawn_distance", 0)] if int(row["cell"]) else \
             [("lair_creatures_max_spawn_distance", 5)]
         enemies = [("lair_enemies", row["enemies"].replace("+", ","))] if row.get("enemies") else []
+        sight = [("lair_sight", row["sight"])] if row.get("sight") else []
         values += [(lair, name, value) for name, value in [
             *inside, ("lair_fix_position", 1), ("lair_invisible", 1), ("lair_wave_size", len(who)), ("lair_passive_waves", 3), ("lair_respawn_delay", time),
-            ("lair_creatures_respawn_delay", each * 1000 or time), *enemies, ("creature_xp", 0), ("creature_health", 1000), ("creature_strength", 1000), ("creature_constitution", 1000)]]
+            ("lair_creatures_respawn_delay", each * 1000 or time), *enemies, *sight, ("creature_xp", 0), ("creature_health", 1000), ("creature_strength", 1000), ("creature_constitution", 1000)]]
     print("-- the old keys of these tables point to tables that nothing fills any more (docs/SPAWNS.md)")
     print("SET @park_checks = @@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS = 0;\n")
     insert("creature_groups", "id, creature_group_id, creature_id", members)
@@ -71,6 +72,7 @@ def lairs(rows, npc, kinds, region, first, first_attribute, seconds=300, each=0)
                                           for i, (l, a, v) in enumerate(values)))
     print("  ) v INNER JOIN attributes a ON (a.name = v.name);\n")
     print("SET FOREIGN_KEY_CHECKS = @park_checks;\n")
+    return first_attribute + len(values)
 
 
 def item_types(items, first, category=8205, described="warren_item_d"):

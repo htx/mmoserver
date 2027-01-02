@@ -1,0 +1,23 @@
+planet,place,room,cell,who,spots
+dathomir,nightsister_rancor_cave,r2,4115620,initiate initiate,7.9 -22.1 -20.3;7.9 -20.9 -18.3
+dathomir,nightsister_rancor_cave,r3,4115621,tamer rancor,-3.2 -40.4 -72.0;-6.2 -40.3 -76.0
+dathomir,nightsister_rancor_cave,r3,4115621,rancor,24.8 -44.8 -52.0
+dathomir,nightsister_rancor_cave,r4,4115622,rancor,34.5 -45.4 -59.1
+dathomir,nightsister_rancor_cave,r4,4115622,weaver,19.5 -46.1 -105.1
+dathomir,nightsister_rancor_cave,r5,4115623,tamer rancor,14.1 -45.8 -127.8;17.1 -45.4 -123.8
+dathomir,nightsister_rancor_cave,r5,4115623,rancor_bull,70.1 -57.8 -179.8
+dathomir,nightsister_rancor_cave,r5,4115623,rancor_enraged,67.1 -45.4 -121.8
+dathomir,nightsister_rancor_cave,r5,4115623,protector,22.1 -61.3 -181.8
+dathomir,nightsister_rancor_cave,r6,4115624,protector,-6.5 -64.3 -178.3
+dathomir,nightsister_rancor_cave,r7,4115625,tamer rancor,-14.5 -64.6 -221.5;-11.5 -63.7 -225.5
+dathomir,nightsister_rancor_cave,r7,4115625,weaver,-20.5 -63.4 -259.5
+dathomir,nightsister_rancor_cave,r8,4115626,rancor rancor,-53.0 -70.4 -179.8;-57.0 -71.1 -182.8
+dathomir,nightsister_rancor_cave,r8,4115626,rancor_enraged,-98.0 -69.6 -96.8
+dathomir,nightsister_rancor_cave,r8,4115626,rancor_bull,-123.0 -70.0 -174.8
+dathomir,nightsister_rancor_cave,r8,4115626,protector,-85.0 -101.0 -144.8
+dathomir,nightsister_rancor_cave,r9,4115627,rancor_enraged,-68.5 -68.6 -100.3
+dathomir,nightsister_rancor_cave,r9,4115627,rancor_bull,-58.5 -68.9 -94.3
+dathomir,nightsister_rancor_cave,r10,4115628,rancor_ancient,-19.8 -79.6 -144.7
+dathomir,nightsister_rancor_cave,r10,4115628,protector,-58.8 -91.7 -151.7
+dathomir,nightsister_rancor_cave,r11,4115629,protector,-89.9 -102.3 -116.0
+dathomir,nightsister_rancor_cave,r11,4115629,grovo,-82.9 -99.4 -89.0

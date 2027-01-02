@@ -1,0 +1,710 @@
+planet,place,room,cell,who,spots
+corellia,corsec_base,r2,1855722,rogue rogue,-3.2 0.2 2.5;-4.2 0.2 0.5
+corellia,corsec_base,r3,1855723,rogue deserter,3.2 0.2 -4.0;1.2 0.2 -4.0
+corellia,corsec_base,r4,1855724,rogue rogue,3.0 -3.2 4.0;1.0 -4.0 5.0
+corellia,corsec_base,r5,1855725,renegade rogue,-4.0 -10.2 -5.5;-2.0 -10.9 -5.5
+corellia,corsec_base,r7,1855727,renegade renegade deserter,-2.5 -13.8 6.5;-4.5 -13.8 6.5;-0.5 -13.8 6.5
+corellia,corsec_base,r7,1855727,renegade rogue,5.5 -13.8 8.5;3.5 -13.8 8.5
+corellia,corsec_base,r8,1855728,renegade renegade deserter,1.0 -20.8 -3.0;-1.0 -20.1 -4.0;1.0 -20.8 -1.0
+corellia,corsec_base,r9,1855729,traitor renegade renegade,1.0 -20.7 5.5;-1.0 -20.7 5.5;3.0 -20.7 5.5
+corellia,corsec_base,r10,1855730,traitor traitor renegade renegade,0.5 -20.8 17.7;-1.5 -20.8 17.7;-0.5 -20.8 19.7;2.5 -20.8 18.7
+corellia,corsec_base,r10,1855730,traitor renegade renegade,4.5 -20.8 28.7;6.5 -20.8 28.7;5.5 -20.8 26.7
+corellia,afarathu_cave,r2,6035621,follower follower,6.9 -24.2 -27.3;8.9 -23.9 -27.3
+corellia,afarathu_cave,r3,6035622,ruffian ruffian savage,-4.2 -40.3 -81.0;-4.2 -40.4 -79.0;-2.2 -40.4 -80.0
+corellia,afarathu_cave,r4,6035623,savage savage follower,64.5 -56.5 -73.1;66.5 -56.1 -73.1;62.5 -56.7 -74.1
+corellia,afarathu_cave,r4,6035623,savage brute,18.5 -46.0 -103.1;19.5 -45.6 -101.1
+corellia,afarathu_cave,r5,6035624,ruffian ruffian savage,22.1 -45.7 -115.8;24.1 -46.0 -114.8;21.1 -45.7 -113.8
+corellia,afarathu_cave,r5,6035624,savage savage follower,71.1 -57.9 -179.8;69.1 -57.7 -179.8;73.1 -58.0 -178.8
+corellia,afarathu_cave,r5,6035624,savage brute,19.1 -62.9 -169.8;19.1 -63.0 -171.8
+corellia,afarathu_cave,r5,6035624,ruffian ruffian savage,71.1 -46.8 -128.8;71.1 -45.8 -126.8;73.1 -45.9 -127.8
+corellia,afarathu_cave,r6,6035625,brute brute savage,10.5 -63.6 -182.3;10.5 -63.9 -180.3;8.5 -63.8 -182.3
+corellia,afarathu_cave,r7,6035626,brute brute,-13.5 -63.8 -224.5;-13.5 -64.3 -222.5
+corellia,afarathu_cave,r8,6035627,brute brute savage,-92.0 -73.3 -172.8;-90.0 -73.0 -172.8;-93.0 -73.3 -174.8
+corellia,afarathu_cave,r8,6035627,brute brute,-84.0 -70.2 -89.8;-82.0 -70.2 -89.8
+corellia,afarathu_cave,r8,6035627,brute brute savage,-122.0 -69.9 -126.8;-124.0 -70.1 -126.8;-122.0 -69.9 -124.8
+corellia,afarathu_cave,r8,6035627,brute brute,-51.0 -70.3 -192.8;-49.0 -70.1 -192.8
+corellia,afarathu_cave,r9,6035628,hellion hellion brute brute,-78.5 -68.8 -102.3;-76.5 -68.6 -102.3;-78.5 -69.2 -100.3;-76.5 -68.0 -104.3
+corellia,afarathu_cave,r9,6035628,brute brute savage,-72.5 -70.1 -92.3;-70.5 -69.7 -92.3;-72.5 -69.8 -94.3
+corellia,afarathu_cave,r9,6035628,brute brute,-67.5 -68.3 -106.3;-69.5 -68.5 -105.3
+corellia,afarathu_cave,r10,6035629,brute brute savage,-38.8 -82.3 -149.7;-38.8 -81.8 -147.7;-38.8 -82.4 -151.7
+corellia,afarathu_cave,r11,6035630,brute brute,-98.9 -99.7 -110.0;-97.9 -100.1 -112.0
+corellia,drall_cave,r2,4275366,footsoldier footsoldier,54.2 -68.0 -46.5;54.2 -68.1 -44.5
+corellia,drall_cave,r2,4275366,sentry patriot,43.2 -46.8 -5.5;41.2 -46.0 -5.5
+corellia,drall_cave,r3,4275367,footsoldier patriot footsoldier,71.4 -70.5 -42.7;73.4 -70.2 -42.7;71.4 -69.6 -40.7
+corellia,drall_cave,r3,4275367,legionnaire patriot,92.4 -61.7 -8.7;90.4 -61.4 -8.7
+corellia,drall_cave,r4,4275368,footsoldier patriot footsoldier,87.4 -76.5 -68.4;87.4 -76.6 -70.4;85.4 -76.4 -68.4
+corellia,drall_cave,r4,4275368,legionnaire patriot,62.4 -76.6 -87.4;60.4 -76.7 -87.4
+corellia,drall_cave,r5,4275369,footsoldier patriot footsoldier,90.9 -46.5 -105.2;88.9 -46.8 -105.2;90.9 -46.6 -107.2
+corellia,drall_cave,r6,4275370,legionnaire legionnaire,55.8 -73.8 -107.9;55.8 -74.3 -105.9
+corellia,drall_cave,r7,4275371,conqueror legionnaire patriot,75.3 -65.9 -141.0;77.3 -65.5 -141.0;74.3 -66.4 -139.0
+corellia,drall_cave,r8,4275372,legionnaire legionnaire,132.1 -66.4 -98.3;134.1 -66.6 -98.3
+corellia,drall_cave,r8,4275372,conqueror legionnaire patriot,155.1 -65.6 -125.3;155.1 -65.7 -123.3;155.1 -65.5 -127.3
+corellia,drall_cave,r9,4275373,chieftain,169.2 -66.8 -95.1
+corellia,drall_cave,r9,4275373,legionnaire,180.2 -66.0 -99.1
+corellia,drall_cave,r9,4275373,conqueror conqueror,160.2 -66.9 -97.1;160.2 -67.0 -99.1
+corellia,drall_cave,r10,4275374,legionnaire patriot,52.1 -49.1 -99.4;53.1 -48.9 -101.4
+corellia,drall_cave,r11,4275375,legionnaire legionnaire,73.2 -45.7 -138.4;73.2 -46.0 -136.4
+corellia,nyax_bunker,r2,6035996,servant servant,0.6 0.2 3.5;2.6 0.2 2.5
+corellia,nyax_bunker,r3,6035997,minion servant,-2.5 0.2 -4.0;-4.5 0.2 -4.0
+corellia,nyax_bunker,r4,6035998,servant servant,-3.0 -3.2 4.0;-3.0 -2.2 2.0
+corellia,nyax_bunker,r5,6035999,minion disciple,4.5 -6.8 -4.2;4.5 -6.7 -6.2
+corellia,nyax_bunker,r6,6036000,disciple disciple,-3.0 -13.8 -18.0;-1.0 -13.1 -18.0
+corellia,nyax_bunker,r7,6036001,minion disciple,-1.5 -13.7 4.5;-1.5 -13.7 6.5
+corellia,nyax_bunker,r7,6036001,disciple disciple,-4.5 -13.7 -11.5;-4.5 -13.7 -9.5
+corellia,nyax_bunker,r8,6036002,fanatic zealot,5.5 -13.8 13.2;4.5 -13.8 11.2
+corellia,nyax_bunker,r8,6036002,fiend zealot,-5.5 -13.8 13.2;-5.5 -13.8 11.2
+corellia,nyax_bunker,r9,6036003,fanatic zealot,15.8 -13.8 4.8;14.8 -13.8 6.8
+corellia,nyax_bunker,r9,6036003,fiend zealot,15.8 -13.8 14.8;13.8 -13.8 13.8
+corellia,nyax_bunker,r10,6036004,nyax,13.8 -13.8 -15.5
+corellia,nyax_bunker,r10,6036004,fiend,15.8 -13.8 -5.5
+corellia,nyax_bunker,r10,6036004,visionary visionary,18.8 -11.5 -20.5;16.8 -11.5 -20.5
+dantooine,crystal_cave,r2,8535484,wielder,43.2 -46.4 -14.5
+dantooine,crystal_cave,r2,8535484,wielder wielder,22.2 -41.8 -69.5;23.2 -42.3 -67.5
+dantooine,crystal_cave,r3,8535485,wielder wielder,90.4 -66.4 -35.7;90.4 -65.9 -33.7
+dantooine,crystal_cave,r4,8535486,savage_dark wielder,80.4 -76.3 -67.4;82.4 -76.2 -67.4
+dantooine,crystal_cave,r5,8535487,wielder wielder,81.9 -46.3 -111.2;81.9 -46.2 -113.2
+dantooine,crystal_cave,r6,8535488,savage_dark wielder,54.8 -71.1 -115.9;56.8 -71.2 -115.9
+dantooine,crystal_cave,r7,8535489,wielder wielder,75.3 -65.9 -141.0;74.3 -66.4 -139.0
+dantooine,crystal_cave,r8,8535490,savage_dark wielder,114.1 -66.6 -117.3;112.1 -66.2 -117.3
+dantooine,crystal_cave,r8,8535490,wielder wielder,156.1 -66.5 -95.3;156.1 -66.5 -97.3
+dantooine,crystal_cave,r9,8535491,crystal_hunter crystal_hunter,188.2 -65.3 -110.1;189.2 -65.8 -108.1
+dantooine,crystal_cave,r10,8535492,savage_dark wielder,49.1 -51.8 -83.4;49.1 -51.5 -81.4
+dantooine,crystal_cave,r11,8535493,wielder wielder,78.2 -46.6 -140.4;77.2 -46.6 -142.4
+dantooine,janta_cave,r2,529324,janta_tribesman janta_tribesman,6.9 -23.5 -23.3;4.9 -23.9 -23.3
+dantooine,janta_cave,r3,529325,janta_harvester janta_harvester,-8.2 -40.4 -60.0;-8.2 -40.8 -62.0
+dantooine,janta_cave,r4,529326,janta_hunter janta_hunter janta_scout,40.5 -46.6 -85.1;40.5 -46.6 -83.1;40.5 -46.4 -87.1
+dantooine,janta_cave,r4,529326,janta_primalist janta_loreweaver,32.5 -44.8 -47.1;33.5 -45.2 -49.1
+dantooine,janta_cave,r5,529327,janta_harvester janta_harvester,52.1 -56.5 -170.8;54.1 -56.4 -170.8
+dantooine,janta_cave,r5,529327,janta_hunter janta_hunter janta_scout,-10.9 -45.0 -129.8;-8.9 -44.8 -129.8;-12.9 -45.0 -130.8
+dantooine,janta_cave,r5,529327,janta_primalist janta_loreweaver,51.1 -47.2 -117.8;53.1 -46.8 -117.8
+dantooine,janta_cave,r5,529327,janta_harvester janta_harvester,25.1 -52.7 -145.8;25.1 -52.0 -143.8
+dantooine,janta_cave,r6,529328,janta_shaman janta_warrior,-34.5 -66.5 -180.3;-32.5 -66.1 -180.3
+dantooine,janta_cave,r7,529329,janta_rockshaper janta_warrior,-3.5 -65.2 -208.5;-3.5 -65.6 -210.5
+dantooine,janta_cave,r8,529330,janta_warrior janta_warrior,-85.0 -70.1 -119.8;-83.0 -69.8 -118.8
+dantooine,janta_cave,r8,529330,janta_shaman janta_warrior,-116.0 -68.8 -205.8;-114.0 -68.9 -205.8
+dantooine,janta_cave,r8,529330,janta_rockshaper janta_warrior,-43.0 -69.0 -182.8;-43.0 -68.4 -180.8
+dantooine,janta_cave,r8,529330,janta_warrior janta_warrior,-123.0 -68.7 -156.8;-123.0 -68.5 -158.8
+dantooine,janta_cave,r9,529331,janta_leader,-63.5 -68.2 -105.3
+dantooine,janta_cave,r9,529331,janta_soothsayer,-52.5 -68.7 -109.3
+dantooine,janta_cave,r9,529331,janta_warrior janta_warrior,-67.5 -69.3 -94.3;-69.5 -69.5 -94.3
+dantooine,janta_cave,r10,529332,janta_shaman janta_warrior,-31.8 -80.3 -150.7;-31.8 -80.2 -148.7
+dantooine,janta_cave,r11,529333,janta_rockshaper janta_warrior,-77.9 -100.5 -120.0;-77.9 -100.3 -118.0
+dantooine,kunga_cave,r2,529375,kunga_tribesman kunga_tribesman,-25.2 -30.5 -19.1;-23.2 -30.4 -19.1
+dantooine,kunga_cave,r3,529376,kunga_harvester kunga_harvester,-38.6 -30.4 -45.4;-38.6 -30.0 -47.4
+dantooine,kunga_cave,r4,529377,kunga_hunter kunga_hunter,-67.4 -46.1 -25.2;-69.4 -46.4 -25.2
+dantooine,kunga_cave,r5,529378,kunga_scout kunga_primalist,-77.2 -47.3 -68.9;-77.2 -47.2 -66.9
+dantooine,kunga_cave,r5,529378,kunga_harvester kunga_harvester,-62.2 -30.8 -39.9;-64.2 -30.8 -39.9
+dantooine,kunga_cave,r6,529379,kunga_hunter kunga_hunter,-93.6 -50.2 -55.9;-95.6 -50.9 -55.9
+dantooine,kunga_cave,r6,529379,kunga_scout kunga_primalist,-144.6 -49.8 -61.9;-144.6 -49.7 -63.9
+dantooine,kunga_cave,r7,529380,kunga_harvester kunga_harvester,-72.4 -35.9 -91.9;-72.4 -35.1 -89.9
+dantooine,kunga_cave,r8,529381,kunga_shaman kunga_warrior,-166.8 -50.0 -42.9;-164.8 -50.0 -41.9
+dantooine,kunga_cave,r9,529382,kunga_rockshaper kunga_warrior,-86.0 -72.0 -105.8;-84.0 -72.2 -105.8
+dantooine,kunga_cave,r9,529382,kunga_loreweaver kunga_soothsayer,-113.0 -69.7 -117.8;-111.0 -69.8 -117.8
+dantooine,kunga_cave,r9,529382,kunga_shaman kunga_warrior,-71.0 -37.9 -119.8;-71.0 -38.1 -117.8
+dantooine,kunga_cave,r10,529383,kunga_rockshaper kunga_warrior,-169.2 -49.6 -78.7;-169.2 -49.7 -80.7
+dantooine,kunga_cave,r11,529384,kunga_loreweaver kunga_soothsayer,-96.4 -39.1 -87.9;-97.4 -38.8 -89.9
+dantooine,kunga_cave,r11,529384,kunga_shaman kunga_warrior,-144.4 -54.1 -80.9;-145.4 -53.7 -78.9
+dantooine,kunga_cave,r12,529385,kunga_rockshaper,-142.8 -53.9 -100.6
+dantooine,kunga_cave,r12,529385,kunga_shaman,-144.8 -53.4 -111.6
+dantooine,kunga_cave,r12,529385,kunga_warrior kunga_warrior,-135.8 -54.3 -96.6;-135.8 -54.0 -98.6
+dantooine,kunga_cave,r14,529387,kunga_rockshaper kunga_warrior,-89.0 -56.9 -40.2;-87.0 -57.1 -40.2
+dantooine,kunga_cave,r16,529389,kunga_loreweaver kunga_soothsayer,-115.1 -58.1 -27.5;-113.1 -58.2 -27.5
+dantooine,kunga_cave,r17,529390,kunga_shaman kunga_warrior,-110.5 -43.8 -10.1;-110.5 -43.7 -12.1
+dantooine,kunga_cave,r18,529391,kunga_rockshaper kunga_warrior,-137.4 -57.3 -23.9;-137.4 -57.2 -25.9
+dantooine,kunga_cave,r19,529392,kunga_herbalist kunga_tribesman,18.9 -25.0 -30.9;18.9 -24.3 -28.9
+dantooine,kunga_cave,r20,529393,kunga_hunter kunga_hunter,-0.1 -35.9 -80.5;-2.1 -35.4 -80.5
+dantooine,kunga_cave,r21,529394,kunga_scout kunga_primalist,-30.4 -36.0 -70.9;-28.4 -36.1 -70.9
+dantooine,kunga_cave,r22,529395,kunga_harvester kunga_harvester,-56.1 -50.5 -103.5;-55.1 -50.1 -101.5
+dantooine,kunga_cave,r22,529395,kunga_hunter kunga_hunter,-8.1 -44.0 -96.5;-7.1 -43.5 -98.5
+dantooine,kunga_cave,r23,529396,kunga_loreweaver kunga_soothsayer,-121.3 -53.7 -112.9;-123.3 -53.8 -111.9
+dantooine,kunga_cave,r24,529397,kunga_shaman kunga_warrior,-104.4 -67.0 -133.8;-104.4 -66.9 -135.8
+dantooine,kunga_cave,r25,529398,kunga_rockshaper kunga_warrior,-47.8 -70.1 -120.5;-47.8 -69.9 -122.5
+dantooine,kunga_cave,r26,529399,kunga_scout kunga_primalist,-12.0 -68.3 -108.6;-13.0 -68.1 -110.6
+dantooine,kunga_cave,r27,529400,kunga_harvester kunga_harvester,46.0 -67.3 -68.2;46.0 -67.3 -70.2
+dantooine,kunga_cave,r27,529400,kunga_hunter kunga_hunter,31.0 -69.2 -114.2;33.0 -69.3 -114.2
+dantooine,kunga_cave,r28,529401,kunga_loreweaver kunga_soothsayer,-83.2 -65.0 -198.6;-85.2 -65.0 -198.6
+dantooine,kunga_cave,r28,529401,kunga_shaman kunga_warrior,-44.2 -66.6 -154.6;-42.2 -66.2 -154.6
+dantooine,kunga_cave,r28,529401,kunga_rockshaper kunga_warrior,-85.2 -65.9 -158.6;-87.2 -66.1 -159.6
+dantooine,kunga_cave,r29,529402,kunga_loreweaver kunga_soothsayer,-55.0 -66.3 -206.9;-55.0 -66.2 -208.9
+dathomir,rancor_den,r2,4335464,rancor_young,-28.4 -43.6 -67.5
+dathomir,rancor_den,r2,4335464,rancor_young rancor_young,-46.4 -47.1 -8.5;-46.4 -47.2 -13.5
+dathomir,rancor_den,r3,4335465,rancor_gnarled,-91.8 -67.4 -38.7
+dathomir,rancor_den,r4,4335466,rancor_bull,-74.6 -75.3 -60.4
+dathomir,rancor_den,r5,4335467,rancor_gnarled,-91.1 -46.5 -117.2
+dathomir,rancor_den,r6,4335468,rancor_bull,-63.3 -66.5 -134.9
+dathomir,rancor_den,r7,4335469,rancor_enraged,-88.6 -67.0 -139.0
+dathomir,rancor_den,r8,4335470,rancor_bull,-143.2 -66.6 -96.3
+dathomir,rancor_den,r8,4335470,rancor_enraged,-115.2 -66.2 -126.3
+dathomir,rancor_den,r9,4335471,rancor_enraged_bull,-184.5 -65.8 -101.1
+dathomir,rancor_den,r10,4335472,rancor_bull,-51.9 -48.5 -105.4
+dathomir,rancor_den,r11,4335473,rancor_bull,-75.9 -46.0 -145.4
+dathomir,spider_cave,r2,3695703,spider_sentry spider_acolyte,-11.1 -35.8 -40.3;-10.1 -34.7 -38.3
+dathomir,spider_cave,r3,3695704,cavern_spider cavern_spider,-2.2 -40.7 -75.0;-4.2 -40.3 -73.0
+dathomir,spider_cave,r4,3695705,spider_crawler spider_crawler,34.5 -45.4 -50.1;32.5 -45.2 -50.1
+dathomir,spider_cave,r5,3695706,cavern_hunter cavern_spider cavern_broodling,35.1 -46.9 -124.8;37.1 -47.2 -126.8;37.1 -46.9 -122.8
+dathomir,spider_cave,r5,3695706,spider_sentinel spider_acolyte,68.1 -57.7 -181.8;70.1 -57.9 -181.8
+dathomir,spider_cave,r5,3695706,cavern_spider cavern_spider,-8.9 -45.9 -148.8;-10.9 -46.1 -150.8
+dathomir,spider_cave,r5,3695706,spider_crawler spider_crawler,21.1 -61.7 -180.8;23.1 -61.2 -180.8
+dathomir,spider_cave,r6,3695707,spider_stalker spider_dancer,-0.5 -64.2 -182.3;1.5 -64.4 -183.3
+dathomir,spider_cave,r7,3695708,cavern_recluse cavern_recluse,-10.5 -65.2 -204.5;-12.5 -65.4 -206.5
+dathomir,spider_cave,r8,3695709,cavern_queen cavern_spider cavern_broodling,-74.0 -69.7 -199.8;-72.0 -69.6 -197.8;-71.0 -70.0 -200.8
+dathomir,spider_cave,r8,3695709,spider_protector spider_dancer,-92.0 -69.3 -89.8;-90.0 -69.7 -90.8
+dathomir,spider_cave,r8,3695709,spider_auspex spider_stalker,-124.0 -69.5 -151.8;-124.0 -69.1 -153.8
+dathomir,spider_cave,r8,3695709,spider_stalker spider_dancer,-68.0 -97.0 -140.8;-68.0 -96.8 -142.8
+dathomir,spider_cave,r9,3695710,cavern_recluse_queen,-24.5 -69.0 -104.3
+dathomir,spider_cave,r9,3695710,spider_elder,-28.5 -69.8 -93.3
+dathomir,spider_cave,r9,3695710,cavern_recluse,-13.5 -68.8 -100.3
+dathomir,spider_cave,r9,3695710,cavern_broodling cavern_broodling,-28.5 -70.7 -115.3;-26.5 -71.5 -117.3
+dathomir,spider_cave,r10,3695711,cavern_recluse cavern_recluse,-26.8 -79.1 -137.7;-26.8 -79.5 -140.7
+dathomir,spider_cave,r11,3695712,cavern_queen cavern_spider cavern_broodling,-92.9 -100.9 -100.0;-90.9 -101.0 -102.0;-95.9 -100.7 -100.0
+dathomir,slave_mine,r2,8575576,sister_sentry sister_initiate,45.2 -48.0 -66.5;47.2 -48.2 -66.5
+dathomir,slave_mine,r2,8575576,sister_sentry sister_initiate,56.2 -50.0 -5.5;54.2 -49.0 -4.5
+dathomir,slave_mine,r3,8575577,slave slave slave,89.4 -64.4 -27.7;87.4 -64.7 -27.7;88.4 -65.0 -29.7
+dathomir,slave_mine,r4,8575578,sister_initiate slave slave,73.4 -77.3 -89.4;73.4 -76.9 -87.4;75.4 -77.0 -88.4
+dathomir,slave_mine,r5,8575579,sister_outcast sister_initiate,67.9 -46.7 -106.2;69.9 -46.5 -106.2
+dathomir,slave_mine,r6,8575580,sister_ranger slave slave slave,52.8 -76.0 -96.9;50.8 -76.1 -96.9;52.8 -75.6 -98.9;52.8 -76.5 -94.9
+dathomir,slave_mine,r7,8575581,sister_stalker sister_outcast,82.3 -65.8 -140.0;82.3 -65.7 -142.0
+dathomir,slave_mine,r8,8575582,sister_ranger slave slave slave,112.1 -66.7 -99.3;112.1 -66.6 -97.3;114.1 -66.7 -99.3;112.1 -66.8 -101.3
+dathomir,slave_mine,r8,8575582,sister_stalker sister_outcast,154.1 -65.8 -129.3;152.1 -66.1 -129.3
+dathomir,slave_mine,r9,8575583,sister_protector,183.2 -66.1 -96.1
+dathomir,slave_mine,r9,8575583,sister_stalker,187.2 -65.6 -107.1
+dathomir,slave_mine,r9,8575583,sister_ranger,172.2 -66.2 -99.1
+dathomir,slave_mine,r9,8575583,slave slave,194.2 -66.5 -97.1;192.2 -66.5 -97.1
+dathomir,slave_mine,r10,8575584,slave slave slave,48.1 -48.8 -102.4;48.1 -48.6 -104.4;50.1 -48.7 -103.4
+dathomir,slave_mine,r11,8575585,sister_ranger slave slave slave,76.2 -46.1 -137.4;76.2 -46.3 -139.4;78.2 -46.3 -136.4;74.2 -45.9 -137.4
+endor,jinda_cave,r2,6016547,jinda_cub jinda_workling,-23.2 -21.4 -32.1;-21.2 -21.3 -32.1
+endor,jinda_cave,r3,6016548,jinda_elder jinda_loremaster,-40.6 -22.3 -45.4;-42.6 -22.1 -45.4
+endor,jinda_cave,r4,6016549,jinda_shaman jinda_ritualist,-57.4 -33.3 -10.2;-57.4 -33.0 -8.2
+endor,jinda_cave,r5,6016550,jinda_tribesman jinda_veteran,-64.2 -22.7 -44.9;-66.2 -22.6 -44.9
+endor,jinda_cave,r5,6016550,jinda_elder jinda_loremaster,-70.2 -22.8 -74.9;-72.2 -22.8 -74.9
+endor,jinda_cave,r6,6016551,jinda_shaman jinda_ritualist,-138.6 -41.6 -63.9;-136.6 -41.6 -63.9
+endor,jinda_cave,r6,6016551,jinda_tribesman jinda_veteran,-87.6 -40.7 -63.9;-89.6 -41.1 -63.9
+endor,jinda_cave,r7,6016552,jinda_elder jinda_loremaster,-72.4 -24.9 -83.9;-72.4 -25.5 -85.9
+endor,jinda_cave,r8,6016553,jinda_warrior jinda_warrior,-159.8 -42.1 -40.9;-159.8 -42.1 -42.9
+endor,jinda_cave,r9,6016554,jinda_matriarch jinda_warrior,-105.0 -30.4 -120.8;-105.0 -30.0 -122.8
+endor,jinda_cave,r9,6016554,jinda_worker jinda_warrior,-71.0 -30.0 -103.8;-72.0 -30.1 -105.8
+endor,jinda_cave,r9,6016554,jinda_warrior jinda_warrior,-83.0 -29.0 -122.8;-83.0 -29.4 -120.8
+endor,jinda_cave,r10,6016555,jinda_matriarch jinda_warrior,-168.2 -41.6 -77.7;-168.2 -41.7 -79.7
+endor,jinda_cave,r11,6016556,jinda_worker jinda_warrior,-136.4 -46.1 -84.9;-138.4 -46.0 -85.9
+endor,jinda_cave,r11,6016556,jinda_warrior jinda_warrior,-94.4 -46.7 -79.9;-94.4 -46.7 -81.9
+endor,jinda_cave,r12,6016557,jinda_chief,-167.8 -47.2 -118.6
+endor,jinda_cave,r12,6016557,jinda_archaic,-171.8 -44.6 -107.6
+endor,jinda_cave,r12,6016557,jinda_warrior jinda_warrior,-156.8 -48.1 -120.6;-154.8 -47.6 -119.6
+endor,jinda_cave,r14,6016559,jinda_matriarch jinda_warrior,-81.0 -49.6 -80.2;-82.0 -49.4 -82.2
+endor,jinda_cave,r16,6016561,jinda_worker jinda_warrior,-103.1 -34.1 -29.5;-103.1 -34.0 -27.5
+endor,jinda_cave,r17,6016562,jinda_warrior jinda_warrior,-122.5 -40.1 -9.1;-120.5 -39.3 -9.1
+endor,jinda_cave,r18,6016563,jinda_matriarch jinda_warrior,-137.4 -48.1 -19.9;-137.4 -49.2 -21.9
+endor,jinda_cave,r19,6016564,jinda_outcast jinda_workling,16.9 -25.0 -53.9;16.9 -24.3 -51.9
+endor,jinda_cave,r20,6016565,jinda_shaman jinda_ritualist,-0.1 -59.2 -64.5;-2.1 -59.2 -64.5
+endor,jinda_cave,r21,6016566,jinda_tribesman jinda_veteran,-24.4 -28.6 -76.9;-23.4 -29.0 -78.9
+endor,jinda_cave,r22,6016567,jinda_elder jinda_loremaster,-51.1 -40.5 -97.5;-51.1 -40.3 -95.5
+endor,jinda_cave,r22,6016567,jinda_shaman jinda_ritualist,-8.1 -36.0 -96.5;-10.1 -35.8 -96.5
+endor,jinda_cave,r23,6016568,jinda_worker jinda_warrior,-126.3 -46.0 -113.9;-126.3 -45.9 -111.9
+endor,jinda_cave,r24,6016569,jinda_warrior jinda_warrior,-104.4 -60.2 -129.8;-104.4 -59.5 -131.8
+endor,jinda_cave,r25,6016570,jinda_matriarch jinda_warrior,-48.8 -60.3 -137.5;-48.8 -60.4 -135.5
+endor,jinda_cave,r26,6016571,jinda_tribesman jinda_veteran,1.0 -63.3 -111.6;-1.0 -62.9 -111.6
+endor,jinda_cave,r27,6016572,jinda_elder jinda_loremaster,47.0 -59.2 -69.2;45.0 -59.5 -68.2
+endor,jinda_cave,r27,6016572,jinda_shaman jinda_ritualist,35.0 -61.6 -114.2;34.0 -61.6 -112.2
+endor,jinda_cave,r28,6016573,jinda_worker jinda_warrior,-63.2 -57.6 -159.6;-65.2 -57.6 -159.6
+endor,jinda_cave,r28,6016573,jinda_warrior jinda_warrior,-84.2 -57.3 -197.6;-86.2 -57.3 -197.6
+endor,jinda_cave,r28,6016573,jinda_matriarch jinda_warrior,-44.2 -57.7 -187.6;-42.2 -57.8 -187.6
+endor,jinda_cave,r29,6016574,jinda_worker jinda_warrior,-53.0 -57.6 -227.9;-53.0 -57.4 -229.9
+endor,korga_cave,r2,733361,korga_cub korga_adept,49.2 -48.2 -23.5;48.2 -47.7 -21.5
+endor,korga_cave,r2,733361,korga_youth korga_adept,22.2 -42.1 -67.5;22.2 -42.1 -65.5
+endor,korga_cave,r3,733362,korga_scavenger korga_elder,94.4 -63.5 -27.7;92.4 -63.8 -27.7
+endor,korga_cave,r3,733362,korga_ancient korga_grungy,62.4 -53.1 -10.7;61.4 -52.6 -12.7
+endor,korga_cave,r4,733363,korga_enraged korga_enraged,90.4 -75.5 -56.4;92.4 -74.7 -56.4
+endor,korga_cave,r4,733363,korga_scavenger korga_elder,67.4 -77.0 -90.4;69.4 -77.2 -90.4
+endor,korga_cave,r5,733364,korga_ancient korga_grungy,90.9 -46.6 -114.2;90.9 -46.5 -116.2
+endor,korga_cave,r6,733365,korga_laborer korga_scout,58.8 -68.5 -126.9;60.8 -68.8 -126.9
+endor,korga_cave,r7,733366,korga_battlelord korga_frenzied,83.3 -66.2 -138.0;83.3 -66.0 -140.0
+endor,korga_cave,r8,733367,korga_shaman korga_battlelord,116.1 -66.5 -114.3;114.1 -66.5 -114.3
+endor,korga_cave,r8,733367,korga_laborer korga_scout,156.1 -66.5 -95.3;156.1 -66.5 -97.3
+endor,korga_cave,r9,733368,korga_chief,175.2 -66.1 -99.1
+endor,korga_cave,r9,733368,korga_spooky,186.2 -65.8 -103.1
+endor,korga_cave,r9,733368,korga_battlelord,164.2 -66.7 -97.1
+endor,korga_cave,r9,733368,korga_shaman,183.2 -65.9 -95.1
+endor,korga_cave,r10,733369,korga_enraged korga_enraged,48.1 -49.4 -97.4;50.1 -49.5 -97.4
+endor,korga_cave,r11,733370,korga_battlelord korga_frenzied,81.2 -46.3 -138.4;79.2 -46.4 -138.4
+endor,marauder_cave,r2,733398,marauder marauder,56.2 -68.4 -43.5;54.2 -68.2 -42.5
+endor,marauder_cave,r2,733398,feral feral,24.2 -42.3 -69.5;24.2 -42.5 -67.5
+endor,marauder_cave,r3,733399,marauder feral,87.4 -62.8 -20.7;89.4 -62.5 -19.7
+endor,marauder_cave,r3,733399,frenzied marauder,73.4 -73.0 -48.7;73.4 -73.9 -50.7
+endor,marauder_cave,r4,733400,marauder feral,82.4 -76.1 -60.4;84.4 -76.3 -60.4
+endor,marauder_cave,r4,733400,frenzied marauder,61.4 -76.7 -87.4;62.4 -76.5 -85.4
+endor,marauder_cave,r5,733401,marauder feral,92.9 -46.8 -114.2;91.9 -46.8 -112.2
+endor,marauder_cave,r6,733402,frenzied frenzied,51.8 -76.3 -95.9;51.8 -76.8 -93.9
+endor,marauder_cave,r7,733403,wandering frenzied,88.3 -67.0 -140.0;90.3 -66.8 -141.0
+endor,marauder_cave,r8,733404,frenzied frenzied,152.1 -66.6 -119.3;150.1 -66.8 -118.3
+endor,marauder_cave,r8,733404,wandering frenzied,113.1 -67.2 -87.3;111.1 -67.1 -87.3
+endor,marauder_cave,r9,733405,blood_plains,195.2 -66.8 -106.1
+endor,marauder_cave,r9,733405,blood_grass,184.2 -65.7 -102.1
+endor,marauder_cave,r9,733405,frenzied frenzied,193.2 -66.3 -95.1;193.2 -66.6 -97.1
+endor,marauder_cave,r10,733406,frenzied marauder,51.1 -51.4 -82.4;51.1 -50.9 -80.4
+endor,marauder_cave,r11,733407,frenzied frenzied,74.2 -46.3 -142.4;74.2 -46.1 -140.4
+lok,droid_cave,r2,568958,droideka,-11.2 -30.6 -46.1
+lok,droid_cave,r3,568959,droideka ig_droid,-51.6 -29.9 -42.4;-48.6 -30.1 -42.4
+lok,droid_cave,r4,568960,droideka droideka,-65.4 -45.3 -19.2;-62.4 -44.2 -19.2
+lok,droid_cave,r5,568961,ig_droid ig_droid,-65.2 -30.6 -45.9;-67.2 -30.6 -45.9
+lok,droid_cave,r5,568961,droideka ig_droid,-78.2 -47.1 -70.9;-75.2 -47.2 -69.9
+lok,droid_cave,r6,568962,droideka droideka,-137.6 -49.4 -56.9;-134.6 -49.7 -56.9
+lok,droid_cave,r6,568962,ig_droid ig_droid,-87.6 -48.2 -65.9;-87.6 -48.7 -63.9
+lok,droid_cave,r7,568963,droideka ig_droid,-72.4 -34.6 -88.9;-70.4 -33.4 -86.9
+lok,droid_cave,r8,568964,destroyer,-160.8 -50.0 -39.9
+lok,droid_cave,r9,568965,destroyer droideka,-101.0 -38.8 -119.8;-102.0 -39.4 -116.8
+lok,droid_cave,r9,568965,ig_droid ig_droid,-71.0 -38.1 -108.8;-73.0 -38.3 -107.8
+lok,droid_cave,r9,568965,destroyer,-90.0 -71.5 -104.8
+lok,droid_cave,r10,568966,destroyer droideka,-164.2 -49.9 -74.7;-166.2 -49.5 -76.7
+lok,droid_cave,r11,568967,ig_droid ig_droid,-107.4 -39.1 -83.9;-105.4 -38.9 -83.9
+lok,droid_cave,r11,568967,destroyer,-143.4 -53.9 -90.9
+lok,droid_cave,r12,568968,ig_droid,-144.8 -53.4 -113.6
+lok,droid_cave,r12,568968,destroyer destroyer destroyer,-143.8 -53.8 -102.6;-144.8 -53.9 -99.6;-141.8 -54.1 -100.6
+lok,droid_cave,r14,568970,destroyer droideka,-80.0 -57.9 -43.2;-80.0 -58.4 -46.2
+lok,droid_cave,r16,568972,ig_droid ig_droid,-109.1 -58.1 -29.5;-110.1 -58.1 -27.5
+lok,droid_cave,r17,568973,destroyer,-111.5 -44.1 -10.1
+lok,droid_cave,r18,568974,destroyer droideka,-135.4 -57.5 -24.9;-132.4 -57.5 -24.9
+lok,droid_cave,r19,568975,ig_droid,18.9 -28.1 -40.9
+lok,droid_cave,r20,568976,droideka droideka,1.9 -67.4 -72.5;-0.1 -67.2 -74.5
+lok,droid_cave,r21,568977,ig_droid ig_droid,-26.4 -35.3 -63.9;-26.4 -35.3 -65.9
+lok,droid_cave,r22,568978,droideka ig_droid,-53.1 -49.6 -103.5;-51.1 -49.2 -105.5
+lok,droid_cave,r22,568978,droideka droideka,-11.1 -43.7 -96.5;-9.1 -43.7 -94.5
+lok,droid_cave,r23,568979,ig_droid ig_droid,-131.3 -58.3 -127.9;-131.3 -59.0 -129.9
+lok,droid_cave,r24,568980,destroyer,-105.4 -67.0 -135.8
+lok,droid_cave,r25,568981,destroyer droideka,-47.8 -70.0 -118.5;-46.8 -69.7 -121.5
+lok,droid_cave,r26,568982,ig_droid ig_droid,8.0 -67.1 -80.6;6.0 -67.2 -80.6
+lok,droid_cave,r27,568983,droideka ig_droid,33.0 -67.1 -90.2;31.0 -66.8 -88.2
+lok,droid_cave,r27,568983,droideka droideka,48.0 -67.1 -68.2;50.0 -67.0 -70.2
+lok,droid_cave,r28,568984,ig_droid ig_droid,-52.2 -66.3 -157.6;-50.2 -66.4 -157.6
+lok,droid_cave,r28,568984,destroyer,-82.2 -65.7 -196.6
+lok,droid_cave,r28,568984,destroyer droideka,-85.2 -66.2 -160.6;-83.2 -65.8 -162.6
+lok,droid_cave,r29,568985,ig_droid ig_droid,-64.0 -66.3 -237.9;-66.0 -66.0 -237.9
+naboo,pirate_bunker,r2,5535565,pirate pirate,-3.2 0.2 1.5;-3.2 0.2 -0.5
+naboo,pirate_bunker,r3,5535566,pirate,3.2 0.2 -4.0
+naboo,pirate_bunker,r4,5535567,pirate cutthroat pirate,8.5 -12.0 32.0;8.5 -12.0 34.0;10.5 -12.0 31.0
+naboo,pirate_bunker,r5,5535568,pirate pirate,33.5 -12.0 29.3;32.5 -12.0 27.3
+naboo,pirate_bunker,r6,5535569,pirate cutthroat pirate,2.7 -16.0 53.0;3.7 -16.0 51.0;2.7 -15.2 49.0
+naboo,pirate_bunker,r7,5535570,pirate pirate,13.5 -16.0 80.0;13.5 -16.0 78.0
+naboo,pirate_bunker,r7,5535570,pirate cutthroat pirate,-18.5 -16.0 79.0;-18.5 -16.0 81.0;-18.5 -16.0 77.0
+naboo,pirate_bunker,r7,5535570,pirate pirate,-0.5 -16.0 58.0;-2.5 -16.0 58.0
+naboo,pirate_bunker,r7,5535570,pirate cutthroat pirate,-2.5 -16.0 74.0;-2.5 -16.0 72.0;-4.5 -16.0 74.0
+naboo,pirate_bunker,r8,5535571,pirate_dread,59.5 -16.0 60.3
+naboo,pirate_bunker,r8,5535571,pirate_lieutenant,63.5 -16.0 71.3
+naboo,pirate_bunker,r8,5535571,cutthroat cutthroat,48.5 -16.0 57.3;47.5 -16.0 59.3
+naboo,pirate_bunker,r8,5535571,cutthroat cutthroat pirate_armsman,52.5 -16.0 69.3;52.5 -16.0 71.3;54.5 -16.0 68.3
+naboo,pirate_bunker,r9,5535572,pirate_lieutenant pirate cutthroat,-39.2 -14.0 80.0;-39.2 -14.0 82.0;-37.2 -14.0 80.0
+naboo,pirate_bunker,r10,5535573,pirate pirate,2.7 0.0 0.0;2.7 0.0 2.0
+naboo,narglatch_cave,r2,5285896,narglatch_cub narglatch_cub,47.2 -47.3 -12.5;45.2 -47.2 -10.5
+naboo,narglatch_cave,r2,5285896,narglatch,25.2 -42.7 -68.5
+naboo,narglatch_cave,r3,5285897,narglatch narglatch,84.4 -65.3 -29.7;86.4 -65.5 -31.7
+naboo,narglatch_cave,r3,5285897,narglatch_female narglatch_cub narglatch_cub,74.4 -60.2 -6.7;76.4 -60.4 -4.7;76.4 -61.0 -8.7
+naboo,narglatch_cave,r4,5285898,narglatch narglatch,63.4 -76.5 -76.4;60.4 -76.2 -76.4
+naboo,narglatch_cave,r5,5285899,narglatch_female narglatch_cub narglatch_cub,90.9 -46.5 -105.2;92.9 -46.1 -103.2;88.9 -47.0 -103.2
+naboo,narglatch_cave,r6,5285900,narglatch_female narglatch,53.8 -73.7 -107.9;51.8 -74.2 -105.9
+naboo,narglatch_cave,r7,5285901,narglatch_hunter narglatch,73.3 -66.5 -139.0;71.3 -66.6 -137.0
+naboo,narglatch_cave,r8,5285902,narglatch_female narglatch,152.1 -66.4 -117.3;150.1 -66.6 -115.3
+naboo,narglatch_cave,r8,5285902,narglatch_hunter narglatch,113.1 -67.2 -87.3;115.1 -67.2 -89.3
+naboo,narglatch_cave,r9,5285903,narglatch_matriarch,189.2 -66.1 -105.1
+naboo,narglatch_cave,r9,5285903,narglatch_guardian narglatch_guardian,179.2 -66.1 -99.1;179.2 -66.1 -96.1
+naboo,narglatch_cave,r10,5285904,narglatch narglatch,55.1 -48.6 -106.4;57.1 -47.9 -108.4
+naboo,narglatch_cave,r11,5285905,narglatch_female narglatch,79.2 -46.0 -146.4;81.2 -46.2 -148.4
+naboo,veermok_cave,r2,4295395,veermok_sentry veermok_sentry,43.2 -46.9 -60.5;41.2 -46.3 -61.5
+naboo,veermok_cave,r2,4295395,veermok_sentry,53.2 -48.8 -6.5
+naboo,veermok_cave,r3,4295396,veermok_hunter veermok_hunter,92.4 -61.6 -11.7;91.4 -61.8 -13.7
+naboo,veermok_cave,r3,4295396,veermok_sentry veermok_hunter,62.4 -69.0 -37.7;60.4 -68.8 -38.7
+naboo,veermok_cave,r4,4295397,veermok_hunter veermok_hunter,70.4 -75.4 -59.4;71.4 -75.4 -57.4
+naboo,veermok_cave,r5,4295398,veermok_sentry veermok_hunter,88.9 -46.3 -117.2;89.9 -46.2 -119.2
+naboo,veermok_cave,r6,4295399,veermok_hunter veermok_cannibal,63.8 -66.9 -132.9;65.8 -66.9 -133.9
+naboo,veermok_cave,r7,4295400,veermok_cannibal,85.3 -66.6 -138.0
+naboo,veermok_cave,r8,4295401,veermok_hunter veermok_cannibal,130.1 -66.8 -86.3;131.1 -66.9 -88.3
+naboo,veermok_cave,r8,4295401,veermok_cannibal,154.1 -65.9 -126.3
+naboo,veermok_cave,r9,4295402,veermok_giant,182.2 -65.8 -101.1
+naboo,veermok_cave,r9,4295402,veermok_alpha veermok_alpha,171.2 -66.1 -97.1;173.2 -66.0 -98.1
+naboo,veermok_cave,r10,4295403,veermok_hunter veermok_hunter,51.1 -49.3 -98.4;52.1 -49.5 -96.4
+naboo,veermok_cave,r11,4295404,veermok_hunter veermok_cannibal,75.2 -46.1 -137.4;77.2 -46.3 -138.4
+naboo,weapons_research,r4,6335642,trooper trooper,3.7 -7.6 13.0;3.7 -9.3 15.0
+naboo,weapons_research,r5,6335643,storm storm,7.5 -12.0 68.0;7.5 -12.0 66.0
+naboo,weapons_research,r5,6335643,sergeant trooper trooper,4.5 -12.0 25.0;6.5 -12.0 25.0;2.5 -12.0 25.0
+naboo,weapons_research,r5,6335643,scientist scientist storm,-17.5 -12.0 48.0;-17.5 -12.0 50.0;-19.5 -12.0 48.0
+naboo,weapons_research,r6,6335644,storm storm,-29.5 -14.4 46.2;-27.5 -13.3 46.2
+naboo,weapons_research,r7,6335645,sergeant trooper trooper,-61.2 -20.0 60.0;-61.2 -20.0 58.0;-59.2 -20.0 60.0
+naboo,weapons_research,r7,6335645,scientist scientist storm,-73.2 -20.0 26.0;-71.2 -20.0 26.0;-72.2 -20.0 24.0
+naboo,weapons_research,r7,6335645,storm storm,-49.2 -20.0 33.0;-49.2 -20.0 35.0
+naboo,weapons_research,r8,6335646,sergeant trooper trooper,-65.2 -20.0 7.3;-67.2 -20.0 7.3;-65.2 -20.0 9.3
+naboo,weapons_research,r9,6335647,scientist scientist storm,-55.2 -20.0 85.0;-55.2 -20.0 87.0;-55.2 -20.0 83.0
+naboo,weapons_research,r10,6335648,storm storm,34.7 -12.0 46.0;32.7 -12.0 47.0
+naboo,weapons_research,r11,6335649,sergeant trooper trooper,55.5 -12.0 79.0;57.5 -12.0 79.0;55.5 -12.0 81.0
+naboo,weapons_research,r12,6335650,scientist scientist storm,45.5 -12.0 60.0;47.5 -12.0 59.0;44.5 -12.0 58.0
+naboo,weapons_research,r13,6335651,storm storm,32.8 -20.0 118.0;34.8 -20.0 118.0
+naboo,weapons_research,r13,6335651,sergeant trooper trooper,16.8 -20.0 144.0;14.8 -20.0 144.0;16.8 -20.0 142.0
+naboo,weapons_research,r13,6335651,scientist scientist storm,39.8 -20.0 140.0;41.8 -20.0 140.0;37.8 -20.0 139.0
+naboo,weapons_research,r14,6335652,storm storm,55.5 -12.0 12.3;57.5 -12.0 12.3
+naboo,weapons_research,r14,6335652,sergeant trooper trooper,17.5 -12.0 3.3;19.5 -12.0 4.3;17.5 -12.0 1.3
+naboo,weapons_research,r14,6335652,scientist scientist storm,29.5 -12.0 23.3;27.5 -12.0 24.3;27.5 -12.0 22.3
+naboo,weapons_research,r15,6335653,storm storm,1.5 -17.1 2.2;-0.5 -18.2 2.2
+naboo,weapons_research,r16,6335654,storm storm_leader,-18.5 -20.0 -2.7;-16.5 -20.0 -2.7
+naboo,weapons_research,r17,6335655,scientist scientist,-29.3 -20.0 3.2;-27.3 -20.0 3.2
+naboo,weapons_research,r18,6335656,imp_colonel,-31.3 -20.0 67.0
+naboo,weapons_research,r18,6335656,dark_trooper,-30.3 -20.0 78.0
+naboo,weapons_research,r18,6335656,storm_leader,-30.3 -20.0 56.0
+naboo,weapons_research,r18,6335656,storm,-30.3 -20.0 62.0
+naboo,weapons_research,r19,6335657,storm storm storm,-8.2 -20.0 116.0;-10.2 -20.0 117.0;-10.2 -20.0 115.0
+naboo,weapons_research,r19,6335657,storm storm_leader,-36.2 -20.0 97.0;-36.2 -20.0 99.0
+naboo,weapons_research,r19,6335657,scientist scientist,-35.2 -20.0 122.0;-37.2 -20.0 122.0
+naboo,weapons_research,r20,6335658,storm storm storm,-3.3 -20.0 84.0;-3.3 -20.0 82.0;-5.3 -20.0 85.0
+naboo,weapons_research,r21,6335659,sergeant trooper trooper,-1.5 -20.0 75.0;-1.5 -20.0 73.0;0.5 -20.0 75.0
+naboo,weapons_research,r22,6335660,scientist scientist storm,22.5 -13.3 71.2;24.5 -12.2 71.2;20.5 -14.4 71.2
+rori,kobola_mine,r2,479724,kobola_miner kobola_miner kobola_miner,34.2 -45.1 -68.5;34.2 -44.9 -66.5;35.2 -45.5 -70.5
+rori,kobola_mine,r2,479724,kobola_thief kobola_miner,57.2 -50.4 -5.5;56.2 -50.1 -7.5
+rori,kobola_mine,r3,479725,kobola_guard kobola_miner kobola_miner,73.4 -60.1 -8.7;73.4 -59.9 -6.7;75.4 -60.7 -8.7
+rori,kobola_mine,r3,479725,kobola_guard kobola_smuggler,71.4 -73.4 -49.7;73.4 -73.4 -49.7
+rori,kobola_mine,r4,479726,kobola_guard kobola_guard,92.4 -76.0 -71.4;94.4 -75.7 -70.4
+rori,kobola_mine,r4,479726,kobola_guard kobola_miner kobola_miner,62.4 -75.2 -57.4;64.4 -75.3 -57.4;62.4 -75.3 -59.4
+rori,kobola_mine,r5,479727,kobola_guard kobola_smuggler,94.9 -46.8 -113.2;94.9 -46.7 -115.2
+rori,kobola_mine,r6,479728,kobola_assassin kobola_guard,52.8 -73.6 -107.9;52.8 -72.8 -109.9
+rori,kobola_mine,r7,479729,kobola_pitboss kobola_miner kobola_miner,91.3 -67.0 -137.0;89.3 -67.0 -138.0;93.3 -66.7 -136.0
+rori,kobola_mine,r8,479730,kobola_assassin kobola_guard,132.1 -66.7 -109.3;130.1 -66.7 -109.3
+rori,kobola_mine,r8,479730,kobola_pitboss kobola_miner kobola_miner,155.1 -65.6 -129.3;155.1 -65.5 -127.3;153.1 -66.0 -128.3
+rori,kobola_mine,r9,479731,kobola_underboss,189.2 -65.7 -95.1
+rori,kobola_mine,r9,479731,kobola_pitboss,178.2 -66.1 -99.1
+rori,kobola_mine,r9,479731,kobola_assassin,193.2 -66.9 -106.1
+rori,kobola_mine,r9,479731,kobola_guard,185.2 -65.7 -104.1
+rori,kobola_mine,r10,479732,kobola_guard kobola_guard,51.1 -50.9 -80.4;49.1 -50.4 -79.4
+rori,kobola_mine,r11,479733,kobola_assassin kobola_guard,90.2 -46.5 -146.4;90.2 -46.3 -148.4
+rori,cobral_bunker,r2,6055630,cobral_thug cobral_thug,-3.2 0.2 2.5;-3.2 0.2 0.5
+rori,cobral_bunker,r3,6055631,cobral_thief cobral_thug,2.2 0.2 -4.0;0.2 0.2 -4.0
+rori,cobral_bunker,r4,6055632,cobral_thug cobral_thug,3.0 -3.2 4.0;4.0 -2.2 2.0
+rori,cobral_bunker,r5,6055633,cobral_runner cobral_bandit,3.0 -13.8 -4.5;2.0 -13.8 -6.5
+rori,cobral_bunker,r7,6055635,cobral_bandit cobral_bandit,4.5 -13.8 6.5;2.5 -13.8 6.5
+rori,cobral_bunker,r7,6055635,cobral_runner cobral_bandit,-6.5 -13.8 5.5;-8.5 -13.8 5.5
+rori,cobral_bunker,r8,6055636,cobral_hitman cobral_bandit,-6.0 -17.2 -3.0;-7.0 -16.5 -1.0
+rori,cobral_bunker,r9,6055637,cobral_assassin cobral_hitman,-0.0 -20.7 9.5;-1.0 -20.7 11.5
+rori,cobral_bunker,r10,6055638,cobral_overlord,1.5 -20.8 20.7
+rori,cobral_bunker,r10,6055638,cobral_boss,-2.5 -20.8 31.7
+rori,cobral_bunker,r10,6055638,cobral_assassin,6.5 -20.8 28.7
+rori,cobral_bunker,r10,6055638,cobral_hitman,-3.5 -20.8 24.7
+rori,garyn_bunker,r2,5555842,garyn_thief garyn_mugger,-2.2 0.2 2.5;-0.2 0.2 2.5
+rori,garyn_bunker,r3,5555843,garyn_mugger,3.2 0.2 -4.0
+rori,garyn_bunker,r4,5555844,garyn_pirate garyn_prowler,3.0 -3.2 4.0;4.0 -2.2 2.0
+rori,garyn_bunker,r5,5555845,garyn_raider garyn_prowler,-3.0 -6.8 -3.2;-3.0 -6.8 -1.2
+rori,garyn_bunker,r6,5555846,garyn_pirate garyn_prowler,5.5 -6.8 -14.2;3.5 -6.8 -14.2
+rori,garyn_bunker,r6,5555846,garyn_raider garyn_prowler,-6.5 -6.8 -15.2;-5.5 -6.8 -13.2
+rori,garyn_bunker,r7,5555847,garyn_pirate garyn_prowler,4.5 -6.8 -8.2;6.5 -6.8 -8.2
+rori,garyn_bunker,r8,5555848,garyn_dragoon garyn_marauder,-2.0 -13.8 7.0;0.0 -13.1 8.0
+rori,garyn_bunker,r9,5555849,garyn_vigo,-5.5 -13.8 -6.5
+rori,garyn_bunker,r9,5555849,garyn_lieutenant,2.5 -13.8 -14.5
+rori,garyn_bunker,r9,5555849,garyn_dragoon,1.5 -13.8 1.5
+rori,garyn_bunker,r9,5555849,garyn_marauder,-5.5 -13.8 -14.5
+rori,torton_cave,r2,5095970,pygmy_young,-8.1 -22.7 -29.3
+rori,torton_cave,r3,5095971,pygmy_half pygmy_young,9.8 -32.9 -69.0;8.8 -32.9 -66.0
+rori,torton_cave,r4,5095972,pygmy_half pygmy_half,40.5 -38.2 -50.1;40.5 -37.8 -47.1
+rori,torton_cave,r5,5095973,pygmy_half pygmy_young,67.1 -41.6 -134.8;66.1 -42.8 -137.8
+rori,torton_cave,r5,5095973,pygmy_half pygmy_half,-9.9 -37.0 -131.8;-9.9 -36.8 -128.8
+rori,torton_cave,r5,5095973,pygmy_half pygmy_young,33.1 -51.5 -183.8;30.1 -51.7 -184.8
+rori,torton_cave,r6,5095974,pygmy_adult pygmy_half,2.5 -56.3 -182.3;2.5 -56.1 -179.3
+rori,torton_cave,r7,5095975,pygmy_adult pygmy_protector,-11.5 -55.6 -227.5;-8.5 -55.9 -227.5
+rori,torton_cave,r8,5095976,pygmy_adult pygmy_half,-115.0 -61.1 -129.8;-112.0 -61.1 -130.8
+rori,torton_cave,r8,5095976,pygmy_adult pygmy_protector,-50.0 -62.8 -188.8;-50.0 -62.5 -191.8
+rori,torton_cave,r8,5095976,pygmy_adult pygmy_half,-120.0 -61.6 -200.8;-119.0 -61.8 -197.8
+rori,torton_cave,r9,5095977,pygmy_matriarch,-59.5 -62.1 -87.3
+rori,torton_cave,r9,5095977,pygmy_protector,-48.5 -61.7 -83.3
+rori,torton_cave,r9,5095977,pygmy_mature,-55.5 -60.6 -98.3
+rori,torton_cave,r10,5095978,pygmy_adult pygmy_protector,-16.8 -70.7 -139.7;-16.8 -70.3 -136.7
+rori,torton_cave,r11,5095979,pygmy_adult pygmy_half,-84.9 -92.1 -98.0;-81.9 -91.7 -99.0
+rori,bark_mite_cave,r2,5095991,bark_hatchling bark_hatchling bark_hatchling,56.2 -50.1 -9.5;54.2 -49.3 -9.5;58.2 -50.8 -9.5
+rori,bark_mite_cave,r2,5095991,mutant_hatchling mutant_hatchling,28.2 -43.5 -69.5;30.2 -44.1 -69.5
+rori,bark_mite_cave,r3,5095992,bark_mite bark_mite,70.4 -68.2 -35.7;72.4 -67.9 -35.7
+rori,bark_mite_cave,r3,5095992,mutant_worker mutant_worker mutant_hatchling,93.4 -61.2 -7.7;91.4 -61.4 -7.7;93.4 -61.7 -9.7
+rori,bark_mite_cave,r4,5095993,bark_grizzled bark_mite,63.4 -76.5 -83.4;63.4 -76.6 -81.4
+rori,bark_mite_cave,r4,5095993,bark_mite bark_mite,93.4 -74.4 -56.4;91.4 -75.1 -56.4
+rori,bark_mite_cave,r5,5095994,mutant_worker mutant_worker mutant_hatchling,81.9 -46.6 -109.2;81.9 -46.9 -107.2;83.9 -46.7 -109.2
+rori,bark_mite_cave,r6,5095995,mutant_giant mutant_worker,59.8 -67.2 -130.9;60.8 -66.6 -132.9
+rori,bark_mite_cave,r7,5095996,mutant_soldier mutant_worker mutant_worker,76.3 -65.9 -139.0;78.3 -65.6 -139.0;75.3 -65.9 -141.0
+rori,bark_mite_cave,r8,5095997,bark_queen bark_grizzled,113.1 -67.2 -90.3;113.1 -67.0 -92.3
+rori,bark_mite_cave,r8,5095997,mutant_giant mutant_worker,155.1 -65.6 -129.3;153.1 -66.0 -129.3
+rori,bark_mite_cave,r8,5095997,mutant_soldier mutant_worker mutant_worker,117.1 -66.7 -129.3;119.1 -66.8 -129.3;115.1 -66.4 -128.3
+rori,bark_mite_cave,r9,5095998,mutant_queen,189.2 -65.7 -95.1
+rori,bark_mite_cave,r9,5095998,mutant_giant,178.2 -66.1 -99.1
+rori,bark_mite_cave,r9,5095998,mutant_soldier mutant_soldier,192.2 -66.9 -106.1;192.2 -66.9 -104.1
+rori,bark_mite_cave,r10,5095999,bark_grizzled bark_mite,49.1 -51.5 -91.4;49.1 -50.7 -93.4
+rori,bark_mite_cave,r11,5096000,bark_queen bark_grizzled,90.2 -47.1 -139.4;88.2 -47.2 -139.4
+rori,borgle_cave,r2,5407164,borgle_young borgle_gruntling borgle_young,-11.1 -34.6 -38.3;-9.1 -34.6 -38.3;-10.1 -33.5 -36.3
+rori,borgle_cave,r3,5407165,borgle_harvester borgle_harvester borgle_young,8.8 -40.8 -62.0;8.8 -40.9 -64.0;6.8 -40.7 -62.0
+rori,borgle_cave,r4,5407166,borgle_protector borgle_harvester borgle_harvester,49.5 -46.9 -54.1;49.5 -47.0 -56.1;47.5 -47.0 -54.1
+rori,borgle_cave,r5,5407167,borgle_harvester borgle_harvester borgle_young,50.1 -47.5 -118.8;50.1 -47.1 -116.8;50.1 -47.8 -120.8
+rori,borgle_cave,r5,5407167,borgle_protector borgle_harvester borgle_harvester,19.1 -62.4 -180.8;20.1 -62.4 -178.8;21.1 -61.7 -180.8
+rori,borgle_cave,r5,5407167,borgle_harvester borgle_harvester borgle_young,-8.9 -44.9 -133.8;-10.9 -44.8 -133.8;-8.9 -44.8 -135.8
+rori,borgle_cave,r5,5407167,borgle_protector borgle_harvester borgle_harvester,74.1 -58.7 -164.8;72.1 -58.6 -164.8;74.1 -58.1 -162.8
+rori,borgle_cave,r6,5407168,borgle_great borgle_protector borgle_protector,-14.5 -64.1 -183.3;-12.5 -64.0 -183.3;-16.5 -64.0 -183.3
+rori,borgle_cave,r7,5407169,borgle_blood borgle_blood borgle_protector,-17.5 -65.7 -239.5;-17.5 -66.1 -237.5;-18.5 -65.6 -241.5
+rori,borgle_cave,r8,5407170,borgle_great borgle_protector borgle_protector,-103.0 -70.5 -123.8;-103.0 -70.3 -125.8;-101.0 -70.5 -123.8
+rori,borgle_cave,r8,5407170,borgle_blood borgle_blood borgle_protector,-62.0 -70.2 -201.8;-64.0 -70.3 -201.8;-60.0 -70.0 -200.8
+rori,borgle_cave,r8,5407170,borgle_great borgle_protector borgle_protector,-121.0 -69.8 -190.8;-121.0 -69.6 -188.8;-123.0 -69.8 -190.8
+rori,borgle_cave,r8,5407170,borgle_blood borgle_blood borgle_protector,-72.0 -70.8 -156.8;-72.0 -70.9 -154.8;-70.0 -70.7 -156.8
+rori,borgle_cave,r9,5407171,borgle_matriarch,-29.5 -69.7 -99.3
+rori,borgle_cave,r9,5407171,borgle_great,-19.5 -69.6 -93.3
+rori,borgle_cave,r9,5407171,borgle_blood,-40.5 -70.0 -95.3
+rori,borgle_cave,r9,5407171,borgle_protector,-33.5 -70.4 -110.3
+rori,borgle_cave,r10,5407172,borgle_great borgle_protector borgle_protector,-47.8 -87.0 -149.7;-45.8 -86.0 -148.7;-49.8 -87.9 -150.7
+rori,borgle_cave,r11,5407173,borgle_blood borgle_blood borgle_protector,-82.9 -100.0 -102.0;-82.9 -99.8 -100.0;-84.9 -100.2 -102.0
+rori,black_sun_outpost,r6,3566202,sun_initiate sun_initiate,12.5 -12.0 33.4;12.5 -12.0 31.4
+rori,black_sun_outpost,r9,3566205,sun_initiate,50.5 -12.0 56.3
+rori,black_sun_outpost,r10,3566206,sun_initiate sun_initiate,-2.5 -12.0 59.0;-4.5 -12.0 59.0
+rori,black_sun_outpost,r14,3566210,sun_initiate sun_smuggler,12.5 -12.0 99.1;12.5 -12.0 101.1
+rori,black_sun_outpost,r15,3566211,sun_smuggler sun_smuggler,-1.4 -12.0 115.0;-2.4 -12.0 117.0
+rori,black_sun_outpost,r16,3566212,sun_initiate sun_smuggler,-11.4 -12.0 101.1;-11.4 -12.0 99.1
+rori,black_sun_outpost,r19,3566215,sun_smuggler sun_smuggler,52.5 -20.0 110.4;52.5 -20.0 112.4
+rori,black_sun_outpost,r21,3566235,sun_initiate sun_smuggler,49.8 -20.0 147.0;49.8 -20.0 145.0
+rori,black_sun_outpost,r23,3566237,sun_smuggler sun_smuggler,83.5 -20.0 130.2;83.5 -20.0 132.2
+rori,black_sun_outpost,r24,3566238,sun_initiate sun_smuggler,104.5 -20.0 146.0;105.5 -20.0 148.0
+rori,black_sun_outpost,r25,3566239,sun_smuggler sun_smuggler,100.5 -20.0 131.0;99.5 -20.0 133.0
+rori,black_sun_outpost,r26,3566240,sun_initiate sun_smuggler,103.5 -20.0 109.0;101.5 -20.0 108.0
+rori,black_sun_outpost,r27,3566241,sun_smuggler sun_smuggler,65.5 -20.0 115.0;67.5 -20.0 115.0
+rori,black_sun_outpost,r28,3566242,sun_initiate sun_smuggler,69.5 -20.0 134.0;69.5 -20.0 136.0
+rori,black_sun_outpost,r29,3566243,sun_smuggler sun_smuggler,39.5 -20.0 59.1;39.5 -20.0 57.1
+rori,black_sun_outpost,r29,3566243,sun_initiate sun_smuggler,-2.5 -20.0 58.1;-2.5 -20.0 60.1
+rori,black_sun_outpost,r29,3566243,sun_smuggler sun_smuggler,19.5 -20.0 80.1;21.5 -20.0 80.1
+rori,black_sun_outpost,r31,3566245,sun_initiate sun_smuggler,-6.5 -20.0 127.0;-6.5 -20.0 125.0
+rori,black_sun_outpost,r31,3566245,sun_smuggler sun_smuggler,24.5 -20.0 108.0;22.5 -20.0 108.0
+rori,black_sun_outpost,r31,3566245,sun_initiate sun_smuggler,-16.5 -20.0 104.0;-18.5 -20.0 105.0
+rori,black_sun_outpost,r31,3566245,sun_smuggler sun_smuggler,14.5 -20.0 127.0;14.5 -20.0 129.0
+rori,black_sun_outpost,r34,3566248,sun_initiate sun_smuggler,44.5 -20.0 36.0;46.5 -20.0 36.0
+rori,black_sun_outpost,r34,3566248,sun_smuggler sun_smuggler,68.5 -20.0 14.0;70.5 -20.0 14.0
+rori,black_sun_outpost,r35,3566249,sun_initiate sun_smuggler,65.5 -20.0 62.0;63.5 -20.0 62.0
+rori,black_sun_outpost,r37,3566251,sun_smuggler sun_smuggler,67.8 -50.0 40.0;69.8 -50.0 40.0
+rori,black_sun_outpost,r40,3566254,sun_minion sun_smuggler sun_initiate,37.5 -50.0 -6.0;37.5 -50.0 -8.0;39.5 -50.0 -5.0
+rori,black_sun_outpost,r41,3566255,sun_initiate sun_smuggler,38.8 -50.0 30.0;36.8 -50.0 30.0
+rori,black_sun_outpost,r43,3566257,sun_minion sun_minion,6.5 -50.0 53.0;8.5 -50.0 53.0
+rori,black_sun_outpost,r43,3566257,sun_minion sun_minion,22.5 -50.0 94.0;22.5 -50.0 92.0
+rori,black_sun_outpost,r43,3566257,sun_minion sun_smuggler sun_initiate,30.5 -50.0 67.0;30.5 -50.0 65.0;28.5 -50.0 67.0
+rori,black_sun_outpost,r43,3566257,sun_minion sun_minion,3.5 -50.0 73.0;3.5 -50.0 75.0
+rori,black_sun_outpost,r45,3566259,sun_minion sun_minion,-59.1 -50.0 72.0;-57.1 -50.0 72.0
+rori,black_sun_outpost,r45,3566259,sun_minion sun_smuggler sun_initiate,-135.1 -50.0 21.0;-133.1 -50.0 21.0;-137.1 -50.0 22.0
+rori,black_sun_outpost,r45,3566259,sun_minion sun_minion,-129.1 -50.0 87.0;-127.1 -50.0 87.0
+rori,black_sun_outpost,r45,3566259,sun_minion sun_minion,-22.1 -50.0 18.0;-24.1 -50.0 18.0
+rori,black_sun_outpost,r48,3566262,sun_minion sun_smuggler sun_initiate,-30.0 -50.0 -5.0;-29.0 -50.0 -3.0;-28.0 -50.0 -5.0
+rori,black_sun_outpost,r49,3566263,sun_minion sun_minion sun_minion sun_minion,-57.1 -50.0 121.5;-59.1 -50.0 120.5;-56.1 -50.0 119.5;-55.1 -50.0 121.5
+talus,aakuan_cave,r2,4255653,aakuan_follower aakuan_follower,45.2 -47.7 -69.5;45.2 -48.0 -67.5
+talus,aakuan_cave,r2,4255653,aakuan_keeper aakuan_follower,57.2 -50.4 -6.5;57.2 -50.5 -8.5
+talus,aakuan_cave,r3,4255654,aakuan_steward aakuan_sentinel,81.4 -63.4 -18.7;79.4 -63.3 -18.7
+talus,aakuan_cave,r3,4255654,aakuan_keeper aakuan_steward,87.4 -72.1 -48.7;87.4 -70.8 -46.7
+talus,aakuan_cave,r4,4255655,aakuan_steward aakuan_sentinel,94.4 -75.7 -64.4;92.4 -76.1 -64.4
+talus,aakuan_cave,r4,4255655,aakuan_keeper aakuan_steward,61.4 -76.7 -87.4;61.4 -76.8 -89.4
+talus,aakuan_cave,r5,4255656,aakuan_steward aakuan_sentinel,70.9 -77.3 -95.2;72.9 -77.8 -95.2
+talus,aakuan_cave,r6,4255657,aakuan_defender aakuan_guardian,60.8 -66.6 -132.9;62.8 -66.7 -132.9
+talus,aakuan_cave,r7,4255658,aakuan_warder aakuan_defender,73.3 -66.5 -139.0;75.3 -66.1 -139.0
+talus,aakuan_cave,r8,4255659,aakuan_defender aakuan_guardian,112.1 -66.8 -95.3;112.1 -66.6 -97.3
+talus,aakuan_cave,r8,4255659,aakuan_warder aakuan_defender,154.1 -65.7 -128.3;152.1 -66.1 -128.3
+talus,aakuan_cave,r9,4255660,aakuan_warder,167.2 -66.6 -99.1
+talus,aakuan_cave,r9,4255660,aakuan_guardian,178.2 -66.0 -95.1
+talus,aakuan_cave,r9,4255660,aakuan_champion aakuan_champion,160.2 -66.9 -97.1;160.2 -66.8 -95.1
+talus,aakuan_cave,r10,4255661,aakuan_keeper aakuan_steward,52.1 -51.2 -83.4;50.1 -51.7 -83.4
+talus,aakuan_cave,r11,4255662,aakuan_defender aakuan_guardian,94.2 -46.0 -142.4;92.2 -46.5 -142.4
+talus,aqualish_cave,r2,4255641,aqualish_scout aqualish_lookout,-10.1 -37.7 -47.3;-10.1 -37.3 -45.3
+talus,aqualish_cave,r3,4255642,aqualish_soldier aqualish_outrider,14.8 -39.9 -80.0;14.8 -39.5 -82.0
+talus,aqualish_cave,r4,4255643,aqualish_warrior aqualish_soldier aqualish_soldier,18.5 -46.4 -106.1;20.5 -46.1 -107.1;19.5 -46.1 -104.1
+talus,aqualish_cave,r5,4255644,aqualish_commando aqualish_warrior,62.1 -47.8 -128.8;60.1 -48.0 -128.8
+talus,aqualish_cave,r5,4255644,aqualish_soldier aqualish_outrider,-8.9 -45.5 -145.8;-6.9 -45.6 -145.8
+talus,aqualish_cave,r5,4255644,aqualish_warrior aqualish_soldier aqualish_soldier,39.1 -57.9 -184.8;37.1 -58.7 -184.8;41.1 -57.3 -184.8
+talus,aqualish_cave,r5,4255644,aqualish_commando aqualish_warrior,21.1 -45.6 -114.8;23.1 -45.9 -114.8
+talus,aqualish_cave,r6,4255645,aqualish_bomber aqualish_marksman,-5.5 -64.2 -178.3;-3.5 -64.0 -178.3
+talus,aqualish_cave,r7,4255646,aqualish_infiltrator aqualish_commando,-21.5 -64.9 -214.5;-19.5 -65.3 -214.5
+talus,aqualish_cave,r8,4255647,aqualish_captain aqualish_marksman aqualish_warrior,-120.0 -68.7 -162.8;-120.0 -68.7 -160.8;-122.0 -68.5 -162.8
+talus,aqualish_cave,r8,4255647,aqualish_bomber aqualish_marksman,-89.0 -69.7 -89.8;-87.0 -69.9 -89.8
+talus,aqualish_cave,r8,4255647,aqualish_infiltrator aqualish_commando,-52.0 -70.5 -192.8;-52.0 -70.8 -190.8
+talus,aqualish_cave,r8,4255647,aqualish_captain aqualish_marksman aqualish_warrior,-68.0 -96.8 -138.8;-70.0 -97.6 -138.8;-68.0 -97.0 -140.8
+talus,aqualish_cave,r9,4255648,aqualish_warchief,-65.5 -70.4 -87.3
+talus,aqualish_cave,r9,4255648,aqualish_marshal,-61.5 -68.6 -98.3
+talus,aqualish_cave,r9,4255648,aqualish_captain,-54.5 -69.8 -83.3
+talus,aqualish_cave,r9,4255648,aqualish_infiltrator,-76.5 -70.4 -91.3
+talus,aqualish_cave,r10,4255649,aqualish_bomber aqualish_marksman,-58.8 -92.1 -150.7;-56.8 -91.2 -150.7
+talus,aqualish_cave,r11,4255650,aqualish_infiltrator aqualish_commando,-101.9 -100.0 -92.0;-100.9 -99.9 -90.0
+talus,chunker_bunker,r2,7955553,chunker_nitwit chunker_pest,-2.2 0.2 2.5;-4.2 0.2 2.5
+talus,chunker_bunker,r3,7955554,chunker_punk,3.2 0.2 -4.0
+talus,chunker_bunker,r4,7955555,chunker_mooch chunker_goon,1.5 -12.0 28.0;3.5 -12.0 28.0
+talus,chunker_bunker,r5,7955556,chunker_pest chunker_punk chunker_nitwit,27.5 -12.0 34.3;29.5 -12.0 34.3;27.5 -12.0 32.3
+talus,chunker_bunker,r6,7955557,chunker_mooch chunker_goon,3.7 -16.0 54.0;3.7 -16.0 52.0
+talus,chunker_bunker,r7,7955558,chunker_pest chunker_punk chunker_nitwit,-9.5 -16.0 83.0;-7.5 -16.0 83.0;-11.5 -16.0 83.0
+talus,chunker_bunker,r7,7955558,chunker_mooch chunker_goon,26.5 -16.0 79.0;24.5 -16.0 79.0
+talus,chunker_bunker,r7,7955558,chunker_pest chunker_punk chunker_nitwit,4.5 -16.0 59.0;4.5 -16.0 57.0;6.5 -16.0 59.0
+talus,chunker_bunker,r7,7955558,chunker_mooch chunker_goon,8.5 -16.0 76.0;8.5 -16.0 74.0
+talus,chunker_bunker,r8,7955574,chunker_bruiser,47.5 -16.0 80.3
+talus,chunker_bunker,r8,7955574,chunker_creep,58.5 -16.0 84.3
+talus,chunker_bunker,r8,7955574,chunker_bully chunker_bully,51.5 -16.0 69.3;49.5 -16.0 69.3
+talus,chunker_bunker,r8,7955574,chunker_swindler chunker_braggart,38.5 -16.0 78.3;36.5 -16.0 79.3
+talus,chunker_bunker,r9,7955575,chunker_creep chunker_goon chunker_goon,-33.2 -14.0 84.0;-35.2 -14.0 84.0;-33.2 -14.0 82.0
+talus,chunker_bunker,r10,7955576,chunker_nitwit chunker_pest,2.7 -11.8 18.0;2.7 -10.1 16.0
+talus,binayre_bunker,r2,6075872,binayre_hooligan binayre_hooligan,0.6 0.2 3.5;2.6 0.2 2.5
+talus,binayre_bunker,r3,6075873,binayre_scalawag,-2.5 0.2 -4.0
+talus,binayre_bunker,r4,6075874,binayre_hooligan binayre_hooligan,4.0 -6.8 4.0;2.0 -6.1 5.0
+talus,binayre_bunker,r5,6075875,binayre_ruffian binayre_scalawag,3.5 -6.8 -1.2;3.5 -6.8 -3.2
+talus,binayre_bunker,r6,6075876,binayre_ruffian binayre_ruffian,-3.0 -13.8 -17.0;-3.0 -13.8 -19.0
+talus,binayre_bunker,r7,6075877,binayre_ruffian binayre_scalawag,-1.5 -13.7 -1.5;-1.5 -13.7 0.5
+talus,binayre_bunker,r7,6075877,binayre_ruffian binayre_ruffian,-4.5 -13.7 -11.5;-3.5 -13.7 -9.5
+talus,binayre_bunker,r8,6075878,binayre_pirate binayre_smuggler,-5.5 -13.8 11.2;-3.5 -13.8 11.2
+talus,binayre_bunker,r8,6075878,binayre_swindler binayre_pirate,9.5 -13.8 12.2;7.5 -13.8 12.2
+talus,binayre_bunker,r9,6075879,binayre_pirate binayre_smuggler,15.8 -13.8 12.8;17.8 -13.8 12.8
+talus,binayre_bunker,r9,6075879,binayre_swindler binayre_pirate,14.8 -13.8 -1.2;13.8 -13.8 0.8
+talus,binayre_bunker,r10,6075880,binayre_chief,16.8 -13.8 -16.5
+talus,binayre_bunker,r10,6075880,binayre_swindler,15.8 -13.8 -5.5
+talus,binayre_bunker,r10,6075880,binayre_smuggler,13.8 -13.8 -11.5
+talus,binayre_bunker,r10,6075880,binayre_pirate,18.8 -11.5 -20.5
+talus,kahmurra_lab,r2,4795358,bio_engineer,-3.2 0.2 2.5
+talus,kahmurra_lab,r3,4795359,bio_engineer bio_engineer,2.2 0.2 -4.0;4.2 0.2 -3.0
+talus,kahmurra_lab,r4,4795360,bio_engineer,3.0 -3.2 4.0
+talus,kahmurra_lab,r5,4795361,kahmurra_mutated bio_engineer,-4.0 -6.8 -3.2;-4.0 -6.8 -0.2
+talus,kahmurra_lab,r6,4795362,kahmurra_enhanced bio_engineer,6.5 -6.8 -14.2;3.5 -6.8 -14.2
+talus,kahmurra_lab,r6,4795362,kahmurra_enhanced,-5.5 -6.8 -15.2
+talus,kahmurra_lab,r7,4795363,kahmurra_frenzied,6.5 -6.8 -4.2
+talus,kahmurra_lab,r8,4795364,kahmurra_mutated bio_engineer,5.0 -10.2 7.0;6.0 -8.5 4.0
+talus,kahmurra_lab,r9,4795365,kahmurra_rabid,0.5 -13.7 -4.5
+talus,kahmurra_lab,r9,4795365,kahmurra_frenzied,-6.5 -13.8 -13.5
+talus,fynock_cave,r2,5625517,fynock_guardian fynock_guardian,10.9 -15.7 -27.3;9.9 -15.5 -24.3
+talus,fynock_cave,r3,5625518,giant_fynock,19.8 -35.0 -64.0
+talus,fynock_cave,r4,5625519,giant_fynock giant_fynock,48.5 -38.1 -62.1;46.5 -38.3 -60.1
+talus,fynock_cave,r4,5625519,giant_fynock fynock_guardian,19.5 -38.1 -105.1;20.5 -37.7 -102.1
+talus,fynock_cave,r5,5625520,giant_fynock,68.1 -39.6 -129.8
+talus,fynock_cave,r5,5625520,giant_fynock giant_fynock,-9.9 -37.6 -147.8;-11.9 -36.9 -145.8
+talus,fynock_cave,r5,5625520,giant_fynock fynock_guardian,45.1 -48.5 -184.8;42.1 -48.9 -185.8
+talus,fynock_cave,r5,5625520,giant_fynock,27.1 -38.0 -113.8
+talus,fynock_cave,r6,5625521,giant_fynock giant_fynock,-14.5 -56.1 -180.3;-12.5 -56.1 -182.3
+talus,fynock_cave,r7,5625522,giant_fynock fynock_guardian,-20.5 -57.7 -240.5;-17.5 -57.6 -240.5
+talus,fynock_cave,r8,5625523,giant_fynock,-66.0 -62.0 -171.8
+talus,fynock_cave,r8,5625523,giant_fynock giant_fynock,-97.0 -61.5 -94.8;-99.0 -61.4 -96.8
+talus,fynock_cave,r8,5625523,giant_fynock fynock_guardian,-120.0 -61.8 -197.8;-122.0 -61.9 -195.8
+talus,fynock_cave,r8,5625523,giant_fynock,-124.0 -61.9 -144.8
+talus,fynock_cave,r9,5625524,fynock_queen,-30.5 -62.0 -103.3
+talus,fynock_cave,r9,5625524,giant_fynock giant_fynock,-26.5 -62.6 -114.3;-24.5 -62.2 -112.3
+talus,fynock_cave,r10,5625525,giant_fynock giant_fynock,-24.8 -71.7 -144.7;-22.8 -71.9 -146.7
+talus,fynock_cave,r11,5625526,giant_fynock fynock_guardian,-83.9 -92.6 -106.0;-81.9 -92.5 -108.0
+talus,decay_mite_cave,r2,5625538,decay_hatchling decay_hatchling decay_hatchling,9.9 -15.8 -27.3;9.9 -15.8 -29.3;7.9 -16.1 -27.3
+talus,decay_mite_cave,r3,5625539,decay_harvester decay_harvester decay_protector,-2.2 -32.4 -70.0;-3.2 -32.2 -68.0;-3.2 -32.4 -72.0
+talus,decay_mite_cave,r4,5625540,decay_protector decay_hatchling decay_hatchling,34.5 -38.1 -105.1;33.5 -38.1 -107.1;36.5 -38.1 -105.1
+talus,decay_mite_cave,r4,5625540,decay_soldier decay_harvester,41.5 -38.0 -47.1;39.5 -37.4 -46.1
+talus,decay_mite_cave,r5,5625541,decay_harvester decay_harvester decay_protector,48.1 -39.5 -117.8;48.1 -39.7 -119.8;48.1 -38.9 -115.8
+talus,decay_mite_cave,r5,5625541,decay_protector decay_hatchling decay_hatchling,58.1 -49.6 -184.8;60.1 -49.7 -184.8;56.1 -49.4 -185.8
+talus,decay_mite_cave,r5,5625541,decay_soldier decay_harvester,-7.9 -38.2 -148.8;-9.9 -37.7 -148.8
+talus,decay_mite_cave,r5,5625541,decay_harvester decay_harvester decay_protector,76.1 -45.2 -146.8;76.1 -45.8 -148.8;74.1 -45.8 -147.8
+talus,decay_mite_cave,r6,5625542,decay_soldier decay_soldier,13.5 -55.3 -185.3;15.5 -54.8 -185.3
+talus,decay_mite_cave,r7,5625543,decay_sentry decay_soldier,-20.5 -55.6 -257.5;-20.5 -55.4 -259.5
+talus,decay_mite_cave,r8,5625544,decay_sentry decay_protector decay_harvester,-78.0 -91.2 -149.8;-78.0 -91.4 -151.8;-79.0 -91.4 -147.8
+talus,decay_mite_cave,r8,5625544,decay_soldier decay_soldier,-120.0 -61.6 -199.8;-118.0 -61.7 -199.8
+talus,decay_mite_cave,r8,5625544,decay_sentry decay_soldier,-96.0 -61.5 -91.8;-98.0 -61.4 -91.8
+talus,decay_mite_cave,r8,5625544,decay_sentry decay_protector decay_harvester,-61.0 -62.0 -199.8;-59.0 -61.9 -199.8;-63.0 -62.2 -199.8
+talus,decay_mite_cave,r9,5625545,decay_queen,-56.5 -61.9 -89.3
+talus,decay_mite_cave,r9,5625545,decay_guardian decay_guardian decay_guardian,-52.5 -61.2 -78.3;-50.5 -61.3 -78.3;-54.5 -60.5 -77.3
+talus,decay_mite_cave,r9,5625545,decay_soldier decay_soldier,-67.5 -61.4 -93.3;-66.5 -61.7 -91.3
+talus,decay_mite_cave,r10,5625546,decay_sentry decay_soldier,-35.8 -72.6 -142.7;-37.8 -73.0 -142.7
+talus,decay_mite_cave,r11,5625547,decay_sentry decay_protector decay_harvester,-85.9 -92.2 -97.0;-85.9 -92.3 -99.0;-87.9 -92.4 -97.0
+talus,detainment_center,r2,9686210,trooper,-2.2 0.2 2.5
+talus,detainment_center,r3,9686211,trooper trooper,3.2 0.2 -4.0;1.2 0.2 -4.0
+talus,detainment_center,r4,9686212,noncom trooper trooper,3.5 -9.0 25.0;5.5 -9.0 25.0;2.5 -9.0 23.0
+talus,detainment_center,r5,9686213,corporal trooper trooper,-37.5 -9.0 29.6;-37.5 -9.0 31.6;-37.5 -9.0 27.6
+talus,detainment_center,r6,9686214,warrant trooper,-58.4 -9.0 -1.6;-58.4 -9.0 0.4
+talus,detainment_center,r6,9686214,noncom trooper trooper,-49.4 -9.0 65.4;-49.4 -9.0 67.4;-51.4 -9.0 66.4
+talus,detainment_center,r6,9686214,corporal trooper trooper,-93.4 -9.0 29.4;-93.4 -9.0 31.4;-93.4 -9.0 27.4
+talus,detainment_center,r6,9686214,warrant trooper,-59.4 -9.0 39.4;-61.4 -9.0 39.4
+talus,detainment_center,r7,9686215,storm storm,24.6 -17.0 59.7;22.6 -17.0 59.7
+talus,detainment_center,r8,9686216,noncom trooper trooper,-11.3 -17.0 74.3;-11.3 -17.0 72.3;-9.3 -17.0 74.3
+talus,detainment_center,r9,9686217,warrant storm storm,-43.3 -23.0 153.3;-45.3 -23.0 154.3;-41.3 -23.0 154.3
+talus,detainment_center,r9,9686217,imp_lieutenant storm,9.7 -23.0 110.3;7.7 -23.0 110.3
+talus,detainment_center,r9,9686217,corporal trooper trooper,10.7 -23.0 202.3;10.7 -23.0 204.3;9.7 -23.0 200.3
+talus,detainment_center,r9,9686217,storm storm,-39.3 -23.0 204.3;-39.3 -23.0 206.3
+talus,detainment_center,r10,9686218,warrant storm storm,38.0 -23.0 113.3;38.0 -23.0 111.3;38.0 -23.0 115.3
+talus,detainment_center,r10,9686218,imp_lieutenant storm,38.0 -23.0 162.3;36.0 -23.0 162.3
+talus,detainment_center,r11,9686219,corporal trooper trooper,-66.0 -21.0 151.4;-66.0 -21.0 153.4;-67.0 -21.0 149.4
+talus,detainment_center,r11,9686219,storm storm,-67.0 -23.0 112.4;-67.0 -23.0 114.4
+talus,detainment_center,r12,9686220,warrant storm storm,54.5 -21.0 218.9;56.5 -21.0 218.9;53.5 -21.0 220.9
+talus,detainment_center,r12,9686220,imp_lieutenant storm,18.5 -23.0 218.9;18.5 -23.0 220.9
+talus,detainment_center,r13,9686221,corporal trooper trooper,-67.0 -21.0 217.9;-69.0 -21.0 216.9;-67.0 -21.0 215.9
+talus,detainment_center,r13,9686221,storm storm,-98.0 -23.0 219.9;-99.0 -23.0 217.9
+talus,detainment_center,r14,9686222,warrant storm storm,-10.4 -23.0 237.4;-8.4 -23.0 237.4;-10.4 -23.0 235.4
+talus,detainment_center,r14,9686222,imp_lieutenant storm,9.6 -23.0 218.4;11.6 -23.0 219.4
+talus,detainment_center,r15,9686223,corporal trooper trooper,-78.6 -23.0 256.4;-78.6 -23.0 258.4;-76.6 -23.0 255.4
+talus,detainment_center,r16,9686224,imp_captain,3.6 -23.0 270.4
+talus,detainment_center,r16,9686224,imp_lieutenant,7.6 -23.0 281.4
+talus,detainment_center,r16,9686224,dark_trooper,7.6 -23.0 259.4
+talus,detainment_center,r16,9686224,storm storm,-7.4 -23.0 274.4;-7.4 -23.0 272.4
+talus,detainment_center,r17,9686225,storm storm,45.7 -23.0 267.4;45.7 -23.0 265.4
+talus,detainment_center,r17,9686225,warrant storm storm,42.7 -23.0 281.4;44.7 -23.0 281.4;42.7 -23.0 279.4
+talus,rebel_depot,r6,9686140,reb_trooper reb_trooper,22.5 -12.0 23.4;20.5 -12.0 24.4
+talus,rebel_depot,r9,9686143,reb_trooper,34.5 -12.0 65.3
+talus,rebel_depot,r10,9686144,reb_trooper reb_trooper,5.5 -12.0 73.0;5.5 -12.0 75.0
+talus,rebel_depot,r14,9686148,reb_trooper reb_sergeant,15.5 -12.0 104.1;13.5 -12.0 104.1
+talus,rebel_depot,r15,9686149,reb_trooper reb_trooper reb_medic,0.6 -12.0 115.0;-1.4 -12.0 115.0;0.6 -12.0 117.0
+talus,rebel_depot,r16,9686150,reb_scout reb_scout,-15.4 -12.0 94.1;-13.4 -12.0 94.1
+talus,rebel_depot,r19,9686153,reb_trooper reb_sergeant,46.5 -20.0 106.4;46.5 -20.0 108.4
+talus,rebel_depot,r21,9686155,reb_trooper reb_trooper reb_medic,49.8 -20.0 156.0;51.8 -20.0 156.0;48.8 -20.0 154.0
+talus,rebel_depot,r23,9686157,reb_scout reb_scout,84.5 -20.0 130.2;83.5 -20.0 128.2
+talus,rebel_depot,r24,9686158,reb_trooper reb_sergeant,103.5 -20.0 156.0;103.5 -20.0 154.0
+talus,rebel_depot,r25,9686159,reb_trooper reb_trooper reb_medic,104.5 -20.0 126.0;102.5 -20.0 126.0;104.5 -20.0 128.0
+talus,rebel_depot,r26,9686160,reb_scout reb_scout,96.5 -20.0 106.0;94.5 -20.0 106.0
+talus,rebel_depot,r27,9686161,reb_trooper reb_sergeant,65.5 -20.0 115.0;63.5 -20.0 115.0
+talus,rebel_depot,r28,9686162,reb_trooper reb_trooper reb_medic,63.5 -20.0 134.0;61.5 -20.0 134.0;64.5 -20.0 132.0
+talus,rebel_depot,r29,9686163,reb_scout reb_scout,22.5 -20.0 38.1;20.5 -20.0 39.1
+talus,rebel_depot,r29,9686163,reb_trooper reb_sergeant,16.5 -20.0 79.1;18.5 -20.0 79.1
+talus,rebel_depot,r29,9686163,reb_trooper reb_trooper reb_medic,-1.5 -20.0 58.1;-1.5 -20.0 56.1;0.5 -20.0 58.1
+talus,rebel_depot,r31,9686165,reb_scout reb_scout,-10.5 -20.0 104.0;-10.5 -20.0 106.0
+talus,rebel_depot,r31,9686165,reb_trooper reb_sergeant,22.5 -20.0 128.0;20.5 -20.0 128.0
+talus,rebel_depot,r31,9686165,reb_trooper reb_trooper reb_medic,19.5 -20.0 101.0;17.5 -20.0 101.0;18.5 -20.0 103.0
+talus,rebel_depot,r31,9686165,reb_scout reb_scout,-4.5 -20.0 128.0;-2.5 -20.0 128.0
+talus,rebel_depot,r34,9686168,reb_trooper reb_sergeant,46.5 -20.0 38.0;44.5 -20.0 38.0
+talus,rebel_depot,r34,9686168,reb_trooper reb_trooper reb_medic,70.5 -20.0 15.0;68.5 -20.0 15.0;70.5 -20.0 17.0
+talus,rebel_depot,r35,9686169,reb_scout reb_scout,68.5 -20.0 57.0;69.5 -20.0 55.0
+talus,rebel_depot,r37,9686171,reb_trooper reb_sergeant,68.8 -50.0 58.0;70.8 -50.0 58.0
+talus,rebel_depot,r40,9686174,reb_commando reb_trooper,44.5 -50.0 -4.0;42.5 -50.0 -4.0
+talus,rebel_depot,r41,9686175,reb_trooper reb_trooper reb_medic,34.8 -50.0 23.0;34.8 -50.0 21.0;32.8 -50.0 23.0
+talus,rebel_depot,r43,9686177,reb_spec reb_spec,25.5 -50.0 79.0;23.5 -50.0 80.0
+talus,rebel_depot,r43,9686177,reb_commando reb_commando,4.5 -50.0 52.0;6.5 -50.0 52.0
+talus,rebel_depot,r43,9686177,reb_commando reb_trooper,3.5 -50.0 90.0;3.5 -50.0 88.0
+talus,rebel_depot,r43,9686177,reb_spec reb_spec,30.5 -50.0 58.0;30.5 -50.0 56.0
+talus,rebel_depot,r45,9686179,reb_commando reb_commando,-135.1 -50.0 87.0;-133.1 -50.0 87.0
+talus,rebel_depot,r45,9686179,reb_commando reb_trooper,-29.1 -50.0 24.0;-29.1 -50.0 26.0
+talus,rebel_depot,r45,9686179,reb_spec reb_spec,-117.1 -50.0 20.0;-119.1 -50.0 20.0
+talus,rebel_depot,r45,9686179,reb_commando reb_commando,-62.1 -50.0 87.0;-60.1 -50.0 87.0
+talus,rebel_depot,r48,9686182,reb_commando reb_trooper,-40.0 -50.0 2.0;-42.0 -50.0 2.0
+talus,rebel_depot,r49,9686183,reb_colonel,-69.1 -50.0 117.5
+talus,rebel_depot,r49,9686183,reb_major,-58.1 -50.0 113.5
+talus,rebel_depot,r49,9686183,reb_commando reb_commando,-61.1 -50.0 121.5;-61.1 -50.0 119.5
+tatooine,hutt_cave,r2,4235586,hutt_thug hutt_thug,11.9 -21.9 -20.3;11.9 -22.9 -22.3
+tatooine,hutt_cave,r3,4235587,hutt_thug hutt_thug hutt_enforcer,-6.2 -40.5 -67.0;-8.2 -40.7 -67.0;-4.2 -40.3 -67.0
+tatooine,hutt_cave,r4,4235588,hutt_henchman hutt_thug,51.5 -46.6 -54.1;49.5 -46.9 -54.1
+tatooine,hutt_cave,r4,4235588,hutt_gamorrean hutt_enforcer,18.5 -46.2 -104.1;18.5 -46.4 -106.1
+tatooine,hutt_cave,r5,4235589,hutt_thief hutt_henchman hutt_thug,33.1 -51.8 -140.8;35.1 -51.8 -140.8;33.1 -50.9 -138.8
+tatooine,hutt_cave,r5,4235589,hutt_thug hutt_thug hutt_enforcer,69.1 -57.7 -179.8;71.1 -57.9 -179.8;70.1 -57.9 -181.8
+tatooine,hutt_cave,r5,4235589,hutt_henchman hutt_thug,-10.9 -45.0 -130.8;-11.9 -45.1 -128.8
+tatooine,hutt_cave,r5,4235589,hutt_gamorrean hutt_enforcer,71.1 -44.9 -122.8;71.1 -45.2 -124.8
+tatooine,hutt_cave,r5,4235589,hutt_thief hutt_henchman hutt_thug,19.1 -63.1 -173.8;21.1 -62.3 -174.8;19.1 -63.1 -175.8
+tatooine,hutt_cave,r6,4235590,hutt_enforcer hutt_enforcer hutt_thug,14.5 -63.9 -179.3;13.5 -63.6 -181.3;12.5 -64.1 -179.3
+tatooine,hutt_cave,r7,4235591,hutt_gamorrean hutt_gamorrean,-13.5 -65.0 -219.5;-13.5 -65.6 -217.5
+tatooine,hutt_cave,r8,4235592,hutt_assassin hutt_enforcer,-79.0 -99.4 -159.8;-77.0 -99.5 -159.8
+tatooine,hutt_cave,r8,4235592,hutt_enforcer hutt_enforcer hutt_thug,-95.0 -69.2 -90.8;-93.0 -69.4 -90.8;-94.0 -69.5 -92.8
+tatooine,hutt_cave,r8,4235592,hutt_gamorrean hutt_gamorrean,-119.0 -69.7 -199.8;-119.0 -69.8 -197.8
+tatooine,hutt_cave,r8,4235592,hutt_assassin hutt_enforcer,-123.0 -69.3 -133.8;-125.0 -69.3 -133.8
+tatooine,hutt_cave,r8,4235592,hutt_enforcer hutt_enforcer hutt_thug,-65.0 -70.3 -199.8;-65.0 -70.3 -201.8;-63.0 -70.2 -199.8
+tatooine,hutt_cave,r9,4235593,hutt_enforcer,-23.5 -69.6 -94.3
+tatooine,hutt_cave,r9,4235593,hutt_gamorrean,-19.5 -68.7 -105.3
+tatooine,hutt_cave,r9,4235593,hutt_assassin hutt_assassin,-34.5 -70.6 -90.3;-32.5 -70.4 -90.3
+tatooine,hutt_cave,r10,4235594,hutt_gamorrean hutt_gamorrean,-30.8 -77.4 -130.7;-32.8 -77.1 -130.7
+tatooine,hutt_cave,r11,4235595,hutt_assassin hutt_enforcer,-96.9 -101.1 -95.0;-94.9 -101.0 -95.0
+yavin4,blueleaf_temple,r1,468318,klik_worker klik_worker,0.2 -1.3 35.6;-0.8 -1.3 32.6
+yavin4,blueleaf_temple,r2,468319,klik_queen,8.3 -37.3 -15.0
+yavin4,blueleaf_temple,r2,468319,klik_harvester,12.3 -37.3 -4.0
+yavin4,blueleaf_temple,r2,468319,klik_defender klik_defender,-2.7 -37.3 -11.0;-3.7 -37.3 -8.0
+yavin4,blueleaf_temple,r2,468319,klik_warrior klik_scout,4.3 -37.3 -6.0;1.3 -37.3 -6.0
+yavin4,blueleaf_temple,r2,468319,klik_hunter klik_warrior,14.3 -37.3 -11.0;13.3 -37.3 -8.0
+yavin4,blueleaf_temple,r2,468319,klik_worker klik_worker,-22.7 -1.3 14.0;-22.7 -1.3 17.0
+yavin4,blueleaf_temple,r2,468319,klik_warrior klik_scout,2.3 -37.3 -15.0;2.3 -37.3 -12.0
+yavin4,blueleaf_temple,r2,468319,klik_hunter klik_warrior,8.3 -37.3 -10.0;7.3 -37.3 -7.0
+yavin4,blueleaf_temple,r2,468319,klik_worker klik_worker,2.3 -37.3 15.0;5.3 -37.3 16.0
+yavin4,woolamander_palace,r2,3705354,woolamander_stunted woolamander_stunted,5.0 2.0 14.0;7.0 2.0 14.0
+yavin4,woolamander_palace,r3,3705355,woolamander woolamander_stunted,12.8 2.0 4.8;14.8 2.0 5.8
+yavin4,woolamander_palace,r3,3705355,woolamander_stunted woolamander_stunted,-19.2 2.0 -1.2;-17.2 2.0 -1.2
+yavin4,woolamander_palace,r3,3705355,woolamander woolamander_stunted,2.8 2.0 -12.2;0.8 2.0 -12.2
+yavin4,woolamander_palace,r4,3705356,woolamander woolamander,-27.0 2.0 5.0;-25.0 2.0 5.0
+yavin4,woolamander_palace,r7,3705359,woolamander_harrower,-79.8 2.0 22.3
+yavin4,woolamander_palace,r7,3705359,woolamander_harvester,-83.8 2.0 11.3
+yavin4,woolamander_palace,r7,3705359,woolamander_reaper woolamander_reaper,-68.8 2.0 24.3;-66.8 2.0 24.3
+yavin4,woolamander_palace,r8,3705360,woolamander_harvester woolamander woolamander_stunted,36.2 2.0 1.0;36.2 2.0 -1.0;36.2 2.0 3.0
+yavin4,woolamander_palace,r9,3705361,woolamander_reaper woolamander,51.0 2.0 14.0;53.0 2.0 13.0
+yavin4,woolamander_palace,r10,3705362,woolamander woolamander,70.0 2.0 19.0;69.0 2.0 17.0
+yavin4,woolamander_palace,r10,3705362,woolamander_harvester woolamander woolamander_stunted,63.0 2.0 -10.0;65.0 2.0 -10.0;61.0 2.0 -10.0

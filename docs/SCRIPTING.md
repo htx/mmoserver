@@ -31,7 +31,7 @@ it would put the project and everyone who hosts it at legal risk.
 |---|---|---|
 | `world/common/` | every planet: weather, login messages; `dungeons.cs`: the copies of dungeons (`docs/DUNGEONS.md`, `Dungeon` in `src/Scripting/Dungeons.cs`) | `config_zone_scripts` |
 | `tutorial/` | the new-player tutorial: one `TutorialRun` for each player | `config_zone_scripts` |
-| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`), the museum and the elections of Bestine (`docs/BESTINE.md`) | `config_zone_scripts` |
+| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`), the museum and the elections of Bestine (`docs/BESTINE.md`), Axkva Min's cave (`docs/NIGHTSISTER_CAVE.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
 | `space/` | what space stations, the pilots' trainers, recruiters and chassis dealers answer, the missions in space and the corvettes of the Kessel system (`docs/SPACE.md`): `Ships`, `SpaceShip`, `Station` in `src/Scripting/Space.cs` | the talk, `Teach` and `FillTalk` |

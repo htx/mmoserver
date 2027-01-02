@@ -2829,6 +2829,11 @@ void AttackableCreature::respawn(void)
     mEnemySocialGroups.clear();
     if (LairObject* battleLair = dynamic_cast<LairObject*>(gWorldManager->getObjectById(this->getLairId())))
     {
+        // In a cave it notices who comes near, not somebody behind the rock.
+        if (battleLair->hasInternalAttribute("lair_sight"))
+        {
+            this->setAttackRange(battleLair->getInternalAttribute<float>("lair_sight"));
+        }
         if (battleLair->hasInternalAttribute("lair_enemies"))
         {
             std::stringstream enemies(battleLair->getInternalAttribute<std::string>("lair_enemies"));

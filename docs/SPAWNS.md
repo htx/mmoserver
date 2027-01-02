@@ -613,6 +613,7 @@ and bunkers on the planets). A lair can stand in one:
   catwalk, a tower).
 - `lair_replaces_at_once`: a new creature is on its way as soon as one dies, within `lair_creatures_respawn_delay`; without it only
   when the corpse has gone (three to five minutes, looted 30 s). The Sennex' cave (`docs/HERO_OF_TATOOINE.md`).
+- `lair_sight`: how near somebody has to come to be noticed by its creatures, in metres; without it their own (32 m and more).
 - `lair_slot_positions`: `x,y,z;x,y,z;...`, a spot for each wave slot
   (the Tusken bunker's King and his five guards).
 
@@ -641,6 +642,61 @@ until creatures can move inside: some room spawns overlap a building's
 props, and the fort's r13-r23 have none. Next: pathfinding in caves and
 bunkers (walkable paths from the client's building data), so creatures
 can follow players between rooms.
+
+### The caves and bunkers of the planets
+
+37 places of the client's world with rooms, all empty until January 2027, have their people and animals since migration 401
+(`tools/reference/caves_sql.py`, who stands where: `tools/reference/cave_places.csv`): 709 groups, each a lair of its own that nobody sees.
+
+| Place | Where | Levels | Who, at the end | How many |
+|---|---|---|---|---|
+| The rogue CorSec's base | Corellia 5238 1600 | 7-16 | two traitors | 26 |
+| The Afarathu's cave | Corellia -2523 2927 | 5-15 | two hellions | 50 |
+| The Drall patriots' cave | Corellia 1022 4181 | 8-18 | the chieftain | 35 |
+| Lord Nyax's cult | Corellia 1366 -340 | 8-32 | Lord Nyax | 26 |
+| The force crystal hunters' cave | Dantooine -6240 7405 | 60-80 | two crystal hunters | 23 |
+| The Janta's cave | Dantooine 7106 -4093 | 10-90 | the clan leader | 38 |
+| The Kunga's cave | Dantooine -139 -353 | 10-80 | two warriors | 72 |
+| The rancors' cave | Dathomir -4226 -2062 | 45-89 | an enraged bull | 13 |
+| The Spider Clan's cave | Dathomir -1175 6245 | 8-120 | the spiders' queen and an elder | 38 |
+| The Nightsisters' labor camp | Dathomir 2528 -1589 | 8-120 | a protector | 36 |
+| The Jinda's cave | Endor -1713 53 | 5-60 | the chief | 72 |
+| The Korga's cave | Endor 2244 3553 | 5-60 | the chieftain | 30 |
+| The marauders' cave | Endor -6926 689 | 45-55 | two blood marauders | 30 |
+| The droid engineer's cave | Lok 3302 -4890 | 20-40 | three destroyer droids | 64 |
+| The Naboo pirates' bunker | Naboo -1482 -1729 | 10-20 | a dread pirate | 33 |
+| The narglatches' cave | Naboo 5841 -4635 | 8-26 | the matriarch | 28 |
+| The veermoks' cave | Naboo 5703 -1558 | 9-22 | a giant veermok | 24 |
+| The Imperial weapon development facility | Naboo -6506 -3327 | 4-35 | a lieutenant colonel | 76 |
+| The Kobola's spice mine | Rori 7367 135 | 8-22 | the underboss | 35 |
+| The Cobral hideout | Rori 5446 5016 | 10-33 | the overlord | 20 |
+| The Garyn raiders' bunker | Rori -6038 -1820 | 8-19 | the vigo | 19 |
+| The pygmy tortons' cave | Rori -1860 -4552 | 9-26 | the matriarch | 28 |
+| The bark mites' cave | Rori 3580 5440 | 9-32 | the mutants' queen | 37 |
+| The borgles' cave | Rori 849 -4880 | 6-14 | the matriarch | 49 |
+| The Black Sun's outpost | Rori 4851 -1080 | 16-20 | Black Sun minions | 79 |
+| The Aa'kuan's stronghold | Talus 5910 4665 | 11-30 | two champions | 30 |
+| The lost Aqualish's cave | Talus -4379 -1425 | 9-27 | the warchief | 38 |
+| The Chunkers' bunker | Talus 1374 1485 | 5-11 | a bruiser | 31 |
+| The Binayre pirates' bunker | Talus 5584 -4080 | 9-21 | the chief | 25 |
+| The kahmurra laboratory | Talus -4821 -4751 | 5-40 | a rabid mutant | 14 |
+| The giant fynocks' cave | Talus 1599 -867 | 12-42 | giant fynocks | 30 |
+| The giant decay mites' cave | Talus -5553 -4752 | 7-22 | the queen | 47 |
+| The Imperial detainment center | Talus 4989 -6038 | 12-35 | a captain | 72 |
+| The Rebel weapons depot | Talus -4940 -3104 | 13-25 | a colonel | 83 |
+| The Hutts' hideout | Tatooine 5181 603 | 9-20 | two assassins | 47 |
+| The temple of the Blueleaf | Yavin4 -830 -2056 | 23-37 | the queen | 18 |
+| The palace of the woolamanders | Yavin4 549 -622 | 18-50 | a harrower | 24 |
+
+- Who lives where: the swganh wiki's "Static Dungeon Spawns (Game Mechanics)" and the game wiki's page of each place. Of the temple of the Blueleaf,
+  the Black Sun's outpost and the crystal hunters nobody wrote down more than the name of their people.
+- How strong they are: those that were there already as they were; 54 new kinds have the level of the players' guide of May 2005, or of the 2004 one where it has them, and the health, damage and experience of
+  that level in the 2004 guide and the wiki's wild creatures. The levels that the swganh wiki gives the places (30 to 90) are the Combat Upgrade's.
+- Who stands in which room, the weaker ones by the door and the strongest in the last room, and how many: reconstructed. The Hutts' hideout is as the game's wiki has it: some sixty, in groups of two to four, sixteen in the large halls.
+- Somebody is back about two minutes after his corpse has gone. When a zone has started, its caves fill within seven minutes.
+- `lair_sight`: how near somebody has to come to be noticed by a lair's creatures, here 16 m. Without it they have their own 32 m and more, and came through the rock for whoever was in the next passage.
+
+Left empty: the temple of Exar Kun and the great temple of the Massassi, which had nobody hostile in them, and the halls of the Nightsisters' stronghold. Their rancor cave has a page of its own, `docs/NIGHTSISTER_CAVE.md`.
 
 ## Battle sites
 

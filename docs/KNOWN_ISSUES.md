@@ -4534,6 +4534,18 @@ Tested with a scripted player on a server of its own: a whole contest in a minut
 
 The client has an effect for each (`combat_special_attacker_berserk`, `_aim`, `_cover`, `combat_special_defender_stun`, `_dizzy`, `_blind`), and nobody sent them. It has none for Center of Being, and no animation for Berserk.
 
+### 345. 37 caves and bunkers stood empty — changed, to test in play
+
+`docs/SPAWNS.md`, "The caves and bunkers of the planets". Migration 401. **ZoneServer and migration belong together**: without the new server they notice players from 32 m, through the rock.
+
+Tested: a scripted player went to every group's place on all ten planets and found everybody there, at the right height. Not tested: how hard the places are for a group.
+
+### 346. The Nightsisters' rancor cave and Axkva Min — new, to test in play
+
+`docs/NIGHTSISTER_CAVE.md`. Migration 402.
+
+Tested with a scripted player: who is there, the crystals, Axkva Min's call and her sisters, what is found on her. Not tested: whether a group can beat her.
+
 ### 342. The troops searched members of their own side — changed
 
 Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.
