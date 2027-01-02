@@ -19,6 +19,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import hero_sql  # noqa: E402
 
 
+# What a later migration has changed: the beetles' disease has been the strong one since 360.
+CHANGED = {(13020, "spec_atk_1")}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1")
@@ -47,6 +51,8 @@ def main():
     for table, key, written in hero_sql.ATTRIBUTES:
         for owner, name, value in written:
             rows += 1
+            if (owner, name) in CHANGED:
+                continue
             column = "attribute_value" if table == "item_family_attribute_defaults" else "value"
             if not there(f"SELECT COUNT(*) FROM {table} v INNER JOIN attributes a ON (a.id = v.attribute_id)"
                          f" WHERE v.{key} = {owner} AND a.name = {hero_sql.q(name)} AND v.{column} = {hero_sql.q(value)}"):
