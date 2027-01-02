@@ -3689,7 +3689,7 @@ he needs no kit. So he can earn his first slicing experience (250 for each one t
 - **What is in one:** one to three things, each number as likely, one in a hundred is empty: cheap weapons 150, clothes and jewelry
   80, broken gadgets 42, another locked container 16, components 8 (`slicing_crate_pools`). That is what a player found in 166 of
   them in February 2005 (swganh wiki, `Slicing 4 (Source)`). Skill attachments, encoded disks and plans, heavy duty clasps and leather
-  were in them too; the server hasn't got those.
+  were in them too; the server hasn't got those (encoded disks and plans since migration 412, `docs/DISKS.md`).
 
 **Migration 182**, after 181, belongs to this ZoneServer. Without it there are no such containers and everything else goes on.
 `sf_SliceCrate` does the opening at once, and gives the same answer when it is asked again; `slice_log` has the new container's id.
@@ -3710,7 +3710,7 @@ Not tested: the original client.
 - Shield generators: they are only components here. Powerups, which a slice destroyed: they do nothing.
 - Searches by the Empire for sliced goods and spices, and the smuggler's skills against them.
 - A harder repair of what was sliced: the developers wrote of it, no source has a number.
-- Skill attachments, encoded disks and plans in locked containers: the server has none.
+- Skill attachments in locked containers.
 
 ### 129. `/feignDeath` did nothing — see #296
 
@@ -3955,7 +3955,7 @@ Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in th
 
 - **Schematics** can be learned and drop (#214, `docs/SCHEMATICS.md`). Open: the recyclers, and what comes from places that aren't on the server.
 - **Components of creatures and enhancements** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood, energy capacitors, vibro motors): the slots are there, and what goes into a weapon's counts now (#215); nobody drops them.
-- **Crystals, pearls, lightsabers:** with the Jedi (holocrons: #303). **Treasure maps.**
+- **Crystals, pearls, lightsabers:** with the Jedi (holocrons: #303). Treasure maps: #355.
 - **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
 - **Lairs** have nothing, and how much the Force sensitives' luck brings is our own figure (#303).
 - **Clothes of the Nightsisters and the Singing Mountain clan, stormtrooper, marauder and Mandalorian armor:** no source of the time says that they dropped (docs/LOOT.md, "Whose own things").
@@ -4592,6 +4592,13 @@ Tested with a scripted player, who took the disk and who didn't.
 
 `sf_WeaponLastingUsed` (#165) locked the names of the weapon's attributes along with its own lines. All weapons share the names, so two zones could wait for each other: the database ended one of them ("Deadlock found", 1213), and the uses were
 saved later, or not at all for somebody who was just leaving. Migration 411: only the weapon's own lines are locked. `loot_test.py`, which has many connections do it at once, failed before and is right now.
+
+### 355. Encoded disks, message fragments and treasure maps — new, to test in play
+
+`docs/DISKS.md`. Migration 412.
+
+Tested with a scripted player: twelve disks decoded, a message assembled and sold to a recruiter, two treasures from reading the map to emptying the drum; `content_test.py` for each exchange. Not tested: a group at a treasure, how hard the guards are, a
+map for another planet followed there.
 
 ### 342. The troops searched members of their own side — changed
 

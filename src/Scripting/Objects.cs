@@ -49,6 +49,15 @@ public class WorldObject(ulong id)
 
     public virtual void Destroy() => Zone.Call("object_destroy", Id);
 
+    /// <summary>
+    /// Puts so many things into it, a container of a script's: what somebody of that level would have with him (docs/LOOT.md). Each stands for what it is until <see cref="TakeOut"/>.
+    /// </summary>
+    public IReadOnlyList<WorldObject> Fill(int level, int things) =>
+        [.. Zone.Call("chest_fill", Id, level, things).Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => new WorldObject(ulong.Parse(id)))];
+
+    /// <summary>What this stands for (<see cref="Fill"/>) goes into his inventory; false: he has no room, or it is gone.</summary>
+    public bool TakeOut(Player player) => Zone.Call("chest_take", Id, player.Id).Yes;
+
     /// <summary>What the menu of a thing that a script has put there calls its use for this player ("@file:key"); "": what it is for all.</summary>
     public void SetMenu(Player player, string text) => Zone.Call("thing_menu", Id, player.Id, text);
 
@@ -208,6 +217,30 @@ public sealed class Player(ulong id) : Creature(id)
         if (row.Int(0) < credits)
         {
             Zone.Call("player_bank_changed", Id);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Things out of his inventory, or a bag in it, for a new one (type 0: for none) and for credits: all of it or nothing. False: one of them isn't with him, or he can't carry the credits.
+    /// </summary>
+    public async Task<bool> Exchange(IReadOnlyCollection<Item> things, int family, int type, int credits = 0)
+    {
+        if (await Db.Query($"SELECT {Db.Table("sf_Exchange")}({Id}, {"[" + string.Join(',', things.Select(t => t.Id)) + "]"}, {family}, {type}, {credits})") is not [Row row, ..] || row.Number(0) < 0)
+        {
+            return false;
+        }
+        foreach (Item thing in things)
+        {
+            thing.Vanish();
+        }
+        if (row.Id(0) > 1)
+        {
+            Zone.Call("player_item_ready", Id, row.Id(0));
+        }
+        if (credits != 0)
+        {
+            Paid(credits);
         }
         return true;
     }

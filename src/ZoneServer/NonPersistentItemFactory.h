@@ -90,6 +90,7 @@ private:
         uint32						family;
         BString						model, name, nameFile, detailFile;
         NpcTemplates::Attributes	attributes;
+        BString						ownName;		// item_type_names: where the client's name isn't enough
     };
 
     Item* _createItem(DatabaseResult* result, uint64 newId);

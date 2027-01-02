@@ -43,6 +43,8 @@ CAPS = {"ordinary": (100, 60, 0), "better": (139, 60, 0), "exceptional": (200, 6
 POOLS = ("junk", "kit_parts", "arms", "finery", "armor")
 SECOND = 1.1            # one more thing in one of ten cases
 LOCKED = 5              # percent of the humanoids
+DISKS = {"encoded_disk": 1, "message_fragment": .5, "treasure_map": .2}       # docs/DISKS.md
+CRYSTALS, PEARLS = 3, 15                                # docs/JEDI.md
 ATTACHMENTS = {5: .1, 15: .2, 30: .4, 55: 1, 95: 2, 150: 4}     # percent of them
 TWICE = ("blood_crazed_plains_marauder", "force_trained_archaist")        # those who have twice as many
 STIMS = 3               # percent of the humanoids; some only have certain ones
@@ -70,16 +72,16 @@ NPCS = {
     "crackdown_stormtrooper": (55, 125, ("junk_soldier", 30), {"imperial_arms": 5, "schem_imperial": 1}),
     "crackdown_dark_trooper": (55, 35 * 5.5, ("junk_soldier", 30), {"imperial_arms": 5, "schem_imperial": 1}),
     "canyon_corsair_captain": (55, 350, ("junk_corsair", 70), {"schem_motor": 1}),
-    "nightsister_ranger": (95, 712.5, None, {"finery": 4, "nightsister_arms": 4, "heavy_leather": SETS, "heavy_clasps": SETS}),
-    "tusken_raider": (15, 60, ("junk_tusken", 30), {"tusken_arms": 6, "tusken_clothes": 5, "schem_tusken": 1, "heavy_leather": SETS, "clothing_treatment": 1}),
+    "nightsister_ranger": (95, 712.5, None, {"finery": 4, "nightsister_arms": 4, "heavy_leather": SETS, "heavy_clasps": SETS, "force_crystal": CRYSTALS}),
+    "tusken_raider": (15, 60, ("junk_tusken", 30), {"tusken_arms": 6, "tusken_clothes": 5, "schem_tusken": 1, "heavy_leather": SETS, "clothing_treatment": 1, "force_crystal": CRYSTALS}),
     "jawa_warlord": (5, 40, ("junk_jawa", 30), {"jawa": 15, "heavy_leather": SETS}),
     "corsec_trooper": (5, 35, None, {"rogue_corsec": 20}),
     "aakuan_champion": (30, 150, ("junk_aakuan", 70), {"aakuan": 4}),
-    "janta_warrior": (95, 800, None, {"janta_arms": 6, "schem_spears": 1, "heavy_leather": SETS}),
-    "blood_crazed_plains_marauder": (55, 55 * 7.5, None, {"marauder_arms": 5}),
-    "force_trained_archaist": (95, 900, None, {"jedi": 15}),
+    "janta_warrior": (95, 800, None, {"janta_arms": 6, "schem_spears": 1, "heavy_leather": SETS, "force_crystal": CRYSTALS}),
+    "blood_crazed_plains_marauder": (55, 55 * 7.5, None, {"marauder_arms": 5, "force_crystal": CRYSTALS}),
+    "force_trained_archaist": (95, 900, None, {"jedi": 15, "force_crystal": CRYSTALS}),
     # bones and skulls: 60%, then 40% for each one more, up to four
-    "canyon_krayt_dragon": (None, 0, None, {"krayt": 60 * (1 + .4 + .4 ** 2 + .4 ** 3), "arms": 2.5, "armor": 2.5}),
+    "canyon_krayt_dragon": (None, 0, None, {"krayt": 60 * (1 + .4 + .4 ** 2 + .4 ** 3), "arms": 2.5, "armor": 2.5, "krayt_pearl": PEARLS}),
     "kliknik_worker": (None, 0, None, {}),
     "imperial_probot_drone": (None, 0, None, {}),
     "bandit": (None, 50, None, {}),                 # the tutorial's pirate
@@ -108,6 +110,7 @@ def promised(level, junk=None, own=None, twice=False, stims="stims"):
         anything, *shares = BANDS[level]
         rates = {pool: anything * 10 * SECOND * share / 100 for pool, share in zip(POOLS, shares)}
         rates["locked_container"] = LOCKED * 10
+        rates.update({pool: percent * 10 for pool, percent in DISKS.items()})
         rates["attachments"] = ATTACHMENTS[level] * 10 * (2 if twice else 1)
         rates[stims] = STIMS * 10
     if junk:

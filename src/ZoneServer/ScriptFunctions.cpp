@@ -54,6 +54,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Inventory.h"
 #include "Item.h"
 #include "LearnedSchematics.h"
+#include "LootManager.h"
 #include "NewcomerPapers.h"
 #include "NonPersistentItemFactory.h"
 #include "NonPersistentNpcFactory.h"
@@ -396,6 +397,28 @@ const Named kFunctions[] = {
         out = createThing(in.text(0), in.text(1), in.text(2), in.id(3), glm::vec3(in.number(4), in.number(5), in.number(6)), in.number(7),
                           in.text(8), static_cast<uint16>(in.integer(9)), static_cast<uint32>(in.integer(10)), in.id(11));
     }},
+
+    // Loot of that level, so many things, into a container of a script's: their numbers.
+    {"chest_fill", [] (const Values& in, Answer& out) {
+        std::ostringstream ids;
+        const uint64 chest = in.id(0);
+        if(gLootManager && in.object(0))
+        {
+            for(const auto& thing : gLootManager->fillChest(in.integer(1), static_cast<size_t>(std::max(0, static_cast<int>(in.integer(2)))), [chest] (const LootManager::ChestThing& one) {
+                    const uint64 id = createThing(one.model, one.nameFile, one.name, chest, glm::vec3(), 0, "", 0, 0, 0);
+                    if(ScriptedThing* made = one.ownName.empty() ? NULL : dynamic_cast<ScriptedThing*>(gWorldManager->getObjectById(id)))
+                    {
+                        made->setCustomName(one.ownName.c_str());
+                    }
+                    return id;
+                }))
+            {
+                ids << thing.id << ' ';
+            }
+        }
+        out = ids.str();
+    }},
+    {"chest_take", [] (const Values& in, Answer& out) { out = gLootManager && gLootManager->takeFromChest(in.id(0), in.as<PlayerObject>(1)); }},
 
     // What a thing's menu calls its use, for one player.
     {"thing_menu", [] (const Values& in, Answer&) {

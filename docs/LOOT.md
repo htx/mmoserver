@@ -65,7 +65,7 @@ Every humanoid has one roll by its loot level (`loot_bands`), and one more thing
 20%: a player counted 1 in 5 to 6 kills in March 2005. The rest is ours, after the developers' word that strong ones should have more useful things and less
 junk (chat of 16 November 2004).
 
-Then comes the roll for an attachment ("Attachments" below), and `loot_rules`, each rule for itself: the group's own things and the locked containers
+Then comes the roll for an attachment ("Attachments" below), and `loot_rules`, each rule for itself: the group's own things, disks and maps (`docs/DISKS.md`) and the locked containers
 (5% of the humanoids, `docs/SLICING.md`). At most ten things from one corpse (patch notes, 2003).
 
 ### Whose own things

@@ -51,6 +51,7 @@ original game used. `tools/client/` reads them:
 | `../reference/gambling_sql.py` | writes migration 406 (the gambling machines, `docs/GAMBLING.md`) from `gambling_places.csv`, which has them from the client's worlds |
 | `../reference/street_jobs_sql.py` | writes migration 407 (jobs from people in the towns, `docs/STREET_JOBS.md`) |
 | `../reference/contracts_sql.py` | writes migration 408 (orders for crafters, `docs/CONTRACTS.md`) |
+| `../reference/disks_sql.py` | writes migration 412 (encoded disks, fragments, treasure maps, `docs/DISKS.md`) and the names its scripts use |
 | `../reference/chance_sql.py` | writes migration 409 (the Twi'lek with the disk, `docs/CHANCE.md`) and the names its script uses |
 | `../reference/knights_sql.py`, `councils_sql.py` | write migrations 375 (whom the trials of a knight are about, with the wiki's figures) and 376 (the councils; `--functions` their SQL functions, `--names` `council_names.cs`) |
 | `jtl_inventory.py <client folder> [--archives <list>]` | lists the Jump to Lightspeed content in the client as Markdown: space zones, ship and component templates, schematics, datatables with row counts and columns, strings (for `docs/JTL.md`) |

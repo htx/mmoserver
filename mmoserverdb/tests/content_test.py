@@ -18,6 +18,7 @@ import pymysql
 REFERENCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "reference")
 sys.path.insert(0, REFERENCE)
 import contracts_sql as contracts  # noqa: E402
+import disks_sql as disks  # noqa: E402
 import street_jobs_sql as street  # noqa: E402
 
 JOBS = sum(len(work) for work in street.SERIES.values())
@@ -52,6 +53,16 @@ QUESTIONS = {
     "chance: she, the trooper, the disk, her words": "SELECT (SELECT COUNT(*) FROM non_persistent_npcs WHERE id IN (25871, 25872) AND family <> 13) = 2 AND (SELECT COUNT(*) FROM item_types WHERE id = 10151 AND stf_name = 'itemname') = 1"
         " AND (SELECT COUNT(*) FROM conversation_pages WHERE conversation_id = 3186) = 2 AND (SELECT COUNT(*) FROM config_zone_scripts WHERE file = 'script/quests/chance/disk.cs') = 1",
 }
+
+FIRST, LAST = min(disks.ITEM.values()), max(disks.ITEM.values())
+QUESTIONS.update({
+    "disks: what there is": f"SELECT COUNT(DISTINCT t.id) = {len(disks.ITEM)} FROM item_types t INNER JOIN item_family_attribute_defaults d ON (d.item_type_id = t.id AND d.family_id = 9) WHERE t.id BETWEEN {FIRST} AND {LAST}",
+    "disks: each part says which it is": f"SELECT COUNT(*) = {len(disks.OWN)} FROM item_type_names WHERE item_type_id BETWEEN {FIRST} AND {LAST} AND name REGEXP '\\\\[[1-4]/[34]\\\\]$'",
+    "disks: who has them": f"SELECT COUNT(*) = {len(disks.RULES)} FROM loot_rules r WHERE r.id BETWEEN {disks.FIRST_RULE} AND {disks.FIRST_RULE + len(disks.RULES) - 1} AND EXISTS (SELECT 1 FROM loot_pool_items p WHERE p.pool = r.pool)",
+    "disks: in locked containers": f"SELECT (SELECT COUNT(*) FROM loot_pool_items WHERE pool = 'crate_disks') = {1 + len(disks.OWN)} AND (SELECT weight FROM slicing_crate_pools WHERE pool = 'crate_disks') = {disks.CRATE}",
+    "disks: junk dealers": f"SELECT COUNT(*) = {len(disks.OWN)} FROM junk_items WHERE item_type_id BETWEEN {FIRST} AND {LAST} AND price = 25",
+    "disks: the scripts on every planet": "SELECT COUNT(*) = 20 FROM config_zone_scripts WHERE file IN ('script/games/disks.cs', 'script/games/treasure.cs') AND planet_id < 10",
+})
 
 
 # What somebody with so much in cash and in the bank pays: (amount, the cash the zone knows of) -> what comes back, and what he has left.
@@ -129,6 +140,52 @@ def orders(connection, db):
     return wrong
 
 
+def exchanges(connection, db):
+    """Things for another one and a treasure."""
+    who, wrong = 77000000000001, 0
+
+    def asks(sql, *values):
+        db.execute(sql, values)
+        row = db.fetchone()
+        return row and row[0]
+
+    def says(what, right):
+        print(("ok    " if right else "WRONG ") + what)
+        return not right
+
+    def thing(kind, inside=who + 1):
+        return asks("SELECT sf_DefaultItemCreate(9, %s, %s, 0, 99, 0, 0, 0, '')", kind, inside)
+
+    def there(*things):
+        return [asks("SELECT COUNT(*) FROM items WHERE id = %s", one) for one in things]
+
+    db.execute("SET FOREIGN_KEY_CHECKS = 0")
+    db.execute("INSERT INTO inventories (id, credits) VALUES (%s, 100), (%s, 100)", (who + 1, who + 11))
+    orders = [disks.ITEM["RebelOrders"], disks.ITEM["RebelOrders2"], disks.ITEM["RebelOrders3"]]
+    bag = thing(3414)
+    parts = [thing(orders[0]), thing(orders[1]), thing(orders[2], bag)]
+    wrong += says("exchange: each part has its name", asks("SELECT customName FROM items WHERE id = %s", parts[1]) == "Rebel Orders [2/3]")
+    exchange = "SELECT sf_Exchange(%s, %s, 9, %s, %s)"
+    other = thing(orders[0], who + 11)
+    wrong += says("exchange: not with somebody else's", asks(exchange, who, str([*parts, other]), disks.ITEM["WholeRebelOrders"], 0) == -1 and there(*parts, other) == [1, 1, 1, 1])
+    wrong += says("exchange: not for more than can be carried", asks(exchange, who, str(parts), 0, 2147483600) == -4 and there(*parts) == [1, 1, 1])
+    wrong += says("exchange: not for what isn't known", asks(exchange, who, str(parts), 99999999, 0) == -7 and there(*parts) == [1, 1, 1])
+    whole = asks(exchange, who, str(parts), disks.ITEM["WholeRebelOrders"], 0)
+    wrong += says("exchange: three parts, one of them in a bag", whole > 1 and there(*parts) == [0, 0, 0] and there(whole) == [1])
+    wrong += says("exchange: not twice", asks(exchange, who, str(parts), disks.ITEM["WholeRebelOrders"], 0) == -1)
+    wrong += says("exchange: for credits", asks(exchange, who, str([whole]), 0, 400) == 1 and asks("SELECT credits FROM inventories WHERE id = %s", who + 1) == 500 and there(whole) == [0])
+
+    found = thing(disks.ITEM["TreasureMap"])
+    dug = "SELECT sf_TreasureDug(%s, %s, %s)"
+    wrong += says("treasure: nobody has read that map", asks(dug, found, str([who]), 50) == 0 and there(found) == [1])
+    db.execute("INSERT INTO treasure_maps (item_id, kind, planet_id, x, z) VALUES (%s, 'pirate1', 8, 0, 0)", (found,))
+    wrong += says("treasure: two share it", asks(dug, found, str([who, who + 10]), 50) == 1 and there(found) == [0] and asks("SELECT SUM(credits) FROM inventories WHERE id IN (%s, %s)", who + 1, who + 11) == 700)
+    wrong += says("treasure: once", asks(dug, found, str([who]), 50) == 0)
+
+    connection.rollback()
+    return wrong
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1")
@@ -145,7 +202,7 @@ def main():
         failed += not right
         print(("ok    " if right else "WRONG ") + what)
     print(f"{len(QUESTIONS)} questions, {failed} wrong")
-    return failed + charges(connection, db) + orders(connection, db) > 0
+    return failed + charges(connection, db) + orders(connection, db) + exchanges(connection, db) > 0
 
 
 if __name__ == "__main__":

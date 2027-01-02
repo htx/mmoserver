@@ -28,13 +28,18 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #ifndef ANH_ZONESERVER_LOOTMANAGER_H
 #define ANH_ZONESERVER_LOOTMANAGER_H
 
+#include <functional>
+#include <map>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "Common/LootRules.h"
 #include "Utils/typedefs.h"
 
 class AttackableCreature;
 class Database;
+class Item;
 class NPCObject;
 class PlayerObject;
 
@@ -53,6 +58,13 @@ public:
 
     // Rolls a dead creature's loot into its corpse.
     void dropLoot(AttackableCreature* creature);
+
+    // Rolls so many things as somebody of that level would have them, and gives each a name for the chest it lies in; the
+    // things themselves are made when they are taken. What of other chests is gone is forgotten.
+    struct ChestThing { uint64 id; std::string model, nameFile, name, ownName; };
+    std::vector<ChestThing> fillChest(int32 level, size_t things, const std::function<uint64 (const ChestThing&)>& put);
+    // The thing with that number in a chest goes into his inventory. False: there is none, or he has no room.
+    bool takeFromChest(uint64 id, PlayerObject* player);
 
     // One thing of a pool; false if there is none.
     bool pick(const std::string& pool, uint32& family, uint32& type);
@@ -77,6 +89,7 @@ private:
     common::LootDice	mDice;
     double				mPlayersShare;
     double				mSharingRange;	// metres
+    std::map<uint64, std::shared_ptr<Item>>	mInChests;		// by what stands for it in the world
 };
 
 #endif

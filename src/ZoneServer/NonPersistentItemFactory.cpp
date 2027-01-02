@@ -180,7 +180,7 @@ void NonPersistentItemFactory::loadTypes(const std::set<uint32>& types)
         " INNER JOIN " + db + "item_family_attribute_defaults d ON (d.item_type_id = t.id AND d.attribute_id = 1)"
         " WHERE t.id IN (" + ids + ")", [this] (sql::ResultSet& row) {
             mTypes[row.getUInt(1)] = Type{row.getUInt(2), row.getString(3).c_str(), row.getString(4).c_str(), row.getString(5).c_str(),
-                                          row.getString(6).c_str(), NpcTemplates::Attributes()};
+                                          row.getString(6).c_str(), NpcTemplates::Attributes(), BString()};
         });
     eachRow(mDatabase, "SELECT d.item_type_id, a.id, a.name, a.internal, d.attribute_value FROM " + db + "item_family_attribute_defaults d"
         " INNER JOIN " + db + "attributes a ON (a.id = d.attribute_id)"
@@ -192,6 +192,19 @@ void NonPersistentItemFactory::loadTypes(const std::set<uint32>& types)
                 type->second.attributes.push_back(NpcTemplates::Attribute{&key.first->second, row.getString(5).c_str()});
             }
         });
+    // Without migration 412 nothing has a name of its own.
+    bool names = false;
+    eachRow(mDatabase, std::string("SELECT 1 FROM information_schema.tables WHERE table_schema = '") + mDatabase->galaxy() + "' AND table_name = 'item_type_names'", [&names] (sql::ResultSet&) { names = true; });
+    if (names)
+    {
+        eachRow(mDatabase, "SELECT item_type_id, name FROM " + db + "item_type_names", [this] (sql::ResultSet& row) {
+            const auto type = mTypes.find(row.getUInt(1));
+            if (type != mTypes.end())
+            {
+                type->second.ownName = row.getString(2).c_str();
+            }
+        });
+    }
 }
 
 Item* NonPersistentItemFactory::createItem(uint32 type, uint64 newId) const
@@ -211,6 +224,10 @@ Item* NonPersistentItemFactory::createItem(uint32 type, uint64 newId) const
     item->setItemFamily(known->second.family);
     item->setItemType(type);
     NpcTemplates::addAttributes(item, known->second.attributes);
+    if (known->second.ownName.getLength())
+    {
+        item->setCustomName(known->second.ownName.getAnsi());
+    }
     return item;
 }
 

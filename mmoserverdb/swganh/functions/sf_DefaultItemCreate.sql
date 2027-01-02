@@ -50,6 +50,11 @@ BEGIN
         DECLARE loopEnd INT DEFAULT 0;
         DECLARE cur_1 CURSOR FOR SELECT attribute_id,attribute_value,attribute_order FROM item_family_attribute_defaults WHERE item_family_attribute_defaults.family_id=family_id AND item_family_attribute_defaults.item_type_id=type_id;
         DECLARE CONTINUE HANDLER FOR SQLSTATE '02000' SET loopEnd = 1;
+        -- where the client's name for its kind isn't enough: "Rebel Orders [2/3]"
+        IF custom_name = '' THEN
+                SET custom_name = IFNULL((SELECT n.name FROM item_type_names n WHERE n.item_type_id = type_id), '');
+        END IF;
+
         INSERT INTO items VALUES (NULL,parent_id,family_id,type_id,privateowner_id,0,0,0,1,inX,inY,inZ,inPlanet,custom_name,100,0,0);
         SET tmpId = LAST_INSERT_ID();
         OPEN cur_1;

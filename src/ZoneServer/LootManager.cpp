@@ -38,6 +38,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "Item.h"
 #include "LootLoader.h"
 #include "NonPersistentItemFactory.h"
+#include "ObjectFactory.h"
 #include "PlayerObject.h"
 #include "WorldManager.h"
 
@@ -214,6 +215,53 @@ void LootManager::dropLoot(AttackableCreature* creature)
     // One line for each corpse, to count (docs/LOOT.md).
     LOG(INFO) << "Loot: " << it.name << " " << creature->getId() << " (" << it.group << "), level " << it.level << ": "
               << loot.credits << " credits" << things;
+}
+
+std::vector<LootManager::ChestThing> LootManager::fillChest(int32 level, size_t things, const std::function<uint64 (const ChestThing&)>& put)
+{
+    for (auto one = mInChests.begin(); one != mInChests.end();)
+    {
+        one = gWorldManager->getObjectById(one->first) ? std::next(one) : mInChests.erase(one);
+    }
+    common::LootCreature owner;
+    owner.name = "treasure_chest";
+    owner.humanoid = true;
+    owner.level = owner.creditLevel = level;
+    std::vector<ChestThing> in;
+    // most rolls give nothing
+    for (int tries = 0; tries < 2000 && in.size() < things; ++tries)
+    {
+        for (const common::LootDrop& drop : mTables.roll(owner, mDice).items)
+        {
+            std::shared_ptr<Item> item(in.size() < things ? NonPersistentItemFactory::Instance()->createItem(drop.item.type, gWorldManager->getRandomNpId()) : NULL);
+            if (!item)
+            {
+                continue;
+            }
+            rollOn(item.get(), std::make_shared<const common::RolledLoot>(mTables.rollQuality(drop, mDice)));
+            const auto text = [] (BString one) { return one.getLength() ? std::string(one.getAnsi()) : std::string(); };
+            ChestThing thing{0, text(item->getModelString()), text(item->getNameFile()), text(item->getName()), text(item->getCustomName())};
+            if ((thing.id = put(thing)))
+            {
+                mInChests[thing.id] = item;
+                in.push_back(thing);
+            }
+        }
+    }
+    return in;
+}
+
+bool LootManager::takeFromChest(uint64 id, PlayerObject* player)
+{
+    const auto found = mInChests.find(id);
+    Inventory* inventory = player ? player->getInventory() : NULL;
+    if (found == mInChests.end() || !inventory || !inventory->checkSlots(1))
+    {
+        return false;
+    }
+    gObjectFactory->requestNewLootedItem(inventory, found->second.get(), inventory->getId());
+    mInChests.erase(found);
+    return true;
 }
 
 bool LootManager::inReach(PlayerObject* looter, NPCObject* corpse)
