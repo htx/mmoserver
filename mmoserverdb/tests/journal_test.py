@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests that everything of the quests of the client's journal (migration 403, docs/JOURNAL_QUESTS.md) and of the longer stories (404,
-docs/LONG_QUESTS.md) is in the database: INSERT IGNORE leaves out a row whose number is taken, or that names something that
+docs/LONG_QUESTS.md) and of the races (405, docs/RACES.md) is in the database: INSERT IGNORE leaves out a row whose number is taken, or that names something that
 isn't there, without a word. Reads only.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -17,6 +17,7 @@ import pymysql
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "reference"))
 import journal_sql as journal  # noqa: E402
 import long_quests_sql as stories  # noqa: E402
+import races_sql as races  # noqa: E402
 
 MINE = f"BETWEEN {journal.FIRST_QUEST} AND {journal.FIRST_QUEST + len(journal.QUESTS) - 1}"
 TALKS = f"BETWEEN {journal.FIRST_CONVERSATION} AND {journal.FIRST_CONVERSATION + len(journal.TALK) - 1}"
@@ -62,6 +63,9 @@ QUESTIONS = {
     "stories: the rifle is one": f"SELECT COUNT(*) = 1 FROM item_types WHERE id = {stories.RIFLE} AND object_string LIKE '%rifle_tusken.iff'",
     "stories: Huff comes after Borvo": "SELECT COUNT(*) = 1 FROM quest_series WHERE series = 'huff' AND needs = 'borvo'",
     "stories: the bomb's script": "SELECT GROUP_CONCAT(planet_id ORDER BY planet_id) = '6,8' FROM config_zone_scripts WHERE file = 'script/quests/zicx/bomb.cs'",
+    "races: the tracks, their droids and badges": f"SELECT COUNT(*) = {len(races.TRACKS)} FROM race_tracks t INNER JOIN non_persistent_npcs n ON (n.id = t.droid) INNER JOIN badges b ON (b.name = t.badge) INNER JOIN conversations c ON (c.id = t.conversation_id)",
+    "races: the checkpoints": f"SELECT COUNT(*) = {sum(len(track[-1]) + 1 for track in races.TRACKS.values())} FROM race_checkpoints",
+    "races: what the droids say": f"SELECT COUNT(*) = {sum(len(races.talk(name)[1]) for name in races.TRACKS)} FROM conversation_pages WHERE conversation_id IN (SELECT conversation_id FROM race_tracks)",
     "the script on every planet": "SELECT COUNT(*) = 10 FROM config_zone_scripts WHERE file = 'script/quests/journal/journal.cs' AND planet_id < 10",
 }
 

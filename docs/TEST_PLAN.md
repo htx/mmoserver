@@ -213,6 +213,7 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T112 | The droid's master [347] | Help C-3TC in Moenia, then his master, as a pilot | After the camp a transport to destroy in Corellia's space; then the droid forgets |
 | T113 | The Krayt's skull [348] | Work for Borvo's guard in Moenia, then CorSec's captain, Borvo, Huff's guard and Huff | Each only talks when it is his turn and he sees what he wants; at the end the skull |
 | T114 | The bug bomb [348] | Ask Goru in Narmle for a weapon; fetch the bugs in Wayfar and the bile from the Sarlacc, with and without the suit | Without it one is sick for half a minute; the bomb a minute after he has both |
+| T115 | A race [349] | Ride one of the tracks of `docs/RACES.md`, speak to the droid | Waypoint after waypoint; the time; the badge for the record of the day |
 | Stability | Overnight run with a player (T11) | Character logged in on Lok overnight with tutorial, Tatooine and Lok zones under gdb: all seven servers running in the morning, the player still in Lok's saves, no crash, zone memory flat at its fresh size (tutorial 106 MB, Tatooine 274 MB, Lok 239 MB) |
 | Windows | Native build | Windows 11, Visual Studio 2022 (MSVC 14.44): `build_server.ps1 -Test` built everything with vcpkg, 134/134 tests pass |
 | Windows | Servers on Windows | All servers started with `server.ps1` against the database on the Linux VM; logged in and played in Bestine on Tatooine (after fixing the grid crash, KNOWN_ISSUES #11) |
