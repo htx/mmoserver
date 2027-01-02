@@ -40,6 +40,8 @@ public sealed class Jobs : Script
 
     // What is counted at a job's first step: where it is. Things given for it are counted by their id.
     private const ulong PlaceX = 1, PlaceZ = 2;
+    // And, where many have the same jobs, whose it is: his number in persistent_npcs, less what all have.
+    private const ulong Whose = 3, PersistentNpcs = 47513000000;
     private const int Offset = 10000;
 
     // How near one comes to a job before anybody is there.
@@ -67,6 +69,9 @@ public sealed class Jobs : Script
         /// <summary>Whoever works for one of these works for no other of them at the same time.</summary>
         public bool Single { get; init; }
 
+        /// <summary>Many people have these jobs, each one of them chosen by chance, again and again; nobody works for two of them, in any such series.</summary>
+        public bool Street { get; init; }
+
         /// <summary>The series that has to be done before; "" if none.</summary>
         public string After { get; init; } = "";
 
@@ -81,6 +86,9 @@ public sealed class Jobs : Script
     internal sealed record House(uint Planet, ulong Building, Vector3 Position, string Name)
     {
         public bool IsHere => Planet == World.PlanetId;
+
+        /// <summary>To whom somebody is brought who comes along.</summary>
+        public WorldObject Goal { get; init; } = new(Building);
     }
 
     /// <summary>
@@ -111,7 +119,6 @@ public sealed class Jobs : Script
         public int More { get; init; }                      // what the target says when he is asked again
         public Vector2? At { get; init; }                   // where it is, if that is always the same place
         public int Seconds { get; init; }
-        public House Home => Giver.Home;
 
         /// <summary>One of the giver's texts for this job: "npc_breech".</summary>
         public string Text(string key) => Giver.Text($"{key}_{Number}");
@@ -133,13 +140,13 @@ public sealed class Jobs : Script
             SELECT s.series, s.faction, s.standing, s.building_id, s.x, s.y, s.z, s.home_name, s.keeper_conversation, s.done_message, s.planet_id, s.members, s.keeper_partly, s.keeper_stranger,
                    (SELECT single FROM {series} k WHERE k.series = s.series), (SELECT needs FROM {series} k WHERE k.series = s.series),
                    (SELECT nearest FROM {series} k WHERE k.series = s.series), (SELECT furthest FROM {series} k WHERE k.series = s.series),
-                   (SELECT keeper_quest FROM {series} k WHERE k.series = s.series), (SELECT keeper_over FROM {series} k WHERE k.series = s.series)
-              FROM (SELECT 0 AS single, '' AS needs, 850 AS nearest, 1250 AS furthest, '' AS keeper_quest, 0 AS keeper_over) without INNER JOIN {series} s
+                   (SELECT keeper_quest FROM {series} k WHERE k.series = s.series), (SELECT keeper_over FROM {series} k WHERE k.series = s.series), (SELECT street FROM {series} k WHERE k.series = s.series)
+              FROM (SELECT 0 AS single, '' AS needs, 850 AS nearest, 1250 AS furthest, '' AS keeper_quest, 0 AS keeper_over, 0 AS street) without INNER JOIN {series} s
             """))
         {
             Series read = new(row.Text(0), row.Text(1), row.Int(2), row.Int(11) != 0, new House((uint)row.Id(10), row.Id(3), Vector(row, 4), row.Text(7)), row.Text(9))
             {
-                Single = row.Int(14) != 0, After = row.Text(15), Nearest = (float)row.Number(16), Furthest = (float)row.Number(17)
+                Single = row.Int(14) != 0, After = row.Text(15), Nearest = (float)row.Number(16), Furthest = (float)row.Number(17), Street = row.Int(20) != 0
             };
             mSeries[read.Name] = read;
             if (read.Home.IsHere && row.Int(8) != 0)
@@ -165,7 +172,11 @@ public sealed class Jobs : Script
                 // on another planet than the series: a place of his own
                 House home = row.Id(6) == 0 ? of.Home : new House((uint)row.Id(5), row.Id(6), Vector(row, 7), row.Text(10));
                 Giver giver = byId[row.Int(0)] = new Giver(this, of, row.Int(0), row.Int(2), row.Text(4), home);
-                if (home.IsHere)
+                if (of.Street)
+                {
+                    Converse(row.Int(3), new Passer(this, giver));
+                }
+                else if (home.IsHere)
                 {
                     Converse(row.Int(3), giver);
                 }
@@ -268,7 +279,23 @@ public sealed class Jobs : Script
         : mSeries.Values.Where(s => s.Single && s != series).SelectMany(s => s.Jobs).Where(j => j.Quest.StepOf(player) > 0);
 
     // The jobs that he is at here.
-    private IEnumerable<Job> At(Player player) => mSeries.Values.SelectMany(s => s.Jobs).Where(j => j.Home.IsHere && IsAtWork(player, j));
+    private IEnumerable<Job> At(Player player) => mSeries.Values.SelectMany(s => s.Jobs).Where(j => IsAtWork(player, j) && HomeOf(player, j).IsHere);
+
+    private static readonly House mNowhere = new(uint.MaxValue, 0, default, "");
+
+    /// <summary>Where his job's giver is. One of many: he may be on another planet.</summary>
+    internal static House HomeOf(Player player, Job job)
+    {
+        if (!job.Giver.Series.Street)
+        {
+            return job.Giver.Home;
+        }
+        Npc giver = new(PersistentNpcs + (ulong)(job.Quest.Of(player)?.Counted(Whose) ?? 0));
+        return giver.Exists ? new House(World.PlanetId, giver.Building, giver.WorldPosition, "") { Goal = giver } : mNowhere;
+    }
+
+    // The job from one of many that he has, wherever.
+    private Job? FromStreet(Player player) => mSeries.Values.Where(s => s.Street).SelectMany(s => s.Jobs).FirstOrDefault(j => j.Quest.StepOf(player) > 0);
 
     // The things he has been given for the job.
     private static IEnumerable<Item> Things(Player player, Job job) =>
@@ -285,18 +312,22 @@ public sealed class Jobs : Script
     // taking, giving up, coming back
     //=========================
 
-    internal async Task Take(Player player, Job job)
+    internal async Task Take(Player player, Job job, Npc? giver = null, Vector3? place = null)
     {
         if (!await job.Quest.Start(player, AtWork))
         {
             return;
+        }
+        if (giver != null)
+        {
+            job.Quest.Count(player, Whose, (int)(giver.Id - PersistentNpcs));
         }
         Leave(player.Id, job);                              // where he has done it before
         if (job.Carries.Type != 0)
         {
             await Hand(player, job, job.Carries);
         }
-        Find(player, job);
+        Find(player, job, place);
     }
 
     private static async Task Hand(Player player, Job job, (int Family, int Type) what)
@@ -308,16 +339,13 @@ public sealed class Jobs : Script
     }
 
     // Where the job is: chosen once, and kept with it.
-    private Vector3? Find(Player player, Job job)
+    private Vector3? Find(Player player, Job job, Vector3? chosen = null)
     {
         if (PlaceOf(player, job) is { } known)
         {
             return known;
         }
-        Series series = job.Giver.Series;
-        Vector3 from = job.Home.Position;
-        Vector3? found = job.At is { } at ? new Vector3(at.X, 0, at.Y) : World.ClearGround(from, series.Nearest, series.Furthest)
-            ?? (series.Single ? World.ClearGround(from, series.Nearest, series.Furthest, true) ?? World.ClearGround(from, series.Furthest, series.Furthest + Further) : null);
+        Vector3? found = chosen ?? (job.At is { } at ? new Vector3(at.X, 0, at.Y) : PlaceNear(HomeOf(player, job).Position, job.Giver.Series));
         if (found is not { } place)
         {
             LogError($"no place for {job.Quest}");
@@ -332,6 +360,9 @@ public sealed class Jobs : Script
         }
         return PlaceOf(player, job);
     }
+
+    private static Vector3? PlaceNear(Vector3 from, Series series) => World.ClearGround(from, series.Nearest, series.Furthest)
+        ?? (series.Single || series.Street ? World.ClearGround(from, series.Nearest, series.Furthest, true) ?? World.ClearGround(from, series.Furthest, series.Furthest + Further) : null);
 
     internal void GiveUp(Player player, Job job)
     {
@@ -358,10 +389,27 @@ public sealed class Jobs : Script
         {
             return;
         }
+        Series series = job.Giver.Series;
+        if (series.Street && !well)
+        {
+            // None of them has a word for it: it is over.
+            Clear(player, job);
+            if (await job.Quest.Fail(player))
+            {
+                player.Tell(new Message(Messages, "generic_fail_message"));
+            }
+            return;
+        }
         Item[] before = [.. Things(player, job)];
+        House home = HomeOf(player, job);
         if (!await job.Quest.Advance(player, well ? Return : Lost))
         {
             return;
+        }
+        // What was counted is forgotten with the step.
+        if (series.Street && home.IsHere)
+        {
+            job.Quest.Count(player, Whose, (int)(home.Goal.Id - PersistentNpcs));
         }
         foreach (Item thing in before)
         {
@@ -372,8 +420,9 @@ public sealed class Jobs : Script
             await Hand(player, job, job.Brings);
         }
         player.RemoveWaypoint(job.Waypoint);
-        player.AddWaypoint(job.Back, job.Home.Position, World.Planet, WaypointColor.Green);
-        player.Tell(new Message(Messages, well ? job.Giver.Series.Done : "generic_fail_message"));
+        player.AddWaypoint(job.Back, home.Position, World.Planet, WaypointColor.Green);
+        string[] done = (well ? series.Done : "generic_fail_message").Split(':');
+        player.Tell(new Message(done.Length > 1 ? done[0] : Messages, done[^1]));
     }
 
     /// <summary>All who have done it together: whose job it is, and those of the group who are near and at the same.</summary>
@@ -457,7 +506,7 @@ public sealed class Jobs : Script
         float distance = Vector3.Distance(player.WorldPosition with { Y = place.Y }, place);
         if (distance < near && player.IsReady && !mSites.ContainsKey((player.Id, job)))
         {
-            JobSite site = mSites[(player.Id, job)] = new JobSite(this, player, job, place);
+            JobSite site = mSites[(player.Id, job)] = new JobSite(this, player, job, HomeOf(player, job), place);
             Start(site);
         }
     }
@@ -545,7 +594,7 @@ public sealed class Jobs : Script
         // a client that has gone in all the same
         if (RoomsWhere(r => r.Cell == cell).FirstOrDefault(r => !IsOpen(player, r.Item1, r.Item2)) is ({ } series, { } room))
         {
-            player.Move(0, (series.Jobs.Select(j => j.Home).FirstOrDefault(h => h.Building == building) ?? series.Home).Position);
+            player.Move(0, (series.Jobs.Select(j => j.Giver.Home).FirstOrDefault(h => h.Building == building) ?? series.Home).Position);
             player.Tell(room.Warning);
         }
     }
@@ -682,6 +731,65 @@ public sealed class Jobs : Script
         internal int Place => place;
     }
 
+    /// <summary>
+    /// One of many who have the same jobs (Series.Street): each time one of them by chance. His pages: seven for each job, the sixth when he doesn't know where it
+    /// is, and then somebody else's, get to it, let off.
+    /// </summary>
+    private sealed class Passer(Jobs jobs, Giver giver) : IConversation
+    {
+        private const int NoPlace = 6, Busy = 1;
+        private readonly Dictionary<ulong, (ulong Npc, Job Job)> mOffers = [];
+
+        private Series Series => giver.Series;
+
+        private static bool IsHis(Player player, Npc npc, Job job) => HomeOf(player, job).Goal.Id == npc.Id;
+
+        public int Greeting(Player player, Npc npc)
+        {
+            if (!QuestBook.IsReady(player) || Series.Jobs.Count == 0)
+            {
+                return 0;
+            }
+            if (jobs.FromStreet(player) is { } has)
+            {
+                return has.Giver != giver || !(IsHis(player, npc, has) || (has.Quest.Of(player)?.Counted(Whose) ?? 0) == 0) ? Giver.Page.Of(giver, Busy)
+                    : has.Quest.StepOf(player) == Return ? jobs.Reward(player, has) : Giver.Page.Of(has, Giver.Page.StillAtIt);
+            }
+            // not the one he has just turned down
+            Job[] others = [.. Series.Jobs.Where(j => mOffers.GetValueOrDefault(player.Id).Job != j)];
+            Job job = others.Length > 0 ? others[Random.Shared.Next(others.Length)] : Series.Jobs[0];
+            mOffers[player.Id] = (npc.Id, job);
+            return Giver.Page.Of(job, Giver.Page.Offer);
+        }
+
+        public int Answered(Player player, Npc npc, int answer, int page)
+        {
+            switch ((Choice)answer)
+            {
+                case Choice.Take:
+                    if (jobs.FromStreet(player) != null || mOffers.GetValueOrDefault(player.Id) is not { Job: { } job } offer || offer.Npc != npc.Id)
+                    {
+                        return 0;
+                    }
+                    if (job.Carries.Type != 0 && !player.HasRoomFor(1))
+                    {
+                        player.Tell(new Message(Messages, "item_create_fail"));
+                        return 0;
+                    }
+                    if (PlaceNear(npc.WorldPosition, Series) is not { } place)
+                    {
+                        return Giver.Page.Of(job, NoPlace);
+                    }
+                    _ = jobs.Take(player, job, npc, place);
+                    break;
+                case Choice.GiveUp when jobs.FromStreet(player) is { } has && has.Giver == giver:
+                    jobs.GiveUp(player, has);
+                    break;
+            }
+            return page;
+        }
+    }
+
     /// <summary>Who keeps the records of one or more series: he lets somebody begin anew.</summary>
     private sealed class Keeper(Jobs jobs) : IConversation
     {
@@ -736,7 +844,7 @@ public sealed class Jobs : Script
 }
 
 /// <summary>Where a job is done, and who is there; as long as somebody is near who has it.</summary>
-internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 place) : Script
+internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Jobs.House house, Vector3 place) : Script
 {
     // Those who wait for him speak and strike at this distance.
     private const float Met = 22;
@@ -813,8 +921,8 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
         {
             await Delay(TimeSpan.FromSeconds(1));
             Meet();
-            Vector3 home = job.Home.Position;
-            if (job.Giver.Series.Single && mDone == null && mTarget?.Leader?.Id == owner.Id && Vector3.Distance(owner.WorldPosition, home) < There && Vector3.Distance(mTarget.WorldPosition, home) < There)
+            Vector3 home = house.Position;
+            if ((job.Giver.Series.Single || job.Giver.Series.Street) && mDone == null && mTarget?.Leader?.Id == owner.Id && Vector3.Distance(owner.WorldPosition, home) < There && Vector3.Distance(mTarget.WorldPosition, home) < There)
             {
                 _ = Arrived();
             }
@@ -920,8 +1028,8 @@ internal sealed class JobSite(Jobs jobs, Player owner, Jobs.Job job, Vector3 pla
                 mTarget.Say(job.Text("npc_takeme"));    // an animal just comes along
             }
             owner.RemoveWaypoint(job.Waypoint);
-            owner.AddWaypoint(job.Back, job.Home.Position, World.Planet, WaypointColor.Green);
-            mTarget.Follow(owner, new WorldObject(job.Home.Building));
+            owner.AddWaypoint(job.Back, house.Position, World.Planet, WaypointColor.Green);
+            mTarget.Follow(owner, house.Goal);
         }
     }
 

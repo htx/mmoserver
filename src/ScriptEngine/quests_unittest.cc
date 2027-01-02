@@ -126,7 +126,8 @@ protected:
                     {"12", "job_1", "0", "0", "NULL", "NULL"}, {"13", "job_2", "0", "0", "NULL", "NULL"}, {"14", "job_3", "0", "0", "NULL", "NULL"},
                     {"15", "war_1", "0", "0", "NULL", "NULL"}, {"16", "war_2", "0", "0", "NULL", "NULL"},
                     {"17", "smith_1", "0", "0", "NULL", "NULL"}, {"18", "miner_1", "0", "0", "NULL", "NULL"}, {"19", "baker_1", "0", "0", "NULL", "NULL"},
-                    {"20", "records", "0", "0", "NULL", "NULL"}, {"21", "gangs", "0", "0", "NULL", "quest/c_sink_imp"}, {"22", "painter_1", "0", "0", "NULL", "NULL"}});
+                    {"20", "records", "0", "0", "NULL", "NULL"}, {"21", "gangs", "0", "0", "NULL", "quest/c_sink_imp"}, {"22", "painter_1", "0", "0", "NULL", "NULL"},
+                    {"23", "noble_1", "1", "0", "NULL", "NULL"}, {"24", "noble_2", "1", "0", "NULL", "NULL"}, {"25", "thug_1", "1", "0", "NULL", "NULL"}});
             ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
             answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0", "0"},
                     {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0", "0"},
@@ -456,7 +457,7 @@ protected:
                 answer->integer = onLeave;
             } else if (function == "player_has") {
                 answer->integer = shows && values[2].integer == 42;
-            } else if (function == "players") {
+            } else if (function == "players" || function == "clear_ground") {
                 answer->kind = DotNetValue::Text;
                 answer->text = "";
             }
@@ -465,19 +466,23 @@ protected:
         ASSERT_TRUE(running);
         tick();
         if (asked().find("quest_series") != std::string::npos) {
-            answer({{"test", "jabba", "-1000", "500", "0", "0", "0", "home", "900", "done", kHere, "0", "0", "0", "0", "", "850", "1250", "", "0"},
+            answer({{"test", "jabba", "-1000", "500", "0", "0", "0", "home", "900", "done", kHere, "0", "0", "0", "0", "", "850", "1250", "", "0", "0"},
                     // only for rebels; its second giver is on another planet
-                    {"war", "rebel", "0", "600", "0", "0", "0", "@war:return", "910", "done", kHere, "1", "5", "6", "0", "", "850", "1250", "", "0"},
+                    {"war", "rebel", "0", "600", "0", "0", "0", "@war:return", "910", "done", kHere, "1", "5", "6", "0", "", "850", "1250", "", "0", "0"},
                     // people in a town, each by himself: the baker after the miner; their records can be cleared once
-                    {"smith", "", "0", "0", "0", "0", "0", "@smith:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9"},
-                    {"miner", "", "0", "0", "0", "0", "0", "@miner:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9"},
-                    {"baker", "", "0", "0", "0", "0", "0", "@baker:return", "0", "done", kHere, "0", "0", "0", "1", "miner", "400", "1100", "", "0"},
-                    {"painter", "", "0", "0", "0", "0", "0", "@painter:return", "0", "done", kHere, "0", "0", "0", "0", "", "400", "1100", "", "0"}});
+                    {"smith", "", "0", "0", "0", "0", "0", "@smith:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9", "0"},
+                    {"miner", "", "0", "0", "0", "0", "0", "@miner:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9", "0"},
+                    {"baker", "", "0", "0", "0", "0", "0", "@baker:return", "0", "done", kHere, "0", "0", "0", "1", "miner", "400", "1100", "", "0", "0"},
+                    {"painter", "", "0", "0", "0", "0", "0", "@painter:return", "0", "done", kHere, "0", "0", "0", "0", "", "400", "1100", "", "0", "0"},
+                    // many nobles, and many thugs, who all have the same jobs
+                    {"nobles", "", "0", "0", "0", "0", "0", "", "0", "texts/noble:return", "0", "0", "0", "0", "0", "", "300", "800", "", "0", "1"},
+                    {"thugs", "", "0", "0", "0", "0", "0", "", "0", "texts/thug:return", "0", "0", "0", "0", "0", "", "300", "800", "", "0", "1"}});
             answer({{"1", "test", "1", "901", "texts/one", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"2", "test", "2", "902", "texts/two", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
                     {"3", "war", "1", "911", "texts/three", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"4", "war", "2", "912", "texts/four", "99", "700", "0", "0", "0", "@war:return"},
                     {"5", "smith", "1", "921", "texts/smith", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"6", "miner", "1", "922", "texts/miner", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
                     {"7", "baker", "1", "923", "texts/baker", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
-                    {"8", "painter", "1", "924", "texts/painter", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}});
+                    {"8", "painter", "1", "924", "texts/painter", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
+                    {"9", "nobles", "1", "925", "texts/noble", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"10", "thugs", "1", "926", "texts/thug", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}});
             // the painter wants to see something first
             ASSERT_NE(std::string::npos, asked().find("information_schema"));
             answer({{"1"}});
@@ -490,7 +495,8 @@ protected:
             answer({job("job_1", "1", "1", "kill", "0", "0"), job("job_2", "1", "2", "take", "3015", "0"), job("job_3", "2", "1", "kill", "0", "0"),
                     job("war_1", "3", "1", "take", "3015", "20"), job("war_2", "4", "1", "kill", "0", "0"),
                     job("smith_1", "5", "1", "kill", "0", "0"), job("miner_1", "6", "1", "kill", "0", "0"), job("baker_1", "7", "1", "kill", "0", "0"),
-                    job("painter_1", "8", "1", "kill", "0", "0")});
+                    job("painter_1", "8", "1", "kill", "0", "0"), job("noble_1", "9", "1", "kill", "0", "0"), job("noble_2", "9", "2", "take", "3015", "20"),
+                    job("thug_1", "10", "1", "kill", "0", "0")});
             answer({{"test", "501", "1", "@warning", "0", "0", "0", "500", "0", "0", ""}, {"war", "601", "0", "@members", "0", "0", "0", "600", "1", "1", ""}});
         }
     }
@@ -515,6 +521,13 @@ protected:
         int64_t next = page;
         scripts().ask(ScriptQuestion::Answered, {4711, kPlayer, conversation, static_cast<uint64_t>(what), static_cast<uint64_t>(page)}, next);
         return next;
+    }
+
+    // One of those who have a number in persistent_npcs.
+    int64_t asks(ScriptQuestion question, uint64_t npc, uint64_t conversation, uint64_t what = 0, uint64_t to = 0) {
+        int64_t page = static_cast<int64_t>(to);
+        scripts().ask(question, {47513000000 + npc, kPlayer, conversation, what, to}, page);
+        return page;
     }
 
     int standing = 0;
@@ -629,6 +642,33 @@ TEST_F(JobsTest, AFailureIsHeardOfOnce) {
     EXPECT_NE(std::string::npos, asked().find("'failed'")) << asked();
     answer({{"1"}});
     EXPECT_EQ(1, greeting(901));            // and he offers it again
+}
+
+// Many people have the same jobs: each time another one, and only to him who gave it does one come back.
+TEST_F(JobsTest, OneOfMany) {
+    enter();
+    const int64_t first = asks(ScriptQuestion::Greeting, 7, 925);
+    EXPECT_TRUE(first == 1 || first == 7 + 1) << first;
+    EXPECT_EQ(8 + 1 - first, asks(ScriptQuestion::Greeting, 7, 925));       // not the same one again
+    EXPECT_EQ(1, asks(ScriptQuestion::Greeting, 9, 926));
+    EXPECT_EQ(1, asks(ScriptQuestion::Greeting, 9, 926));                   // he has only the one
+    EXPECT_EQ(0, asks(ScriptQuestion::Answered, 8, 926, 47, 2));            // that was another one
+    EXPECT_EQ(6, asks(ScriptQuestion::Answered, 9, 926, 47, 2));            // there is no place for it just now
+    EXPECT_TRUE(queries.empty());
+
+    enter({quest("24", "active", "1")}, {{"24", "3", "7"}});
+    EXPECT_EQ(7 + 5, asks(ScriptQuestion::Greeting, 7, 925));               // still at it
+    EXPECT_EQ(14 + 1, asks(ScriptQuestion::Greeting, 8, 925));              // another noble
+    EXPECT_EQ(7 + 1, asks(ScriptQuestion::Greeting, 9, 926));               // works for somebody else
+    EXPECT_EQ(1, greeting(901));                                            // where everybody gets work
+    enter({quest("24", "active", "2")}, {{"24", "3", "7"}});
+    EXPECT_EQ(20, asks(ScriptQuestion::Greeting, 7, 925));                  // where is it?
+    EXPECT_EQ(14 + 1, asks(ScriptQuestion::Greeting, 8, 925));
+    enter({quest("24", "active", "2")});
+    EXPECT_EQ(20, asks(ScriptQuestion::Greeting, 8, 925));                  // nobody knows any more who it was: everyone will do
+    EXPECT_EQ(3, asks(ScriptQuestion::Answered, 8, 925, 48, 3));            // he lets it be
+    EXPECT_NE(std::string::npos, asked().find("'abandoned'")) << asked();
+    answer({{"1"}});
 }
 
 }

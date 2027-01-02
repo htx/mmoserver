@@ -34,6 +34,7 @@ As in a theme park: the offer, a place, a waypoint, whoever has to be there when
 - **Once each.** Then the giver has nothing more. On Tatooine and Dantooine the planet's record keeper (Lt. Ogo in Mos Eisley, Lt. Nilsson in the mining outpost) lets a player do all of the planet
   again, once ever, as since Publish 6; whoever decides to leave the records as they are has decided for good, too.
 - **Some come after others:** Prefect Talmont after Wilhalm Skrim, Lady Valarian after Ind and he after Kavas Urdano, Garm Bel Iblis after Irenez, and so on (`quest_series.needs`): the givers say so in the client.
+- **Many who have the same jobs**, each time one of them by chance (`quest_series.street`): the people in the towns, `docs/STREET_JOBS.md`.
 - **Sides:** 16 speak to members of the Rebellion only, 23 to those of the Empire (covert or overt); to others they say what the client gives them for that.
 - **Whoever comes along** has arrived in his giver's building, or beside a giver who stands in the open.
 - **Failed** (whoever should have been brought or spoken to is dead): it can be taken again at once.
