@@ -4588,6 +4588,11 @@ Tested with a scripted player in Bestine's guild hall: what he is offered and wh
 
 Tested with a scripted player, who took the disk and who didn't.
 
+### 354. Zones that saved the uses of weapons at the same time stopped each other — fixed
+
+`sf_WeaponLastingUsed` (#165) locked the names of the weapon's attributes along with its own lines. All weapons share the names, so two zones could wait for each other: the database ended one of them ("Deadlock found", 1213), and the uses were
+saved later, or not at all for somebody who was just leaving. Migration 411: only the weapon's own lines are locked. `loot_test.py`, which has many connections do it at once, failed before and is right now.
+
 ### 342. The troops searched members of their own side — changed
 
 Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.

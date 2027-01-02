@@ -51,18 +51,24 @@ BEGIN
 -- what is here, never set to a number: so no order in which this and other things arrive gives
 -- one back. With none left its six attributes go.
 --
+-- The weapon's own lines are locked before anything is read, and nothing else is. The names of
+-- attributes are everybody's: locked as well, as they were in one query with the lines, they let two
+-- weapons whose lines stand in a different order wait for each other.
+--
 -- Returns what is left; 0 also when the weapon is gone or has none.
 --
 
+  DECLARE locked BIGINT(20) UNSIGNED DEFAULT NULL;
   DECLARE line BIGINT(20) UNSIGNED DEFAULT NULL;
   DECLARE uses_left BIGINT(20) DEFAULT 0;
 
   -- a missing row leaves the variables as they were
   DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
 
+  SELECT MAX(v.id) INTO locked FROM item_attributes v WHERE v.item_id = thing FOR UPDATE;
   SELECT v.id, CAST(v.value AS SIGNED) INTO line, uses_left FROM item_attributes v
     INNER JOIN attributes a ON (a.id = v.attribute_id)
-    WHERE v.item_id = thing AND a.name = CONCAT('cat_wpn_dot_0', place, '.wpn_dot_uses') LIMIT 1 FOR UPDATE;
+    WHERE v.item_id = thing AND a.name = CONCAT('cat_wpn_dot_0', place, '.wpn_dot_uses') LIMIT 1;
   IF line IS NULL THEN
     RETURN 0;
   END IF;
