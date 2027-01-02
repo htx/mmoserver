@@ -19,6 +19,7 @@ REFERENCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 sys.path.insert(0, REFERENCE)
 import contracts_sql as contracts  # noqa: E402
 import disks_sql as disks  # noqa: E402
+import life_day_sql as life  # noqa: E402
 import recyclers_sql as recyclers  # noqa: E402
 import street_jobs_sql as street  # noqa: E402
 
@@ -77,6 +78,16 @@ QUESTIONS.update({
     "recyclers: what becomes what": f"SELECT COUNT(*) = {sum(len(row[0]) for row in BECOMES)} FROM recycler_kinds k INNER JOIN resources r ON (r.id = k.into_resource) INNER JOIN resource_categories c ON (c.id = k.category_id)",
     "recyclers: who has the schematics": f"SELECT COUNT(DISTINCT r.id) = 5 FROM loot_rules r INNER JOIN loot_pool_items p ON (p.pool = r.pool) INNER JOIN non_persistent_npc_attributes v ON (v.value = r.social_group) INNER JOIN attributes a"
         f" ON (a.id = v.attribute_id AND a.name = 'creature_social_group') WHERE p.item_type_id {SCHEMATICS}",
+})
+LIFE = f"BETWEEN {life.FIRST_CONVERSATION} AND {life.FIRST_CONVERSATION + len(life.TALK) - 1}"
+QUESTIONS.update({
+    "life day: who celebrates": f"SELECT COUNT(*) = {len(life.PEOPLE)} FROM non_persistent_npcs n INNER JOIN non_persistent_npc_attributes v ON (v.npc_id = n.id) INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name = 'base_conversation')"
+        f" WHERE n.family <> 13 AND v.value {LIFE}",
+    "life day: what they say": f"SELECT COUNT(*) = {sum(len(pages) for _, pages in life.TALKS.values())} FROM conversation_pages WHERE conversation_id {LIFE}",
+    "life day: answers that lead somewhere": LED.format(talks=LIFE),
+    "life day: the gifts": f"SELECT COUNT(*) = {len(life.ITEMS) + 2} FROM quest_rewards r WHERE r.quest_id = {life.QUEST} AND EXISTS (SELECT 1 FROM item_family_attribute_defaults d WHERE d.item_type_id = r.item_type AND d.family_id = r.item_family)",
+    "life day: its days": "SELECT COUNT(*) = 3 FROM life_day_settings",
+    "life day: on six planets": "SELECT COUNT(*) = 6 FROM config_zone_scripts WHERE file = 'script/quests/life_day/life_day.cs'",
 })
 
 

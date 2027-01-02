@@ -51,6 +51,7 @@ heal, trade) are in place. The gaps are in three areas:
 | Quests of the client's journal (Secrets of the Syren, Enough!!, the defectors and the rest of spring 2005) | Tested by scripted players | `docs/JOURNAL_QUESTS.md` (Jan 2027) |
 | The Krayt dragon's skull, the Zicx bug bomb; swoop races | Tested by scripted players | `docs/LONG_QUESTS.md`, `docs/RACES.md` (Jan 2027) |
 | Gambling (Lugjack, Jubilee Wheel) | Tested by scripted players | `docs/GAMBLING.md` (Jan 2027) |
+| Life Day 2004 | Tested by scripted players | `docs/LIFE_DAY.md` (Jan 2027) |
 | Encoded disks, message fragments, treasure maps; recyclers | Tested by scripted players | `docs/DISKS.md`, `docs/RECYCLERS.md` (Jan 2027) |
 | Jobs from people in the towns; crafting quests of Publish 9.2 | Tested by scripted players | `docs/STREET_JOBS.md`, `docs/CONTRACTS.md` (Jan 2027) |
 | Theme parks (Jabba's palace, Imperial and Rebel, Nym) and quest chains | Tested by scripted players | `docs/JABBA.md`, `docs/FACTION_PARKS.md`, `docs/NYM.md`, `docs/GIVERS.md`, `docs/HERO_OF_TATOOINE.md` (Dec 2026) |

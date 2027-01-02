@@ -145,7 +145,7 @@ and friends (#21).
    Axkva Min (`docs/NIGHTSISTER_CAVE.md`). The twelve quests on the ground that the client's own journal has followed (`docs/JOURNAL_QUESTS.md`),
    and the Krayt dragon's skull and the Zicx bug bomb (`docs/LONG_QUESTS.md`), and the six swoop races (`docs/RACES.md`). The gambling machines of the hotels can be used (`docs/GAMBLING.md`),
    the people in the towns have jobs (`docs/STREET_JOBS.md`) and the contractors of the Commerce Guild orders for crafters (`docs/CONTRACTS.md`).
-   Encoded disks and treasure maps (`docs/DISKS.md`) and the recyclers (`docs/RECYCLERS.md`) came next.
+   Encoded disks and treasure maps (`docs/DISKS.md`) and the recyclers (`docs/RECYCLERS.md`) came next, and Life Day (`docs/LIFE_DAY.md`).
 9. **Jedi**, last, as in the game. The unlock changed over pre-CU:
    the hologrind (a hidden, random set of professions to master, with
    holocron hints), then Publish 10's Force-sensitive village and Jedi

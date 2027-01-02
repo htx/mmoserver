@@ -4606,6 +4606,12 @@ map for another planet followed there.
 
 Tested with a scripted player: a schematic learned and the machine made from it, resources recycled and refused; `content_test.py` for thirteen kinds of resources.
 
+### 357. Life Day — new, to test in play
+
+`docs/LIFE_DAY.md`. Migration 414. From 15 December to 7 January; `life_day_settings` has the days.
+
+Tested with a scripted player: the way from Anchorhead to the camp, the four talks in any order, the gift, "next year", and an account that is too young; `content_test.py` for the gift.
+
 ### 342. The troops searched members of their own side — changed
 
 Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.
