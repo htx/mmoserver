@@ -4597,20 +4597,24 @@ saved later, or not at all for somebody who was just leaving. Migration 411: onl
 
 `docs/DISKS.md`. Migration 412.
 
-Tested with a scripted player: twelve disks decoded, a message assembled and sold to a recruiter, two treasures from reading the map to emptying the drum; `content_test.py` for each exchange. Not tested: a group at a treasure, how hard the guards are, a
+Tested with a scripted player: twelve disks decoded, a message assembled and sold to a recruiter, two treasures from reading the map to emptying the drum; `content_test.py` for each exchange. Read, stored, pinpointed and the guards met in the original client too. Not tested: a group at a treasure, how hard the guards are, a
 map for another planet followed there.
 
 ### 356. Recyclers — new, to test in play
 
 `docs/RECYCLERS.md`. Migration 413.
 
-Tested with a scripted player: a schematic learned and the machine made from it, resources recycled and refused; `content_test.py` for thirteen kinds of resources.
+Tested with a scripted player: a schematic learned and the machine made from it, resources recycled and refused; `content_test.py` for thirteen kinds of resources. Set, used and refused in the original client too.
 
 ### 357. Life Day — new, to test in play
 
 `docs/LIFE_DAY.md`. Migration 414. From 15 December to 7 January; `life_day_settings` has the days.
 
-Tested with a scripted player: the way from Anchorhead to the camp, the four talks in any order, the gift, "next year", and an account that is too young; `content_test.py` for the gift.
+Tested with a scripted player: the way from Anchorhead to the camp, the four talks in any order, the gift, "next year", and an account that is too young; `content_test.py` for the gift. The one in Anchorhead also in the original client.
+
+### 358. Containers of carbonate ores had no name — fixed
+
+The inventory showed `kb/kb_resources_n:carbonate`: the client's table spells it "carbinate". Migration 415.
 
 ### 342. The troops searched members of their own side — changed
 
