@@ -4254,7 +4254,7 @@ Not tested: the original client; the stronger enemies in a real fight at full st
 - **"This task is beneath your capabilities"** (`static_npc/default_dialog`): somebody heard it in January 2005 from Tolan Nokkar, but nobody wrote down from which level on. Here nobody is refused.
 - **Pay without a source of the time:** 145 jobs, most of them on Corellia, Dathomir and Yavin IV (`tools/reference/quest_giver_jobs.csv`, certainty low). Whoever knows better corrects the table.
 - **Slow to strike:** four enemies in some three hundred (on Dathomir and Endor) spoke or stood there for more than 15 s before they struck. The reason isn't known; steep ground is a guess.
-- **Surlin Rolei's seven jobs** for the Royal Security Forces and what **Borvo the Hutt** wants of those after the Krayt dragon's skull.
+- **Surlin Rolei's seven jobs** for the Royal Security Forces.
 
 ### 238. Nobody could have a droid — all of them with their modules, to test in play
 
@@ -4551,6 +4551,12 @@ Tested with a scripted player: who is there, the crystals, Axkva Min's call and 
 `docs/JOURNAL_QUESTS.md`. Migration 403. **ZoneServer, scripts and migration belong together.** Eight of their people stood at their places without a word.
 
 Tested with a scripted player, each from beginning to end, for every side; the ambushes, the time that runs out, running away. Not tested: the missions in space with a pilot, how strong a player has to be for the Black Sun.
+
+### 348. Borvo, Huff Darklighter and the Zicx bug bomb — new, to test in play
+
+`docs/LONG_QUESTS.md`. Migration 404. Givers can want to see a thing before they talk about work (`quest_giver_wants`).
+
+Tested with a scripted player, from beginning to end. Not tested: bringing Dagorel and Huff's niece home on foot all the way.
 
 ### 342. The troops searched members of their own side — changed
 

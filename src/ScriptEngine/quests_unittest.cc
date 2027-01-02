@@ -126,7 +126,7 @@ protected:
                     {"12", "job_1", "0", "0", "NULL", "NULL"}, {"13", "job_2", "0", "0", "NULL", "NULL"}, {"14", "job_3", "0", "0", "NULL", "NULL"},
                     {"15", "war_1", "0", "0", "NULL", "NULL"}, {"16", "war_2", "0", "0", "NULL", "NULL"},
                     {"17", "smith_1", "0", "0", "NULL", "NULL"}, {"18", "miner_1", "0", "0", "NULL", "NULL"}, {"19", "baker_1", "0", "0", "NULL", "NULL"},
-                    {"20", "records", "0", "0", "NULL", "NULL"}, {"21", "gangs", "0", "0", "NULL", "quest/c_sink_imp"}});
+                    {"20", "records", "0", "0", "NULL", "NULL"}, {"21", "gangs", "0", "0", "NULL", "quest/c_sink_imp"}, {"22", "painter_1", "0", "0", "NULL", "NULL"}});
             ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
             answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0", "0"},
                     {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0", "0"},
@@ -454,6 +454,8 @@ protected:
                 answer->text = side;
             } else if (function == "player_on_leave") {
                 answer->integer = onLeave;
+            } else if (function == "player_has") {
+                answer->integer = shows && values[2].integer == 42;
             } else if (function == "players") {
                 answer->kind = DotNetValue::Text;
                 answer->text = "";
@@ -469,18 +471,26 @@ protected:
                     // people in a town, each by himself: the baker after the miner; their records can be cleared once
                     {"smith", "", "0", "0", "0", "0", "0", "@smith:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9"},
                     {"miner", "", "0", "0", "0", "0", "0", "@miner:return", "940", "done", kHere, "0", "0", "0", "1", "", "400", "1100", "records", "9"},
-                    {"baker", "", "0", "0", "0", "0", "0", "@baker:return", "0", "done", kHere, "0", "0", "0", "1", "miner", "400", "1100", "", "0"}});
+                    {"baker", "", "0", "0", "0", "0", "0", "@baker:return", "0", "done", kHere, "0", "0", "0", "1", "miner", "400", "1100", "", "0"},
+                    {"painter", "", "0", "0", "0", "0", "0", "@painter:return", "0", "done", kHere, "0", "0", "0", "0", "", "400", "1100", "", "0"}});
             answer({{"1", "test", "1", "901", "texts/one", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"2", "test", "2", "902", "texts/two", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
                     {"3", "war", "1", "911", "texts/three", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"4", "war", "2", "912", "texts/four", "99", "700", "0", "0", "0", "@war:return"},
                     {"5", "smith", "1", "921", "texts/smith", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}, {"6", "miner", "1", "922", "texts/miner", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
-                    {"7", "baker", "1", "923", "texts/baker", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}});
+                    {"7", "baker", "1", "923", "texts/baker", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"},
+                    {"8", "painter", "1", "924", "texts/painter", "NULL", "NULL", "NULL", "NULL", "NULL", "NULL"}});
+            // the painter wants to see something first
+            ASSERT_NE(std::string::npos, asked().find("information_schema"));
+            answer({{"1"}});
+            ASSERT_NE(std::string::npos, asked().find("quest_giver_wants"));
+            answer({{"8", "9", "42", "0"}});
             const auto job = [] (const char* name, const char* giver, const char* number, const char* kind, const char* brings, const char* page) {
                 return std::vector<std::string>{name, giver, number, kind, "5", "", "0", "0", "0", "0", "", brings[0] == '0' ? "0" : "9", brings, "0", "0", "there", "0",
                                                 "0", "0", "0", "", page, "0", "", "0", "NULL", "NULL"};
             };
             answer({job("job_1", "1", "1", "kill", "0", "0"), job("job_2", "1", "2", "take", "3015", "0"), job("job_3", "2", "1", "kill", "0", "0"),
                     job("war_1", "3", "1", "take", "3015", "20"), job("war_2", "4", "1", "kill", "0", "0"),
-                    job("smith_1", "5", "1", "kill", "0", "0"), job("miner_1", "6", "1", "kill", "0", "0"), job("baker_1", "7", "1", "kill", "0", "0")});
+                    job("smith_1", "5", "1", "kill", "0", "0"), job("miner_1", "6", "1", "kill", "0", "0"), job("baker_1", "7", "1", "kill", "0", "0"),
+                    job("painter_1", "8", "1", "kill", "0", "0")});
             answer({{"test", "501", "1", "@warning", "0", "0", "0", "500", "0", "0", ""}, {"war", "601", "0", "@members", "0", "0", "0", "600", "1", "1", ""}});
         }
     }
@@ -510,7 +520,21 @@ protected:
     int standing = 0;
     const char* side = "neutral";
     bool onLeave = false;
+    bool shows = false;                         // he has with him what the painter wants to see
 };
+
+TEST_F(JobsTest, SomeWantToSeeAThingFirst) {
+    enter();
+    EXPECT_EQ(7 + 1, greeting(924));
+    EXPECT_EQ(0, answered(924, 47, 2));
+    shows = true;
+    EXPECT_EQ(1, greeting(924));
+    scripts().event(ScriptEvent("player_left_zone", kPlayer));
+    // who is on the job has shown it
+    shows = false;
+    enter({quest("22", "active", "1")});
+    EXPECT_EQ(5, greeting(924));
+}
 
 TEST_F(JobsTest, OneGiverAfterTheOther) {
     enter();

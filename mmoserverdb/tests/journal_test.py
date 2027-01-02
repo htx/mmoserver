@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Tests that everything of the quests of the client's journal (migration 403, docs/JOURNAL_QUESTS.md) is in the database: INSERT IGNORE leaves out a row whose number is taken, or that names something that
+"""Tests that everything of the quests of the client's journal (migration 403, docs/JOURNAL_QUESTS.md) and of the longer stories (404,
+docs/LONG_QUESTS.md) is in the database: INSERT IGNORE leaves out a row whose number is taken, or that names something that
 isn't there, without a word. Reads only.
 
     mmoserverdb/setup.sh install          (DB_HOST, DB_PORT, DB_ADMIN_USER)
@@ -15,11 +16,15 @@ import pymysql
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "tools", "reference"))
 import journal_sql as journal  # noqa: E402
+import long_quests_sql as stories  # noqa: E402
 
 MINE = f"BETWEEN {journal.FIRST_QUEST} AND {journal.FIRST_QUEST + len(journal.QUESTS) - 1}"
 TALKS = f"BETWEEN {journal.FIRST_CONVERSATION} AND {journal.FIRST_CONVERSATION + len(journal.TALK) - 1}"
 PAGES = sum(len(pages) for _, pages in journal.journal_talks.TALKS.values())
 ANSWERS = sum(len(answers) for _, pages in journal.journal_talks.TALKS.values() for _, answers in pages.values())
+JOBS = [job for series in stories.SERIES.values() for giver in series["givers"] for job in giver["jobs"]]
+THEIRS = f"BETWEEN {stories.FIRST_QUEST} AND {stories.FIRST_QUEST + len(JOBS) - 1}"
+GIVERS = f"BETWEEN {stories.FIRST_GIVER} AND {stories.FIRST_GIVER + sum(len(series['givers']) for series in stories.SERIES.values()) - 1}"
 GROUPS = sum(len(groups) for _, _, groups in journal.CAMPS)
 QUESTIONS = {
     "who takes part": f"SELECT COUNT(*) = {len(journal.NPC)} FROM non_persistent_npcs WHERE id BETWEEN {journal.FIRST_NPC} AND {journal.FIRST_NPC + len(journal.NPC) - 1}",
@@ -45,6 +50,18 @@ QUESTIONS = {
     "their ships": f"SELECT COUNT(*) = {sum(len(ships) for ships in journal.SPACE.values())} FROM space_mission_ships s INNER JOIN ship_kits k ON (k.kit = s.kit) INNER JOIN space_npcs n ON (n.kit = s.kit)"
                    " WHERE s.mission LIKE 'spacequest/assassinate/c\\_%' AND EXISTS (SELECT 1 FROM ship_kit_parts p WHERE p.kit = s.kit)",
     "where they fly": f"SELECT COUNT(*) = {len(journal.SPACE) * len(journal.POINTS)} FROM space_mission_points WHERE mission LIKE 'spacequest/assassinate/c\\_%'",
+    "stories: the jobs": f"SELECT COUNT(*) = {len(JOBS)} FROM quest_jobs j INNER JOIN quest_definitions d ON (d.quest_id = j.quest_id) INNER JOIN quest_givers g ON (g.giver_id = j.giver_id) INNER JOIN non_persistent_npcs n"
+                         f" ON (n.id = j.target) WHERE j.quest_id {THEIRS} AND (j.helper = 0 OR EXISTS (SELECT 1 FROM non_persistent_npcs h WHERE h.id = j.helper)) AND (j.other = 0 OR EXISTS (SELECT 1 FROM non_persistent_npcs h WHERE h.id = j.other))",
+    "stories: every giver stands somewhere and talks": f"SELECT COUNT(DISTINCT g.giver_id) = (SELECT COUNT(*) FROM quest_givers WHERE giver_id {GIVERS}) FROM quest_givers g INNER JOIN persistent_npc_attributes v ON (v.value = g.conversation_id)"
+                                                       " INNER JOIN attributes a ON (a.id = v.attribute_id AND a.name = 'base_conversation') INNER JOIN persistent_npcs n ON (n.id = v.npc_id AND n.family = 13 AND n.planet_id ="
+                                                       f" g.planet_id) WHERE g.giver_id {GIVERS}",
+    "stories: in rooms that exist": f"SELECT COUNT(*) = 0 FROM persistent_npcs n WHERE n.id BETWEEN {stories.FIRST_NPC} AND {stories.FIRST_NPC + 100} AND n.parentId > 0 AND NOT EXISTS (SELECT 1 FROM cells c WHERE c.id = n.parentId)",
+    "stories: what they want to see": f"SELECT COUNT(*) = 5 FROM quest_giver_wants w WHERE w.giver_id {GIVERS} AND EXISTS (SELECT 1 FROM item_family_attribute_defaults d WHERE d.item_type_id = w.item_type AND d.family_id = w.item_family)",
+    "stories: everything they pay has its kind": f"SELECT COUNT(*) = {sum(len(job['pays']) for job in JOBS) + 1} FROM quest_rewards r WHERE (r.quest_id {THEIRS} OR r.quest_id = {stories.BOMB_QUEST}) AND r.kind = 'item'"
+                                                 " AND EXISTS (SELECT 1 FROM item_family_attribute_defaults d WHERE d.item_type_id = r.item_type AND d.family_id = r.item_family)",
+    "stories: the rifle is one": f"SELECT COUNT(*) = 1 FROM item_types WHERE id = {stories.RIFLE} AND object_string LIKE '%rifle_tusken.iff'",
+    "stories: Huff comes after Borvo": "SELECT COUNT(*) = 1 FROM quest_series WHERE series = 'huff' AND needs = 'borvo'",
+    "stories: the bomb's script": "SELECT GROUP_CONCAT(planet_id ORDER BY planet_id) = '6,8' FROM config_zone_scripts WHERE file = 'script/quests/zicx/bomb.cs'",
     "the script on every planet": "SELECT COUNT(*) = 10 FROM config_zone_scripts WHERE file = 'script/quests/journal/journal.cs' AND planet_id < 10",
 }
 

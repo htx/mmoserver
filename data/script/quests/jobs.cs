@@ -171,6 +171,18 @@ public sealed class Jobs : Script
                 }
             }
         }
+        // Without migration 404 nobody wants to see anything.
+        if (await Db.Query($"SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'quest_giver_wants'") is [_, ..])
+        {
+            foreach (Row row in await Db.Query($"SELECT giver_id, item_family, item_type, takes FROM {Db.Table("quest_giver_wants")}"))
+            {
+                if (byId.TryGetValue(row.Int(0), out Giver? giver))
+                {
+                    giver.Wants = (row.Int(1), row.Int(2));
+                    giver.Takes = row.Int(3) != 0;
+                }
+            }
+        }
         foreach (Row row in await Db.Query($"""
             SELECT q.name, j.giver_id, j.number, j.kind, j.target, j.target_name, j.helper, j.helpers, j.all_die, j.speaks, j.stranger,
                    j.brings_family, j.brings_type, j.carries_family, j.carries_type, j.waypoint, j.seconds, j.other, j.others, j.waits, j.not_it, j.not_it_page, j.says_arrived, j.back,
@@ -580,6 +592,15 @@ public sealed class Jobs : Script
 
         public string Text(string key) => $"@{file}:{key}";
 
+        /// <summary>What one has to show before the first job; (0, 0): nothing. Some keep it (quest_giver_wants).</summary>
+        public (int Family, int Type) Wants { get; set; }
+        public bool Takes { get; set; }
+
+        private bool IsFirst(Job job) => series.Jobs.First(j => j.Giver == this) == job;
+
+        // once he has had the job he has shown it
+        private bool HasSeen(Player player, Job job) => Wants.Type == 0 || !IsFirst(job) || job.Quest.Of(player) != null || player.Has(Wants.Family, Wants.Type);
+
         public int Greeting(Player player, Npc npc)
         {
             if (!QuestBook.IsReady(player) || series.Jobs.Count == 0)
@@ -599,6 +620,10 @@ public sealed class Jobs : Script
                 return Page.Of(this, Page.Next);
             }
             if (job.Giver.Place < place || !jobs.IsReadyFor(player, series))
+            {
+                return Page.Of(this, Page.NotYet);
+            }
+            if (!HasSeen(player, job))
             {
                 return Page.Of(this, Page.NotYet);
             }
@@ -632,7 +657,13 @@ public sealed class Jobs : Script
                 case Choice.Take when job.Carries.Type != 0 && !player.HasRoomFor(1):
                     player.Tell(new Message(Messages, "item_create_fail"));
                     return 0;
+                case Choice.Take when !HasSeen(player, job):
+                    return 0;
                 case Choice.Take:
+                    if (Takes && IsFirst(job) && job.Quest.Of(player) == null)
+                    {
+                        _ = Carried.TakeOne(player, Wants.Type);
+                    }
                     _ = jobs.Take(player, job);
                     break;
                 case Choice.GiveUp when job.Quest.StepOf(player) > 0:
