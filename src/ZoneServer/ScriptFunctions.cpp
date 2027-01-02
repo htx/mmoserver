@@ -1521,7 +1521,7 @@ const Named kFunctions[] = {
 
     // Wherever it is, also in a bank or on another planet.
     {"item_vanish", [] (const Values& in, Answer&) {
-        Item* item = in.as<Item>(0);
+        TangibleObject* item = in.as<TangibleObject>(0);     // also a container of a resource
         TangibleObject* holder = item ? dynamic_cast<TangibleObject*>(gWorldManager->getObjectById(item->getParentId())) : NULL;
         if(holder)
         {

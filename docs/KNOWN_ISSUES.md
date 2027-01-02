@@ -3953,7 +3953,7 @@ Known: `/maskscent` wasn't written yet, so the Mask Scent stim only showed in th
 
 ### 169. Open: what loot can't do yet
 
-- **Schematics** can be learned and drop (#214, `docs/SCHEMATICS.md`). Open: the recyclers, and what comes from places that aren't on the server.
+- **Schematics** can be learned and drop (#214, `docs/SCHEMATICS.md`). Open: what comes from places that aren't on the server.
 - **Components of creatures and enhancements** (krayt tissue, scales, the Nightsisters' layers, the Jantas' blood, energy capacitors, vibro motors): the slots are there, and what goes into a weapon's counts now (#215); nobody drops them.
 - **Crystals, pearls, lightsabers:** with the Jedi (holocrons: #303). Treasure maps: #355.
 - **Loot types for groups** (master looter, lottery; 24 February 2005): the server offers the list but ignores the answer.
@@ -4599,6 +4599,12 @@ saved later, or not at all for somebody who was just leaving. Migration 411: onl
 
 Tested with a scripted player: twelve disks decoded, a message assembled and sold to a recruiter, two treasures from reading the map to emptying the drum; `content_test.py` for each exchange. Not tested: a group at a treasure, how hard the guards are, a
 map for another planet followed there.
+
+### 356. Recyclers — new, to test in play
+
+`docs/RECYCLERS.md`. Migration 413.
+
+Tested with a scripted player: a schematic learned and the machine made from it, resources recycled and refused; `content_test.py` for thirteen kinds of resources.
 
 ### 342. The troops searched members of their own side — changed
 

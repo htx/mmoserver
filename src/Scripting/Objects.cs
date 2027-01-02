@@ -355,6 +355,9 @@ public sealed class Player(ulong id) : Creature(id)
         return new Item(row.Id(0));
     }
 
+    /// <summary>A container of a resource that the database has put into his inventory: the zone and his client hear of it.</summary>
+    public void ResourceReady(ulong container) => Zone.Call("player_item_ready", Id, container, true);
+
     public bool HasRoomFor(int items) => Zone.Call("player_room", Id, items).Yes;
 
     /// <summary>Whether an item of this family and type is in the inventory.</summary>

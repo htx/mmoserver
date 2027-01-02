@@ -219,6 +219,7 @@ Credits). Run with `./server.sh debug -g`, so a crash leaves a backtrace.
 | T118 | Orders for crafters [352] | The contractor in a hall of the Commerce Guild, as a crafter; drop what he wants onto the crate | The crate counts; he pays credits and experience when it is full |
 | T119 | The Twi'lek with the disk [353] | Be in the open on Tatooine for an hour or two | She calls for help; take the disk; stormtroopers |
 | T120 | Disks and treasure maps [355] | Decode an encoded disk; assemble three or four fragments and drop the message on a recruiter; follow a treasure map | Each step tells what it does; guards at the treasure; the drum opens when they are dead |
+| T121 | Recyclers [356] | Learn a looted schematic, make the machine, set it, drop a resource onto it | As much of the recycled resource; anything else is refused with a reason |
 | Stability | Overnight run with a player (T11) | Character logged in on Lok overnight with tutorial, Tatooine and Lok zones under gdb: all seven servers running in the morning, the player still in Lok's saves, no crash, zone memory flat at its fresh size (tutorial 106 MB, Tatooine 274 MB, Lok 239 MB) |
 | Windows | Native build | Windows 11, Visual Studio 2022 (MSVC 14.44): `build_server.ps1 -Test` built everything with vcpkg, 134/134 tests pass |
 | Windows | Servers on Windows | All servers started with `server.ps1` against the database on the Linux VM; logged in and played in Bestine on Tatooine (after fixing the grid crash, KNOWN_ISSUES #11) |

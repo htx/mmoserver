@@ -19,6 +19,7 @@ REFERENCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..",
 sys.path.insert(0, REFERENCE)
 import contracts_sql as contracts  # noqa: E402
 import disks_sql as disks  # noqa: E402
+import recyclers_sql as recyclers  # noqa: E402
 import street_jobs_sql as street  # noqa: E402
 
 JOBS = sum(len(work) for work in street.SERIES.values())
@@ -55,6 +56,10 @@ QUESTIONS = {
 }
 
 FIRST, LAST = min(disks.ITEM.values()), max(disks.ITEM.values())
+BECOMES = [row for rows in recyclers.KINDS.values() for row in rows]
+RECYCLED = f"BETWEEN {recyclers.FIRST_RESOURCE} AND {recyclers.FIRST_RESOURCE + 999}"
+MACHINES_ = f"BETWEEN {recyclers.FIRST_ITEM} AND {recyclers.FIRST_ITEM + 4}"
+SCHEMATICS = f"BETWEEN {recyclers.FIRST_ITEM + 5} AND {recyclers.FIRST_ITEM + 9}"
 QUESTIONS.update({
     "disks: what there is": f"SELECT COUNT(DISTINCT t.id) = {len(disks.ITEM)} FROM item_types t INNER JOIN item_family_attribute_defaults d ON (d.item_type_id = t.id AND d.family_id = 9) WHERE t.id BETWEEN {FIRST} AND {LAST}",
     "disks: each part says which it is": f"SELECT COUNT(*) = {len(disks.OWN)} FROM item_type_names WHERE item_type_id BETWEEN {FIRST} AND {LAST} AND name REGEXP '\\\\[[1-4]/[34]\\\\]$'",
@@ -62,6 +67,16 @@ QUESTIONS.update({
     "disks: in locked containers": f"SELECT (SELECT COUNT(*) FROM loot_pool_items WHERE pool = 'crate_disks') = {1 + len(disks.OWN)} AND (SELECT weight FROM slicing_crate_pools WHERE pool = 'crate_disks') = {disks.CRATE}",
     "disks: junk dealers": f"SELECT COUNT(*) = {len(disks.OWN)} FROM junk_items WHERE item_type_id BETWEEN {FIRST} AND {LAST} AND price = 25",
     "disks: the scripts on every planet": "SELECT COUNT(*) = 20 FROM config_zone_scripts WHERE file IN ('script/games/disks.cs', 'script/games/treasure.cs') AND planet_id < 10",
+    "recyclers: the machines and their schematics": "SELECT COUNT(*) = 5 FROM schematic_items s INNER JOIN draft_schematic_item_link l ON (l.schematic_id = s.schematic) INNER JOIN learnable_schematics k ON (k.schematic = s.schematic AND k.uses = 1 AND k.skill_id > 0)"
+        f" INNER JOIN schem_crc c ON (c.crc = s.schematic) INNER JOIN draft_schematics d ON (d.object_string = c.object_string) WHERE s.item_type_id {SCHEMATICS} AND l.item_type {MACHINES_}",
+    "recyclers: their slots": f"SELECT COUNT(*) = {sum(len(slots) for slots, _ in recyclers.MACHINES.values())} AND SUM(t.id IS NULL AND d.resource_name LIKE 'object/%') = 0 FROM draft_schematics_slots k INNER JOIN draft_slots d ON (d.id = k.draft_slot_id)"
+        f" LEFT JOIN item_types t ON (t.object_string = d.resource_name) WHERE k.schematic_id IN (SELECT schematic FROM schematic_items WHERE item_type_id {SCHEMATICS})",
+    "recyclers: the resources": f"SELECT COUNT(*) = {len(BECOMES)} AND SUM(r.active) = 0 AND MIN(r.oq) = 200 AND SUM(t.weight) = 0 FROM resources r INNER JOIN resource_template t ON (t.id = r.type_id) INNER JOIN resources_spawn_config s ON (s.resource_id = r.id)"
+        f" INNER JOIN resource_categories c ON (c.id = t.category_id) WHERE r.id {RECYCLED}",
+    "recyclers: a box has the name of its kind": f"SELECT COUNT(DISTINCT namefile_name) = {len(BECOMES)} FROM resource_template WHERE id IN (SELECT type_id FROM resources WHERE id {RECYCLED})",
+    "recyclers: what becomes what": f"SELECT COUNT(*) = {sum(len(row[0]) for row in BECOMES)} FROM recycler_kinds k INNER JOIN resources r ON (r.id = k.into_resource) INNER JOIN resource_categories c ON (c.id = k.category_id)",
+    "recyclers: who has the schematics": f"SELECT COUNT(DISTINCT r.id) = 5 FROM loot_rules r INNER JOIN loot_pool_items p ON (p.pool = r.pool) INNER JOIN non_persistent_npc_attributes v ON (v.value = r.social_group) INNER JOIN attributes a"
+        f" ON (a.id = v.attribute_id AND a.name = 'creature_social_group') WHERE p.item_type_id {SCHEMATICS}",
 })
 
 
@@ -141,7 +156,7 @@ def orders(connection, db):
 
 
 def exchanges(connection, db):
-    """Things for another one and a treasure."""
+    """Things for another one, a treasure, and resources through a recycler."""
     who, wrong = 77000000000001, 0
 
     def asks(sql, *values):
@@ -182,6 +197,38 @@ def exchanges(connection, db):
     wrong += says("treasure: two share it", asks(dug, found, str([who, who + 10]), 50) == 1 and there(found) == [0] and asks("SELECT SUM(credits) FROM inventories WHERE id IN (%s, %s)", who + 1, who + 11) == 700)
     wrong += says("treasure: once", asks(dug, found, str([who]), 50) == 0)
 
+    machine = {name: thing(recyclers.FIRST_ITEM + n) for n, name in enumerate(recyclers.MACHINES)}
+    recycle = "SELECT sf_Recycle(%s, %s, %s)"
+
+    def box(name, amount=70):
+        # a fresh database has no resources yet: one of our own, of a type of that category or one below it
+        kind = asks("SELECT t.id FROM resource_template t INNER JOIN resource_categories c ON (c.id = t.category_id) LEFT JOIN resource_categories p ON (p.id = c.parent_id) WHERE %s IN (c.typename, p.typename) AND t.id NOT IN (" + ", ".join(str(row[1]) for row in BECOMES) + ") LIMIT 1", name)
+        db.execute("INSERT INTO resources (id, name, type_id, active) VALUES (%s, %s, %s, 0) ON DUPLICATE KEY UPDATE type_id = VALUES(type_id)", (770000 + kind, f"test {kind}", kind))
+        return asks("SELECT sf_ResourceContainerCreate(%s, %s, 0, 0, 0, 99, %s)", 770000 + kind, who + 1, amount)
+
+    def into(made):
+        db.execute("SELECT r.name, c.amount FROM resource_containers c INNER JOIN resources r ON (r.id = c.resource_id) WHERE c.id = %s", (made,))
+        return db.fetchone()
+
+    def set_to(name, setting):
+        db.execute("INSERT INTO recycler_settings (item_id, setting) VALUES (%s, %s) ON DUPLICATE KEY UPDATE setting = VALUES(setting)", (machine[name], setting))
+
+    steel = box("steel")
+    wrong += says("recycler: not set", asks(recycle, who, machine["metal"], steel) == -3)
+    for name, setting, resource_, becomes in (("metal", "ferrous", "steel", "Smelted Steel"), ("metal", "ferrous", "iron", "Smelted Iron"), ("metal", "nonferrous", "copper", "Smelted Copper"), ("creature", "seafood", "seafood_fish", "Processed Seafood"),
+                                              ("creature", "meat", "meat", "Processed Meat"), ("creature", "horn", "bone_horn", "Ground Horn"), ("creature", "bone", "bone", "Ground Bones"), ("ore", "sedimentary", "ore_siliclastic", "Low Grade Ore (siliclastic)"),
+                                              ("ore", "igneous", "ore_intrusive", "Low Grade Ore (igneous)"), ("flora", "fruit", "fruit_berries", "Mixed Fruits"), ("flora", "wood", "softwood_evergreen", "Blended Wood"), ("chemical", "chemical", "petrochem_inert", "Chemical Compound"),
+                                              ("chemical", "water", "water", "Water Solution")):
+        set_to(name, setting)
+        old = box(resource_)
+        made = asks(recycle, who, machine[name], old)
+        wrong += says(f"recycler: {resource_} becomes {becomes}", made > 0 and into(made) == (becomes, 70) and into(old) is None)
+    wrong += says("recycler: not twice", asks(recycle, who, machine["metal"], made) == -2)
+    set_to("creature", "meat")
+    wrong += says("recycler: fish are no meat", asks(recycle, who, machine["creature"], box("seafood_fish")) == -3)
+    wrong += says("recycler: the wrong machine", asks(recycle, who, machine["flora"], steel) == -3)
+    wrong += says("recycler: nothing is made of gas", asks(recycle, who, machine["chemical"], box("gas_inert")) == -4)
+    wrong += says("recycler: not somebody else's", asks(recycle, who + 10, machine["metal"], steel) == -1)
     connection.rollback()
     return wrong
 
