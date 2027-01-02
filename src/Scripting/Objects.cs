@@ -225,6 +225,9 @@ public sealed class Player(ulong id) : Creature(id)
     /// <summary>Credits into the inventory (less than 0: out of it); false if that cannot be.</summary>
     public bool Pay(int credits) => Zone.Call("player_pay", Id, credits).Yes;
 
+    /// <summary>So many credits that the database has given him already: the zone and his client follow.</summary>
+    public void Paid(int credits) => Zone.Call("player_pay", Id, credits, true);
+
     /// <summary>Brings a dead player back where he lies, with this part of his health, action and mind; false if he isn't dead.</summary>
     public bool Revive(double part) => Zone.Call("player_revive", Id, part).Yes;
 
@@ -233,6 +236,9 @@ public sealed class Player(ulong id) : Creature(id)
     /// of <see cref="IConversation"/>. It stays until something else is filled in, or the talk ends.
     /// </summary>
     public void FillTalk(string target = "", string you = "", string other = "") => Zone.Call("conversation_fill", Id, target, you, other);
+
+    /// <summary>The same for %TO, from a string file of the client's.</summary>
+    public void FillTalk((string File, string Key) other) => Zone.Call("conversation_fill", Id, "", "", "", other.File, other.Key);
 
     /// <summary>The number a page has for %DI: credits.</summary>
     public void FillTalk(int number) => Zone.Call("conversation_number", Id, number);
@@ -247,6 +253,8 @@ public sealed class Player(ulong id) : Creature(id)
     public int Experience(string type) => Zone.Call("player_experience_points", Id, type).Int;
     /// <summary>So much more or less of it, silently: up to what he can have, and not to under that.</summary>
     public void ChangeExperience(string type, int by, int least = 0) => Zone.Call("player_experience_change", Id, type, by, least);
+    /// <summary>How much of so much he has room for.</summary>
+    public int ExperienceRoom(string type, int amount) => Zone.Call("player_experience_room", Id, type, amount).Int;
     public void AddExperience(string type, int amount) => Zone.Call("player_experience", Id, type, amount);
 
     /// <summary>The standing with a faction ("jabba"), 0 if there is none.</summary>

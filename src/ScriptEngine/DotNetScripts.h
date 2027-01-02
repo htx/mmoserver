@@ -79,7 +79,7 @@ enum class ScriptQuestion : int32_t
     UseItem = 6,        // item, player, item type
     UseThing = 7,       // object, player: the radial menu's use of one object
     OpenThing = 8,      // object, player: whether it opens (a container of a script's)
-    PutInto = 9,        // object, player, item: into that container; the script does it all
+    PutInto = 9,        // object, player, item: into that container; the script does it all. Onto an item: its type, player, item, which one
     TakeThing = 10      // object, player: out of a container or off a corpse: 1 the script gives it, 0 it stays
 };
 

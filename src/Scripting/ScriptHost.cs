@@ -237,7 +237,14 @@ internal static class ScriptHost
             case Question.OpenThing or Question.TakeThing when mInCharge.TryGetValue((question, values[0]), out var may):
                 return ((Func<Player, bool>)may.Handler)(new Player(values[1])) ? 1 : 0;
             case Question.PutInto when mInCharge.TryGetValue((question, values[0]), out var putInto):
-                ((Action<Player, Item>)putInto.Handler)(new Player(values[1]), new Item(values[2]));
+                if (putInto.Handler is Action<Player, Item, Item> onto)
+                {
+                    onto(new Player(values[1]), new Item(values[3]), new Item(values[2]));
+                }
+                else
+                {
+                    ((Action<Player, Item>)putInto.Handler)(new Player(values[1]), new Item(values[2]));
+                }
                 return 1;
             case Question.UsesItem:
                 return mInCharge.ContainsKey((Question.UseItem, values[0])) ? 1 : null;

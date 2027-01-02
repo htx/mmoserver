@@ -106,6 +106,9 @@ public abstract class Script
     /// </summary>
     protected void OnPut(WorldObject thing, Action<Player, Item> put) => ScriptHost.InCharge(this, (Question.PutInto, thing.Id), put);
 
+    /// <summary>A player drops something of his (the second) onto an item of this type (the first), both in his inventory: nothing happens but what the script does.</summary>
+    protected void OnPut(int itemType, Action<Player, Item, Item> put) => ScriptHost.InCharge(this, (Question.PutInto, (ulong)itemType), put);
+
     /// <summary>
     /// A player takes this thing: out of a container of the script's, or off a corpse (<see cref="Npc.Carry"/>). Off a corpse: true, and it
     /// is gone from there, the script gives him what he gets; false, and it stays, the script says why. Out of a container the script does all.

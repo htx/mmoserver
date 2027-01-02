@@ -1023,6 +1023,18 @@ void ObjectController::_transferItem(uint64 targetId, uint64 targetContainerId, 
 		return;
 	}
 
+	// Onto an item of a kind that a script takes things with (Script.OnPut).
+	if (Item* crate = dynamic_cast<Item*>(newContainer))
+	{
+		int64_t done = 0;
+		if (inventory && crate != itemObject && crate->getParentId() == inventory->getId() && tangible->getParentId() == inventory->getId()
+			&& !playerObject->isDead() && !playerObject->isIncapacitated() && !playerObject->getTrade()->isOffered(itemObject) && !playerObject->getTrade()->isHeld(crate)
+			&& gScriptEngine->dotNet().ask(ScriptQuestion::PutInto, {crate->getItemType(), playerObject->getId(), targetId, crate->getId()}, done))
+		{
+			return;
+		}
+	}
+
 	// Into a script's container, or out of it (Script.OnPut, OnTake): the script does it.
 	if (dynamic_cast<ScriptedThing*>(newContainer) || dynamic_cast<ScriptedThing*>(itemObject))
 	{

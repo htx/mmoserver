@@ -947,6 +947,10 @@ const Named kFunctions[] = {
             talk->setTTCustom(wide(in.text(1)).c_str());
             talk->setTUCustom(wide(in.text(2)).c_str());
             talk->setTOCustom(wide(in.text(3)).c_str());
+            if(!in.text(4).empty())
+            {
+                talk->setTO(BString(in.text(4).c_str()), BString(in.text(5).c_str()));
+            }
         }
     }},
     {"conversation_number", [] (const Values& in, Answer&) {
