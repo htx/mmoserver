@@ -136,7 +136,7 @@ public:
     template<typename T>
     T*			as(int32_t i) const { return dynamic_cast<T*>(object(i)); }
 
-    // The eight fields of Message (src/Scripting/Objects.cs).
+    // The ten fields of Message (src/Scripting/Objects.cs).
     ::common::OutOfBand message(int32_t i) const
     {
         ::common::ProsePackage prose(text(i), text(i + 1));
@@ -146,6 +146,8 @@ public:
         prose.to_stf_file = text(i + 5);
         prose.to_stf_label = text(i + 6);
         prose.di_integer = integer(i + 7);
+        prose.tt_stf_file = text(i + 8);
+        prose.tt_stf_label = text(i + 9);
         return ::common::OutOfBand(prose);
     }
 
@@ -910,6 +912,26 @@ const Named kFunctions[] = {
         }
         gMessageLib->sendQuestJournalUpdate(player, journal);
     }},
+    // What the journal shows at a task of a quest of the client's lists; a counter, or with no "of" the seconds that are left.
+    {"player_journal_task", [] (const Values& in, Answer&) {
+        PlayerObject* player = in.as<PlayerObject>(0);
+        if(!player)
+        {
+            return;
+        }
+        BString what(in.text(3).c_str());
+        what.convert(BSTRType_Unicode16);
+        if(const int32 of = static_cast<int32>(in.integer(5)))
+        {
+            gMessageLib->sendQuestTaskCounter(player, in.text(1), static_cast<int32>(in.integer(2)), what, static_cast<int32>(in.integer(4)), of);
+        }
+        else
+        {
+            gMessageLib->sendQuestTaskTimer(player, in.text(1), static_cast<int32>(in.integer(2)), what, static_cast<int32>(in.integer(4)));
+        }
+    }},
+    // The clock by which the client shows day and night, in seconds.
+    {"server_time", [] (const Values&, Answer& out) { out = uint64(gWorldManager->getServerTime()); }},
     // What the page of the client's texts leaves open where he is spoken to just now.
     {"conversation_fill", [] (const Values& in, Answer&) {
         if(ActiveConversation* talk = gConversationManager->getActiveConversation(in.id(0)))

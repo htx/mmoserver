@@ -570,6 +570,9 @@ public:
 	bool				sendUpdateXpTypes(SkillXpTypesList newXpTypes,uint8 remove,PlayerObject* playerObject);
 	bool				sendXpUpdate(uint32 xpType,PlayerObject* playerObject);
 	bool				sendQuestJournalUpdate(PlayerObject* playerObject,const QuestJournal& journal);
+	// what the journal shows at a task of a quest of the lists: "Killed: 2/10", or how many seconds are left
+	bool				sendQuestTaskCounter(PlayerObject* playerObject,const std::string& quest,int32 task,const BString& what,int32 count,int32 of);
+	bool				sendQuestTaskTimer(PlayerObject* playerObject,const std::string& quest,int32 task,const BString& what,int32 seconds);
 	bool				sendFriendListPlay9(PlayerObject* playerObject);
 	bool				sendIgnoreListPlay9(PlayerObject* playerObject);
 	bool				sendUpdateCraftingStage(PlayerObject* playerObject);

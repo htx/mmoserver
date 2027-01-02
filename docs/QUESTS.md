@@ -146,7 +146,12 @@ messages, waypoints and mails, as the theater managers' had.
 - `quest_journal_rows` (migration 367): several of those rows for one quest: with step 0 as long as he is on it, with a step's number at that step; once it is behind him, or the
   quest is done, the row is completed. A row that is on again (the third camp of eight) is only on.
 - `journal_list`: a quest of `datatables/questlist` (`quest/lf_safety1`), with its tasks from
-  `datatables/questtask`: step 1 is the first task, step 2 the second, up to 16.
+  `datatables/questtask`: step 1 is the first task, step 2 the second, up to 16. Where more than one is on at a time, or the steps are others, the script says which:
+  `quest.Tasks((player, progress) => (on, done))`, a bit for each task, and `quest.ShowTasks(player)` when that changes within a step.
+- `quest.ShowCount(player, task, "@quest/groundquests:destroy_counter", 2, 10)` shows "Killed: 2/10" below a task, `ShowTime` the time that is left; the client forgets both at a login, so a script sends them again once `player.IsReady`.
+
+What stands below a task, to the player's own object (object controller messages): **0x440**, a counter: the quest's name (ASCII), int32 task, what is counted (Unicode, may be "@file:key"), int32 count, int32 of how many;
+**0x441**, a clock: the same up to what, then int32 seconds.
 
 Player object, package 8, after the maximum of the force, as the original client reads it:
 

@@ -4546,6 +4546,12 @@ Tested: a scripted player went to every group's place on all ten planets and fou
 
 Tested with a scripted player: who is there, the crystals, Axkva Min's call and her sisters, what is found on her. Not tested: whether a group can beat her.
 
+### 347. The twelve quests of the client's own journal — new, to test in play
+
+`docs/JOURNAL_QUESTS.md`. Migration 403. **ZoneServer, scripts and migration belong together.** Eight of their people stood at their places without a word.
+
+Tested with a scripted player, each from beginning to end, for every side; the ambushes, the time that runs out, running away. Not tested: the missions in space with a pilot, how strong a player has to be for the Black Sun.
+
 ### 342. The troops searched members of their own side — changed
 
 Until now only from the fifth rank on, and never on leave, were they let pass; whoever hadn't noticed the soldier and walked on lost 50 points with his own side. Migration 399. Who belongs to no side is searched as before.

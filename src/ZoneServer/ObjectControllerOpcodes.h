@@ -48,6 +48,8 @@ enum object_controller_opcodes
     opMissionDetailsRequest             = 0x000000F7,
     opGenericMissionRequest				= 0x000000F9,
     opMissionGenericResponse			= 0x000000FA,
+    opQuestTaskCounter					= 0x00000440,
+    opQuestTaskTimer					= 0x00000441,
     opMissionCreateRequest              = 0x000000FF,
     opDraftSchematics					= 0x00000102,
     opManufactureSlots					= 0x00000103,

@@ -145,6 +145,17 @@ public sealed class Quest(string name)
     public bool CountOnce(Player player, ulong what) =>
         Of(player) is { State: QuestState.Active } on && on.Counted(what) == 0 && Count(player, what) > 0;
 
+    /// <summary>
+    /// For a quest of the client's lists (quest_definitions.journal_list) in which more than one task is on at a time, or whose steps aren't the client's tasks: which tasks
+    /// its journal shows, a bit each, those that are on and those that are done. Asked whenever the quest changes, and with <see cref="ShowTasks(Player)"/>.
+    /// </summary>
+    public void Tasks(Func<Player, QuestProgress, (int On, int Done)> which) => QuestBook.Shown[Name] = which;
+    public void ShowTasks(Player player) => QuestBook.ShowJournal(player);
+
+    /// <summary>What the journal shows at a task (the first is 0) of such a quest: "@file:key: count/of", or how much time is left.</summary>
+    public void ShowCount(Player player, int task, string what, int count, int of) => QuestBook.ShowTask(player, this, task, what, count, Math.Max(1, of));
+    public void ShowTime(Player player, int task, string what, TimeSpan left) => QuestBook.ShowTask(player, this, task, what, (int)left.TotalSeconds, 0);
+
     public override string ToString() => Name;
 }
 
@@ -167,6 +178,7 @@ public static class QuestBook
     private const int Tries = 3;                                // two that wait for each other: a deadlock
 
     private static Dictionary<string, Definition> mQuests = [];
+    internal static readonly Dictionary<string, Func<Player, QuestProgress, (int On, int Done)>> Shown = [];
     private static Task? mDefining;
     private static readonly Dictionary<ulong, Dictionary<string, QuestProgress>> mPlayers = [];
     private static readonly Dictionary<ulong, Task> mTurns = [];
@@ -611,7 +623,15 @@ public static class QuestBook
     //=========================
 
     // The client's quest journal has only the quests its own tables describe.
-    private static void ShowJournal(Player player)
+    internal static void ShowTask(Player player, Quest quest, int task, string what, int number, int of)
+    {
+        if (Find(quest.Name) is { List: not "" } definition)
+        {
+            Zone.Call("player_journal_task", player.Id, definition.List, task, what, number, of);
+        }
+    }
+
+    internal static void ShowJournal(Player player)
     {
         List<string> active = [], completed = [], lists = [];
         foreach (QuestProgress quest in Of(player).OrderBy(q => q.TakenAt))
@@ -638,6 +658,12 @@ public static class QuestBook
             }
             if (definition.List != "")
             {
+                if (Shown.TryGetValue(definition.Quest.Name, out Func<Player, QuestProgress, (int On, int Done)>? which))
+                {
+                    (int onNow, int done) = which(player, quest);
+                    lists.Add($"{definition.List} {(on ? onNow : 0)} {(on ? done : done | onNow)} {(on ? 0 : 1)} {lists.Count + 1}");
+                    continue;
+                }
                 // its tasks are the steps; the ones before the current are done
                 int task = Math.Clamp(quest.Step - 1, 0, 15), before = (1 << task) - 1;
                 lists.Add($"{definition.List} {(on ? 1 << task : 0)} {(on ? before : before | 1 << task)} {(on ? 0 : 1)} {lists.Count + 1}");

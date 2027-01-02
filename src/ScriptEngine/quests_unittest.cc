@@ -126,7 +126,7 @@ protected:
                     {"12", "job_1", "0", "0", "NULL", "NULL"}, {"13", "job_2", "0", "0", "NULL", "NULL"}, {"14", "job_3", "0", "0", "NULL", "NULL"},
                     {"15", "war_1", "0", "0", "NULL", "NULL"}, {"16", "war_2", "0", "0", "NULL", "NULL"},
                     {"17", "smith_1", "0", "0", "NULL", "NULL"}, {"18", "miner_1", "0", "0", "NULL", "NULL"}, {"19", "baker_1", "0", "0", "NULL", "NULL"},
-                    {"20", "records", "0", "0", "NULL", "NULL"}});
+                    {"20", "records", "0", "0", "NULL", "NULL"}, {"21", "gangs", "0", "0", "NULL", "quest/c_sink_imp"}});
             ASSERT_NE(std::string::npos, asked().find("quest_rewards"));
             answer({{"hunt", "1", "credits", "", "0", "0", "500", "0", "0", "0", "0"}, {"hunt", "1", "item", "", "9", "3401", "1", "3401", "0", "0", "0"},
                     {"hunt", "2", "experience", "combat_general", "0", "0", "100", "8", "0", "0", "0"}, {"broken", "1", "badge", "nobody", "0", "0", "1", "NULL", "0", "0", "0"},
@@ -199,6 +199,14 @@ TEST_F(QuestsTest, AStepHasItsRowInTheJournal) {
     EXPECT_EQ("player_journal 74 126 33  quest/lf_safety1 1 0 0 1", journal("active", "1"));
     EXPECT_EQ("player_journal 74 169 33 126 quest/lf_safety1 1 0 0 1", journal("active", "2"));
     EXPECT_EQ("player_journal 33 74 126 169 78 quest/lf_safety1 1 0 0 1", journal("done", "2"));
+}
+
+TEST_F(QuestsTest, AScriptSaysWhichTasksTheJournalShows) {
+    enter({{"21", "active", "3", "0", "1", "0", "1", "0", "0"}});
+    tell("tasks");
+    EXPECT_TRUE(paid("player_journal   quest/c_sink_imp 6 1 0 1"));
+    EXPECT_TRUE(paid("player_journal_task quest/c_sink_imp 1 @quest/groundquests:destroy_counter 1 15"));
+    EXPECT_TRUE(paid("player_journal   quest/c_sink_imp 4 3 0 1"));
 }
 
 TEST_F(QuestsTest, AStepIsPaidWhenTheDatabaseHasIt) {

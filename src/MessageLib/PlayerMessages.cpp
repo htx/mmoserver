@@ -864,6 +864,52 @@ bool MessageLib::sendQuestJournalUpdate(PlayerObject* playerObject,const QuestJo
 
 //======================================================================================================================
 //
+// What the quest journal shows at a task: a counter, or a clock
+//
+
+bool MessageLib::sendQuestTaskCounter(PlayerObject* playerObject,const std::string& quest,int32 task,const BString& what,int32 count,int32 of)
+{
+    if(!playerObject->isConnected())
+        return(false);
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000000B);
+    mMessageFactory->addUint32(opQuestTaskCounter);
+    mMessageFactory->addUint64(playerObject->getId());
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addString(BString(quest.c_str()));
+    mMessageFactory->addInt32(task);
+    mMessageFactory->addString(what);
+    mMessageFactory->addInt32(count);
+    mMessageFactory->addInt32(of);
+
+    playerObject->getClient()->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
+    return(true);
+}
+
+bool MessageLib::sendQuestTaskTimer(PlayerObject* playerObject,const std::string& quest,int32 task,const BString& what,int32 seconds)
+{
+    if(!playerObject->isConnected())
+        return(false);
+
+    mMessageFactory->StartMessage();
+    mMessageFactory->addUint32(opObjControllerMessage);
+    mMessageFactory->addUint32(0x0000000B);
+    mMessageFactory->addUint32(opQuestTaskTimer);
+    mMessageFactory->addUint64(playerObject->getId());
+    mMessageFactory->addUint32(0);
+    mMessageFactory->addString(BString(quest.c_str()));
+    mMessageFactory->addInt32(task);
+    mMessageFactory->addString(what);
+    mMessageFactory->addInt32(seconds);
+
+    playerObject->getClient()->SendChannelA(mMessageFactory->EndMessage(),playerObject->getAccountId(),CR_Client,5);
+    return(true);
+}
+
+//======================================================================================================================
+//
 // Player Deltas Type 8
 // update: xp types
 //

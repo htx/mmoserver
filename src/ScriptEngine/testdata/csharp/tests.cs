@@ -90,7 +90,17 @@ public sealed class StopTest : Script
 [Script("test/quest")]
 public sealed class QuestTest : Script
 {
-    private readonly Quest mQuest = new("hunt");
+    private readonly Quest mQuest = new("hunt"), mTasks = new("gangs");
+
+    // two hunts at a time, the first task is behind him: the second is done when the quest has counted something
+    private Task<bool> ShowTasks(Player player)
+    {
+        mTasks.Tasks((_, quest) => quest.Counted(1) > 0 ? (0b100, 0b011) : (0b110, 0b001));
+        mTasks.ShowTasks(player);
+        mTasks.ShowCount(player, 1, "@quest/groundquests:destroy_counter", mTasks.Count(player, 1), 15);
+        mTasks.ShowTasks(player);
+        return Task.FromResult(true);
+    }
 
     protected override Task Run()
     {
@@ -108,6 +118,7 @@ public sealed class QuestTest : Script
                 "fail" => mQuest.Fail(player, TimeSpan.FromSeconds(number)),
                 "count" => Task.FromResult(mQuest.Count(player, (ulong)number) > 0),
                 "once" => Task.FromResult(mQuest.CountOnce(player, (ulong)number)),
+                "tasks" => ShowTasks(player),
                 _ => Task.FromResult(QuestBook.IsReady(player))
             });
             Raise(new ScriptEvent("did", player.Id).With("what", what).With("done", done ? 1 : 0));

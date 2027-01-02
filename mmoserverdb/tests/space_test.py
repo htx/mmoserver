@@ -84,7 +84,9 @@ QUESTIONS = {
                                                                  " INNER JOIN space_missions a ON (a.mission = m.again) INNER JOIN planet p ON (p.name = m.zone) WHERE m.next = '' OR EXISTS (SELECT 1 FROM space_missions n WHERE n.mission = m.next)",
     "missions in every ship but the yacht": "SELECT SUM(missions = 0) = 1 AND SUM(missions = 0 AND kit = 'sorosuub_space_yacht') = 1 FROM ship_kits",
     "no mission that nobody gives": "SELECT COUNT(*) = 0 FROM space_missions m WHERE NOT EXISTS (SELECT 1 FROM pilot_missions p WHERE p.first = m.mission) AND NOT EXISTS (SELECT 1 FROM space_missions b WHERE b.next = m.mission OR (b.again = m.mission AND b.mission <> m.mission))"
-                                    " AND NOT EXISTS (SELECT 1 FROM pilot_duties d WHERE d.mission = m.mission) AND NOT EXISTS (SELECT 1 FROM station_duties d WHERE d.mission = m.mission)",
+                                    " AND NOT EXISTS (SELECT 1 FROM pilot_duties d WHERE d.mission = m.mission) AND NOT EXISTS (SELECT 1 FROM station_duties d WHERE d.mission = m.mission)"
+                                    # those that somebody on the ground gives (migration 403)
+                                    " AND m.mission NOT LIKE 'spacequest/assassinate/c\\_%'",
     "duties of the first, second and fourth trainers, from the first of each on": "SELECT COUNT(*) = 88 AND COUNT(DISTINCT d.mission) = 88 AND COUNT(DISTINCT d.trainer) = 28 AND SUM(t.tier = 3) = 0 AND MAX(d.number) = 4 AND SUM(d.number = 1) = 28"
         " AND SUM(m.kind NOT LIKE '%duty' OR m.pay < 1 OR m.waves < 1 OR m.goal < 1 OR m.again <> m.mission) = 0 FROM pilot_duties d INNER JOIN pilot_trainers t ON (t.npc = d.trainer) INNER JOIN space_missions m ON (m.mission = d.mission)",
     "nebulas in nine systems, and what a lightning does": "SELECT COUNT(*) = 209 AND COUNT(DISTINCT zone) = 9 AND SUM(strikes > 0) = 144 AND SUM(radius <= 0 OR strikes < 0 OR (strikes > 0 AND (seconds <= 0 OR min_damage <= 0 OR max_damage < min_damage))) = 0 FROM space_nebulas",

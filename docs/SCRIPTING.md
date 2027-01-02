@@ -31,7 +31,7 @@ it would put the project and everyone who hosts it at legal risk.
 |---|---|---|
 | `world/common/` | every planet: weather, login messages; `dungeons.cs`: the copies of dungeons (`docs/DUNGEONS.md`, `Dungeon` in `src/Scripting/Dungeons.cs`) | `config_zone_scripts` |
 | `tutorial/` | the new-player tutorial: one `TutorialRun` for each player | `config_zone_scripts` |
-| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`), the museum and the elections of Bestine (`docs/BESTINE.md`), Axkva Min's cave (`docs/NIGHTSISTER_CAVE.md`) | `config_zone_scripts` |
+| `quests/` | quests: the theater managers' (`docs/CROWD_PLEASER.md`), the jobs of the theme parks (`docs/JABBA.md`, `docs/FACTION_PARKS.md`), Hero of Tatooine (`docs/HERO_OF_TATOOINE.md`), the museum and the elections of Bestine (`docs/BESTINE.md`), those of the client's journal (`docs/JOURNAL_QUESTS.md`), Axkva Min's cave (`docs/NIGHTSISTER_CAVE.md`) | `config_zone_scripts` |
 | `commands/` | what players' commands do besides (`command_used`) | `command_table.scripthook` |
 | `combat/` | the combat rules | asked for every attack |
 | `space/` | what space stations, the pilots' trainers, recruiters and chassis dealers answer, the missions in space and the corvettes of the Kessel system (`docs/SPACE.md`): `Ships`, `SpaceShip`, `Station` in `src/Scripting/Space.cs` | the talk, `Teach` and `FillTalk` |
@@ -104,7 +104,7 @@ false (`IsDead` true), telling it does nothing.
 | creatures | `Creature`: say, shout, animate, effects, points, target, harm, kill, attack somebody; bring a dead player back (`Player.Revive`) |
 | NPCs | `Spawn` a template at a `Place` (a cell or the world, seated, with a name of its own, or for one player only); `Calm`: it fights nobody, can't be attacked and can be spoken to. `BeCalm` changes that at any time, also in the middle of a fight. `WalkTo` a place, `Face` somebody, `HasQuest`: the client's sign over the head (`docs/QUESTS.md`). What a script spawned goes when it stops |
 | followers | `Npc.Follow(player, until)`, `Stay`, `ComeAlong`, `PartWays` ([Followers](#followers)) |
-| places | `World.ClearGround` finds one where nothing stands (`besideTowns`: also in the open ground that belongs to a town), `GroundHeight`; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used, opened (a container) or spoken to (an intercom); `FreeWay`: whether one can walk there straight |
+| places | `World.ClearGround` finds one where nothing stands (`besideTowns`: also in the open ground that belongs to a town), `GroundHeight`; `World.IsNight(day)` tells whether it is dark on a planet whose day is so long; `Build` puts up one of the client's buildings with its rooms, `Put` a thing in it or outside that can be used, opened (a container) or spoken to (an intercom); `FreeWay`: whether one can walk there straight |
 | what lies in the way | `Barrier` (`quests/barrier.cs`): shot to pieces the way is clear for a time; `ForATime` keeps such a time |
 | buildings of the world | `await Stands(building, rooms)`: goes on when the zone has put it up. Before that nothing can be put or spawned into its rooms |
 | speaking to an NPC | `OnTalk` for one of its own; when its handler answers false, the conversation the NPC has anyway begins |

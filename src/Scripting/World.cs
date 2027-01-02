@@ -24,6 +24,13 @@ public static class World
     /// <summary>The time scripts wait by. It only goes on with the zone's ticks.</summary>
     public static TimeSpan Time => TimeSpan.FromMilliseconds(ScriptHost.Now);
 
+    /// <summary>
+    /// Whether it is dark outside. The client shows day and night by the zone's clock and by how long a day of the planet is (in its terrain); night is the last part of it.
+    /// </summary>
+    public static bool IsNight(TimeSpan day) => (double)Zone.Call("server_time").Integer % day.TotalSeconds >= day.TotalSeconds * Sunset;
+
+    private const double Sunset = .7;
+
     /// <summary>Who is in the zone.</summary>
     public static IReadOnlyList<Player> Players =>
         [.. Zone.Call("players").Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(id => new Player(ulong.Parse(id)))];

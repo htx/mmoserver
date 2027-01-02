@@ -239,6 +239,9 @@ jobs:
       - name: Check what the newcomer's helper droid gives
         if: matrix.mariadb == '10.11'
         run: /usr/bin/python3 mmoserverdb/tests/helper_test.py --host "$DB_HOST" --port 3306
+      - name: Journal quest tests (MariaDB)
+        if: matrix.mariadb == '10.11'
+        run: /usr/bin/python3 mmoserverdb/tests/journal_test.py --host "$DB_HOST" --port 3306
 
       - name: Check that all of the quest givers is there
         if: matrix.mariadb == '10.11'

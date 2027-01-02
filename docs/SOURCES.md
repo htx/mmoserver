@@ -45,6 +45,7 @@ original game used. `tools/client/` reads them:
 | `../reference/corvette_sql.py`, `corvette_talks.py`, `corvette_places.csv` | write migration 393 (the Corellian Corvette, `docs/CORVETTE.md`, which names its guides and wiki pages); `--names` writes `data/script/quests/corvette/names.cs` |
 | `../reference/helper_droid_sql.py` | writes migration 396 (the newcomer's helper droid, `docs/HELPER_DROID.md`): tasks, rewards, gifts, numbers; `--names` writes `data/script/quests/helper/names.cs` |
 | `../reference/caves_sql.py`, `cave_places.csv`; `nightsister_cave_sql.py`, `nightsister_cave_places.csv` | write migrations 401 (the people of 37 caves and bunkers, `docs/SPAWNS.md`) and 402 (the Nightsisters' rancor cave, `docs/NIGHTSISTER_CAVE.md`); `nightsister_cave_sql.py --names` writes `data/script/quests/nightsisters/names.cs` |
+| `../reference/journal_sql.py`, `journal_talks.py` | write migration 403 (the quests of the client's journal, `docs/JOURNAL_QUESTS.md`); `--names` writes `data/script/quests/journal/names.cs` |
 | `../reference/knights_sql.py`, `councils_sql.py` | write migrations 375 (whom the trials of a knight are about, with the wiki's figures) and 376 (the councils; `--functions` their SQL functions, `--names` `council_names.cs`) |
 | `jtl_inventory.py <client folder> [--archives <list>]` | lists the Jump to Lightspeed content in the client as Markdown: space zones, ship and component templates, schematics, datatables with row counts and columns, strings (for `docs/JTL.md`) |
 

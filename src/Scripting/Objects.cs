@@ -13,9 +13,11 @@ public sealed record Message(string File, string Key)
     public string Other { get; init; } = "";
     /// <summary>%TO from a string file itself.</summary>
     public (string File, string Key) OtherKey { get; init; } = ("", "");
+    /// <summary>%TT from a string file itself.</summary>
+    public (string File, string Key) TargetKey { get; init; } = ("", "");
     public int Number { get; init; }
 
-    internal Value[] Values => [File, Key, You, Target, Other, OtherKey.File, OtherKey.Key, Number];
+    internal Value[] Values => [File, Key, You, Target, Other, OtherKey.File, OtherKey.Key, Number, TargetKey.File, TargetKey.Key];
 }
 
 /// <summary>
