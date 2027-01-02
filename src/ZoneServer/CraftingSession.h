@@ -318,7 +318,6 @@ private:
     CheckResources					mCheckRes;
     float							mToolEffectivity;
     uint32							mAssSkillModId;
-    uint32							mCriticalCount;
 
     common::FoodAdditives			mFoodAdditives;
     const DroidType*				mDroidDeed = nullptr;	// what droid it is the deed of

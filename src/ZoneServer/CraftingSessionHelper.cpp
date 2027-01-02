@@ -64,6 +64,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301  USA
 #include "DatabaseManager/DatabaseResult.h"
 #include "DatabaseManager/DataBinding.h"
 
+#include "Common/CraftingRules.h"
 #include "Common/DnaRules.h"
 #include "Common/MedicineCrafting.h"
 #include "Common/ShipPartLines.h"
@@ -1229,7 +1230,6 @@ uint8 CraftingSession::_assembleRoll()
         {
             adjusted->setAttributeIncDB("counter_uses_remaining", std::to_string(uses - 1));
             mManufacturingSchematic->setExpFailureChance(0);
-            mCriticalCount = 0;
             return 0;
         }
     }
@@ -1238,7 +1238,6 @@ uint8 CraftingSession::_assembleRoll()
     //int32 assRoll = (int32)(floor((float)(gRandom->getRand()%9) - ((float)assMod / 20.0f)));
 
     int32 assRoll;
-    int32 riskRoll;
 
     float ma		= _calcAverageMalleability();
 
@@ -1263,30 +1262,14 @@ uint8 CraftingSession::_assembleRoll()
 
     mManufacturingSchematic->setExpFailureChance(risk);
 
-    riskRoll		= (int32)(floor(((double)gRandom->getRand() / (RAND_MAX  + 1.0f) * (100.0f - 1.0f) + 1.0f)));
-
-    //gLogger->logErrorF("Crafting","CraftingSession::_assembleRoll() relevant riskroll %u",riskRoll);
-
-
-    // ensure that every critical makes the nect critical less likely
-    // we dont want to have more than 3 criticals in a row
-
-    //gLogger->logErrorF("Crafting","CraftingSession::_assembleRoll() relevant criticalCount %u",mCriticalCount);
-
-    riskRoll += (mCriticalCount*5);
-    //gLogger->logErrorF("Crafting","CraftingSession::_assembleRoll() modified riskroll %u",riskRoll);
-
-    if((mCriticalCount == 3))
-        riskRoll = static_cast<uint32>(risk+1);
-
-    if(riskRoll <= risk)
+    // A critical failure is rare. The risk above is that of any poor result: taken for it, every third try of a novice failed.
+    // The materials aren't lost by one (since the notes of 1 March 2005).
+    const double skill = rating - (45.0 + (ma - 500.0) / 40.0);     // and what helps it: the tool, food, the city
+    const double chance = common::CriticalFailureChance(skill, mOwner->getSkillModValue(SMod_force_failure_reduction));
+    if(gRandom->getRand() / (RAND_MAX + 1.0) * 100 < chance)
     {
-        //ok critical failure time !
-        mCriticalCount++;
         return(8);
     }
-    else
-        mCriticalCount = 0;
 
     //ok we have some sort of success
     assRoll = (int32)floor((double)gRandom->getRand() / (RAND_MAX  + 1.0f) * (100.0f - 1.0f) + 1.0f) ;

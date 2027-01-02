@@ -751,8 +751,9 @@ Open:
   for nothing: 213, 487, 6688-6695 (`awing`), 8788.
 - The first slot message of a session announces 11 fields and has 9; the
   client reads on until the message ends, so it does no harm.
-- Critical failures look frequent for a novice (about a third of the tries),
-  no source for the rule found yet.
+- Fixed: critical failures of an assembly were far too frequent (a third of a
+  novice's tries). They come with 5%, less with skill (notes of 17 March 2004;
+  `CriticalFailureChance`). The materials stay, as they did since 1 March 2005.
 
 ### 73. Power for nothing: deposits, and switching on without any — fixed, to test
 

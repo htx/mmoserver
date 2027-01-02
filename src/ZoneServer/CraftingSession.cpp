@@ -175,7 +175,6 @@ CraftingSession::CraftingSession(Anh_Utils::Clock* clock,Database* database,Play
     , mStation(station)
     , mToolId(tool->getId())
     , mAnswers(new CraftingSessionAnswers(this,player))
-    , mCriticalCount(0)
     , mExpFlag(expFlag)
     , mOwnerAssSkillMod(0)
     , mOwnerExpSkillMod(0)
